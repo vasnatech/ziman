@@ -1,0 +1,97 @@
+// Two windows in one program, one with the window manager's frame and one without, so that the
+// gate can compare them.
+//
+// **The control window is what makes this decisive.** A lone undecorated window reports
+// `_NET_FRAME_EXTENTS` absent, which on its own proves nothing at all: a window manager is free not
+// to have set the property yet, or ever. Mapping both in one program and comparing is the check --
+// if the plain one has a frame and the hinted one does not, the hint reached the manager.
+//
+// It also prints what `window.allowed` and `window.state` read back, before and after a maximize
+// asked for through `_NET_WM_STATE`, which is the other half no pure test can reach: the properties
+// those two read are written by the window manager, not by this program.
+//
+// **It waits for the gate rather than sleeping a guessed amount.** The properties the gate reads
+// are on live windows, so this holds both open until the gate has read them -- which it says by
+// creating the file this program is given the path of. The one sleep left is the window manager settling,
+// which nothing reports the end of.
+use window
+use clock
+use fs
+use os
+
+fn report(w: window.Window, what: string) -> Result<unit, string> {
+    val s = try window.state(w)
+    printf("{} maximized={} fullscreen={} hidden={}\n", what, s.maximized, s.fullscreen, s.hidden)
+    return ok(unit)
+}
+
+// Up to five seconds, polled: a gate that has gone away must not leave a window on the user's
+// screen for ever.
+fn wait_for(path: string) {
+    var waited = 0
+    while waited < 5000 {
+        if fs.exists(path) {
+            return
+        }
+        clock.sleep_millis(50)
+        waited = waited + 50
+    }
+}
+
+fn run(handshake: string) -> Result<unit, string> {
+    return window.with_window<unit>(
+        window.Options {
+            title: "ziman frame control",
+            app_id: "",
+            width: 320,
+            height: 200,
+            decorated: true
+        },
+        fn(plain: window.Window) -> Result<unit, string> {
+            return window.with_window<unit>(
+                window.Options {
+                    title: "ziman frame subject",
+                    app_id: "ziman-frame-test",
+                    width: 480,
+                    height: 300,
+                    decorated: false
+                },
+                fn(own: window.Window) -> Result<unit, string> {
+                    printf("control-id {}\n", try window.id(plain))
+                    printf("subject-id {}\n", try window.id(own))
+                    // The window manager writes the properties below while taking the windows over,
+                    // rather than while they are mapped, and nothing reports when it has finished.
+                    clock.sleep_millis(700)
+                    print("frame-up")
+                    wait_for(handshake)
+                    val a = try window.allowed(own)
+                    printf("allowed stated={} move={} resize={} close={}\n",
+                        a.stated, a.move, a.resize, a.close)
+                    try report(own, "before")
+                    try window.set_maximized(own, true)
+                    clock.sleep_millis(700)
+                    try report(own, "maximized")
+                    try window.set_maximized(own, false)
+                    clock.sleep_millis(700)
+                    try report(own, "restored")
+                    try window.minimize(own)
+                    clock.sleep_millis(700)
+                    try report(own, "minimized")
+                    print("frame-done")
+                    return ok(unit)
+                }
+            )
+        }
+    )
+}
+
+fn main() {
+    if len(os.args()) < 1 {
+        print("frame-failed no handshake path given")
+        return
+    }
+    val outcome = run(os.args()[0])
+    if Err(e) = outcome {
+        printf("frame-failed {}\n", e)
+    }
+}

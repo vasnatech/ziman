@@ -295,6 +295,51 @@ situations a caller treats identically: use your own default.
 pub fn display_scale() -> Option<float>
 ```
 
+### `Options`
+
+```
+pub struct Options {
+    title: string
+    // What the desktop shell matches this window against a `.desktop` file by: `WM_CLASS`, which
+    // nothing in this library set until F361, so every window it opened was anonymous to the shell
+    // whatever its title bar said. GNOME reads it for the application name in the top bar, the icon
+    // in the dash, and whether a second window joins the first in the switcher.
+    //
+    // **Empty leaves it unset**, which is the old behaviour and what a throwaway test window wants.
+    // A real application uses its reverse-DNS or launcher name -- `health-record`, not `Health
+    // Record` -- and must match its `.desktop` file's `StartupWMClass`.
+    app_id: string
+    width: int
+    height: int
+    // Whether the window manager draws a frame -- a title bar, a border, a close button -- around
+    // this window.
+    //
+    // **`true` is the default and stays the default**, because a window that asks for no frame and
+    // then fails to draw a working one of its own is a window the user cannot move, resize or
+    // close. `lib/ui/chrome` is the half that draws it; this is only the half that asks.
+    //
+    // There is no middle setting. X11 has `_MOTIF_WM_HINTS` bits for the border and the title
+    // separately and no window manager alive honours them individually -- mutter reads the property
+    // as all or nothing -- so offering them would be offering a choice that does not exist.
+    decorated: bool
+}
+```
+
+Everything a window is opened with, for the two facts that are not its size.
+
+**A struct rather than more arguments, and a second `with_window` rather than a changed one.**
+`with_window(title, width, height, body)` is what eight programs call and is still the right door
+for a window that wants the desktop's own frame; a caller that wants neither default says so by
+name instead of by remembering the order of five arguments.
+
+### `options_of`
+
+```
+pub fn options_of(title: string, width: int, height: int) -> Options
+```
+
+A window's options with the two defaults filled in: no `app_id`, and the desktop's own frame.
+
 ### `with_window`
 
 ```
@@ -314,6 +359,19 @@ against a crash, which is the difference from `with_raw` worth knowing: a termin
 outlive the process, so `terminal` restores them from a signal handler, while a window does not --
 the display server drops it when the connection goes. So there is no signal machinery here and
 none is missing.
+
+```
+pub fn with_window<T>(
+    options: Options,
+    body: fn(Window) -> Result<T, string>
+) -> Result<T, string>
+```
+
+The same scope, for a window that states more than its title and its size.
+
+**The overload the other one is written in terms of**, so there is one open path rather than two
+that could drift: whatever this does about the frame and the class hint, a plain `with_window`
+gets the defaulted version of.
 
 ### `present`
 
@@ -485,6 +543,209 @@ image per frame. So the application works out what the pointer is over and says 
 ```
 pub fn set_icon(w: Window, pixels: [byte], width: int, height: int) -> Result<unit, string>
 ```
+
+## The window's own frame
+
+### `Edge`
+
+```
+pub enum Edge {
+    TopLeft
+    Top
+    TopRight
+    Right
+    BottomRight
+    Bottom
+    BottomLeft
+    Left
+}
+```
+
+Which edge or corner a resize drag is pulling, as the user grabbed it.
+
+**The order is the wire protocol**: `_NET_WM_MOVERESIZE` numbers these 0 to 7 going clockwise
+from the top-left corner, and `code_of` below is switched on with no default arm so that adding
+one is a compile error rather than a silently wrong drag.
+
+### `edge_code`
+
+```
+pub fn edge_code(e: Edge) -> int
+```
+
+The number `_NET_WM_MOVERESIZE` gives an edge.
+
+**Public so that a test can pin the order**, which is the protocol and is otherwise checkable
+only by dragging a real window with a real pointer. Nothing else needs it: `start_resize` takes
+the `Edge`.
+
+### `start_move`
+
+```
+pub fn start_move(w: Window) -> Result<unit, string>
+```
+
+Hands a **move** gesture to the window manager: from here on the user is dragging the window and
+this program is not involved until they let go.
+
+**This is what a title bar of our own drawing calls on a press, and the reason it must.** Moving
+the window with a position of our own computing -- reading each motion event and asking the server
+to move the window there -- produces a window that drags and nothing else: no edge-tiling when it
+reaches the top of the screen, no snapping, no half-transparent preview, none of the
+multi-monitor behaviour, and a visible lag because every motion is a round trip. All of that
+lives in the window manager and `_NET_WM_MOVERESIZE` is the only way to reach it.
+
+**Where the pointer is is not an argument**, because the protocol wants root coordinates and an
+application has window coordinates; converting them means translating through a parent that is
+the manager's frame, which is the trap `origin` documents. The native asks the server where the
+pointer is, which is both correct and the position the user's hand is at by the time this runs.
+
+There is no `cancel`: the manager takes the pointer grab and ends the gesture on release, so a
+program that started one has nothing left to do. A press that turns out not to be a drag is one
+the caller simply did not pass on.
+
+### `start_resize`
+
+```
+pub fn start_resize(w: Window, edge: Edge) -> Result<unit, string>
+```
+
+Hands a **resize** gesture for one edge or corner to the window manager, as `start_move` does for
+a move.
+
+With no frame of the manager's there is no resize border either: the outermost few points of the
+window's own pixels become the grab area, and the application decides how wide that is and which
+edge a point is in. `chrome.edge_at` is that arithmetic.
+
+### `set_decorated`
+
+```
+pub fn set_decorated(w: Window, on: bool) -> Result<unit, string>
+```
+
+Asks the window manager to turn the frame it draws on and off.
+
+**Setting this after the window is on screen is a frame the user watches appear or vanish**, so
+`Options.decorated` is the usual door and this one is for a window that changes its mind -- a
+preference the user just flipped. The window manager is free to ignore it; nothing here can tell
+whether it did, which is why `Options.decorated` is checked by looking at the window rather than
+by an answer from this call.
+
+### `State`
+
+```
+pub struct State {
+    // Maximized -- **both axes**, which is what every desktop means by the word and what
+    // `set_maximized` asks for. X11 has a state per axis, and a window maximized in one is a thing
+    // a user can arrive at with a keyboard shortcut; this reads as `false` for it, because a title
+    // bar showing "restore" for a window filling half the screen would be lying about what the
+    // button does.
+    maximized: bool
+    fullscreen: bool
+    // The manager is not showing the window: minimized, or shaded, or on another workspace. A
+    // program cannot usefully tell those apart and does not need to -- in all three its pixels are
+    // not being looked at.
+    hidden: bool
+}
+```
+
+What the window manager has done to this window, as it reports it on the window itself.
+
+### `state`
+
+```
+pub fn state(w: Window) -> Result<State, string>
+```
+
+Asks the window manager what state this window is in. **A round trip, so a caller decides when it
+is worth one.**
+
+**Ask it again on a `Resize`**, which is the event a maximize produces and the only notice of one
+that arrives: this library does not select `PropertyChangeMask`, so a state change that does not
+change the size -- rare, and `fullscreen` on a window already filling the screen is the case --
+goes unnoticed until something else asks.
+
+### `state_of`
+
+```
+pub fn state_of(codes: [int]) -> State
+```
+
+The state the codes `frame_state_raw` answers describe.
+
+**Pure, for the reason `decode_events` is**: this is where "maximized means both axes" is decided,
+and it is checkable by handing it an array of integers with no window, no display and no window
+manager. The codes are `native_window.c`'s `STATE_NAMES` by index.
+
+### `set_maximized`
+
+```
+pub fn set_maximized(w: Window, on: bool) -> Result<unit, string>
+```
+
+Maximizes or restores the window, as one state change over both axes.
+
+**A state the manager remembers, not a size this program computes.** Restoring puts the window
+back where the user had it, which arithmetic on our side could not know: the size before a
+maximize is not the size before the one before it.
+
+### `minimize`
+
+```
+pub fn minimize(w: Window) -> Result<unit, string>
+```
+
+Minimizes the window. There is no un-minimize: a minimized window is brought back by the user
+through the shell, and a program that could restore itself would be a program that could take the
+screen back from whatever the user went to look at.
+
+### `Actions`
+
+```
+pub struct Actions {
+    move: bool
+    resize: bool
+    minimize: bool
+    // Both axes, as `State.maximized` is: a manager allowing one is not offering the button this
+    // describes.
+    maximize: bool
+    fullscreen: bool
+    close: bool
+    // Whether the window manager published the list at all.
+    //
+    // **The field exists because an absent list means "it did not say", not "no".**
+    // `_NET_WM_ALLOWED_ACTIONS` is optional, and a manager that omits it allows whatever it allows
+    // -- so every field above reads `true` when this is `false`, which is the only reading that
+    // does not grey out a working button. A caller that wants to know the difference, to log it or
+    // to fall back to a decorated window, asks this.
+    stated: bool
+}
+```
+
+What the window manager says the user may do to this window.
+
+**A bar that does not read this draws dead buttons.** A tiling window manager withholds maximize;
+a utility window may not be minimizable; a dialog may refuse to be resized. Every one of those is
+published here and a bar drawing the button anyway is drawing something that does nothing when
+pressed.
+
+### `allowed`
+
+```
+pub fn allowed(w: Window) -> Result<Actions, string>
+```
+
+### `actions_of`
+
+```
+pub fn actions_of(codes: [int]) -> Actions
+```
+
+What the codes `frame_actions_raw` answers allow, **including the empty case**, which is the half
+worth testing: this is where an unpublished list becomes a set of yeses rather than a set of noes.
+It is not a hypothetical -- mutter on this machine publishes the list for a focused window and
+omits it for an unfocused one, so a bar reading an empty list as "no" would grey its own buttons
+out whenever the window lost focus.
 
 ### `id`
 

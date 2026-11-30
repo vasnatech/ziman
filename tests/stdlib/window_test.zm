@@ -433,3 +433,100 @@ fn a_printable_keysym_is_its_own_character() {
 fn an_unnamed_key_keeps_its_keysym() {
     test.assert_eq(name_of(65027), "keysym(65027)")
 }
+
+// ---- the window's own frame (F361)
+//
+// The three natives that *do* something -- the frame off, the drag, the maximize -- can only be
+// checked against a real window manager, and `tests/run_window_test.sh` is where that happens.
+// What is checkable here is the half that decides what the manager's answer *means*, which is the
+// half that had the interesting decisions in it.
+
+// **An unpublished list is not a set of noes**, and this is the case that matters most: the
+// property is optional, so a manager that omits it allows whatever it allows. Measured on this
+// machine, mutter publishes the list for a focused window and omits it for an unfocused one -- so a
+// bar reading an empty list as "no" would grey out every one of its own buttons the moment the
+// window lost focus.
+#[test]
+fn a_window_manager_that_says_nothing_forbids_nothing() {
+    val a = window.actions_of([])
+    test.assert_eq(a.stated, false)
+    test.assert_eq(a.move, true)
+    test.assert_eq(a.resize, true)
+    test.assert_eq(a.minimize, true)
+    test.assert_eq(a.maximize, true)
+    test.assert_eq(a.fullscreen, true)
+    test.assert_eq(a.close, true)
+}
+
+// And a list that *is* published is read as exactly itself, with `stated` saying so -- which is
+// what separates the two cases above. These are the codes mutter actually publishes minus
+// `MAXIMIZE_*`, which is the shape a tiling window manager gives.
+#[test]
+fn a_published_list_is_read_as_exactly_itself() {
+    val a = window.actions_of([0, 1, 2, 6])
+    test.assert_eq(a.stated, true)
+    test.assert_eq(a.move, true)
+    test.assert_eq(a.resize, true)
+    test.assert_eq(a.minimize, true)
+    test.assert_eq(a.close, true)
+    test.assert_eq(a.maximize, false)
+    test.assert_eq(a.fullscreen, false)
+}
+
+// **Maximize is both axes**, in the state and in the actions alike. A window maximized in one axis
+// is somewhere a keyboard shortcut can put a user, and a bar showing "restore" for a window filling
+// half the screen would be lying about what its button does.
+#[test]
+fn maximized_in_one_axis_is_not_maximized() {
+    test.assert_eq(window.state_of([0]).maximized, false)
+    test.assert_eq(window.state_of([1]).maximized, false)
+    test.assert_eq(window.state_of([0, 1]).maximized, true)
+    test.assert_eq(window.actions_of([3]).maximize, false)
+    test.assert_eq(window.actions_of([3, 4]).maximize, true)
+}
+
+#[test]
+fn a_state_names_what_the_manager_did() {
+    val plain = window.state_of([])
+    test.assert_eq(plain.maximized, false)
+    test.assert_eq(plain.fullscreen, false)
+    test.assert_eq(plain.hidden, false)
+    test.assert_eq(window.state_of([2]).fullscreen, true)
+    test.assert_eq(window.state_of([3]).hidden, true)
+}
+
+// A code this layer has no name for contributes nothing rather than being mistaken for one it does.
+// `_NET_WM_STATE_FOCUSED` is on every focused window on this desktop and is not in the four names
+// `native_window.c` carries, so the native drops it before it gets here -- but a manager's own
+// invention reaching this function must not shift the meaning of the ones that are named.
+#[test]
+fn an_unnamed_code_changes_nothing() {
+    val s = window.state_of([0, 1, 97])
+    test.assert_eq(s.maximized, true)
+    test.assert_eq(s.fullscreen, false)
+}
+
+// **The order of `Edge` is the wire protocol** -- `_NET_WM_MOVERESIZE` numbers the eight clockwise
+// from the top-left corner -- and a reordering of the enum would drag the wrong edge with nothing
+// to say so. Both ends and one corner is enough to catch a rotation or a reversal.
+#[test]
+fn an_edge_is_numbered_clockwise_from_the_top_left() {
+    test.assert_eq(window.edge_code(window.Edge.TopLeft), 0)
+    test.assert_eq(window.edge_code(window.Edge.Top), 1)
+    test.assert_eq(window.edge_code(window.Edge.Right), 3)
+    test.assert_eq(window.edge_code(window.Edge.BottomRight), 4)
+    test.assert_eq(window.edge_code(window.Edge.Left), 7)
+}
+
+// **A plain `with_window` is a defaulted `Options`**, which is the claim that keeps the two open
+// paths from drifting: the decorated default and the empty class hint are what eight existing
+// callers were getting before `Options` existed and must keep getting.
+#[test]
+fn the_defaults_are_a_framed_anonymous_window() {
+    val o = window.options_of("a title", 640, 480)
+    test.assert_eq(o.title, "a title")
+    test.assert_eq(o.width, 640)
+    test.assert_eq(o.height, 480)
+    test.assert_eq(o.decorated, true)
+    test.assert_eq(o.app_id, "")
+}

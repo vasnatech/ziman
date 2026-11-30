@@ -8566,6 +8566,36 @@ pub fn color_scheme() -> Preference
 
 pub fn display_scale() -> Option<float>
 
+pub struct Options {
+    title: string
+    // What the desktop shell matches this window against a `.desktop` file by: `WM_CLASS`, which
+    // nothing in this library set until F361, so every window it opened was anonymous to the shell
+    // whatever its title bar said. GNOME reads it for the application name in the top bar, the icon
+    // in the dash, and whether a second window joins the first in the switcher.
+    //
+    // **Empty leaves it unset**, which is the old behaviour and what a throwaway test window wants.
+    // A real application uses its reverse-DNS or launcher name -- `health-record`, not `Health
+    // Record` -- and must match its `.desktop` file's `StartupWMClass`.
+    app_id: string
+    width: int
+    height: int
+    // Whether the window manager draws a frame -- a title bar, a border, a close button -- around
+    // this window.
+    //
+    // **`true` is the default and stays the default**, because a window that asks for no frame and
+    // then fails to draw a working one of its own is a window the user cannot move, resize or
+    // close. `lib/ui/chrome` is the half that draws it; this is only the half that asks.
+    //
+    // There is no middle setting. X11 has `_MOTIF_WM_HINTS` bits for the border and the title
+    // separately and no window manager alive honours them individually -- mutter reads the property
+    // as all or nothing -- so offering them would be offering a choice that does not exist.
+    decorated: bool
+}
+
+pub fn options_of(title: string, width: int, height: int) -> Options
+
+pub fn with_window<T>(
+
 pub fn with_window<T>(
 
 pub fn present(
@@ -8588,6 +8618,70 @@ pub fn size(w: Window) -> Result<Size, string>
 pub fn set_cursor_code(w: Window, kind: int) -> Result<unit, string>
 
 pub fn set_icon(w: Window, pixels: [byte], width: int, height: int) -> Result<unit, string>
+
+pub enum Edge {
+    TopLeft
+    Top
+    TopRight
+    Right
+    BottomRight
+    Bottom
+    BottomLeft
+    Left
+}
+
+pub fn edge_code(e: Edge) -> int
+
+pub fn start_move(w: Window) -> Result<unit, string>
+
+pub fn start_resize(w: Window, edge: Edge) -> Result<unit, string>
+
+pub fn set_decorated(w: Window, on: bool) -> Result<unit, string>
+
+pub struct State {
+    // Maximized -- **both axes**, which is what every desktop means by the word and what
+    // `set_maximized` asks for. X11 has a state per axis, and a window maximized in one is a thing
+    // a user can arrive at with a keyboard shortcut; this reads as `false` for it, because a title
+    // bar showing "restore" for a window filling half the screen would be lying about what the
+    // button does.
+    maximized: bool
+    fullscreen: bool
+    // The manager is not showing the window: minimized, or shaded, or on another workspace. A
+    // program cannot usefully tell those apart and does not need to -- in all three its pixels are
+    // not being looked at.
+    hidden: bool
+}
+
+pub fn state(w: Window) -> Result<State, string>
+
+pub fn state_of(codes: [int]) -> State
+
+pub fn set_maximized(w: Window, on: bool) -> Result<unit, string>
+
+pub fn minimize(w: Window) -> Result<unit, string>
+
+pub struct Actions {
+    move: bool
+    resize: bool
+    minimize: bool
+    // Both axes, as `State.maximized` is: a manager allowing one is not offering the button this
+    // describes.
+    maximize: bool
+    fullscreen: bool
+    close: bool
+    // Whether the window manager published the list at all.
+    //
+    // **The field exists because an absent list means "it did not say", not "no".**
+    // `_NET_WM_ALLOWED_ACTIONS` is optional, and a manager that omits it allows whatever it allows
+    // -- so every field above reads `true` when this is `false`, which is the only reading that
+    // does not grey out a working button. A caller that wants to know the difference, to log it or
+    // to fall back to a decorated window, asks this.
+    stated: bool
+}
+
+pub fn allowed(w: Window) -> Result<Actions, string>
+
+pub fn actions_of(codes: [int]) -> Actions
 
 pub fn id(w: Window) -> Result<int, string>
 

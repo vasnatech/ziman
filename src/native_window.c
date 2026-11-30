@@ -853,10 +853,144 @@ static int64_t *push_event(int64_t *out, int *count, int *capacity, const int64_
     return out;
 }
 
+/* The Motif hints structure, which has outlived Motif by thirty years: it is what every window
+ * manager still reads to be told a window wants no decoration. Five 32-bit fields, of which this
+ * sets two -- and `flags` is a bitmask of which of the others mean anything, so `decorations` is
+ * read only because bit 2 is set. */
+typedef struct {
+    unsigned long flags;
+    unsigned long functions;
+    unsigned long decorations;
+    long input_mode;
+    unsigned long status;
+} ZimanMotifHints;
+
+#define ZIMAN_MWM_HINTS_DECORATIONS 2L
+#define ZIMAN_MWM_DECOR_ALL 1L
+
+/* Says whether this window wants the window manager's frame.
+ *
+ * **Set before the window is mapped on the open path**, because a manager decides a window's frame
+ * when it first manages it: setting it afterwards works -- mutter watches the property, which is
+ * how a GTK application toggles its own -- but the user sees the frame appear and go away again.
+ *
+ * Restoring the frame writes `MWM_DECOR_ALL` rather than deleting the property. Deleting it is the
+ * more obviously correct thing and is not: a manager is free to read "no hints" as "the hints I
+ * last saw", and at least one does. */
+static void apply_decorated(Window win, int on) {
+    Atom motif = XInternAtom(g_display, "_MOTIF_WM_HINTS", False);
+    ZimanMotifHints hints;
+    hints.flags = ZIMAN_MWM_HINTS_DECORATIONS;
+    hints.functions = 0;
+    hints.decorations = on ? ZIMAN_MWM_DECOR_ALL : 0;
+    hints.input_mode = 0;
+    hints.status = 0;
+    XChangeProperty(g_display, win, motif, motif, 32, PropModeReplace,
+                    (unsigned char *)&hints, 5);
+}
+
+/* One `_NET_WM_*` client message to the root window, which is where the window manager listens for
+ * them: `SubstructureRedirectMask` is the bit that makes a manager -- the root's only redirecting
+ * client -- receive it instead of the root. Sending it to our own window instead is the mistake
+ * that makes these silently do nothing. */
+static void send_to_wm(Window win, const char *name, long a, long b, long c, long d, long e) {
+    XEvent ev;
+    memset(&ev, 0, sizeof ev);
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = win;
+    ev.xclient.message_type = XInternAtom(g_display, name, False);
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = a;
+    ev.xclient.data.l[1] = b;
+    ev.xclient.data.l[2] = c;
+    ev.xclient.data.l[3] = d;
+    ev.xclient.data.l[4] = e;
+    XSendEvent(g_display, DefaultRootWindow(g_display), False,
+               SubstructureNotifyMask | SubstructureRedirectMask, &ev);
+    XFlush(g_display);
+}
+
+/* Every `Atom` in a list-valued property, or NULL. The caller `XFree`s a non-NULL answer.
+ *
+ * 64 is the cap and is not a guess: `_NET_WM_STATE` has thirteen defined values and
+ * `_NET_WM_ALLOWED_ACTIONS` ten, so a property past this is a manager inventing its own, which
+ * nothing here would recognise anyway. */
+static Atom *read_atom_list(Window win, const char *name, unsigned long *count) {
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long items = 0, remaining = 0;
+    unsigned char *data = NULL;
+    *count = 0;
+    Atom property = XInternAtom(g_display, name, False);
+    if (XGetWindowProperty(g_display, win, property, 0, 64, False, XA_ATOM, &actual_type,
+                           &actual_format, &items, &remaining, &data) != Success) {
+        return NULL;
+    }
+    if (actual_type != XA_ATOM || actual_format != 32 || data == NULL) {
+        if (data != NULL) XFree(data);
+        return NULL;
+    }
+    *count = items;
+    return (Atom *)data;
+}
+
+/* Every atom of a property that this layer has a name for, as the code it gives it.
+ *
+ * **A number here and a meaning in `window.zm`**, which is `set_cursor_raw`'s arrangement and the
+ * same reasoning: the codes are a private protocol between this function and that file, and the
+ * vocabulary belongs where the application is. Both halves of the mapping live in one commit --
+ * `window.zm` switches on them with no default arm, so a code added here is a compile error there.
+ *
+ * **A list rather than a packed bitmask**, which it was first: the Ziman half then reads it with
+ * `contains` instead of division and remainders, and a property with something unrecognised in it
+ * simply contributes nothing. The codes are the *index* in these tables, so the order of the names
+ * below is the protocol. */
+static Value atoms_as_codes(Window win, const char *property, const char *const *names, int n) {
+    unsigned long count = 0;
+    Atom *list = read_atom_list(win, property, &count);
+    Type ok = type_array(type_scalar(TY_INT));
+    if (list == NULL) return window_ok(ok, value_int_array(NULL, 0));
+    int64_t found[64];
+    int at = 0;
+    for (unsigned long i = 0; i < count && at < 64; i++) {
+        for (int k = 0; k < n; k++) {
+            if (list[i] == XInternAtom(g_display, names[k], False)) {
+                found[at++] = (int64_t)k;
+                break;
+            }
+        }
+    }
+    XFree(list);
+    return window_ok(ok, value_int_array(found, at));
+}
+
+/* The order is the protocol: a code is an index into this table. */
+static const char *const STATE_NAMES[] = {
+    "_NET_WM_STATE_MAXIMIZED_HORZ", "_NET_WM_STATE_MAXIMIZED_VERT", "_NET_WM_STATE_FULLSCREEN",
+    "_NET_WM_STATE_HIDDEN"
+};
+
+static const char *const ACTION_NAMES[] = {
+    "_NET_WM_ACTION_MOVE", "_NET_WM_ACTION_RESIZE", "_NET_WM_ACTION_MINIMIZE",
+    "_NET_WM_ACTION_MAXIMIZE_HORZ", "_NET_WM_ACTION_MAXIMIZE_VERT",
+    "_NET_WM_ACTION_FULLSCREEN", "_NET_WM_ACTION_CLOSE"
+};
+
 #endif /* ZIMAN_X11 */
 
-/* window.open_raw(title, width, height) -> Result<int, string>: a mapped window, and the handle
- * everything else takes. */
+/* window.open_raw(title, app_id, width, height, decorated) -> Result<int, string>: a mapped window,
+ * and the handle everything else takes.
+ *
+ * **`app_id` is `WM_CLASS`, and until F361 nothing here set it at all.** That property is what a
+ * desktop shell matches a window against a `.desktop` file by -- for the name in GNOME's top bar,
+ * the icon in the dash, and whether a second window joins the first in the switcher -- so every
+ * window this library had opened was anonymous to the shell whatever its title said. An empty
+ * `app_id` leaves it unset, which is the old behaviour and what a test window wants.
+ *
+ * **Both halves of `WM_CLASS` are the same string**, deliberately. X gives it an instance name and
+ * a class name, which exist for the X resource database (`app.widget.resource`) that nothing in
+ * this library reads; what reaches a modern shell is the class. A library taking two would make
+ * every caller invent a distinction that only matters to a feature nobody uses. */
 static Value native_window_open_raw(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     Type ok = type_scalar(TY_INT);
@@ -867,8 +1001,8 @@ static Value native_window_open_raw(Value *args, int argc, int line, int col) {
     const char *failed = ensure_display();
     if (failed != NULL) return window_err(ok, failed);
 
-    int64_t width = args[1].as.i;
-    int64_t height = args[2].as.i;
+    int64_t width = args[2].as.i;
+    int64_t height = args[3].as.i;
     if (width < 1 || height < 1 || width > 16384 || height > 16384) {
         return window_err(ok, "a window's width and height must each be between 1 and 16384");
     }
@@ -901,6 +1035,23 @@ static Value native_window_open_raw(Value *args, int argc, int line, int col) {
     title[title_len] = '\0';
     XStoreName(g_display, win, title);
     free(title);
+
+    size_t app_len = args[1].as.str.len;
+    if (app_len > 0) {
+        char *app_id = ziman_xmalloc(app_len + 1);
+        memcpy(app_id, args[1].as.str.ptr, app_len);
+        app_id[app_len] = '\0';
+        XClassHint class_hint;
+        class_hint.res_name = app_id;
+        class_hint.res_class = app_id;
+        XSetClassHint(g_display, win, &class_hint);
+        free(app_id);
+    }
+
+    /* **Before the map, which is the whole reason this is an argument and not only a setter.** A
+     * window manager decides a window's frame when it first manages it; a window mapped decorated
+     * and then undecorated is a frame the user watches appear and vanish. */
+    if (!args[4].as.b) apply_decorated(win, 0);
 
     XMapWindow(g_display, win);
     XFlush(g_display);
@@ -1311,6 +1462,166 @@ static Value native_window_set_icon_raw(Value *args, int argc, int line, int col
 #endif
 }
 
+/* ---- the window's own frame -------------------------------------------------------------------
+ *
+ * **Six calls that together let an application draw its own title bar**, which on X11 is the only
+ * way to have one that is not the window manager's. No X11 protocol lets a client paint the
+ * manager's decoration -- not a colour, not a font, not a button -- so "restyle our title bar" does
+ * not exist as a request. What does exist is dropping the frame entirely and drawing the bar in the
+ * window's own pixels, which is what GTK, Chrome and VS Code all do, and what `lib/ui/chrome` does
+ * with these.
+ *
+ * **The gestures must be handed back to the window manager, not re-implemented.** A bar that moved
+ * its window with `XMoveWindow` would drag, and would also lose edge-tiling, snapping, the
+ * drag-to-another-monitor behaviour and the half-transparent preview the user's desktop draws --
+ * every one of which lives in the window manager and is reachable only by asking it.
+ * `_NET_WM_MOVERESIZE` is that ask: it says "the user has started a move/resize gesture with this
+ * button at this point", and mutter takes the grab from there. The same reasoning picks a client
+ * message over `XResizeWindow` for maximize: `_NET_WM_STATE` is a *state* the manager remembers, so
+ * un-maximizing restores the size the user had, which arithmetic on our side could not know.
+ *
+ * **Two of the six are reads, and they are not optional.** A bar that draws a maximize button
+ * without consulting `_NET_WM_ALLOWED_ACTIONS` draws a dead button under a tiling window manager,
+ * and one that does not read `_NET_WM_STATE` cannot know whether to show "maximize" or "restore"
+ * after the user double-clicked the manager's own edge-tile. Both are properties on our window that
+ * the manager maintains; asking is a round trip and the caller decides when it is worth one. */
+
+/* window.set_decorated_raw(handle, on) -> Result<unit, string> */
+static Value native_window_set_decorated_raw(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    Type ok = type_scalar(TY_UNIT);
+#ifndef ZIMAN_X11
+    (void)args;
+    return window_err(ok, "this build of ziman has no window backend (build with `make gui`)");
+#else
+    Slot *s = slot_of(args[0].as.i);
+    if (s == NULL) return window_err(ok, "no such window (already closed?)");
+    apply_decorated(s->win, args[1].as.b ? 1 : 0);
+    XFlush(g_display);
+    return window_ok(ok, value_unit());
+#endif
+}
+
+
+/* window.frame_gesture_raw(handle, edge) -> Result<unit, string>: hand a move or resize drag to the
+ * window manager.
+ *
+ * `edge` is `_NET_WM_MOVERESIZE`'s own numbering -- 0 top-left round to 7 left, 8 move, 11 cancel --
+ * passed through rather than translated, because `window.zm` names them and this is the one place
+ * the wire format is written.
+ *
+ * **Where the pointer is comes from the server, not from the caller.** The protocol wants root
+ * coordinates, and an application has window coordinates from the press it is reacting to; turning
+ * one into the other means `XTranslateCoordinates` through a parent that is the manager's frame,
+ * which is the trap `origin_raw` documents. `XQueryPointer` answers root coordinates directly and
+ * is the position the user's hand is actually at by the time this runs. */
+static Value native_window_frame_gesture_raw(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    Type ok = type_scalar(TY_UNIT);
+#ifndef ZIMAN_X11
+    (void)args;
+    return window_err(ok, "this build of ziman has no window backend (build with `make gui`)");
+#else
+    Slot *s = slot_of(args[0].as.i);
+    if (s == NULL) return window_err(ok, "no such window (already closed?)");
+    long edge = (long)args[1].as.i;
+
+    Window root = DefaultRootWindow(g_display), child = None;
+    int root_x = 0, root_y = 0, win_x = 0, win_y = 0;
+    unsigned int buttons = 0;
+    if (!XQueryPointer(g_display, s->win, &root, &child, &root_x, &root_y, &win_x, &win_y,
+                       &buttons)) {
+        return window_err(ok, "the pointer is not on this window's screen");
+    }
+    /* The manager is about to take a pointer grab of its own, and the spec asks a client to let go
+     * of any it holds first. This renderer never grabs -- it paints one image and hit-tests in
+     * Ziman -- so this releases nothing today and is here because the next thing that does grab
+     * would otherwise freeze every drag. */
+    XUngrabPointer(g_display, CurrentTime);
+    send_to_wm(s->win, "_NET_WM_MOVERESIZE", root_x, root_y, edge, 1 /* button 1 */,
+               1 /* a normal application asked, not a pager */);
+    return window_ok(ok, value_unit());
+#endif
+}
+
+/* window.set_maximized_raw(handle, on) -> Result<unit, string>: both axes, as one state change. */
+static Value native_window_set_maximized_raw(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    Type ok = type_scalar(TY_UNIT);
+#ifndef ZIMAN_X11
+    (void)args;
+    return window_err(ok, "this build of ziman has no window backend (build with `make gui`)");
+#else
+    Slot *s = slot_of(args[0].as.i);
+    if (s == NULL) return window_err(ok, "no such window (already closed?)");
+    /* Two atoms in one message rather than two messages, which is what the property's two extra
+     * fields are for: a manager that saw them one at a time would maximize horizontally, lay the
+     * window out, and then maximize vertically and lay it out again. */
+    send_to_wm(s->win, "_NET_WM_STATE", args[1].as.b ? 1 /* add */ : 0 /* remove */,
+               (long)XInternAtom(g_display, "_NET_WM_STATE_MAXIMIZED_HORZ", False),
+               (long)XInternAtom(g_display, "_NET_WM_STATE_MAXIMIZED_VERT", False), 1, 0);
+    return window_ok(ok, value_unit());
+#endif
+}
+
+/* window.minimize_raw(handle) -> Result<unit, string>.
+ *
+ * `XIconifyWindow` rather than a `_NET_WM_STATE_HIDDEN` message, which is the one of these four
+ * that is *not* a client message: minimizing is ICCCM's `WM_CHANGE_STATE`, which predates the
+ * freedesktop states, and `_NET_WM_STATE_HIDDEN` is documented as a state a manager sets and a
+ * client may not. Xlib's function sends the right thing. */
+static Value native_window_minimize_raw(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    Type ok = type_scalar(TY_UNIT);
+#ifndef ZIMAN_X11
+    (void)args;
+    return window_err(ok, "this build of ziman has no window backend (build with `make gui`)");
+#else
+    Slot *s = slot_of(args[0].as.i);
+    if (s == NULL) return window_err(ok, "no such window (already closed?)");
+    XIconifyWindow(g_display, s->win, DefaultScreen(g_display));
+    XFlush(g_display);
+    return window_ok(ok, value_unit());
+#endif
+}
+
+/* window.frame_state_raw(handle) -> Result<[int], string>: the codes of `_NET_WM_STATE` this layer
+ * names, from the property the window manager maintains on our own window. */
+static Value native_window_frame_state_raw(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    Type ok = type_array(type_scalar(TY_INT));
+#ifndef ZIMAN_X11
+    (void)args;
+    return window_err(ok, "this build of ziman has no window backend (build with `make gui`)");
+#else
+    Slot *s = slot_of(args[0].as.i);
+    if (s == NULL) return window_err(ok, "no such window (already closed?)");
+    return atoms_as_codes(s->win, "_NET_WM_STATE", STATE_NAMES,
+                          (int)(sizeof STATE_NAMES / sizeof STATE_NAMES[0]));
+#endif
+}
+
+/* window.frame_actions_raw(handle) -> Result<[int], string>: the codes of
+ * `_NET_WM_ALLOWED_ACTIONS`.
+ *
+ * **An absent property answers an empty list, and `window.zm` reads that as "the manager does not
+ * say".** It is not the same as "nothing is allowed": the property is optional, and a manager that
+ * omits it allows whatever it allows. A bar that read an empty list as a set of noes would draw
+ * every button dead on such a desktop. */
+static Value native_window_frame_actions_raw(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    Type ok = type_array(type_scalar(TY_INT));
+#ifndef ZIMAN_X11
+    (void)args;
+    return window_err(ok, "this build of ziman has no window backend (build with `make gui`)");
+#else
+    Slot *s = slot_of(args[0].as.i);
+    if (s == NULL) return window_err(ok, "no such window (already closed?)");
+    return atoms_as_codes(s->win, "_NET_WM_ALLOWED_ACTIONS", ACTION_NAMES,
+                          (int)(sizeof ACTION_NAMES / sizeof ACTION_NAMES[0]));
+#endif
+}
+
 /* window.close_raw(handle): unmaps and forgets. Not a Result -- closing something already closed is
  * what an unwinding `with_window` does on a path that already failed, and failing there would
  * replace the real error with this one. */
@@ -1635,6 +1946,12 @@ void native_window_register(void) {
     native_register("window::origin_raw", native_window_origin_raw);
     native_register("window::set_icon_raw", native_window_set_icon_raw);
     native_register("window::set_cursor_raw", native_window_set_cursor_raw);
+    native_register("window::set_decorated_raw", native_window_set_decorated_raw);
+    native_register("window::frame_gesture_raw", native_window_frame_gesture_raw);
+    native_register("window::set_maximized_raw", native_window_set_maximized_raw);
+    native_register("window::minimize_raw", native_window_minimize_raw);
+    native_register("window::frame_state_raw", native_window_frame_state_raw);
+    native_register("window::frame_actions_raw", native_window_frame_actions_raw);
     native_register("window::close_raw", native_window_close_raw);
     native_register("window::display_scale_raw", native_window_display_scale_raw);
     native_register("window::color_scheme_raw", native_window_color_scheme_raw);

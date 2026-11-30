@@ -33,7 +33,7 @@ command -v xprop >/dev/null || skip "no xprop"
 command -v import >/dev/null || skip "no ImageMagick import"
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"; for p in ${pid:-} ${bytes_pid:-} ${region_pid:-} ${regions_pid:-} ${repaint_pid:-}; do kill "$p" 2>/dev/null; done' EXIT
+trap 'rm -rf "$work"; for p in ${pid:-} ${bytes_pid:-} ${region_pid:-} ${regions_pid:-} ${repaint_pid:-} ${frame_pid:-}; do kill "$p" 2>/dev/null; done' EXIT
 
 "$BIN" "$PROGRAM" > "$work/out.txt" 2>&1 &
 pid=$!
@@ -386,6 +386,111 @@ else
 fi
 kill "$repaint_pid" 2>/dev/null
 repaint_pid=""
+
+# --- the window's own frame, which only a window manager can confirm (F361)
+#
+# `tests/stdlib/window_test.zm` covers what the manager's answers *mean*; this covers that the four
+# asks reach it at all. None of them can be checked any other way: there is no reply to a
+# `_MOTIF_WM_HINTS` property or a `_NET_WM_STATE` client message, only a window that behaves
+# differently afterwards.
+#
+# **The control window is the whole design.** A lone undecorated window reports
+# `_NET_FRAME_EXTENTS` absent, which proves nothing -- a manager may not have set it yet, or ever.
+# Two windows in one program, one hinted and one plain, and the comparison is decisive.
+#
+# **The properties have to be read while the windows are up**, so this is a handshake rather than a
+# sleep: the program prints `frame-up`, waits for the file below to appear, and only then runs the
+# state changes. A closed window has no properties at all, so reading them afterwards would pass
+# for the wrong reason.
+handshake="$work/frame-read"
+"$BIN" tests/integration/window/frame.zm -- "$handshake" > "$work/frame.txt" 2>&1 &
+frame_pid=$!
+frame_up=0
+for _ in $(seq 1 150); do
+    if grep -q '^frame-up' "$work/frame.txt" 2>/dev/null; then frame_up=1; break; fi
+    grep -q '^frame-failed' "$work/frame.txt" 2>/dev/null && break
+    sleep 0.1
+done
+if [ "$frame_up" -eq 0 ]; then
+    echo "FAIL window_frame (no two windows: $(head -3 "$work/frame.txt" | tr '\n' ' '))"
+    fail=1
+    kill "$frame_pid" 2>/dev/null
+    frame_pid=""
+else
+    # `window.id` answers the number the server uses; `xprop` wants it in hex.
+    control_hex="$(printf '0x%x' "$(awk '/^control-id /{print $2}' "$work/frame.txt")")"
+    subject_hex="$(printf '0x%x' "$(awk '/^subject-id /{print $2}' "$work/frame.txt")")"
+
+    # The decisive pair. The numbers are not asserted -- a frame is 37 pixels at 1x and 74 at 2x,
+    # and a different desktop draws a different one -- so what is asserted is that the plain window
+    # has extents and the undecorated one has none.
+    if xprop -id "$control_hex" _NET_FRAME_EXTENTS 2>/dev/null | grep -q '_NET_FRAME_EXTENTS(CARDINAL)'; then
+        if xprop -id "$subject_hex" _NET_FRAME_EXTENTS 2>/dev/null | grep -q 'not found'; then
+            echo "PASS window_frame_undecorated"
+        else
+            echo "FAIL window_frame_undecorated (_MOTIF_WM_HINTS did not drop the frame: $(xprop -id "$subject_hex" _NET_FRAME_EXTENTS 2>&1))"
+            fail=1
+        fi
+    else
+        # Not a failure of the code under test: a window manager that frames nothing -- or none at
+        # all -- makes the comparison empty rather than negative.
+        echo "SKIP window_frame_undecorated (this desktop gives a plain window no frame either)"
+    fi
+
+    # `WM_CLASS` was never set by this library until F361, so the control window -- which asks for
+    # no `app_id` -- is the before picture, and it has to stay the before picture: an `app_id` that
+    # defaulted to the title would make every window claim a class it did not choose.
+    if xprop -id "$subject_hex" WM_CLASS 2>/dev/null | grep -q '"ziman-frame-test", "ziman-frame-test"'; then
+        if xprop -id "$control_hex" WM_CLASS 2>/dev/null | grep -q 'not found'; then
+            echo "PASS window_frame_app_id"
+        else
+            echo "FAIL window_frame_app_id (a window that asked for no app_id got one: $(xprop -id "$control_hex" WM_CLASS 2>&1))"
+            fail=1
+        fi
+    else
+        echo "FAIL window_frame_app_id (WM_CLASS is not the app_id that was asked for: $(xprop -id "$subject_hex" WM_CLASS 2>&1))"
+        fail=1
+    fi
+
+    : > "$handshake"
+    frame_done=0
+    for _ in $(seq 1 150); do
+        if grep -q '^frame-done' "$work/frame.txt" 2>/dev/null; then frame_done=1; break; fi
+        sleep 0.1
+    done
+    wait "$frame_pid" 2>/dev/null
+    frame_pid=""
+    if [ "$frame_done" -eq 0 ]; then
+        echo "FAIL window_frame_states (the program did not finish: $(tail -3 "$work/frame.txt" | tr '\n' ' '))"
+        fail=1
+    else
+        # The three state changes, each read back through `window.state`. A client message that
+        # never reached the manager leaves the state as it was, which is exactly what these
+        # distinguish.
+        for want in "maximized maximized=true:window_frame_maximize" \
+                    "restored maximized=false:window_frame_restore" \
+                    "minimized maximized=false fullscreen=false hidden=true:window_frame_minimize"; do
+            line="${want%%:*}"
+            name="${want##*:}"
+            if grep -q "^$line" "$work/frame.txt"; then
+                echo "PASS $name"
+            else
+                echo "FAIL $name (expected '$line': $(grep "^${line%% *}" "$work/frame.txt"))"
+                fail=1
+            fi
+        done
+
+        # **An empty allowed-actions list is read as "the manager did not say", not as a set of
+        # noes**, which is pinned in the pure tests -- so what is checked here is the other half:
+        # that a focused, undecorated window on a real desktop *does* get a list, because if this
+        # desktop published nothing the pure test would be the only thing holding the fallback up.
+        if grep -q '^allowed stated=true' "$work/frame.txt"; then
+            echo "PASS window_frame_actions"
+        else
+            echo "SKIP window_frame_actions (this desktop publishes no _NET_WM_ALLOWED_ACTIONS)"
+        fi
+    fi
+fi
 
 # --- input, which is the half no Ziman code can reach
 #
