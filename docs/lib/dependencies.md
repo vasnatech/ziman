@@ -130,6 +130,7 @@ flowchart LR
     chrome --> controls
     chrome --> geom
     chrome --> math
+    chrome --> paint
     chrome --> shape
     chrome --> widget
     chrome --> window
@@ -457,7 +458,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `bits` | - | `image` |
 | `charset` | - | `codec`, `csv`, `font`, `fs`, `ini`, `io`, `json`, `ndjson`, `pdf`, `properties`, `terminal`, `toml`, `truetype`, `url`, `window`, `xml`, `yaml` |
 | `chart` | `geom`, `math`, `paint`, `scene`, `shape` | `controls` |
-| `chrome` | `controls`, `geom`, `math`, `shape`, `widget`, `window` | - |
+| `chrome` | `controls`, `geom`, `math`, `paint`, `shape`, `widget`, `window` | - |
 | `client` | `clock`, `compress`, `encoding`, `http`, `io`, `locale`, `mime`, `net`, `number`, `os`, `time` | - |
 | `clock` | - | `client`, `datasource`, `jwt`, `log`, `os`, `rest`, `schedule`, `server`, `time`, `uuid` |
 | `codec` | `charset`, `csv`, `json`, `mime`, `ndjson`, `toml`, `xml`, `yaml` | `paging`, `rest`, `server` |
@@ -512,7 +513,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `os` | `clock` | `client`, `fs`, `icons`, `log`, `metrics`, `migrate`, `process`, `properties`, `server`, `zone` |
 | `otp` | `crypto`, `encoding`, `random` | - |
 | `paging` | `codec`, `json`, `mime` | - |
-| `paint` | `geom`, `locale`, `math` | `chart`, `controls`, `image`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `theme`, `widget` |
+| `paint` | `geom`, `locale`, `math` | `chart`, `chrome`, `controls`, `image`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `theme`, `widget` |
 | `pdf` | `charset`, `font`, `geom`, `image`, `paint`, `pdfobj`, `scene`, `shape`, `truetype` | - |
 | `pdfobj` | `compress` | `pdf` |
 | `pg` | `crypto`, `db`, `encoding`, `locale`, `net`, `number`, `random` | - |

@@ -47,6 +47,16 @@ pub struct Bar {
     // that is not allowed is drawn disabled rather than left out, so the bar does not change width
     // when the window moves to another workspace.
     allowed: window.Actions
+    // Which of the bar's own controls the pointer is on, or `""` for none.
+    //
+    // **The bar keeps its own hover rather than borrowing the window's.** This was the application's
+    // `Frame.hovered` at first, and the bar never lit up: a frame's hover is whatever the *showing
+    // screen* tracks, and no screen has ever heard of a title bar, so the name was never one of
+    // these and the window's move-skip went on discarding every frame. Measured: hovering a window
+    // control painted **zero frames** and changed **zero pixels**. It is the same mistake
+    // `controls.tip_words` was in, and the fix is the same -- the thing that owns the control owns
+    // the fact about it.
+    hovered: string
     // When the drag area was last pressed, on the clock the application hands `pressing`.
     //
     // **This is what makes a double click possible at all**, and the reason it is a *time* and not
@@ -156,6 +166,40 @@ button the window manager forbids asks for nothing, and so does a press on a con
 nothing to do with the bar -- but the first one has been *consumed* and must not then be offered
 to the window's content, and the second must. A disabled control that still let the press through
 to whatever is behind it is the defect this prevents.
+
+### `control_at`
+
+```
+pub fn control_at(laid: widget.Laid, at: geom.Point) -> string
+```
+
+The bar's own control under a point, or `""` for none of them.
+
+**One walk, in one place.** An application has the laid tree and the point and could do this
+itself, but then the knowledge that the deepest owned name wins -- a button inside the drag area
+is both -- would live at every call site instead of here.
+
+### `BarMove`
+
+```
+pub struct BarMove {
+    bar: Bar
+    changed: bool
+}
+```
+
+Where the pointer is now, named by `control_at`, and **whether a pixel changed**.
+
+**Two answers, for the reason `frame.Ticked` carries two.** A move that leaves the pointer on the
+same control changes nothing, and a window that redrew for it would redraw for every pixel the
+mouse crosses; a move onto or off a window control changes its face and must be drawn. Only the
+caller knows how to redraw, and only this knows whether there is any point.
+
+### `moving`
+
+```
+pub fn moving(b: Bar, name: string) -> BarMove
+```
 
 ### `Gesture`
 

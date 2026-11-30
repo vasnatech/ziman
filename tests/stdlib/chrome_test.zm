@@ -350,3 +350,155 @@ fn a_window_control_is_as_tall_as_the_bar() {
     test.assert_eq(box_of(l, close_name).height, box_of(l, drag_name).height)
     test.assert_eq(box_of(l, minimize_name).height, box_of(l, drag_name).height)
 }
+
+// ---- the window controls are flat (asked for 2026-11-30)
+
+// The surface of the first group under a named control: what the button actually paints.
+fn surface_under(l: widget.Laid, name: string) -> Option<widget.Surface> {
+    return switch widget.node_named(l, name) {
+        Some(node) { first_surface(node) }
+        None { Option<widget.Surface>.None }
+    }
+}
+
+fn first_surface(l: widget.Laid) -> Option<widget.Surface> {
+    if Group(stack) = l.widget {
+        return Option<widget.Surface>.Some(stack.surface)
+    }
+    for kid in l.children {
+        if Some(found) = first_surface(kid) {
+            return Option<widget.Surface>.Some(found)
+        }
+    }
+    return Option<widget.Surface>.None
+}
+
+fn has_border(l: widget.Laid, name: string) -> bool {
+    return switch surface_under(l, name) {
+        Some(s) { switch s.border { Some(_) { true } None { false } } }
+        None { false }
+    }
+}
+
+fn face_alpha(l: widget.Laid, name: string) -> float {
+    return switch surface_under(l, name) {
+        Some(s) {
+            switch s.fill {
+                Some(p) {
+                    switch p {
+                        Solid(c) { c.alpha }
+                        LinearGradient(_) { 1.0 }
+                        RadialGradient(_) { 1.0 }
+                        Pattern(_) { 1.0 }
+                    }
+                }
+                None { 0.0 }
+            }
+        }
+        None { -1.0 }
+    }
+}
+
+// **The hover goes on the BAR, not on the frame.** A frame's hover is whatever the showing screen
+// tracks, and no screen tracks a title bar -- which is why `Bar` keeps its own and why the window
+// drew no frame at all for a pointer crossing its close button.
+fn laid_bar_hovering(b: chrome.Bar, width: float, hovering: string) -> widget.Laid {
+    return laid_bar(chrome.moving(b, hovering).bar, width)
+}
+
+fn laid_bar_in(style: controls.Style, hovering: string) -> widget.Laid {
+    val f = controls.frame_of(style, metrics())
+    val b = chrome.moving(chrome.bar_of("Untitled"), hovering).bar
+    val bar = chrome.bar_widget(b, f)
+    val tall = widget.measure(bar, metrics()).height
+    return widget.layout(bar, geom.rect_of(0.0, 0.0, 800.0, tall), metrics())
+}
+
+// **A window control has no box around it, in any state.** Three outlined rectangles in the corner
+// of a window read as a toolbar rather than as a title bar, which is what this looked like before
+// it was asked for.
+//
+// **Held against `theme.modern`, not `theme.plain`, and that is the whole test.** Plain's buttons
+// have no border to begin with, so this passed with the flattening removed -- a test that cannot
+// fail. Modern borders its buttons at rest *and* hovered, so it is the look that can tell whether
+// anything was taken off.
+#[test]
+fn a_window_control_is_never_bordered() {
+    test.assert_eq(has_border(laid_bar_in(theme.modern(), ""), close_name), false)
+    test.assert_eq(has_border(laid_bar_in(theme.modern(), ""), maximize_name), false)
+    test.assert_eq(has_border(laid_bar_in(theme.modern(), ""), minimize_name), false)
+    test.assert_eq(has_border(laid_bar_in(theme.modern(), close_name), close_name), false)
+    test.assert_eq(has_border(laid_bar_in(theme.plain(), ""), close_name), false)
+}
+
+// And the flattening is the look's own in a second look: modern hovers however modern says, which
+// is the claim `flat` makes by deriving from `states` rather than naming a colour.
+#[test]
+fn a_second_look_flattens_to_its_own_hover() {
+    test.assert_eq(face_alpha(laid_bar_in(theme.modern(), ""), close_name), 0.0)
+    test.assert_eq(face_alpha(laid_bar_in(theme.modern(), close_name), close_name) > 0.0, true)
+}
+
+// **Nothing behind it at rest, and the look's own face under the pointer.** The second half is what
+// makes this theme-aware rather than a colour chosen in `chrome.zm`: the fill a hovered control
+// gets here is whatever `states.hovered.face` is, so a dark look hovers dark.
+#[test]
+fn a_window_control_is_flat_until_the_pointer_is_on_it() {
+    val resting = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    test.assert_eq(face_alpha(resting, close_name), 0.0)
+    val hovered = laid_bar_hovering(chrome.bar_of("Untitled"), 800.0, close_name)
+    test.assert_eq(face_alpha(hovered, close_name) > 0.0, true)
+    // And only the one under the pointer: a hover that painted all three would be worse than none.
+    test.assert_eq(face_alpha(hovered, minimize_name), 0.0)
+}
+
+// A control the window manager forbids is flat too, because nothing is pointing at it -- it would
+// otherwise be the one button in the bar wearing a box. Its ink is still the look's disabled ink,
+// which is what keeps it readable as disabled once the face is gone.
+#[test]
+fn a_forbidden_control_is_flat_as_well() {
+    val b = with chrome.bar_of("Untitled") { allowed: window.actions_of([0, 6]) }
+    val l = laid_bar(b, 800.0)
+    test.assert_eq(face_alpha(l, minimize_name), 0.0)
+    test.assert_eq(has_border(l, minimize_name), false)
+}
+
+// **The bar itself keeps the look's panel.** Flattening is for the three controls and must not
+// reach the bar, or the title would sit on whatever is behind the window.
+#[test]
+fn flattening_does_not_reach_the_bar_itself() {
+    val l = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    test.assert_eq(face_alpha(l, drag_name) > 0.0, true)
+}
+
+// **A move that stays on the same control changes nothing, and the caller is told so.** A window
+// that redrew for every pointer position would redraw sixty times a second for a hand resting on a
+// button; one that redrew for none of them would never light a control up. Both answers come back
+// together, which is the shape `frame.Ticked` settled on for the same reason.
+#[test]
+fn a_move_reports_whether_anything_changed() {
+    val b = chrome.bar_of("Untitled")
+    val onto = chrome.moving(b, close_name)
+    test.assert_eq(onto.changed, true)
+    test.assert_eq(onto.bar.hovered, close_name)
+    val again = chrome.moving(onto.bar, close_name)
+    test.assert_eq(again.changed, false)
+    val away = chrome.moving(onto.bar, "")
+    test.assert_eq(away.changed, true)
+    test.assert_eq(away.bar.hovered, "")
+}
+
+// **The deepest owned name wins**, because a button inside the drag area is both: a point on the
+// close button is in the bar as well, and answering the bar would make the three controls
+// unpressable.
+#[test]
+fn the_control_under_a_point_is_the_innermost_one() {
+    val l = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    val on_close = box_of(l, close_name)
+    val middle = geom.point_of(on_close.x + on_close.width / 2.0, on_close.y + on_close.height / 2.0)
+    test.assert_eq(chrome.control_at(l, middle), close_name)
+    // And a point on the bar away from every button is the drag area.
+    test.assert_eq(chrome.control_at(l, geom.point_of(400.0, 5.0)), drag_name)
+    // A point off the bar is nothing of the bar's.
+    test.assert_eq(chrome.control_at(l, geom.point_of(400.0, -5.0)), "")
+}

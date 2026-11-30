@@ -27,6 +27,7 @@
 use controls
 use geom
 use math
+use paint
 use shape
 use widget
 use window
@@ -49,6 +50,16 @@ pub struct Bar {
     // that is not allowed is drawn disabled rather than left out, so the bar does not change width
     // when the window moves to another workspace.
     allowed: window.Actions
+    // Which of the bar's own controls the pointer is on, or `""` for none.
+    //
+    // **The bar keeps its own hover rather than borrowing the window's.** This was the application's
+    // `Frame.hovered` at first, and the bar never lit up: a frame's hover is whatever the *showing
+    // screen* tracks, and no screen has ever heard of a title bar, so the name was never one of
+    // these and the window's move-skip went on discarding every frame. Measured: hovering a window
+    // control painted **zero frames** and changed **zero pixels**. It is the same mistake
+    // `controls.tip_words` was in, and the fix is the same -- the thing that owns the control owns
+    // the fact about it.
+    hovered: string
     // When the drag area was last pressed, on the clock the application hands `pressing`.
     //
     // **This is what makes a double click possible at all**, and the reason it is a *time* and not
@@ -100,6 +111,7 @@ pub fn bar_of(title: string) -> Bar {
         icon: Option<widget.Icon>.None,
         maximized: false,
         allowed: window.actions_of([]),
+        hovered: "",
         pressed_at: 0
     }
 }
@@ -114,6 +126,39 @@ pub fn bar_of(title: string) -> Bar {
 pub fn owns(name: string) -> bool {
     return name == drag_name || name == minimize_name ||
         name == maximize_name || name == close_name
+}
+
+// The bar's own control under a point, or `""` for none of them.
+//
+// **One walk, in one place.** An application has the laid tree and the point and could do this
+// itself, but then the knowledge that the deepest owned name wins -- a button inside the drag area
+// is both -- would live at every call site instead of here.
+pub fn control_at(laid: widget.Laid, at: geom.Point) -> string {
+    var found = ""
+    for node in widget.chain_at(laid, at) {
+        if owns(node.name) {
+            found = node.name
+        }
+    }
+    return found
+}
+
+// Where the pointer is now, named by `control_at`, and **whether a pixel changed**.
+//
+// **Two answers, for the reason `frame.Ticked` carries two.** A move that leaves the pointer on the
+// same control changes nothing, and a window that redrew for it would redraw for every pixel the
+// mouse crosses; a move onto or off a window control changes its face and must be drawn. Only the
+// caller knows how to redraw, and only this knows whether there is any point.
+pub struct BarMove {
+    bar: Bar
+    changed: bool
+}
+
+pub fn moving(b: Bar, name: string) -> BarMove {
+    if name == b.hovered {
+        return BarMove { bar: b, changed: false }
+    }
+    return BarMove { bar: with b { hovered: name }, changed: true }
 }
 
 // What a press on the bar, or on the window's edge, is asking for.
@@ -381,6 +426,47 @@ fn close_path() -> shape.Path {
     )
 }
 
+// The look the window controls are drawn in: this one, with the surfaces taken off.
+//
+// **A window control is flat until the pointer is on it**, which is what every desktop does and
+// what a bar full of boxed buttons gets wrong: three outlined rectangles in the corner read as a
+// toolbar rather than as a title bar.
+//
+// **Derived from the look rather than written here, which is the whole point of doing it this
+// way.** "Flat" must not mean "a colour this file chose": the hover is the look's own
+// `states.hovered.face`, so a dark look hovers dark, a high-contrast one hovers hard, and a look
+// nobody has written yet hovers however it says. What this removes is the **border in every
+// state** and the **face at rest**; nothing is invented and no number is added.
+fn flat(f: controls.Frame) -> controls.Frame {
+    val rows = f.style.states
+    return with f {
+        style: with f.style {
+            states: with rows {
+                rest: bare(rows.rest),
+                hovered: unbordered(rows.hovered),
+                pressed: unbordered(rows.pressed),
+                // Disabled is bare and not merely unbordered, because a window control the manager
+                // forbids is still at rest: nothing is pointing at it, so a face would be the one
+                // button in the bar wearing a box.
+                disabled: bare(rows.disabled),
+                selected: unbordered(rows.selected)
+            }
+        }
+    }
+}
+
+fn unbordered(p: controls.Parts) -> controls.Parts {
+    return with p { border: Option<widget.Border>.None }
+}
+
+// No face and no border: the control is its mark and nothing else.
+//
+// **The ink is left exactly as the look set it**, which is what keeps a disabled control readable
+// as disabled once its face is gone -- the greying was never only in the fill.
+fn bare(p: controls.Parts) -> controls.Parts {
+    return with unbordered(p) { face: paint.Paint.Solid(paint.transparent()) }
+}
+
 // The three window controls, as buttons.
 //
 // **Real `controls.Button`s and not drawings that look like buttons**, which is what makes the bar
@@ -431,10 +517,16 @@ pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget {
         ))
     }
 
+    // **The window controls are drawn in the flattened look and everything else in the real one.**
+    // The bar's own fill and the title's ink are the look's; only the three buttons lose their
+    // boxes.
+    // **The bar's own hover, not the window's.** See `Bar.hovered`: a frame's hover is whatever the
+    // showing screen tracks, and no screen tracks a title bar.
+    val quiet = with flat(f) { hovered: b.hovered }
     val controls_row = mutable_array_new<widget.Widget>()
     prelude.push(controls_row, controls.button_widget(
         control_button(minimize_name, "Minimize", minimize_path(), b.allowed.minimize),
-        f
+        quiet
     ))
     prelude.push(controls_row, controls.button_widget(
         control_button(
@@ -443,11 +535,11 @@ pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget {
             if b.maximized { restore_path() } else { maximize_path() },
             b.allowed.maximize
         ),
-        f
+        quiet
     ))
     prelude.push(controls_row, controls.button_widget(
         control_button(close_name, "Close", close_path(), b.allowed.close),
-        f
+        quiet
     ))
 
     // The title is a `Label` in the label face, centred, and **elided rather than wrapped**: a bar

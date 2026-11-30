@@ -524,6 +524,16 @@ pub struct Bar {
     // that is not allowed is drawn disabled rather than left out, so the bar does not change width
     // when the window moves to another workspace.
     allowed: window.Actions
+    // Which of the bar's own controls the pointer is on, or `""` for none.
+    //
+    // **The bar keeps its own hover rather than borrowing the window's.** This was the application's
+    // `Frame.hovered` at first, and the bar never lit up: a frame's hover is whatever the *showing
+    // screen* tracks, and no screen has ever heard of a title bar, so the name was never one of
+    // these and the window's move-skip went on discarding every frame. Measured: hovering a window
+    // control painted **zero frames** and changed **zero pixels**. It is the same mistake
+    // `controls.tip_words` was in, and the fix is the same -- the thing that owns the control owns
+    // the fact about it.
+    hovered: string
     // When the drag area was last pressed, on the clock the application hands `pressing`.
     //
     // **This is what makes a double click possible at all**, and the reason it is a *time* and not
@@ -551,6 +561,15 @@ pub val title_name = "chrome-title"
 pub fn bar_of(title: string) -> Bar
 
 pub fn owns(name: string) -> bool
+
+pub fn control_at(laid: widget.Laid, at: geom.Point) -> string
+
+pub struct BarMove {
+    bar: Bar
+    changed: bool
+}
+
+pub fn moving(b: Bar, name: string) -> BarMove
 
 pub enum Gesture {
     // Drag the window. Handed straight to the window manager, which takes the grab from there.
