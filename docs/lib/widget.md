@@ -1351,6 +1351,16 @@ pub enum Cursor {
     ResizeAcross
     // Over something that resizes up and down: a row boundary, a flat divider.
     ResizeDown
+    // Over a corner that resizes both ways at once: the top-left and bottom-right corners of a
+    // window the application draws its own frame for.
+    //
+    // **The two diagonals are two shapes and not one**, which is the whole reason there are two
+    // entries here: a pointer over a bottom-right corner must lean the way the corner does, and one
+    // arrow serving both would be wrong half the time. The four *sides* reuse `ResizeAcross` and
+    // `ResizeDown`, because a left edge and a column boundary resize in exactly the same direction.
+    ResizeDownRight
+    // Over a corner that resizes the other way: top-right and bottom-left.
+    ResizeDownLeft
     // Over text that can be selected.
     Text
     // Over something that will be followed.

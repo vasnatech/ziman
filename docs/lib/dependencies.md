@@ -101,6 +101,7 @@ flowchart LR
     subgraph group_ui["user interface"]
         a11y["ui.a11y"]
         atspi["ui.atspi"]
+        chrome["ui.chrome"]
         controls["ui.controls"]
         desktop["ui.desktop"]
         edit["ui.edit"]
@@ -126,6 +127,12 @@ flowchart LR
     chart --> paint
     chart --> scene
     chart --> shape
+    chrome --> controls
+    chrome --> geom
+    chrome --> math
+    chrome --> shape
+    chrome --> widget
+    chrome --> window
     client --> clock
     client --> compress
     client --> encoding
@@ -438,7 +445,7 @@ otherwise: everything on a layer depends only on lower layers.
 | 5 | `batch`, `client`, `derive_entity`, `derive_json`, `derive_ord`, `derive_properties`, `derive_routes`, `derive_row`, `derive_validate`, `derive_xml`, `eql`, `icons`, `layout`, `memdb`, `migrate`, `pdf`, `raster`, `schedule`, `toml`, `widget` |
 | 6 | `a11y`, `codec`, `derive_repository`, `focus` |
 | 7 | `atspi`, `controls`, `paging`, `server` |
-| 8 | `desktop`, `navigate`, `rest`, `theme` |
+| 8 | `chrome`, `desktop`, `navigate`, `rest`, `theme` |
 
 ## Each module
 
@@ -450,11 +457,12 @@ otherwise: everything on a layer depends only on lower layers.
 | `bits` | - | `image` |
 | `charset` | - | `codec`, `csv`, `font`, `fs`, `ini`, `io`, `json`, `ndjson`, `pdf`, `properties`, `terminal`, `toml`, `truetype`, `url`, `window`, `xml`, `yaml` |
 | `chart` | `geom`, `math`, `paint`, `scene`, `shape` | `controls` |
+| `chrome` | `controls`, `geom`, `math`, `shape`, `widget`, `window` | - |
 | `client` | `clock`, `compress`, `encoding`, `http`, `io`, `locale`, `mime`, `net`, `number`, `os`, `time` | - |
 | `clock` | - | `client`, `datasource`, `jwt`, `log`, `os`, `rest`, `schedule`, `server`, `time`, `uuid` |
 | `codec` | `charset`, `csv`, `json`, `mime`, `ndjson`, `toml`, `xml`, `yaml` | `paging`, `rest`, `server` |
 | `compress` | - | `client`, `image`, `pdfobj`, `server` |
-| `controls` | `a11y`, `chart`, `edit`, `focus`, `geom`, `locale`, `math`, `number`, `paint`, `scene`, `shape`, `time`, `widget` | `desktop`, `navigate`, `theme` |
+| `controls` | `a11y`, `chart`, `edit`, `focus`, `geom`, `locale`, `math`, `number`, `paint`, `scene`, `shape`, `time`, `widget` | `chrome`, `desktop`, `navigate`, `theme` |
 | `crypto` | `encoding`, `random` | `jwt`, `migrate`, `mysql`, `otp`, `pg` |
 | `csv` | `charset`, `fs`, `io`, `json`, `number` | `codec` |
 | `datasource` | `clock`, `db` | `batch`, `eql`, `migrate` |
@@ -477,7 +485,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `focus` | `geom`, `widget` | `controls`, `navigate` |
 | `font` | `charset`, `truetype` | `layout`, `pdf`, `raster`, `widget` |
 | `fs` | `charset`, `io`, `os` | `csv`, `http`, `icons`, `log`, `migrate`, `process`, `properties`, `server`, `sql`, `zone` |
-| `geom` | `math` | `a11y`, `chart`, `controls`, `desktop`, `focus`, `layout`, `paint`, `pdf`, `raster`, `scene`, `shape`, `stroker`, `svg`, `theme`, `truetype`, `widget` |
+| `geom` | `math` | `a11y`, `chart`, `chrome`, `controls`, `desktop`, `focus`, `layout`, `paint`, `pdf`, `raster`, `scene`, `shape`, `stroker`, `svg`, `theme`, `truetype`, `widget` |
 | `http` | `fs`, `io`, `locale`, `mime`, `number`, `random`, `url` | `client`, `rest`, `server` |
 | `ibus` | `window` | - |
 | `icons` | `fs`, `ini`, `math`, `os`, `shape`, `svg` | - |
@@ -490,7 +498,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `locale` | - | `client`, `controls`, `encoding`, `eql`, `http`, `ini`, `log`, `memdb`, `mime`, `number`, `paint`, `pg`, `properties`, `schedule`, `server`, `sql`, `svg`, `time`, `toml`, `url`, `xml`, `yaml` |
 | `log` | `clock`, `fs`, `json`, `locale`, `number`, `os` | - |
 | `markdown` | `math` | - |
-| `math` | - | `chart`, `controls`, `geom`, `icons`, `image`, `json`, `markdown`, `paint`, `properties`, `raster`, `shape`, `stroker`, `svg`, `theme` |
+| `math` | - | `chart`, `chrome`, `controls`, `geom`, `icons`, `image`, `json`, `markdown`, `paint`, `properties`, `raster`, `shape`, `stroker`, `svg`, `theme` |
 | `memdb` | `db`, `locale`, `sql` | - |
 | `meta` | - | `derive_entity`, `derive_json`, `derive_ord`, `derive_properties`, `derive_reflect`, `derive_repository`, `derive_routes`, `derive_row`, `derive_validate`, `derive_xml` |
 | `metrics` | `os` | `rest`, `server` |
@@ -517,7 +525,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `scene` | `geom`, `paint`, `shape` | `chart`, `controls`, `desktop`, `layout`, `pdf`, `raster`, `widget` |
 | `schedule` | `clock`, `locale`, `time` | - |
 | `server` | `clock`, `codec`, `compress`, `fs`, `http`, `io`, `json`, `locale`, `metrics`, `mime`, `net`, `number`, `os`, `uuid` | `rest` |
-| `shape` | `geom`, `math` | `chart`, `controls`, `icons`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `truetype`, `widget` |
+| `shape` | `geom`, `math` | `chart`, `chrome`, `controls`, `icons`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `truetype`, `widget` |
 | `sql` | `db`, `fs`, `locale`, `number` | `eql`, `memdb` |
 | `sqlite` | `db`, `number` | - |
 | `stroker` | `geom`, `math`, `paint`, `shape` | `raster`, `svg` |
@@ -533,8 +541,8 @@ otherwise: everything on a layer depends only on lower layers.
 | `url` | `charset`, `locale`, `number` | `db`, `http`, `rest` |
 | `uuid` | `clock`, `db`, `json`, `number`, `random` | `batch`, `eql`, `rest`, `server` |
 | `validate` | `regex` | - |
-| `widget` | `font`, `geom`, `paint`, `scene`, `shape` | `a11y`, `atspi`, `controls`, `desktop`, `focus`, `navigate`, `theme` |
-| `window` | `charset` | `desktop`, `ibus` |
+| `widget` | `font`, `geom`, `paint`, `scene`, `shape` | `a11y`, `atspi`, `chrome`, `controls`, `desktop`, `focus`, `navigate`, `theme` |
+| `window` | `charset` | `chrome`, `desktop`, `ibus` |
 | `xml` | `charset`, `io`, `locale` | `codec`, `svg` |
 | `yaml` | `charset`, `json`, `locale`, `number` | `codec` |
 | `zone` | `fs`, `number`, `os` | `time` |

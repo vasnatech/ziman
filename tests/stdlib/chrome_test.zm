@@ -1,0 +1,352 @@
+// The window's own title bar: the parts of it that are arithmetic and routing rather than pixels.
+//
+// **What is testable here is what was easy to get wrong.** Whether the bar *looks* right is a
+// screenshot; whether a corner resizes the right way, whether a double click maximizes, and whether
+// a button the window manager forbids does nothing when pressed are all decisions, and all three
+// are invisible until a user complains.
+use chrome
+use controls
+use shape
+use theme
+use chrome.drag_name
+use chrome.minimize_name
+use chrome.maximize_name
+use chrome.close_name
+use chrome.title_name
+use chrome.double_click_millis
+use geom
+use test
+use widget
+use window
+
+fn size_of(w: float, h: float) -> widget.Size {
+    return widget.Size { width: w, height: h }
+}
+
+fn at(x: float, y: float) -> geom.Point {
+    return geom.Point { x: x, y: y }
+}
+
+fn edge_at(x: float, y: float) -> string {
+    val got = chrome.edge_at(at(x, y), size_of(200.0, 100.0), 8.0)
+    return switch got {
+        Some(e) {
+            switch e {
+                TopLeft { "top-left" }
+                Top { "top" }
+                TopRight { "top-right" }
+                Right { "right" }
+                BottomRight { "bottom-right" }
+                Bottom { "bottom" }
+                BottomLeft { "bottom-left" }
+                Left { "left" }
+            }
+        }
+        None { "content" }
+    }
+}
+
+// **A corner is in two margins at once, and answering a side for it makes the corners
+// unreachable.** This is the one thing in `edge_at` that an implementation gets wrong by being
+// written in the obvious order -- sides first -- and the result is a window the user can only ever
+// resize one axis at a time.
+#[test]
+fn a_corner_beats_the_two_sides_it_is_in() {
+    test.assert_eq(edge_at(0.0, 0.0), "top-left")
+    test.assert_eq(edge_at(199.0, 0.0), "top-right")
+    test.assert_eq(edge_at(0.0, 99.0), "bottom-left")
+    test.assert_eq(edge_at(199.0, 99.0), "bottom-right")
+}
+
+#[test]
+fn a_side_is_a_side_away_from_the_corners() {
+    test.assert_eq(edge_at(100.0, 2.0), "top")
+    test.assert_eq(edge_at(100.0, 97.0), "bottom")
+    test.assert_eq(edge_at(3.0, 50.0), "left")
+    test.assert_eq(edge_at(197.0, 50.0), "right")
+}
+
+// The margin is inclusive at the outer edge and exclusive at the inner one, which is what makes the
+// band exactly `margin` points wide. Checked at both boundaries of two edges, because an off-by-one
+// here is a one-point strip that resizes when the user meant to click what is under it.
+#[test]
+fn the_margin_is_exactly_as_wide_as_it_says() {
+    test.assert_eq(edge_at(7.0, 50.0), "left")
+    test.assert_eq(edge_at(8.0, 50.0), "content")
+    test.assert_eq(edge_at(191.0, 50.0), "content")
+    test.assert_eq(edge_at(192.0, 50.0), "right")
+    test.assert_eq(edge_at(100.0, 7.0), "top")
+    test.assert_eq(edge_at(100.0, 8.0), "content")
+}
+
+#[test]
+fn the_middle_of_the_window_is_not_an_edge() {
+    test.assert_eq(edge_at(100.0, 50.0), "content")
+}
+
+// **A pointer grab reports positions outside the window**, and a negative x read as "the left
+// margin" is a resize begun by a press that happened somewhere else entirely.
+#[test]
+fn a_point_outside_the_window_is_no_edge_at_all() {
+    test.assert_eq(edge_at(-1.0, 50.0), "content")
+    test.assert_eq(edge_at(50.0, -4.0), "content")
+    test.assert_eq(edge_at(200.0, 50.0), "content")
+    test.assert_eq(edge_at(50.0, 100.0), "content")
+}
+
+// A window narrower than two margins would have every point in both margins; the corners win, which
+// is the same rule as everywhere else, and nothing divides by anything.
+#[test]
+fn a_window_smaller_than_its_own_margins_still_answers() {
+    val tiny = chrome.edge_at(at(2.0, 2.0), size_of(10.0, 10.0), 8.0)
+    test.assert_eq(switch tiny { Some(_) { true } None { false } }, true)
+}
+
+fn gesture_said(g: Option<chrome.Gesture>) -> string {
+    return switch g {
+        Some(it) {
+            switch it {
+                Move { "move" }
+                Resize(_) { "resize" }
+                Minimize { "minimize" }
+                Maximize { "maximize" }
+                Close { "close" }
+            }
+        }
+        None { "nothing" }
+    }
+}
+
+#[test]
+fn each_button_asks_for_its_own_thing() {
+    val b = chrome.bar_of("a window")
+    test.assert_eq(gesture_said(chrome.pressing(b, minimize_name, 0).gesture), "minimize")
+    test.assert_eq(gesture_said(chrome.pressing(b, maximize_name, 0).gesture), "maximize")
+    test.assert_eq(gesture_said(chrome.pressing(b, close_name, 0).gesture), "close")
+    test.assert_eq(gesture_said(chrome.pressing(b, "something-else", 0).gesture), "nothing")
+}
+
+// **The first press of a double click still moves the window.** A title bar that waited 400 ms to
+// find out whether a second press was coming would make every window drag feel broken, so the first
+// press starts the move and the second asks for the maximize -- which is what GTK does.
+#[test]
+fn the_first_press_on_the_bar_moves_and_the_second_maximizes() {
+    val b = chrome.bar_of("a window")
+    val first = chrome.pressing(b, drag_name, 1000)
+    test.assert_eq(gesture_said(first.gesture), "move")
+    val second = chrome.pressing(first.bar, drag_name, 1200)
+    test.assert_eq(gesture_said(second.gesture), "maximize")
+}
+
+#[test]
+fn two_slow_presses_are_two_moves() {
+    val b = chrome.bar_of("a window")
+    val first = chrome.pressing(b, drag_name, 1000)
+    val second = chrome.pressing(first.bar, drag_name, 1000 + double_click_millis)
+    test.assert_eq(gesture_said(second.gesture), "move")
+}
+
+// **A third press is a new first press.** Without the reset, a triple click would be a move and
+// then two maximizes -- the second of which un-maximizes the window the first one just maximized,
+// so a user clicking quickly three times would see it flash and end up where they started.
+#[test]
+fn a_third_quick_press_moves_rather_than_maximizing_again() {
+    val b = chrome.bar_of("a window")
+    val one = chrome.pressing(b, drag_name, 1000)
+    val two = chrome.pressing(one.bar, drag_name, 1100)
+    val three = chrome.pressing(two.bar, drag_name, 1200)
+    test.assert_eq(gesture_said(two.gesture), "maximize")
+    test.assert_eq(gesture_said(three.gesture), "move")
+}
+
+// **The very first press of a window's life must not be a double click.** `pressed_at` starts at
+// zero, and a clock reading under 400 would be "within the double-click window" of it -- so a user
+// whose first-ever press landed in the first 400 ms of the program would maximize instead of drag.
+#[test]
+fn the_first_press_ever_is_not_a_double_click() {
+    val b = chrome.bar_of("a window")
+    test.assert_eq(gesture_said(chrome.pressing(b, drag_name, 10).gesture), "move")
+}
+
+// **A button the window manager forbids answers nothing, which is the half that makes the drawing
+// true**: `bar_widget` draws such a button disabled, and a press that still worked would be a
+// control that says it is dead and is not.
+#[test]
+fn a_forbidden_button_does_nothing() {
+    // The shape a tiling window manager gives: move and close, no resize, no minimize, no maximize.
+    val b = with chrome.bar_of("a window") { allowed: window.actions_of([0, 6]) }
+    test.assert_eq(gesture_said(chrome.pressing(b, minimize_name, 0).gesture), "nothing")
+    test.assert_eq(gesture_said(chrome.pressing(b, maximize_name, 0).gesture), "nothing")
+    test.assert_eq(gesture_said(chrome.pressing(b, close_name, 0).gesture), "close")
+}
+
+// A window that may not be *moved* may still be maximized by double-clicking its bar, which is what
+// a window manager's own bar does -- so the press time is remembered even when the move is refused.
+#[test]
+fn a_window_that_cannot_move_can_still_be_maximized_by_a_double_click() {
+    val b = with chrome.bar_of("a window") { allowed: window.actions_of([1, 3, 4, 6]) }
+    val first = chrome.pressing(b, drag_name, 1000)
+    test.assert_eq(gesture_said(first.gesture), "nothing")
+    test.assert_eq(gesture_said(chrome.pressing(first.bar, drag_name, 1100).gesture),
+        "maximize")
+}
+
+fn cursor_said(c: widget.Cursor) -> string {
+    return switch c {
+        Arrow { "arrow" }
+        ResizeAcross { "across" }
+        ResizeDown { "down" }
+        ResizeDownRight { "down-right" }
+        ResizeDownLeft { "down-left" }
+        Text { "text" }
+        Hand { "hand" }
+    }
+}
+
+// The two diagonals are two shapes, and a corner that showed the other one would lean the wrong way
+// -- the one defect in a resize border that a user sees before they feel it.
+#[test]
+fn a_corner_leans_the_way_the_corner_does() {
+    test.assert_eq(cursor_said(chrome.cursor_for(window.Edge.TopLeft)), "down-right")
+    test.assert_eq(cursor_said(chrome.cursor_for(window.Edge.BottomRight)), "down-right")
+    test.assert_eq(cursor_said(chrome.cursor_for(window.Edge.TopRight)), "down-left")
+    test.assert_eq(cursor_said(chrome.cursor_for(window.Edge.BottomLeft)), "down-left")
+}
+
+#[test]
+fn a_side_resizes_the_way_a_divider_does() {
+    test.assert_eq(cursor_said(chrome.cursor_for(window.Edge.Left)), "across")
+    test.assert_eq(cursor_said(chrome.cursor_for(window.Edge.Right)), "across")
+    test.assert_eq(cursor_said(chrome.cursor_for(window.Edge.Top)), "down")
+    test.assert_eq(cursor_said(chrome.cursor_for(window.Edge.Bottom)), "down")
+}
+
+// ---- the widget
+
+fn metrics() -> widget.Metrics {
+    return widget.metrics_of(
+        fn(text: string, size: float) -> float { return (len(text) as float) * 10.0 },
+        fn(size: float) -> float { return size * 2.0 }
+    )
+}
+
+fn frame() -> controls.Frame {
+    return controls.frame_of(theme.plain(), metrics())
+}
+
+fn laid_bar(b: chrome.Bar, width: float) -> widget.Laid {
+    val bar = chrome.bar_widget(b, frame())
+    val tall = widget.measure(bar, metrics()).height
+    return widget.layout(bar, geom.rect_of(0.0, 0.0, width, tall), metrics())
+}
+
+fn box_of(l: widget.Laid, name: string) -> geom.Rect {
+    val found = widget.node_named(l, name)
+    return switch found {
+        Some(node) { node.bounds }
+        None { geom.rect_of(-1.0, -1.0, 0.0, 0.0) }
+    }
+}
+
+// **The title is centred on the WINDOW, not in the room the buttons leave over.** This is the rule
+// the first draft of `bar_widget` got wrong: an ordinary row centres the title between the icon and
+// the buttons, so it sits left of the middle by half the width of the controls -- and shifts every
+// time a button appears or goes away. The two end groups are given a common width for exactly this,
+// and a test is the only thing that can see it, because a bar with the title 60 points off centre
+// still looks like a title bar.
+#[test]
+fn the_title_is_centred_on_the_window() {
+    val l = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    test.assert_eq(box_of(l, close_name).x > 0.0, true)
+    // **Exactly**, not nearly. The leading group is empty of content here -- no icon -- so a row's
+    // own centring would put the title left of the middle by half the width of three buttons; and
+    // asymmetric padding around the end groups moved it by a single point, which is what the first
+    // version of this test let through by allowing a point of slack.
+    test.assert_eq(title_centre(l), 400.0)
+}
+
+// Where the title's own text sits, horizontally.
+fn title_centre(l: widget.Laid) -> float {
+    val box = box_of(l, title_name)
+    return box.x + box.width / 2.0
+}
+
+// And it stays centred when the icon arrives, which is the half that would hide a regression: a
+// row-centred title with an icon on one side and buttons on the other can land near the middle by
+// accident.
+#[test]
+fn the_title_stays_centred_when_an_icon_is_added() {
+    val plain = title_centre(laid_bar(chrome.bar_of("Untitled"), 800.0))
+    val marked = chrome.bar_of("Untitled")
+    val with_icon = with marked {
+        icon: Option<widget.Icon>.Some(widget.icon_of(shape.rect_path(
+            geom.rect_of(0.2, 0.2, 0.6, 0.6)
+        ), "mark"))
+    }
+    test.assert_eq(title_centre(laid_bar(with_icon, 800.0)), plain)
+}
+
+// **Every one of the three buttons is a control that says its own name**, because a bar of wordless
+// marks is unreadable to a screen reader otherwise -- the trap `controls.tip_words` was in, and the
+// reason `Button.label` is the accessible name and is not drawn.
+#[test]
+fn each_window_control_is_a_named_control() {
+    val l = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    test.assert_eq(box_of(l, minimize_name).width > 0.0, true)
+    test.assert_eq(box_of(l, maximize_name).width > 0.0, true)
+    test.assert_eq(box_of(l, close_name).width > 0.0, true)
+    test.assert_eq(box_of(l, drag_name).width, 800.0)
+}
+
+// The maximize button is one control with two glyphs and two names, not two controls -- so a window
+// that is maximized still has exactly one of it, in the same place.
+#[test]
+fn the_middle_button_keeps_its_name_when_the_window_is_maximized() {
+    val restored = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    val full = laid_bar(with chrome.bar_of("Untitled") { maximized: true }, 800.0)
+    test.assert_eq(box_of(full, maximize_name).x, box_of(restored, maximize_name).x)
+    test.assert_eq(box_of(full, maximize_name).width, box_of(restored, maximize_name).width)
+}
+
+// A forbidden button is **drawn and disabled**, not left out: a bar whose buttons came and went
+// would change the width of its own end group, which would move the title.
+#[test]
+fn a_forbidden_button_is_still_drawn() {
+    val b = with chrome.bar_of("Untitled") { allowed: window.actions_of([0, 6]) }
+    val l = laid_bar(b, 800.0)
+    test.assert_eq(box_of(l, minimize_name).width > 0.0, true)
+    test.assert_eq(title_centre(l), title_centre(laid_bar(chrome.bar_of("Untitled"), 800.0)))
+}
+
+// **`owns` and `pressing` answer different questions and a caller needs both.** A press on a
+// forbidden button asks for nothing and must still be consumed; a press on anything else must fall
+// through to the window's content.
+#[test]
+fn a_consumed_press_is_told_apart_from_a_press_on_something_else() {
+    test.assert_eq(chrome.owns(drag_name), true)
+    test.assert_eq(chrome.owns(minimize_name), true)
+    test.assert_eq(chrome.owns(maximize_name), true)
+    test.assert_eq(chrome.owns(close_name), true)
+    test.assert_eq(chrome.owns("save"), false)
+    test.assert_eq(chrome.owns(""), false)
+}
+
+// **The bar is never shorter than a touch target**, because the things in it are targets. A window
+// control measures a label's line plus a button's padding, which in this file's metrics and the
+// default look comes out under `Style.minimum.target` -- the 24 that is also WCAG 2.2's SC 2.5.8
+// minimum and the one group of numbers a density may not shrink. The close button of a window is
+// not the control to be first below it.
+#[test]
+fn the_bar_is_at_least_a_touch_target_tall() {
+    val l = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    test.assert_eq(box_of(l, drag_name).height >= theme.plain().minimum.target, true)
+}
+
+// And the controls fill it, rather than floating in the middle of it with a dead strip above and
+// below -- which is what a centred row would give, and what every other desktop does not do.
+#[test]
+fn a_window_control_is_as_tall_as_the_bar() {
+    val l = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    test.assert_eq(box_of(l, close_name).height, box_of(l, drag_name).height)
+    test.assert_eq(box_of(l, minimize_name).height, box_of(l, drag_name).height)
+}

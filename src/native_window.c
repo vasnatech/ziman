@@ -215,21 +215,29 @@ static const char *ensure_display(void) {
  *
  * **Created on demand and never freed**, which is right for a handful of shapes: `XCreateFontCursor`
  * allocates a server-side resource, and a program that made one per motion event would leak one per
- * motion event. There are five, they live as long as the display does, and the display outlives
+ * motion event. There are seven, they live as long as the display does, and the display outlives
  * every window that could be using them. */
-#define CURSOR_KINDS 5
+#define CURSOR_KINDS 7
 static Cursor g_cursors[CURSOR_KINDS];
 static int g_cursor_made[CURSOR_KINDS];
 
-/* The numbers in `X11/cursorfont.h`, in the order `window.Cursor` declares them. `XC_xterm` is the
+/* The numbers in `X11/cursorfont.h`, in the order `widget.Cursor` declares them. `XC_xterm` is the
  * I-beam, `XC_sb_h_double_arrow` the left-right arrows every toolkit shows over a column boundary,
- * and `XC_sb_v_double_arrow` its vertical twin. */
+ * and `XC_sb_v_double_arrow` its vertical twin.
+ *
+ * The last two are the window corners a client-side title bar has to grab (F361), and they are the
+ * *corner* shapes rather than diagonal double arrows because that is what every X toolkit uses and
+ * what the cursor font actually has: `XC_top_left_corner` leans the way a top-left corner does, and
+ * its own name says which corner it is for. The same shape serves the opposite corner, since a
+ * top-left and a bottom-right corner resize along the same diagonal. */
 static unsigned int cursor_shape_for(int kind) {
     switch (kind) {
         case 1: return XC_sb_h_double_arrow;
         case 2: return XC_sb_v_double_arrow;
         case 3: return XC_xterm;
         case 4: return XC_hand2;
+        case 5: return XC_top_left_corner;
+        case 6: return XC_top_right_corner;
         default: return XC_left_ptr;
     }
 }

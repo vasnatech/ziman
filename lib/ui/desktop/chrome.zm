@@ -1,0 +1,543 @@
+// The window's own title bar: a bar the application draws, in a window the window manager has been
+// asked not to frame.
+//
+// **This module exists because the alternative does not.** A ziman window's bar is drawn by the
+// window manager -- GNOME Shell and mutter on this desktop -- and no X11 protocol lets a client
+// paint it: not its colour, not its font, not its buttons. So "restyle our title bar" is not a
+// request that can be answered. Dropping the frame and drawing the bar in the window's own pixels
+// is the only route, and it is the one GTK, Chrome and VS Code all take.
+//
+// **What is here and what is in `window`.** `window` has the four asks a platform understands --
+// the frame off, a drag handed to the manager, maximize, minimize -- and knows nothing about
+// widgets. This has the bar: what it looks like, what each of its parts is called, what a press on
+// one means, and where the resize edges are now that the manager is not providing any. The split is
+// `desktop`'s: one module per thing a backend has to do, none of them knowing about the others.
+//
+// **Three things an application still owns**, and they are not oversights:
+//
+//   * **Whether to use it at all.** `window.Options.decorated` is `true` by default and a window
+//     that drops its frame without drawing a working bar is a window the user cannot move. This is
+//     opt-in, per window.
+//   * **Closing.** `perform` answers whether the user asked to close; it does not close, for the
+//     same reason `window` delivers a `Close` event rather than exiting -- a program with unsaved
+//     work must be able to refuse.
+//   * **Reading the state back.** `Bar.maximized` and `Bar.allowed` are facts the window manager
+//     owns, and asking it costs a round trip. The application decides when to pay for one; the
+//     answer is a `Resize`, which is the event a maximize produces.
+use controls
+use geom
+use math
+use shape
+use widget
+use window
+
+// What a window's own bar shows, and the two facts about the window it cannot work out for itself.
+//
+// **Built fresh every frame except for `pressed_at`**, which is the one thing here that is memory
+// rather than a description: everything else is either the application's (the title, the icon) or
+// the window manager's (the state, the actions), and a bar that cached those would draw a stale
+// maximize glyph after the user tiled the window with a keyboard shortcut.
+pub struct Bar {
+    title: string
+    // The application's mark, drawn at the leading edge. `None` leaves the title where it is rather
+    // than shifting it, because the title is centred in the bar and not placed after the icon.
+    icon: Option<widget.Icon>
+    // Whether the window is maximized, which decides the middle button's glyph and what pressing it
+    // asks for. From `window.state`.
+    maximized: bool
+    // What the window manager says the user may do, from `window.allowed`. A button for something
+    // that is not allowed is drawn disabled rather than left out, so the bar does not change width
+    // when the window moves to another workspace.
+    allowed: window.Actions
+    // When the drag area was last pressed, on the clock the application hands `pressing`.
+    //
+    // **This is what makes a double click possible at all**, and the reason it is a *time* and not
+    // a count: a press on a title bar has to start a drag immediately -- waiting to see whether a
+    // second one is coming would make every window drag feel broken -- so the first press moves and
+    // the second maximizes. Nothing in `controls.Input` counts clicks, because nothing else in this
+    // library needs it.
+    pressed_at: int
+}
+
+// How close together two presses have to be to be one double click, in milliseconds.
+//
+// **400, which is what X11 toolkits have used for thirty years** and what GTK still defaults to.
+// It is not read from the desktop: `org.gnome.desktop.peripherals.mouse double-click` holds the
+// user's setting, and reading it would mean a D-Bus dependency in a module that has none, for a
+// number almost nobody changes. Named so that an application that does read it can say so.
+pub val double_click_millis = 400
+
+// How far inside the window's own edge a press counts as a resize rather than as content.
+//
+// **With no frame there is no resize border either**, so these are our pixels and this is the
+// number that decides how forgiving the grab is. Eight points is what GTK's shadow-based grab
+// region works out to and is comfortably over the 24-point minimum target in *one* axis -- a corner
+// is 8 by 8, which is small, and is why the corners are not the only way to resize.
+pub val resize_margin = 8.0
+
+// The names the bar's own controls carry, which are what a press is routed by.
+//
+// **Public because routing a press is the application's job**, not because anything here is
+// configurable: an application finds the control under the pointer in its laid tree, exactly as it
+// does for every other press, and hands the name to `pressing`. These are the names it will see.
+pub val drag_name = "chrome-drag"
+pub val minimize_name = "chrome-minimize"
+pub val maximize_name = "chrome-maximize"
+pub val close_name = "chrome-close"
+// The title's own label. **Named like the rest, although nothing presses it**: a name is how a test
+// finds a node and how click-to-source finds a widget, and the title is the one part of this bar
+// whose *position* is a claim worth checking.
+pub val title_name = "chrome-title"
+
+// A bar with nothing but a title: no icon, not maximized, and everything allowed.
+//
+// **Everything allowed is the right default for the same reason `window.actions_of` reads an empty
+// list that way**: a bar that greys its buttons until it has been told otherwise is a bar that is
+// dead on the first frame.
+pub fn bar_of(title: string) -> Bar {
+    return Bar {
+        title: title,
+        icon: Option<widget.Icon>.None,
+        maximized: false,
+        allowed: window.actions_of([]),
+        pressed_at: 0
+    }
+}
+
+// Whether the control called `name` is one of the bar's.
+//
+// **A caller needs this as well as `pressing`, because `None` has two meanings.** A press on a
+// button the window manager forbids asks for nothing, and so does a press on a control that is
+// nothing to do with the bar -- but the first one has been *consumed* and must not then be offered
+// to the window's content, and the second must. A disabled control that still let the press through
+// to whatever is behind it is the defect this prevents.
+pub fn owns(name: string) -> bool {
+    return name == drag_name || name == minimize_name ||
+        name == maximize_name || name == close_name
+}
+
+// What a press on the bar, or on the window's edge, is asking for.
+pub enum Gesture {
+    // Drag the window. Handed straight to the window manager, which takes the grab from there.
+    Move
+    Resize(window.Edge)
+    Minimize
+    // **Toggle**, not "maximize": which way it goes is `Bar.maximized`, read when it is performed
+    // rather than when it is asked for, so a state change between the two cannot invert it.
+    Maximize
+    Close
+}
+
+pub struct BarStep {
+    bar: Bar
+    gesture: Option<Gesture>
+}
+
+// What a press on the control called `name` means, and the bar afterwards.
+//
+// `at_millis` is a monotonic clock reading -- `clock.millis()` -- and is only ever compared with
+// the last one, so its origin does not matter.
+//
+// **A button the window manager does not allow answers `None`**, which is the same answer as a
+// press on nothing: the bar draws such a button disabled, and this is the half that makes the
+// drawing true. Checking it in one place rather than at each button is why `allowed` is a field.
+pub fn pressing(b: Bar, name: string, at_millis: int) -> BarStep {
+    if name == drag_name {
+        // **The second press of a double click maximizes; the first one moves.** A title bar
+        // cannot wait to find out which it is -- a drag that only began after 400 ms of stillness
+        // would feel broken -- so the first press starts the move and the second one asks for the
+        // maximize. This is what GTK does and what it feels like.
+        val quick = at_millis - b.pressed_at < double_click_millis && b.pressed_at != 0
+        if quick && b.allowed.maximize {
+            // Reset rather than keep the time: a third press is a new first press, so a slow
+            // triple click is a move, a maximize and a move rather than two maximizes.
+            return BarStep {
+                bar: with b { pressed_at: 0 },
+                gesture: Option<Gesture>.Some(Gesture.Maximize)
+            }
+        }
+        val moving = if b.allowed.move {
+            Option<Gesture>.Some(Gesture.Move)
+        } else {
+            Option<Gesture>.None
+        }
+        // **The time is remembered whether or not the move was allowed.** A window that may not be
+        // moved may still be maximized by double-clicking its bar, which is what a tiling window
+        // manager's own bar does.
+        return BarStep { bar: with b { pressed_at: at_millis }, gesture: moving }
+    }
+    if name == minimize_name && b.allowed.minimize {
+        return BarStep { bar: b, gesture: Option<Gesture>.Some(Gesture.Minimize) }
+    }
+    if name == maximize_name && b.allowed.maximize {
+        return BarStep { bar: b, gesture: Option<Gesture>.Some(Gesture.Maximize) }
+    }
+    if name == close_name && b.allowed.close {
+        return BarStep { bar: b, gesture: Option<Gesture>.Some(Gesture.Close) }
+    }
+    return BarStep { bar: b, gesture: Option<Gesture>.None }
+}
+
+// Which edge or corner the point is in, or `None` for the content.
+//
+// **Corners win over sides**, which is the only interesting thing in the arithmetic: a point in the
+// top-left corner is in the top margin *and* the left margin, and answering `Top` for it would make
+// the corners unreachable -- the user would resize one axis at a time everywhere.
+//
+// `within` is the window, in the same units as `at`. Pure, so the whole rule is checkable without a
+// window: this is the one piece of a title bar that is easy to get subtly wrong and impossible to
+// see wrong, because an off-by-one here is a corner that resizes the wrong way one point in.
+pub fn edge_at(at: geom.Point, within: widget.Size, margin: float) -> Option<window.Edge> {
+    val left = at.x < margin
+    val right = at.x >= within.width - margin
+    val top = at.y < margin
+    val bottom = at.y >= within.height - margin
+    // Outside the window is not an edge of it. A pointer grab can report a position past the
+    // window's own bounds, and a negative x read as "left" would resize on a press that happened
+    // somewhere else entirely.
+    if at.x < 0.0 || at.y < 0.0 || at.x >= within.width || at.y >= within.height {
+        return Option<window.Edge>.None
+    }
+    if top && left { return Option<window.Edge>.Some(window.Edge.TopLeft) }
+    if top && right { return Option<window.Edge>.Some(window.Edge.TopRight) }
+    if bottom && left { return Option<window.Edge>.Some(window.Edge.BottomLeft) }
+    if bottom && right { return Option<window.Edge>.Some(window.Edge.BottomRight) }
+    if top { return Option<window.Edge>.Some(window.Edge.Top) }
+    if bottom { return Option<window.Edge>.Some(window.Edge.Bottom) }
+    if left { return Option<window.Edge>.Some(window.Edge.Left) }
+    if right { return Option<window.Edge>.Some(window.Edge.Right) }
+    return Option<window.Edge>.None
+}
+
+// The pointer shape over an edge.
+//
+// **The four sides reuse the divider cursors on purpose.** A window's left edge and a column
+// boundary resize in the same direction, so `ResizeAcross` is the honest answer for both; the
+// corners are the two shapes that did not exist before this module and are now `ResizeDownRight`
+// and `ResizeDownLeft`.
+pub fn cursor_for(e: window.Edge) -> widget.Cursor {
+    return switch e {
+        TopLeft { widget.Cursor.ResizeDownRight }
+        BottomRight { widget.Cursor.ResizeDownRight }
+        TopRight { widget.Cursor.ResizeDownLeft }
+        BottomLeft { widget.Cursor.ResizeDownLeft }
+        Top { widget.Cursor.ResizeDown }
+        Bottom { widget.Cursor.ResizeDown }
+        Left { widget.Cursor.ResizeAcross }
+        Right { widget.Cursor.ResizeAcross }
+    }
+}
+
+// Does what the gesture asks of the window manager, and answers **whether the application should
+// now close**.
+//
+// `true` comes back for `Close` alone, and this function does not act on it: a program with unsaved
+// work must be able to refuse, which is the same reason `window` delivers a `Close` event instead
+// of exiting. Everything else is performed and answers `false`.
+//
+// **The maximize toggle reads `Bar.maximized` here rather than when the press happened**, so a
+// state change in between cannot invert it.
+pub fn perform(w: window.Window, b: Bar, g: Gesture) -> Result<bool, string> {
+    switch g {
+        Move { try window.start_move(w) }
+        Resize(edge) { try window.start_resize(w, edge) }
+        Minimize { try window.minimize(w) }
+        Maximize { try window.set_maximized(w, !b.maximized) }
+        Close { return ok(true) }
+    }
+    return ok(false)
+}
+
+// ---- what it looks like
+
+// The glyphs, authored in the unit box `widget.Drawing` scales into its node.
+//
+// **Drawn rather than taken from the icon theme**, which was the first thought: `icons` can find
+// `window-close-symbolic` in the user's theme and Adwaita has all three. They were rejected because
+// a window control glyph is two straight lines -- there is nothing for a theme to express that this
+// does not -- and asking the filesystem adds a failure mode to the one control a window cannot do
+// without. A bar whose close button is missing because an icon theme was half-installed is worse
+// than one whose close button is a plain cross.
+//
+// The numbers are a share of the box, so they hold at any size and any density. `0.5` is the middle
+// and `bar_mark` is the thickness of a stroke, as a share: at the 11-point mark a bar this size
+// draws, it is a little over one point, which is what every desktop's window controls are.
+val mark_thickness = 0.09
+val mark_inset = 0.17
+
+fn minimize_path() -> shape.Path {
+    val y = 0.5 - mark_thickness / 2.0
+    return shape.rect_path(geom.Rect {
+        x: mark_inset,
+        y: y,
+        width: 1.0 - mark_inset * 2.0,
+        height: mark_thickness
+    })
+}
+
+// A square outline: the outer rectangle with the inner one taken out of it, which is what
+// `ring_path` is for. **Not two filled rectangles**, which would depend on the fill rule rather
+// than state the shape.
+fn maximize_path() -> shape.Path {
+    val side = 1.0 - mark_inset * 2.0
+    val outer = shape.rect_path(geom.Rect {
+        x: mark_inset,
+        y: mark_inset,
+        width: side,
+        height: side
+    })
+    val inner = shape.rect_path(geom.Rect {
+        x: mark_inset + mark_thickness,
+        y: mark_inset + mark_thickness,
+        width: side - mark_thickness * 2.0,
+        height: side - mark_thickness * 2.0
+    })
+    return shape.ring_path(outer, inner)
+}
+
+// Two overlapping squares, the universal "restore" mark: a square where the maximize square is,
+// and a second one behind it, up and to the trailing side.
+//
+// **The back square is drawn as its visible corner and not as a whole square**, which is the whole
+// of why this function is longer than the other three. There are no boolean path operations here,
+// so a full square behind an overlapping one cannot be clipped -- and composing two rings into one
+// path does not work either: `shape.ring_path` makes its hole with **even-odd** winding, and the
+// first version of this concatenated two rings and declared the result non-zero, which filled both
+// holes and drew a solid black blob. No test could see that; rendering it could, and did.
+//
+// So every piece is disjoint and the winding is even-odd, under which disjoint pieces are simply
+// themselves: the front ring, plus the two bars that are the part of the back square the front one
+// does not cover. `offset` is larger than the stroke for exactly that reason -- at `offset <= t`
+// the vertical bar would slide under the front square and the two would merge.
+fn restore_path() -> shape.Path {
+    val t = mark_thickness
+    val side = (1.0 - mark_inset * 2.0) * 0.76
+    val offset = (1.0 - mark_inset * 2.0) - side
+    val front = shape.rect_path(geom.Rect {
+        x: mark_inset,
+        y: mark_inset + offset,
+        width: side,
+        height: side
+    })
+    val front_inner = shape.rect_path(geom.Rect {
+        x: mark_inset + t,
+        y: mark_inset + offset + t,
+        width: side - t * 2.0,
+        height: side - t * 2.0
+    })
+    // The back square's top edge, which runs above the front square.
+    val back_top = shape.rect_path(geom.Rect {
+        x: mark_inset + offset,
+        y: mark_inset,
+        width: side,
+        height: t
+    })
+    // And its trailing edge, which runs down the outside of the front square to meet its foot.
+    val back_side = shape.rect_path(geom.Rect {
+        x: mark_inset + offset + side - t,
+        y: mark_inset,
+        width: t,
+        height: side
+    })
+    return shape.path_of(
+        prelude.concat(
+            prelude.concat(shape.ring_path(front, front_inner).segments, back_top.segments),
+            back_side.segments
+        ),
+        shape.Winding.EvenOdd
+    )
+}
+
+// A cross: two bars through the middle, each a rotated rectangle.
+//
+// **Built as a polygon rather than rotated with a matrix**, because the four corners of a diagonal
+// bar are easier to read as eight numbers than as a rectangle and a transform, and the thickness is
+// then exactly `mark_thickness` across the bar rather than across the box.
+//
+// **Non-zero here where `restore_path` is even-odd**, and the difference is not a preference: these
+// two bars *overlap*, in the middle, and under even-odd the overlap would cancel and the cross
+// would have a hole where its arms cross. The two polygons are wound the same way, so under
+// non-zero it fills.
+fn close_path() -> shape.Path {
+    val a = mark_inset
+    val b = 1.0 - mark_inset
+    val t = mark_thickness / 1.414
+    return shape.path_of(
+        prelude.concat(
+            shape.polygon_path([
+                geom.Point { x: a, y: a + t },
+                geom.Point { x: a + t, y: a },
+                geom.Point { x: b, y: b - t },
+                geom.Point { x: b - t, y: b }
+            ], true).segments,
+            shape.polygon_path([
+                geom.Point { x: b - t, y: a },
+                geom.Point { x: b, y: a + t },
+                geom.Point { x: a + t, y: b },
+                geom.Point { x: a, y: b - t }
+            ], true).segments
+        ),
+        shape.Winding.NonZero
+    )
+}
+
+// The three window controls, as buttons.
+//
+// **Real `controls.Button`s and not drawings that look like buttons**, which is what makes the bar
+// part of the toolkit rather than beside it: they hover and press through the same five style rows
+// as every other button, they are tab stops, and a look that changes buttons changes these.
+//
+// **The words go on the ICON and the label is empty**, which is the one non-obvious thing here and
+// is `Button`'s own design rather than a trick: a button with a label draws it beside its mark, and
+// a button with an empty label draws the mark alone and is announced by **the icon's name**. So
+// `said` reaches a screen reader without being painted -- which is what a window control needs,
+// because its picture is universal and its word is not.
+//
+// Getting this wrong is invisible on screen in one direction and not the other: a label left in
+// draws "Maximize" next to the square, which a test caught here by the button changing width when
+// the glyph changed to "Restore".
+fn control_button(name: string, said: string, path: shape.Path, allowed: bool) -> controls.Button {
+    return with controls.icon_button_of(name, "", widget.icon_of(path, said)) {
+        disabled: !allowed
+    }
+}
+
+// The bar: an icon, a centred title, and the window controls at the trailing edge.
+//
+// **Centred on the window, which takes measuring, and a row cannot do it on its own.** Laid out as
+// an ordinary row, the title would be centred in whatever room the icon and the buttons left over
+// -- so it would sit left of the window's middle by half the width of the buttons, and would *move*
+// every time one of them appeared or went away. So the two end groups are measured and both given
+// the width of the wider one, which puts the middle of the remaining room over the middle of the
+// window. That is what GTK's header bar does and why it does it.
+//
+// It costs two measurements of two tiny subtrees per frame, which is the cheapest thing in this
+// file; the alternative is an overlay, and `widget.Direction` has no such arrangement.
+//
+// **No height is returned and none is needed.** The bar measures a button and its padding, so a
+// column with this as its first child and the content as its second needs no number from here --
+// which is what keeps the bar's height from being written down in two places that then disagree.
+pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget {
+    val style = f.style
+    val gap = style.space.xs
+
+    val leading = mutable_array_new<widget.Widget>()
+    if Some(icon) = b.icon {
+        prelude.push(leading, widget.icon_widget(
+            icon,
+            style.text.label.size,
+            style.ink,
+            style.icon_font
+        ))
+    }
+
+    val controls_row = mutable_array_new<widget.Widget>()
+    prelude.push(controls_row, controls.button_widget(
+        control_button(minimize_name, "Minimize", minimize_path(), b.allowed.minimize),
+        f
+    ))
+    prelude.push(controls_row, controls.button_widget(
+        control_button(
+            maximize_name,
+            if b.maximized { "Restore" } else { "Maximize" },
+            if b.maximized { restore_path() } else { maximize_path() },
+            b.allowed.maximize
+        ),
+        f
+    ))
+    prelude.push(controls_row, controls.button_widget(
+        control_button(close_name, "Close", close_path(), b.allowed.close),
+        f
+    ))
+
+    // The title is a `Label` in the label face, centred, and **elided rather than wrapped**: a bar
+    // is one line by definition, and a long document name must shorten rather than make the bar
+    // two lines tall.
+    val title = widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: 0.0,
+        padding: widget.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 },
+        surface: widget.no_surface(),
+        align: widget.centred(),
+        children: [widget.Widget.Text(widget.Label {
+            text: b.title,
+            size: style.text.label.size,
+            colour: style.ink,
+            name: title_name,
+            font: style.text.label.face,
+            wrap: false
+        })],
+        name: ""
+    })
+
+    val leading_group = bare_row(gap, widget.centred(), prelude.snapshot(leading))
+    val trailing_group = bare_row(gap, widget.stretched(), prelude.snapshot(controls_row))
+    val ends = math.max(
+        widget.measure(leading_group, f.metrics).width,
+        widget.measure(trailing_group, f.metrics).width
+    )
+
+    // **At least a touch target tall, because the things in it are targets.** A window control
+    // measures a label's line plus a button's padding, which in the default look is 20 points --
+    // under `Style.minimum.target`, the 24 that is also WCAG 2.2's SC 2.5.8 minimum and the one
+    // group of numbers a density is not allowed to shrink. The close button of a window is not the
+    // control to be first below it.
+    //
+    // **`math.max`, so this can only make the bar taller.** A `tall_of` that could shorten one is
+    // the trap that clips a header and is noticed by nobody, because the content simply draws
+    // outside the box it was given.
+    val natural = widget.measure(
+        bare_row(gap, widget.centred(), [leading_group, trailing_group]),
+        f.metrics
+    ).height
+    val tall = math.max(natural, style.minimum.target)
+
+    // **Named, and that name is what a press on the bar's background is routed by.** Everything in
+    // the bar that is not one of the three buttons is the drag area, including the title and the
+    // icon -- which is right: dragging a window by its title is what a title bar is.
+    return widget.tall_of(tall, widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: gap,
+        // **Symmetric, and that is load-bearing rather than tidy.** This was `space.s` on the
+        // leading side and `space.xs` on the trailing one -- room before the icon, buttons close to
+        // the corner -- and the title then sat half the difference off the window's centre, which
+        // is 1 point in the default look and would be more in a spacious one. Equalising the end
+        // groups centres the title only if the padding around them is equal too. A test caught it;
+        // a bar with the title one point off centre looks exactly like a bar.
+        padding: widget.Insets {
+            left: style.space.xs,
+            top: 0.0,
+            right: style.space.xs,
+            bottom: 0.0
+        },
+        surface: widget.filled(style.panel),
+        // **Stretched, not centred, so the window controls are as tall as the bar.** A title bar's
+        // buttons are full-height hit areas on every desktop, and a 20-point button floating in a
+        // 24-point bar would leave two dead strips above and below the close button -- which is
+        // the one control in a window a user aims at in a hurry.
+        align: widget.stretched(),
+        children: [
+            widget.wide_of(ends, leading_group),
+            widget.expand_of(1.0, title),
+            widget.wide_of(ends, trailing_group)
+        ],
+        name: drag_name
+    }))
+}
+
+// A row with no surface and no padding of its own: a group, not a box.
+//
+// **The alignment is an argument because the two ends of this bar want different ones.** The window
+// controls stretch to the bar's height, the way a title bar's buttons do on every desktop; an icon
+// does not, and a stretched one would be a square mark pulled into a rectangle.
+fn bare_row(gap: float, align: widget.Alignment, children: [widget.Widget]) -> widget.Widget {
+    return widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: gap,
+        padding: widget.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 },
+        surface: widget.no_surface(),
+        align: align,
+        children: children,
+        name: ""
+    })
+}

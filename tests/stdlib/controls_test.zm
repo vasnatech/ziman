@@ -6440,6 +6440,8 @@ fn cursor_word(c: widget.Cursor) -> string {
         Arrow { "arrow" }
         ResizeAcross { "across" }
         ResizeDown { "down" }
+        ResizeDownRight { "down-right" }
+        ResizeDownLeft { "down-left" }
         Text { "text" }
         Hand { "hand" }
     }

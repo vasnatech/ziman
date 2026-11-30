@@ -507,6 +507,79 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 
 ```
 
+## `chrome`
+
+The window's own title bar: a bar the application draws, in a window the window manager has been asked not to frame.
+
+```
+pub struct Bar {
+    title: string
+    // The application's mark, drawn at the leading edge. `None` leaves the title where it is rather
+    // than shifting it, because the title is centred in the bar and not placed after the icon.
+    icon: Option<widget.Icon>
+    // Whether the window is maximized, which decides the middle button's glyph and what pressing it
+    // asks for. From `window.state`.
+    maximized: bool
+    // What the window manager says the user may do, from `window.allowed`. A button for something
+    // that is not allowed is drawn disabled rather than left out, so the bar does not change width
+    // when the window moves to another workspace.
+    allowed: window.Actions
+    // When the drag area was last pressed, on the clock the application hands `pressing`.
+    //
+    // **This is what makes a double click possible at all**, and the reason it is a *time* and not
+    // a count: a press on a title bar has to start a drag immediately -- waiting to see whether a
+    // second one is coming would make every window drag feel broken -- so the first press moves and
+    // the second maximizes. Nothing in `controls.Input` counts clicks, because nothing else in this
+    // library needs it.
+    pressed_at: int
+}
+
+pub val double_click_millis = 400
+
+pub val resize_margin = 8.0
+
+pub val drag_name = "chrome-drag"
+
+pub val minimize_name = "chrome-minimize"
+
+pub val maximize_name = "chrome-maximize"
+
+pub val close_name = "chrome-close"
+
+pub val title_name = "chrome-title"
+
+pub fn bar_of(title: string) -> Bar
+
+pub fn owns(name: string) -> bool
+
+pub enum Gesture {
+    // Drag the window. Handed straight to the window manager, which takes the grab from there.
+    Move
+    Resize(window.Edge)
+    Minimize
+    // **Toggle**, not "maximize": which way it goes is `Bar.maximized`, read when it is performed
+    // rather than when it is asked for, so a state change between the two cannot invert it.
+    Maximize
+    Close
+}
+
+pub struct BarStep {
+    bar: Bar
+    gesture: Option<Gesture>
+}
+
+pub fn pressing(b: Bar, name: string, at_millis: int) -> BarStep
+
+pub fn edge_at(at: geom.Point, within: widget.Size, margin: float) -> Option<window.Edge>
+
+pub fn cursor_for(e: window.Edge) -> widget.Cursor
+
+pub fn perform(w: window.Window, b: Bar, g: Gesture) -> Result<bool, string>
+
+pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget
+
+```
+
 ## `client`
 
 An HTTP/1.1 *client*, written in Ziman on top of `net`, so a Ziman program can call another service (the server side is `server`; the types they share are in `http`).
@@ -8028,6 +8101,16 @@ pub enum Cursor {
     ResizeAcross
     // Over something that resizes up and down: a row boundary, a flat divider.
     ResizeDown
+    // Over a corner that resizes both ways at once: the top-left and bottom-right corners of a
+    // window the application draws its own frame for.
+    //
+    // **The two diagonals are two shapes and not one**, which is the whole reason there are two
+    // entries here: a pointer over a bottom-right corner must lean the way the corner does, and one
+    // arrow serving both would be wrong half the time. The four *sides* reuse `ResizeAcross` and
+    // `ResizeDown`, because a left edge and a column boundary resize in exactly the same direction.
+    ResizeDownRight
+    // Over a corner that resizes the other way: top-right and bottom-left.
+    ResizeDownLeft
     // Over text that can be selected.
     Text
     // Over something that will be followed.
