@@ -168,10 +168,10 @@ fn entries_of(path: string, names: [string], suffixes: [string]) -> [Entry] {
         prelude.push(files, Entry { name: name, path: whole, folder: false, size: bytes_in(whole) })
     }
     val out = prelude.mutable_array_new<Entry>()
-    for one in prelude.snapshot(folders) {
+    for one in folders {
         prelude.push(out, one)
     }
-    for one in prelude.snapshot(files) {
+    for one in files {
         prelude.push(out, one)
     }
     return prelude.snapshot(out)
