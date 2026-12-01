@@ -2954,3 +2954,68 @@ fn a_dialog_laid_over_an_already_laid_tree_still_takes_the_keyboard() {
     test.assert_eq(prelude.len(reachable), 1)
     test.assert_eq(reachable[0].name, "ask")
 }
+
+// --- is anything modal open in here (2026-11-30)
+
+// **A dialog is not a popup, and this is the one place that difference is written down.** The first
+// application to ask the question kept a predicate per screen and had to count its combo boxes and
+// its date picker as modal, because all three take the keyboard -- so a window that dimmed itself
+// for "something modal" dimmed for a dropdown. A modal layer covers the whole of what it is in
+// *and* takes the keys; nothing else does both.
+#[test]
+fn a_dialog_is_modal_and_a_popup_is_not() {
+    test.assert_eq(widget.modal_within(with_dialog()), true)
+    test.assert_eq(widget.modal_within(with_popup()), false)
+}
+
+#[test]
+fn a_window_with_nothing_open_is_not_blocked() {
+    test.assert_eq(widget.modal_within(widget.layout(
+        behind(),
+        geom.rect_of(0.0, 0.0, 80.0, 40.0),
+        fake_metrics()
+    )), false)
+    // Nor is one whose only layer is the base, which is what `layered_of` makes of a lone widget.
+    test.assert_eq(widget.modal_within(widget.layout(
+        widget.layered_of([widget.base_layer(behind())]),
+        geom.rect_of(0.0, 0.0, 80.0, 40.0),
+        fake_metrics()
+    )), false)
+}
+
+// **A full walk, because a dialog opens over a dialog.** The second one is a layer inside the
+// first one's subtree, and a shell that only looked at the window's own layer list would say the
+// window was blocked by the first and never notice the second -- which is the same answer here but
+// the wrong reasoning, and becomes the wrong answer the moment the outer layer is a pane rather
+// than a dialog.
+#[test]
+fn a_modal_nested_inside_a_layer_still_counts() {
+    val inner = widget.layered_of([
+        widget.base_layer(behind()),
+        widget.modal_layer(dialog_content())
+    ])
+    val outer = widget.layered_of([
+        widget.base_layer(behind()),
+        widget.layer_at(geom.rect_of(0.0, 0.0, 40.0, 20.0), false, inner)
+    ])
+    test.assert_eq(widget.modal_within(widget.layout(
+        outer,
+        geom.rect_of(0.0, 0.0, 80.0, 40.0),
+        fake_metrics()
+    )), true)
+}
+
+// And it survives `layered_over`, which is how an application actually assembles a window: the
+// session is laid out, a dialog goes over it, and the shell then asks the result.
+#[test]
+fn a_modal_added_to_a_laid_tree_still_counts() {
+    val base = widget.layout(behind(), geom.rect_of(0.0, 0.0, 80.0, 40.0), fake_metrics())
+    test.assert_eq(widget.modal_within(base), false)
+    val over = widget.layered_over(
+        base,
+        [widget.modal_layer(dialog_content())],
+        geom.rect_of(0.0, 0.0, 80.0, 40.0),
+        fake_metrics()
+    )
+    test.assert_eq(widget.modal_within(over), true)
+}

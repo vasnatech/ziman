@@ -47,6 +47,25 @@ pub struct Bar {
     // that is not allowed is drawn disabled rather than left out, so the bar does not change width
     // when the window moves to another workspace.
     allowed: window.Actions
+    // Whether something modal has the window: a dialog is open in the content below this bar.
+    //
+    // **The bar dims with the rest of the window and takes nothing while it is true.** A scrim says
+    // the window is blocked; a title bar that stayed bright over a dimmed window would be the one
+    // live-looking strip on a blocked window, which is the defect `controls.paint_scrolled` exists
+    // for one layer down -- a scroll bar painted over the dialog in front of it, undimmed while the
+    // scrim greyed everything beside it.
+    //
+    // **The window controls go inert with it, which is a real cost and is deliberate.** The other
+    // reading is coherent: the bar stands in for the window manager's frame, and no application's
+    // dialog may dim *that*. It was rejected because the dialog here is inside this window rather
+    // than a window of its own -- there is one surface, and half of a surface cannot be blocked. It
+    // is also what libadwaita's `AdwDialog` does to its parent's header bar, and that is the
+    // desktop this draws on.
+    //
+    // **Derived from the laid content, each time the window is laid out** -- `widget.modal_within`
+    // of the tree below the bar. Asking the *finished* window instead would latch it on for good:
+    // the blocked bar is itself a key-taking layer, so it would answer its own question yes.
+    blocked: bool
     // Which of the bar's own controls the pointer is on, or `""` for none.
     //
     // **The bar keeps its own hover rather than borrowing the window's.** This was the application's
@@ -140,6 +159,19 @@ pub val title_name = "chrome-title"
 The title's own label. **Named like the rest, although nothing presses it**: a name is how a test
 finds a node and how click-to-source finds a widget, and the title is the one part of this bar
 whose *position* is a claim worth checking.
+
+### `blocked_name`
+
+```
+pub val blocked_name = "chrome-blocked"
+```
+
+The scrim a blocked bar draws over itself, and the name every point on it then answers to.
+
+**Named and owned, because that is what makes the bar swallow the press it refuses.** A point on
+a blocked bar reports this name, `owns` says yes, and `pressing` finds no control called it and
+asks for nothing -- so the press is consumed rather than offered to whatever the bar is over. It
+is the whole-bar case of the rule `owns` was written for one button at a time.
 
 ### `bar_of`
 
@@ -289,24 +321,24 @@ state change in between cannot invert it.
 
 ## What it looks like
 
+### `bar_height`
+
+```
+pub fn bar_height(b: Bar, f: controls.Frame) -> float
+```
+
+How tall the bar is, answered without building it.
+
+**The application needs this before it can lay anything out, and the bar needs the laid-out
+content before it knows whether it is blocked** -- so the height has to be answerable on its own
+or the two would chase each other round: the content is laid below a bar whose height depends on
+a scrim that depends on a dialog in the content. The height does not in fact change when the
+scrim appears, and that is exactly the kind of invariant that holds until it does not; this makes
+it structural instead. `bar_widget` is measured by the same function, so there is still one
+number.
+
 ### `bar_widget`
 
 ```
 pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget
 ```
-
-The bar: an icon, a centred title, and the window controls at the trailing edge.
-
-**Centred on the window, which takes measuring, and a row cannot do it on its own.** Laid out as
-an ordinary row, the title would be centred in whatever room the icon and the buttons left over
--- so it would sit left of the window's middle by half the width of the buttons, and would *move*
-every time one of them appeared or went away. So the two end groups are measured and both given
-the width of the wider one, which puts the middle of the remaining room over the middle of the
-window. That is what GTK's header bar does and why it does it.
-
-It costs two measurements of two tiny subtrees per frame, which is the cheapest thing in this
-file; the alternative is an overlay, and `widget.Direction` has no such arrangement.
-
-**No height is returned and none is needed.** The bar measures a button and its padding, so a
-column with this as its first child and the content as its second needs no number from here --
-which is what keeps the bar's height from being written down in two places that then disagree.

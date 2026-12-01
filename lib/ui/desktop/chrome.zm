@@ -50,6 +50,25 @@ pub struct Bar {
     // that is not allowed is drawn disabled rather than left out, so the bar does not change width
     // when the window moves to another workspace.
     allowed: window.Actions
+    // Whether something modal has the window: a dialog is open in the content below this bar.
+    //
+    // **The bar dims with the rest of the window and takes nothing while it is true.** A scrim says
+    // the window is blocked; a title bar that stayed bright over a dimmed window would be the one
+    // live-looking strip on a blocked window, which is the defect `controls.paint_scrolled` exists
+    // for one layer down -- a scroll bar painted over the dialog in front of it, undimmed while the
+    // scrim greyed everything beside it.
+    //
+    // **The window controls go inert with it, which is a real cost and is deliberate.** The other
+    // reading is coherent: the bar stands in for the window manager's frame, and no application's
+    // dialog may dim *that*. It was rejected because the dialog here is inside this window rather
+    // than a window of its own -- there is one surface, and half of a surface cannot be blocked. It
+    // is also what libadwaita's `AdwDialog` does to its parent's header bar, and that is the
+    // desktop this draws on.
+    //
+    // **Derived from the laid content, each time the window is laid out** -- `widget.modal_within`
+    // of the tree below the bar. Asking the *finished* window instead would latch it on for good:
+    // the blocked bar is itself a key-taking layer, so it would answer its own question yes.
+    blocked: bool
     // Which of the bar's own controls the pointer is on, or `""` for none.
     //
     // **The bar keeps its own hover rather than borrowing the window's.** This was the application's
@@ -99,6 +118,13 @@ pub val close_name = "chrome-close"
 // finds a node and how click-to-source finds a widget, and the title is the one part of this bar
 // whose *position* is a claim worth checking.
 pub val title_name = "chrome-title"
+// The scrim a blocked bar draws over itself, and the name every point on it then answers to.
+//
+// **Named and owned, because that is what makes the bar swallow the press it refuses.** A point on
+// a blocked bar reports this name, `owns` says yes, and `pressing` finds no control called it and
+// asks for nothing -- so the press is consumed rather than offered to whatever the bar is over. It
+// is the whole-bar case of the rule `owns` was written for one button at a time.
+pub val blocked_name = "chrome-blocked"
 
 // A bar with nothing but a title: no icon, not maximized, and everything allowed.
 //
@@ -111,6 +137,7 @@ pub fn bar_of(title: string) -> Bar {
         icon: Option<widget.Icon>.None,
         maximized: false,
         allowed: window.actions_of([]),
+        blocked: false,
         hovered: "",
         pressed_at: 0
     }
@@ -125,7 +152,8 @@ pub fn bar_of(title: string) -> Bar {
 // to whatever is behind it is the defect this prevents.
 pub fn owns(name: string) -> bool {
     return name == drag_name || name == minimize_name ||
-        name == maximize_name || name == close_name
+        name == maximize_name || name == close_name ||
+        name == blocked_name
 }
 
 // The bar's own control under a point, or `""` for none of them.
@@ -155,10 +183,16 @@ pub struct BarMove {
 }
 
 pub fn moving(b: Bar, name: string) -> BarMove {
-    if name == b.hovered {
+    // **A blocked bar has no hover at all.** Every point on it reports `blocked_name`, which is not
+    // one of the three controls, and a bar that recorded it would ask for a repaint twice per
+    // crossing to change no pixel -- the exact waste `changed` is here to prevent. A dialog that
+    // opens while the pointer is on the close button clears the hover, which is a real change and
+    // is reported as one.
+    val now = if b.blocked || name == blocked_name { "" } else { name }
+    if now == b.hovered {
         return BarMove { bar: b, changed: false }
     }
-    return BarMove { bar: with b { hovered: name }, changed: true }
+    return BarMove { bar: with b { hovered: now }, changed: true }
 }
 
 // What a press on the bar, or on the window's edge, is asking for.
@@ -187,6 +221,12 @@ pub struct BarStep {
 // press on nothing: the bar draws such a button disabled, and this is the half that makes the
 // drawing true. Checking it in one place rather than at each button is why `allowed` is a field.
 pub fn pressing(b: Bar, name: string, at_millis: int) -> BarStep {
+    // **A blocked bar asks for nothing**, including a drag. The scrim over it means a press never
+    // reaches one of the controls anyway; this says so without depending on that, so the rule is
+    // the bar's own rather than a consequence of how it happens to be layered.
+    if b.blocked {
+        return BarStep { bar: b, gesture: Option<Gesture>.None }
+    }
     if name == drag_name {
         // **The second press of a double click maximizes; the first one moves.** A title bar
         // cannot wait to find out which it is -- a drag that only began after 400 ms of stillness
@@ -503,7 +543,19 @@ fn control_button(name: string, said: string, path: shape.Path, allowed: bool) -
 // **No height is returned and none is needed.** The bar measures a button and its padding, so a
 // column with this as its first child and the content as its second needs no number from here --
 // which is what keeps the bar's height from being written down in two places that then disagree.
-pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget {
+// The two end groups of the bar -- the application's mark at the leading edge, the window controls
+// at the trailing one -- and the width they are both given.
+//
+// **Built in one place because the height needs them before the bar does.** See `bar_height`.
+struct Ends {
+    leading: widget.Widget
+    trailing: widget.Widget
+    // What both end groups are made, which is the width of the wider of the two. See `bar_widget`:
+    // this is what centres the title on the *window* rather than in the room the buttons leave.
+    width: float
+}
+
+fn ends_of(b: Bar, f: controls.Frame) -> Ends {
     val style = f.style
     val gap = style.space.xs
 
@@ -542,6 +594,76 @@ pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget {
         quiet
     ))
 
+    val leading_group = bare_row(gap, widget.centred(), prelude.snapshot(leading))
+    val trailing_group = bare_row(gap, widget.stretched(), prelude.snapshot(controls_row))
+    return Ends {
+        leading: leading_group,
+        trailing: trailing_group,
+        width: math.max(
+            widget.measure(leading_group, f.metrics).width,
+            widget.measure(trailing_group, f.metrics).width
+        )
+    }
+}
+
+fn bar_tall(e: Ends, f: controls.Frame) -> float {
+    // **At least a touch target tall, because the things in it are targets.** A window control
+    // measures a label's line plus a button's padding, which in the default look is 20 points --
+    // under `Style.minimum.target`, the 24 that is also WCAG 2.2's SC 2.5.8 minimum and the one
+    // group of numbers a density is not allowed to shrink. The close button of a window is not the
+    // control to be first below it.
+    //
+    // **`math.max`, so this can only make the bar taller.** A `tall_of` that could shorten one is
+    // the trap that clips a header and is noticed by nobody, because the content simply draws
+    // outside the box it was given.
+    val natural = widget.measure(
+        bare_row(f.style.space.xs, widget.centred(), [e.leading, e.trailing]),
+        f.metrics
+    ).height
+    return math.max(natural, f.style.minimum.target)
+}
+
+// How tall the bar is, answered without building it.
+//
+// **The application needs this before it can lay anything out, and the bar needs the laid-out
+// content before it knows whether it is blocked** -- so the height has to be answerable on its own
+// or the two would chase each other round: the content is laid below a bar whose height depends on
+// a scrim that depends on a dialog in the content. The height does not in fact change when the
+// scrim appears, and that is exactly the kind of invariant that holds until it does not; this makes
+// it structural instead. `bar_widget` is measured by the same function, so there is still one
+// number.
+pub fn bar_height(b: Bar, f: controls.Frame) -> float {
+    return bar_tall(ends_of(b, f), f)
+}
+
+// The scrim a blocked bar draws over itself: the look's own `Style.scrim`, which is the colour the
+// dialog below is already dimming the window with -- so the two read as one sheet over the whole
+// window rather than as two greys that nearly match.
+//
+// **A key-taking layer, which is the other half of being blocked.** Without it the bar's buttons
+// stay in the keyboard's reach: the bar is a layer *beside* the content at the window's root, so a
+// dialog's own modal layer traps Tab within the content and never shuts out a sibling. Tab would
+// walk out of the dialog and into the close button. `widget.keyboard_children` stops at the topmost
+// key-taking layer, so a bar that has one keeps nothing reachable.
+fn blocking(style: controls.Style) -> widget.Widget {
+    return widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: 0.0,
+        padding: widget.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 },
+        surface: widget.filled(style.scrim),
+        align: widget.stretched(),
+        children: [widget.flex()],
+        name: blocked_name
+    })
+}
+
+pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget {
+    val style = f.style
+    val gap = style.space.xs
+
+    val e = ends_of(b, f)
+    val tall = bar_tall(e, f)
+
     // The title is a `Label` in the label face, centred, and **elided rather than wrapped**: a bar
     // is one line by definition, and a long document name must shorten rather than make the bar
     // two lines tall.
@@ -562,32 +684,10 @@ pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget {
         name: ""
     })
 
-    val leading_group = bare_row(gap, widget.centred(), prelude.snapshot(leading))
-    val trailing_group = bare_row(gap, widget.stretched(), prelude.snapshot(controls_row))
-    val ends = math.max(
-        widget.measure(leading_group, f.metrics).width,
-        widget.measure(trailing_group, f.metrics).width
-    )
-
-    // **At least a touch target tall, because the things in it are targets.** A window control
-    // measures a label's line plus a button's padding, which in the default look is 20 points --
-    // under `Style.minimum.target`, the 24 that is also WCAG 2.2's SC 2.5.8 minimum and the one
-    // group of numbers a density is not allowed to shrink. The close button of a window is not the
-    // control to be first below it.
-    //
-    // **`math.max`, so this can only make the bar taller.** A `tall_of` that could shorten one is
-    // the trap that clips a header and is noticed by nobody, because the content simply draws
-    // outside the box it was given.
-    val natural = widget.measure(
-        bare_row(gap, widget.centred(), [leading_group, trailing_group]),
-        f.metrics
-    ).height
-    val tall = math.max(natural, style.minimum.target)
-
     // **Named, and that name is what a press on the bar's background is routed by.** Everything in
     // the bar that is not one of the three buttons is the drag area, including the title and the
     // icon -- which is right: dragging a window by its title is what a title bar is.
-    return widget.tall_of(tall, widget.Widget.Group(widget.Stack {
+    val row = widget.Widget.Group(widget.Stack {
         direction: widget.Direction.Row,
         spacing: gap,
         // **Symmetric, and that is load-bearing rather than tidy.** This was `space.s` on the
@@ -609,12 +709,23 @@ pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget {
         // the one control in a window a user aims at in a hurry.
         align: widget.stretched(),
         children: [
-            widget.wide_of(ends, leading_group),
+            widget.wide_of(e.width, e.leading),
             widget.expand_of(1.0, title),
-            widget.wide_of(ends, trailing_group)
+            widget.wide_of(e.width, e.trailing)
         ],
         name: drag_name
-    }))
+    })
+
+    // **Over the bar, not instead of it.** The bar is drawn exactly as it always is and the scrim
+    // goes on top, so a blocked bar is the live one dimmed rather than a second bar that has to be
+    // kept looking like the first.
+    if b.blocked {
+        return widget.tall_of(tall, widget.layered_of([
+            widget.base_layer(row),
+            widget.modal_layer(blocking(style))
+        ]))
+    }
+    return widget.tall_of(tall, row)
 }
 
 // A row with no surface and no padding of its own: a group, not a box.

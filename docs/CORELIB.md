@@ -524,6 +524,25 @@ pub struct Bar {
     // that is not allowed is drawn disabled rather than left out, so the bar does not change width
     // when the window moves to another workspace.
     allowed: window.Actions
+    // Whether something modal has the window: a dialog is open in the content below this bar.
+    //
+    // **The bar dims with the rest of the window and takes nothing while it is true.** A scrim says
+    // the window is blocked; a title bar that stayed bright over a dimmed window would be the one
+    // live-looking strip on a blocked window, which is the defect `controls.paint_scrolled` exists
+    // for one layer down -- a scroll bar painted over the dialog in front of it, undimmed while the
+    // scrim greyed everything beside it.
+    //
+    // **The window controls go inert with it, which is a real cost and is deliberate.** The other
+    // reading is coherent: the bar stands in for the window manager's frame, and no application's
+    // dialog may dim *that*. It was rejected because the dialog here is inside this window rather
+    // than a window of its own -- there is one surface, and half of a surface cannot be blocked. It
+    // is also what libadwaita's `AdwDialog` does to its parent's header bar, and that is the
+    // desktop this draws on.
+    //
+    // **Derived from the laid content, each time the window is laid out** -- `widget.modal_within`
+    // of the tree below the bar. Asking the *finished* window instead would latch it on for good:
+    // the blocked bar is itself a key-taking layer, so it would answer its own question yes.
+    blocked: bool
     // Which of the bar's own controls the pointer is on, or `""` for none.
     //
     // **The bar keeps its own hover rather than borrowing the window's.** This was the application's
@@ -557,6 +576,8 @@ pub val maximize_name = "chrome-maximize"
 pub val close_name = "chrome-close"
 
 pub val title_name = "chrome-title"
+
+pub val blocked_name = "chrome-blocked"
 
 pub fn bar_of(title: string) -> Bar
 
@@ -594,6 +615,8 @@ pub fn edge_at(at: geom.Point, within: widget.Size, margin: float) -> Option<win
 pub fn cursor_for(e: window.Edge) -> widget.Cursor
 
 pub fn perform(w: window.Window, b: Bar, g: Gesture) -> Result<bool, string>
+
+pub fn bar_height(b: Bar, f: controls.Frame) -> float
 
 pub fn bar_widget(b: Bar, f: controls.Frame) -> widget.Widget
 
@@ -8079,6 +8102,8 @@ pub fn layered_of(layers: [Layer]) -> Widget
 pub fn layered_over(laid: Laid, extra: [Layer], within: Rect, m: Metrics) -> Laid
 
 pub fn keyboard_children(l: Laid) -> [Laid]
+
+pub fn modal_within(l: Laid) -> bool
 
 pub struct Viewport {
     offset_x: float

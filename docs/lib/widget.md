@@ -1248,6 +1248,36 @@ been written into each of those walks, and then a dialog that trapped Tab correc
 have been described to a screen reader as though the window behind it were available. A modal
 that is modal for one of them and not the other is worse than one that is modal for neither.
 
+### `modal_within`
+
+```
+pub fn modal_within(l: Laid) -> bool
+```
+
+Whether a **modal** layer is open anywhere in this laid tree: something that covers the whole of
+what it is in *and* has taken the keyboard.
+
+**Both halves, because either one alone is a different thing.** A combo box's list, a menu and
+the date picker all take the keyboard -- arrow keys walk them -- and all three are placed at a
+rectangle beside the control they hang off; they block nothing. A layer that covers its parent
+whole and takes no keys is a watermark. `modal_layer` is exactly the pair, and it is the only
+constructor that makes one, so this reads the same definition back out.
+
+**Read off the tree rather than asked of the application, which is the whole value of it.** A
+window's shell has to know this -- to dim its own title bar, to refuse a shortcut, to tell a
+screen reader the window is blocked -- and the obvious way to answer it is a predicate the
+application keeps per screen. The one written that way in the first application to need it
+answered `false` for a whole screen that had grown dialogs since, because nothing makes such a
+switch grow with the screens; and it counted a picker as modal, because a list hanging off a
+field also takes the pointer. Neither mistake is available here.
+
+**The same fact `keyboard_children` reads, for the other half of the question**: there, which
+child the keyboard may still reach; here, whether any child was shut out at all.
+
+A full walk, because a dialog can open over a dialog and the second one is a layer inside the
+first one's subtree. The walk is over laid nodes and costs nothing beside the layout that made
+them -- but it is a walk, so a caller asks it once a frame and not once a widget.
+
 ### `Viewport`
 
 ```

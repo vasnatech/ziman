@@ -13,7 +13,9 @@ use chrome.minimize_name
 use chrome.maximize_name
 use chrome.close_name
 use chrome.title_name
+use chrome.blocked_name
 use chrome.double_click_millis
+use focus
 use geom
 use test
 use widget
@@ -501,4 +503,137 @@ fn the_control_under_a_point_is_the_innermost_one() {
     test.assert_eq(chrome.control_at(l, geom.point_of(400.0, 5.0)), drag_name)
     // A point off the bar is nothing of the bar's.
     test.assert_eq(chrome.control_at(l, geom.point_of(400.0, -5.0)), "")
+}
+
+// ---- a blocked bar (the modal scrim stopped at the bar, 2026-11-30)
+
+fn blocked_bar() -> chrome.Bar {
+    return with chrome.bar_of("Untitled") { blocked: true }
+}
+
+fn laid_blocked_in(style: controls.Style) -> widget.Laid {
+    val f = controls.frame_of(style, metrics())
+    val bar = chrome.bar_widget(blocked_bar(), f)
+    val tall = widget.measure(bar, metrics()).height
+    return widget.layout(bar, geom.rect_of(0.0, 0.0, 800.0, tall), metrics())
+}
+
+// **The look's own scrim, not a grey this file chose.** The dialog below is already dimming the
+// window with `Style.scrim`; the bar has to dim with the *same* value or the window reads as two
+// sheets that nearly match. Held against a light look and a dark one, because the two scrims are
+// deliberately different depths -- a hardcoded colour passes one and fails the other, which is the
+// only way a test here can tell the difference.
+#[test]
+fn a_blocked_bar_is_dimmed_with_the_look_s_own_scrim() {
+    test.assert_eq(
+        face_alpha(laid_blocked_in(theme.plain()), blocked_name),
+        theme.plain().scrim.alpha
+    )
+    test.assert_eq(
+        face_alpha(laid_blocked_in(theme.plain_dark()), blocked_name),
+        theme.plain_dark().scrim.alpha
+    )
+    // And the two are not the same number, or the assertion above would hold for either.
+    test.assert_eq(theme.plain().scrim.alpha == theme.plain_dark().scrim.alpha, false)
+}
+
+// Nothing at all when the window is not blocked: the scrim is a node that appears, not one that is
+// drawn transparent. A transparent one would still swallow every press.
+#[test]
+fn an_unblocked_bar_has_no_scrim_at_all() {
+    val l = laid_bar(chrome.bar_of("Untitled"), 800.0)
+    test.assert_eq(switch widget.node_named(l, blocked_name) {
+        Some(_) { true }
+        None { false }
+    }, false)
+}
+
+// The whole bar, not the middle of it. A scrim that stopped short of the window controls would dim
+// the one part of the bar nobody looks at and leave the three bright buttons it is meant to cover.
+#[test]
+fn the_scrim_covers_the_whole_bar() {
+    val l = laid_blocked_in(theme.plain())
+    val scrim = box_of(l, blocked_name)
+    val row = box_of(l, drag_name)
+    test.assert_eq(scrim.x, row.x)
+    test.assert_eq(scrim.y, row.y)
+    test.assert_eq(scrim.width, row.width)
+    test.assert_eq(scrim.height, row.height)
+}
+
+// **A blocked bar asks for nothing, and that is the bar's own rule.** The scrim over it means a
+// press never reaches a control, so this would pass with the guard in `pressing` removed -- it is
+// here because the guard is what makes the rule true for an application that routes its presses
+// some other way, and because it is the half of being blocked that is testable without pixels.
+#[test]
+fn a_blocked_bar_asks_for_nothing() {
+    test.assert_eq(gesture_said(chrome.pressing(blocked_bar(), close_name, 1000).gesture), "nothing")
+    test.assert_eq(gesture_said(chrome.pressing(blocked_bar(), minimize_name, 1000).gesture), "nothing")
+    test.assert_eq(gesture_said(chrome.pressing(blocked_bar(), drag_name, 1000).gesture), "nothing")
+    // Including the second press of a double click, which is the one path that answers from the
+    // clock rather than from the name.
+    val once = chrome.pressing(blocked_bar(), drag_name, 1000)
+    test.assert_eq(gesture_said(chrome.pressing(once.bar, drag_name, 1100).gesture), "nothing")
+}
+
+// **And it swallows the press it refuses.** A control that asks for nothing and then lets the press
+// through to whatever is behind it is a control that is only pretending to be disabled -- which is
+// the defect `owns` was written for, here at the scale of the whole bar.
+#[test]
+fn a_blocked_bar_swallows_the_press_it_refuses() {
+    test.assert_eq(chrome.owns(blocked_name), true)
+    val l = laid_blocked_in(theme.plain())
+    val row = box_of(l, drag_name)
+    test.assert_eq(chrome.control_at(l, at(400.0, row.height / 2.0)), blocked_name)
+    // Over the close button as well, which is the point: the scrim is in front of all three.
+    val close = box_of(l, close_name)
+    test.assert_eq(
+        chrome.control_at(l, at(close.x + close.width / 2.0, close.y + close.height / 2.0)),
+        blocked_name
+    )
+}
+
+// **A blocked bar has no hover**, so crossing it asks for no repaint it cannot use: every point on
+// it reports `blocked_name`, which is not one of the three controls.
+#[test]
+fn a_blocked_bar_has_no_hover() {
+    val moved = chrome.moving(blocked_bar(), blocked_name)
+    test.assert_eq(moved.bar.hovered, "")
+    test.assert_eq(moved.changed, false)
+    // A dialog that opens while the pointer is on the close button clears the hover, and that *is*
+    // a change: the button was lit and now is not.
+    val lit = with blocked_bar() { hovered: close_name }
+    val cleared = chrome.moving(lit, close_name)
+    test.assert_eq(cleared.bar.hovered, "")
+    test.assert_eq(cleared.changed, true)
+}
+
+// **Out of the keyboard's reach as well as the pointer's.** The bar is a layer *beside* the content
+// at the window's root, so a dialog's own modal layer traps Tab inside the content and never shuts
+// out a sibling: without a key-taking layer of its own, Tab walked out of the dialog and into the
+// close button of the window it was blocking.
+#[test]
+fn a_blocked_bar_is_out_of_the_keyboard_s_reach() {
+    test.assert_eq(focus.holds(laid_bar(chrome.bar_of("Untitled"), 800.0), close_name), true)
+    test.assert_eq(focus.holds(laid_blocked_in(theme.plain()), close_name), false)
+    test.assert_eq(focus.holds(laid_blocked_in(theme.plain()), minimize_name), false)
+}
+
+// **The height is the same number whether the bar is blocked or not, and `bar_height` is where an
+// application gets it.** It has to be answerable without building the bar, because the content is
+// laid out below the bar and the bar does not know it is blocked until the content has been laid
+// out -- the two would otherwise chase each other.
+#[test]
+fn the_bar_s_height_is_answerable_without_building_it() {
+    val f = frame()
+    val plain = chrome.bar_of("Untitled")
+    test.assert_eq(
+        chrome.bar_height(plain, f),
+        widget.measure(chrome.bar_widget(plain, f), metrics()).height
+    )
+    test.assert_eq(
+        chrome.bar_height(blocked_bar(), f),
+        widget.measure(chrome.bar_widget(blocked_bar(), f), metrics()).height
+    )
+    test.assert_eq(chrome.bar_height(blocked_bar(), f), chrome.bar_height(plain, f))
 }
