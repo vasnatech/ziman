@@ -1,0 +1,548 @@
+use controls
+use fs
+use geom
+use math
+use os
+use widget
+
+// A file chooser: a directory, what is in it, and the one path the user settles on.
+//
+// **The first control here that touches the filesystem, which is why it is not in `controls`.**
+// `lib/ui/controls.zm` is a pure function from state to widgets and takes no I/O at all -- that is
+// what makes every control in it testable without a machine, and dragging `fs` into it to serve
+// one control would cost that for all of them. `lib/ui/icons.zm` reads the disk and sits out here
+// for the same reason.
+//
+// **Built out of the controls rather than beside them**: a list, an entry and three buttons, which
+// is what every desktop's chooser is once the decoration is taken off. Nothing here draws a widget
+// of its own.
+//
+// ## What it gets wrong, and where each of those is held
+//
+// Never the `list_dir` call. The four that matter are the **filtering** (a suffix matched
+// case-sensitively, so `SCAN.PDF` vanishes from a chooser asking for `pdf`), the **path
+// arithmetic** (a `parent_of` that walks past the root, or one that answers `""` for `/x`), what a
+// **name typed by hand** means, and the **ordering** -- a folder below a file, or `list_dir`'s own
+// order, which is whatever the directory happens to hold.
+//
+// The first three are pure and are held without a directory: `shown`, `parent_of` and `meant` are
+// public for that reason and not because an application needs them. The ordering is not pure --
+// `entries_of` asks whether each name is a directory and how big it is -- so it is held against a
+// tree the test builds in `fs.temp_dir()`, which is the honest way round: the thing being checked
+// is what a real directory turns into.
+//
+// ## What it does not do
+//
+// **No "places" sidebar, no bookmarks, no recent list, no thumbnails and no multiple selection.**
+// Each is a feature of a chooser and none is a property of choosing a file; the first application
+// to want one can say so. **No overwrite warning either** -- `Purpose.Save` answers a path and the
+// caller writes it, so the caller is the only thing that knows whether writing over something is
+// a problem. A chooser that asked would be asking on behalf of a decision it cannot see.
+
+// What the chooser is for, which changes two things: whether a name that is not there yet is a
+// valid answer, and what the accepting button says.
+pub enum Purpose {
+    // An existing file. A name that names nothing cannot be accepted.
+    Open
+    // A name in a directory, whether or not anything is there yet.
+    Save
+}
+
+// One row: a directory, or a file that passed the suffix filter.
+pub struct Entry {
+    // The bare name, which is what a row shows.
+    name: string
+    // The whole path, which is what a choice answers.
+    path: string
+    folder: bool
+    // In bytes, and **0 for a folder** rather than absent: a directory's size on disk is a fact
+    // about the filesystem rather than about its contents, and no chooser shows it.
+    size: int
+}
+
+pub struct Chooser {
+    name: string
+    purpose: Purpose
+    // The directory being shown.
+    at: string
+    entries: [Entry]
+    // Why the directory could not be read, or `""`. **A chooser that cannot read a directory still
+    // draws**, showing the sentence where the rows would be: the way out is the path field and the
+    // up button, and a chooser that vanished would take both with it.
+    failure: string
+    list: controls.List
+    // The name being accepted, which the list writes into and the user may type over.
+    typed: controls.Entry
+    up: controls.Button
+    accept: controls.Button
+    cancel: controls.Button
+    // Which file extensions to show, lower-cased and **without the dot**. Empty shows every file.
+    suffixes: [string]
+}
+
+// **Nothing chosen**, which `controls.List` spells as an index outside its items.
+val unchosen = 0 - 1
+
+pub fn opening(name: string, purpose: Purpose, at: string, suffixes: [string]) -> Chooser {
+    val resting = Chooser {
+        name: name,
+        purpose: purpose,
+        at: "",
+        entries: no_entries(),
+        failure: "",
+        list: controls.list_of(part(name, "list"), listing_label(purpose), no_values()),
+        typed: controls.entry_of(part(name, "name"), name_label(purpose), ""),
+        up: controls.button_of(part(name, "up"), up_label()),
+        accept: controls.button_of(part(name, "accept"), accept_label(purpose)),
+        cancel: controls.button_of(part(name, "cancel"), cancel_label()),
+        suffixes: lowered(suffixes)
+    }
+    return at_dir(resting, at)
+}
+
+// The chooser standing in another directory, with that directory read.
+//
+// **The typed name is cleared on the way**, because a name means a file in the directory it was
+// typed in: carrying `report.pdf` into another folder would make the accept button answer a path
+// to a file nobody has looked at.
+pub fn at_dir(c: Chooser, path: string) -> Chooser {
+    val where_ = if trim(path) == "" { home() } else { trim(path) }
+    switch read_dir(where_, c.suffixes) {
+        Ok(found) {
+            return with c {
+                at: where_,
+                entries: found,
+                failure: "",
+                list: controls.list_of(c.list.name, c.list.label, values_of(found)),
+                typed: controls.entry_of(c.typed.name, c.typed.label, "")
+            }
+        }
+        Err(why) {
+            // **The directory is still the one asked for**, even though nothing could be read from
+            // it: the path field shows where the user is and the message says why it is empty.
+            return with c {
+                at: where_,
+                entries: no_entries(),
+                failure: why,
+                list: controls.list_of(c.list.name, c.list.label, no_values()),
+                typed: controls.entry_of(c.typed.name, c.typed.label, "")
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------- the reading
+
+// What is in a directory, as rows: **folders first, then files, each alphabetical, and nothing
+// beginning with a dot.**
+//
+// **The one impure function here.** Everything the ordering and the filtering do is `entries_of`,
+// which is given the names and answers the rows.
+pub fn read_dir(path: string, suffixes: [string]) -> Result<[Entry], string> {
+    switch fs.list_dir(path) {
+        Ok(names) { return ok(entries_of(path, names, suffixes)) }
+        Err(e) { return err(fs.fs_error_message(e)) }
+    }
+}
+
+// The rows a directory's bare names amount to. Pure: the only thing it asks the machine is whether
+// each name is a directory and how big it is, which is what `Entry` carries.
+fn entries_of(path: string, names: [string], suffixes: [string]) -> [Entry] {
+    val folders = prelude.mutable_array_new<Entry>()
+    val files = prelude.mutable_array_new<Entry>()
+    for name in sorted_names(names) {
+        // **Hidden files are left out and there is no switch to show them.** A chooser is for
+        // finding a document, and a home directory is mostly dot-folders; the path field takes a
+        // typed `~/.config` for the one person who wants one.
+        if starts_with(name, ".") {
+            continue
+        }
+        val whole = fs.path_join(path, name)
+        if fs.is_dir(whole) {
+            prelude.push(folders, Entry { name: name, path: whole, folder: true, size: 0 })
+            continue
+        }
+        if !shown(name, suffixes) {
+            continue
+        }
+        prelude.push(files, Entry { name: name, path: whole, folder: false, size: bytes_in(whole) })
+    }
+    val out = prelude.mutable_array_new<Entry>()
+    for one in prelude.snapshot(folders) {
+        prelude.push(out, one)
+    }
+    for one in prelude.snapshot(files) {
+        prelude.push(out, one)
+    }
+    return prelude.snapshot(out)
+}
+
+// **Case-insensitively**, which is what a reader expects and what `fs.list_dir`'s order is not:
+// it answers whatever the directory holds, which on most filesystems is insertion order.
+fn sorted_names(names: [string]) -> [string] {
+    return sort_by(names, folded)
+}
+
+// **Wrapped because `to_lower` is an overload set.** A name that stands for more than one function
+// cannot be passed as a value, and there are no arguments at the call site to choose between them.
+fn folded(name: string) -> string {
+    return to_lower(name)
+}
+
+// Whether a file passes the suffix filter. **Lower-cased on both sides**, which is the whole point
+// of doing it here: a chooser filtering on `pdf` that hides `SCAN.PDF` is a chooser that cannot
+// find the file somebody is looking at in their file manager.
+//
+// **The dot is not part of a suffix**, so `["pdf"]` and not `[".pdf"]`; `fs.extension` keeps the
+// dot and this takes it off, which is the one place that difference lives.
+pub fn shown(name: string, suffixes: [string]) -> bool {
+    if prelude.len(suffixes) == 0 {
+        return true
+    }
+    val dotted = fs.extension(name)
+    if dotted == "" {
+        return false
+    }
+    val suffix = to_lower(substring(dotted, 1, len(dotted)))
+    // **The suffixes are normalised here as well as at construction**, because this is public and
+    // is the function that decides: one that only worked on a `Chooser`'s already-lowered field
+    // would be right in the application and wrong for anyone who called it, which is the sort of
+    // half-truth a public name should not have.
+    for one in suffixes {
+        if bare(one) == suffix {
+            return true
+        }
+    }
+    return false
+}
+
+// A suffix as this module holds them: lower-cased, trimmed and **without the leading dot**.
+// `fs.extension` keeps the dot and this takes it off, which is the one place that difference
+// lives.
+fn bare(suffix: string) -> string {
+    val said = trim(to_lower(suffix))
+    if starts_with(said, ".") {
+        return substring(said, 1, len(said))
+    }
+    return said
+}
+
+fn bytes_in(path: string) -> int {
+    switch fs.size(path) {
+        Ok(n) { return n }
+        // **Unreadable is zero rather than a failure.** A file whose size cannot be read is still
+        // a file worth offering; the size is a column, and refusing the whole listing over one
+        // column would be the wrong trade.
+        Err(_) { return 0 }
+    }
+}
+
+// ------------------------------------------------------------ the path arithmetic
+
+// The directory above this one, or the same one at the root.
+//
+// **It stops at the root rather than answering `""`.** `fs.parent_dir("/")` is not a thing a
+// caller can navigate to, and an up button that emptied the path is one that drops the user
+// nowhere -- which is the defect this is written against.
+pub fn parent_of(path: string) -> string {
+    val here = trim(path)
+    if here == "" || here == "/" {
+        return "/"
+    }
+    val above = fs.parent_dir(here)
+    if above == "" {
+        return "/"
+    }
+    return above
+}
+
+// Where a chooser starts when it is given nothing: `$HOME`, or the root if there is no home.
+pub fn home() -> string {
+    switch os.get_env("HOME") {
+        Some(path) { if trim(path) != "" { return trim(path) } }
+        None { unit }
+    }
+    return "/"
+}
+
+// What a name typed into the field means, as a whole path.
+//
+// **An absolute name is taken as it stands and anything else hangs off the directory shown**,
+// which is what every shell and every chooser does: typing `/etc/hosts` goes there, typing
+// `notes.txt` means the one in this folder.
+pub fn meant(c: Chooser, typed: string) -> string {
+    val said = trim(typed)
+    if said == "" {
+        return ""
+    }
+    if starts_with(said, "/") {
+        return said
+    }
+    return fs.path_join(c.at, said)
+}
+
+// The path this chooser would answer, or `""` if it would answer nothing.
+//
+// **An `Open` chooser will not answer a path to something that is not there**, and a `Save` one
+// will: that is the whole difference between the two, and it is here rather than in the button so
+// that a caller can ask without pressing anything.
+pub fn chosen(c: Chooser) -> string {
+    val path = meant(c, c.typed.editor.text)
+    if path == "" {
+        return ""
+    }
+    // A directory is never an answer. Pressing accept on one walks into it instead; see `input`.
+    if fs.is_dir(path) {
+        return ""
+    }
+    switch c.purpose {
+        Open { return if fs.is_file(path) { path } else { "" } }
+        Save { return path }
+    }
+}
+
+// ----------------------------------------------------------------- the drawing
+
+pub fn widget_of(c: Chooser, f: controls.Frame) -> widget.Widget {
+    val style = f.style
+    return widget.column_of(style.space.s, [
+        widget.row_of(style.space.xs, [
+            widget.expand(widget.label_of(c.at, style.text.caption.size, style.ink)),
+            controls.button_widget(c.up, f)
+        ]),
+        widget.expand(listing_widget(c, f)),
+        controls.entry_widget(c.typed, f)
+    ])
+}
+
+// The rows, or the sentence that says why there are none.
+//
+// **A failed directory and an empty one are different and read differently.** An empty folder
+// shows nothing at all, because that is what is in it; an unreadable one shows the reason, because
+// otherwise the two look identical and the user tries the same thing again.
+fn listing_widget(c: Chooser, f: controls.Frame) -> widget.Widget {
+    if c.failure != "" {
+        return widget.label_of(c.failure, f.style.text.caption.size, f.style.states.disabled.ink)
+    }
+    return controls.list_widget(c.list, f)
+}
+
+pub fn actions_widget(c: Chooser, f: controls.Frame) -> widget.Widget {
+    return widget.row_of(f.style.space.s, [
+        widget.expand(widget.flex()),
+        controls.button_widget(c.cancel, f),
+        controls.button_widget(c.accept, f)
+    ])
+}
+
+// ------------------------------------------------------------------- the input
+
+pub struct Step {
+    chooser: Chooser
+    // The path the user settled on, once.
+    chose: Option<string>
+    cancelled: bool
+}
+
+pub fn input(
+    c: Chooser,
+    name: string,
+    input: controls.Input,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> Step {
+    if name == c.list.name || starts_with(name, concat(c.list.name, "/")) {
+        return rowed(c, input, laid, f)
+    }
+    if name == c.typed.name {
+        val step = controls.entry_input(c.typed, input, box_of(laid, name), f)
+        return resting(with c { typed: step.entry })
+    }
+    if name == c.up.name {
+        val step = controls.button_input(c.up, input, box_of(laid, name))
+        val here = with c { up: step.button }
+        if step.activated {
+            return resting(at_dir(here, parent_of(here.at)))
+        }
+        return resting(here)
+    }
+    if name == c.accept.name {
+        val step = controls.button_input(c.accept, input, box_of(laid, name))
+        val here = with c { accept: step.button }
+        if step.activated {
+            return accepting(here)
+        }
+        return resting(here)
+    }
+    if name == c.cancel.name {
+        val step = controls.button_input(c.cancel, input, box_of(laid, name))
+        val here = with c { cancel: step.button }
+        return Step { chooser: here, chose: Option<string>.None, cancelled: step.activated }
+    }
+    return resting(c)
+}
+
+// A press in the list: **selecting a row writes its name into the field, and activating one walks
+// into a folder or answers a file.**
+//
+// That is the arrangement every chooser has, and the reason it is two things rather than one: a
+// single click has to fill the field, because the field is what the accept button reads, and a
+// double click has to be the whole gesture, because that is how a folder is opened.
+fn rowed(c: Chooser, input: controls.Input, laid: widget.Laid, f: controls.Frame) -> Step {
+    val step = controls.list_input(c.list, input, box_of(laid, c.list.name), f)
+    val here = with c { list: step.list }
+    val at = step.list.selected
+    if at < 0 || at >= prelude.len(here.entries) {
+        return resting(here)
+    }
+    val row = here.entries[at]
+    if step.activated {
+        if row.folder {
+            return resting(at_dir(here, row.path))
+        }
+        return Step {
+            chooser: here,
+            chose: Option<string>.Some(row.path),
+            cancelled: false
+        }
+    }
+    // **A folder's name goes into the field too**, so that accept walks into it: see `accepting`.
+    return resting(with here {
+        typed: controls.entry_of(here.typed.name, here.typed.label, row.name)
+    })
+}
+
+// What the accept button does, which is not always to accept.
+//
+// **A directory in the field is navigated into rather than refused.** Typing a folder's name and
+// pressing Open is how a keyboard user walks the tree, and a chooser that answered "that is not a
+// file" there would be refusing the only gesture available.
+fn accepting(c: Chooser) -> Step {
+    val path = meant(c, c.typed.editor.text)
+    if path != "" {
+        if fs.is_dir(path) {
+            return resting(at_dir(c, path))
+        }
+    }
+    val answer = chosen(c)
+    if answer == "" {
+        return resting(c)
+    }
+    return Step { chooser: c, chose: Option<string>.Some(answer), cancelled: false }
+}
+
+fn resting(c: Chooser) -> Step {
+    return Step { chooser: c, chose: Option<string>.None, cancelled: false }
+}
+
+fn box_of(laid: widget.Laid, name: string) -> geom.Rect {
+    switch widget.node_named(laid, name) {
+        Some(node) { return node.bounds }
+        None { return geom.rect_of(0.0, 0.0, 0.0, 0.0) }
+    }
+}
+
+// ------------------------------------------------------------------ the words
+
+// **Written here rather than taken as arguments**, which is the call `controls.zm` makes for every
+// other control's built-in words: a caller who needs another language replaces the look, not the
+// chooser. See `controls.Locale`.
+fn listing_label(p: Purpose) -> string {
+    switch p {
+        Open { return "Files" }
+        Save { return "Files" }
+    }
+}
+
+fn name_label(p: Purpose) -> string {
+    switch p {
+        Open { return "File name" }
+        Save { return "Save as" }
+    }
+}
+
+fn up_label() -> string {
+    return "Up"
+}
+
+fn accept_label(p: Purpose) -> string {
+    switch p {
+        Open { return "Open" }
+        Save { return "Save" }
+    }
+}
+
+fn cancel_label() -> string {
+    return "Cancel"
+}
+
+// ------------------------------------------------------------------ the pieces
+
+// One row's words: the name, and for a file the size after it.
+//
+// **A size and not a date.** Both are worth showing and only one fits in a `Value.Text`; a size is
+// what tells somebody they have the right file, and a date is what tells them which of two copies
+// is newer -- a question a chooser cannot answer well in any case, because it has no column to
+// sort by.
+pub fn said(e: Entry) -> string {
+    if e.folder {
+        return concat(e.name, "/")
+    }
+    return concat(e.name, "  ", said_size(e.size))
+}
+
+// A size in the largest unit that leaves it above one, to one decimal place above kilobytes.
+//
+// **Powers of 1024 and the `KB`/`MB` spelling**, which is what a file manager shows and what the
+// person reading it will have seen elsewhere. The pedantically-correct `KiB` would be this control
+// being right about something nobody asked.
+pub fn said_size(bytes: int) -> string {
+    if bytes < 1024 {
+        return concat(str(bytes), " B")
+    }
+    if bytes < 1024 * 1024 {
+        return concat(tenths(bytes, 1024), " KB")
+    }
+    if bytes < 1024 * 1024 * 1024 {
+        return concat(tenths(bytes, 1024 * 1024), " MB")
+    }
+    return concat(tenths(bytes, 1024 * 1024 * 1024), " GB")
+}
+
+// `bytes / unit` to one decimal place, **without floating point**: the division is done in tenths
+// and the point is written in, so a 1536-byte file is `1.5 KB` and nothing here depends on how a
+// float happens to round.
+fn tenths(bytes: int, unit: int) -> string {
+    val scaled = (bytes * 10 + unit / 2) / unit
+    return concat(str(scaled / 10), ".", str(scaled % 10))
+}
+
+fn values_of(entries: [Entry]) -> [controls.Value] {
+    val out = prelude.mutable_array_new<controls.Value>()
+    for one in entries {
+        prelude.push(out, controls.Value.Text(said(one)))
+    }
+    return prelude.snapshot(out)
+}
+
+fn lowered(suffixes: [string]) -> [string] {
+    val out = prelude.mutable_array_new<string>()
+    for one in suffixes {
+        prelude.push(out, bare(one))
+    }
+    return prelude.snapshot(out)
+}
+
+fn no_entries() -> [Entry] {
+    val none = prelude.mutable_array_new<Entry>()
+    return prelude.snapshot(none)
+}
+
+fn no_values() -> [controls.Value] {
+    val none = prelude.mutable_array_new<controls.Value>()
+    return prelude.snapshot(none)
+}
+
+fn part(name: string, piece: string) -> string {
+    return concat(name, "/", piece)
+}

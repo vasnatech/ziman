@@ -507,6 +507,84 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 
 ```
 
+## `chooser`
+
+A file chooser: a directory, what is in it, and the one path the user settles on.
+
+```
+pub enum Purpose {
+    // An existing file. A name that names nothing cannot be accepted.
+    Open
+    // A name in a directory, whether or not anything is there yet.
+    Save
+}
+
+pub struct Entry {
+    // The bare name, which is what a row shows.
+    name: string
+    // The whole path, which is what a choice answers.
+    path: string
+    folder: bool
+    // In bytes, and **0 for a folder** rather than absent: a directory's size on disk is a fact
+    // about the filesystem rather than about its contents, and no chooser shows it.
+    size: int
+}
+
+pub struct Chooser {
+    name: string
+    purpose: Purpose
+    // The directory being shown.
+    at: string
+    entries: [Entry]
+    // Why the directory could not be read, or `""`. **A chooser that cannot read a directory still
+    // draws**, showing the sentence where the rows would be: the way out is the path field and the
+    // up button, and a chooser that vanished would take both with it.
+    failure: string
+    list: controls.List
+    // The name being accepted, which the list writes into and the user may type over.
+    typed: controls.Entry
+    up: controls.Button
+    accept: controls.Button
+    cancel: controls.Button
+    // Which file extensions to show, lower-cased and **without the dot**. Empty shows every file.
+    suffixes: [string]
+}
+
+pub fn opening(name: string, purpose: Purpose, at: string, suffixes: [string]) -> Chooser
+
+pub fn at_dir(c: Chooser, path: string) -> Chooser
+
+pub fn read_dir(path: string, suffixes: [string]) -> Result<[Entry], string>
+
+pub fn shown(name: string, suffixes: [string]) -> bool
+
+pub fn parent_of(path: string) -> string
+
+pub fn home() -> string
+
+pub fn meant(c: Chooser, typed: string) -> string
+
+pub fn chosen(c: Chooser) -> string
+
+pub fn widget_of(c: Chooser, f: controls.Frame) -> widget.Widget
+
+pub fn actions_widget(c: Chooser, f: controls.Frame) -> widget.Widget
+
+pub struct Step {
+    chooser: Chooser
+    // The path the user settled on, once.
+    chose: Option<string>
+    cancelled: bool
+}
+
+pub fn input(
+
+pub fn said(e: Entry) -> string
+
+pub fn said_size(bytes: int) -> string
+
+```
+
 ## `chrome`
 
 The window's own title bar: a bar the application draws, in a window the window manager has been asked not to frame.

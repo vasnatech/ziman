@@ -1,0 +1,359 @@
+// The file chooser: what a directory turns into, what a typed name means, and what pressing
+// things does.
+//
+// **The four things a chooser gets wrong.** See `lib/ui/chooser.zm`: the suffix filter, the path
+// arithmetic, what a bare name means, and the ordering. The first three are pure and are held
+// here without a directory; the last is held against a tree built in `fs.temp_dir()`, because the
+// thing being checked is what a *real* directory turns into.
+use chooser
+use chooser.Entry
+use chooser.Purpose
+use controls
+use fs
+use geom
+use test
+use theme
+use uuid
+use widget
+
+fn metrics() -> widget.Metrics {
+    return widget.metrics_of(
+        fn(text: string, size: float) -> float { return (len(text) as float) * 7.0 },
+        fn(size: float) -> float { return size * 1.4 }
+    )
+}
+
+fn frame() -> controls.Frame {
+    return controls.frame_of(theme.plain(), metrics())
+}
+
+// ------------------------------------------------------------- the suffix filter
+
+// **Lower-cased on both sides, and that is the whole point of having the function.** A chooser
+// asking for `pdf` that hides `SCAN.PDF` cannot find the file the user is looking straight at in
+// their file manager.
+#[test]
+fn a_suffix_filter_ignores_case() {
+    test.assert(chooser.shown("SCAN.PDF", ["pdf"]))
+    test.assert(chooser.shown("scan.pdf", ["PDF"]))
+    test.assert(chooser.shown("Scan.PdF", ["pdf"]))
+    test.assert_eq(false, chooser.shown("scan.png", ["pdf"]))
+}
+
+// **No suffixes shows everything**, which is what a chooser with no filter means -- and is not the
+// same as a filter nothing matches.
+#[test]
+fn an_empty_filter_shows_every_file() {
+    val none = no_suffixes()
+    test.assert(chooser.shown("scan.pdf", none))
+    test.assert(chooser.shown("Makefile", none))
+    test.assert_eq(false, chooser.shown("Makefile", ["pdf"]))
+}
+
+// **A file with no extension at all fails every filter.** `fs.extension` answers `""` for one, and
+// an empty suffix compared against an empty extension would make `Makefile` a PDF.
+#[test]
+fn a_file_with_no_extension_fails_a_filter() {
+    test.assert_eq(false, chooser.shown("Makefile", ["pdf"]))
+    test.assert_eq(false, chooser.shown("Makefile", [""]))
+}
+
+// ------------------------------------------------------------ the path arithmetic
+
+// **Up stops at the root rather than emptying the path.** `fs.parent_dir("/")` is not somewhere a
+// caller can navigate to, and an up button that answered `""` drops the user nowhere.
+#[test]
+fn the_parent_of_the_root_is_the_root() {
+    test.assert_eq(chooser.parent_of("/"), "/")
+    test.assert_eq(chooser.parent_of(""), "/")
+    test.assert_eq(chooser.parent_of("/home"), "/")
+    test.assert_eq(chooser.parent_of("/home/ada/papers"), "/home/ada")
+}
+
+// **An absolute name is taken as it stands and anything else hangs off the directory shown**,
+// which is what every shell and every chooser does.
+#[test]
+fn a_typed_name_is_absolute_or_is_in_the_folder_shown() {
+    val c = at("/home/ada")
+    test.assert_eq(chooser.meant(c, "/etc/hosts"), "/etc/hosts")
+    test.assert_eq(chooser.meant(c, "notes.txt"), "/home/ada/notes.txt")
+    test.assert_eq(chooser.meant(c, "   notes.txt  "), "/home/ada/notes.txt")
+    test.assert_eq(chooser.meant(c, "   "), "")
+}
+
+// A chooser standing in a directory that does not exist, which is the cheapest way to hold the
+// pure arithmetic: `at_dir` keeps the directory it was asked for even when nothing can be read
+// from it, and that is itself the behaviour `a_directory_that_cannot_be_read_still_draws` checks.
+fn at(path: string) -> chooser.Chooser {
+    return chooser.opening("pick", Purpose.Open, path, no_suffixes())
+}
+
+// --------------------------------------------------------------- the sizes
+
+// **The largest unit that leaves the number above one, in powers of 1024.** A chooser's size
+// column is read at a glance and `1572864 B` is not a glance.
+#[test]
+fn a_size_reads_in_the_largest_unit_that_leaves_it_above_one() {
+    test.assert_eq(chooser.said_size(0), "0 B")
+    test.assert_eq(chooser.said_size(999), "999 B")
+    test.assert_eq(chooser.said_size(1023), "1023 B")
+    test.assert_eq(chooser.said_size(1024), "1.0 KB")
+    test.assert_eq(chooser.said_size(1536), "1.5 KB")
+    test.assert_eq(chooser.said_size(1024 * 1024), "1.0 MB")
+    test.assert_eq(chooser.said_size(10 * 1024 * 1024), "10.0 MB")
+    test.assert_eq(chooser.said_size(1024 * 1024 * 1024), "1.0 GB")
+}
+
+// **Done in tenths of a unit and not in floating point**, so the rounding is the arithmetic's and
+// not the hardware's: 1536 is exactly 1.5 KB and 1537 is still 1.5.
+#[test]
+fn a_size_rounds_to_the_nearest_tenth() {
+    test.assert_eq(chooser.said_size(1537), "1.5 KB")
+    test.assert_eq(chooser.said_size(1587), "1.5 KB")
+    test.assert_eq(chooser.said_size(1638), "1.6 KB")
+}
+
+// A folder's row carries a trailing slash and no size; a file's carries its size.
+#[test]
+fn a_row_says_what_sort_of_thing_it_is() {
+    test.assert_eq(chooser.said(Entry { name: "papers", path: "/a/papers", folder: true, size: 0 }), "papers/")
+    test.assert_eq(chooser.said(Entry { name: "scan.pdf", path: "/a/scan.pdf", folder: false, size: 2048 }), "scan.pdf  2.0 KB")
+}
+
+// ---------------------------------------------------------- a real directory
+
+// A tree with two folders and six files, one hidden and one without an extension, written in an
+// order `list_dir` will not answer them in.
+//
+// **`apple.pdf` and `Banana.pdf` are what make the ordering test able to fail.** Without them
+// every name in here sorts the same way by byte as it does case-insensitively -- `Makefile`,
+// `Notes.pdf`, `scan.PDF` are already in both orders -- so the fixture passed with `to_lower`
+// taken out of the comparison. A lower-case `a` is byte 97 and an upper-case `B` is 66, so these
+// two are the pair that tells the two sorts apart.
+fn fixture() -> string {
+    val root = fs.path_join(fs.temp_dir(), concat("ziman-chooser-", uuid.format(uuid.uuid_new())))
+    test.assert_ok(fs.make_dirs(fs.path_join(root, "zebra")))
+    test.assert_ok(fs.make_dirs(fs.path_join(root, "Apples")))
+    test.assert_ok(fs.write_bytes(fs.path_join(root, "scan.PDF"), bytes_of(2048)))
+    test.assert_ok(fs.write_bytes(fs.path_join(root, "Notes.pdf"), bytes_of(10)))
+    test.assert_ok(fs.write_bytes(fs.path_join(root, "Makefile"), bytes_of(3)))
+    test.assert_ok(fs.write_bytes(fs.path_join(root, ".hidden.pdf"), bytes_of(1)))
+    test.assert_ok(fs.write_bytes(fs.path_join(root, "Banana.pdf"), bytes_of(7)))
+    test.assert_ok(fs.write_bytes(fs.path_join(root, "apple.pdf"), bytes_of(5)))
+    return root
+}
+
+fn bytes_of(n: int) -> [byte] {
+    val out = mutable_array_new<byte>()
+    var at = 0
+    while at < n {
+        push(out, 65 as byte)
+        at = at + 1
+    }
+    return snapshot(out)
+}
+
+fn names_in(entries: [Entry]) -> [string] {
+    val out = mutable_array_new<string>()
+    for one in entries {
+        push(out, one.name)
+    }
+    return snapshot(out)
+}
+
+// **Folders first, then files, each alphabetical and case-insensitively so.** `fs.list_dir`
+// answers whatever the directory holds, which is insertion order on most filesystems -- so
+// without this a chooser's rows are in the order the files happened to be written.
+//
+// **`apple.pdf` before `Banana.pdf` is the half that is easy to lose**: by byte it is the other
+// way round. See `fixture`, which passed a case-sensitive sort until those two were added.
+#[test]
+fn a_directory_reads_as_folders_then_files_each_in_order() {
+    val root = fixture()
+    val entries = test.assert_ok(chooser.read_dir(root, no_suffixes()))
+    test.assert_eq(
+        join(separator: ",", pieces: names_in(entries)),
+        "Apples,zebra,apple.pdf,Banana.pdf,Makefile,Notes.pdf,scan.PDF"
+    )
+    test.assert_ok(fs.remove_all(root))
+}
+
+// **Nothing beginning with a dot**, which is what makes a home directory worth looking at.
+#[test]
+fn a_dotfile_is_not_offered() {
+    val root = fixture()
+    val entries = test.assert_ok(chooser.read_dir(root, no_suffixes()))
+    test.assert_eq(false, contains(names_in(entries), ".hidden.pdf"))
+    test.assert_ok(fs.remove_all(root))
+}
+
+// **The filter hides files and never folders**, because a folder is the way to the files the
+// filter is looking for.
+#[test]
+fn a_filter_hides_files_and_keeps_every_folder() {
+    val root = fixture()
+    val entries = test.assert_ok(chooser.read_dir(root, ["pdf"]))
+    test.assert_eq(
+        join(separator: ",", pieces: names_in(entries)),
+        "Apples,zebra,apple.pdf,Banana.pdf,Notes.pdf,scan.PDF"
+    )
+    test.assert_ok(fs.remove_all(root))
+}
+
+// A file's size comes back with it, which is what the row shows.
+#[test]
+fn a_file_carries_its_size() {
+    val root = fixture()
+    val entries = test.assert_ok(chooser.read_dir(root, ["pdf"]))
+    test.assert_eq(chooser.said(entries[4]), "Notes.pdf  10 B")
+    test.assert_eq(chooser.said(entries[1]), "zebra/")
+    test.assert_ok(fs.remove_all(root))
+}
+
+// **A directory that cannot be read still draws**, showing why where the rows would be: the way
+// out is the path field and the up button, and a chooser that vanished would take both with it.
+#[test]
+fn a_directory_that_cannot_be_read_still_draws() {
+    val c = at("/no/such/directory/anywhere")
+    test.assert_eq(c.at, "/no/such/directory/anywhere")
+    test.assert_eq(c.failure == "", false)
+    test.assert_eq(len(c.entries), 0)
+    // And it lays out: the path field and the up button are both still there.
+    val laid = laid_of(c)
+    test.assert(holds(laid, "pick/name"))
+    test.assert(holds(laid, "pick/up"))
+}
+
+// ------------------------------------------------------------- what it answers
+
+// **An `Open` chooser will not answer a path to something that is not there, and a `Save` one
+// will.** That is the whole difference between the two.
+#[test]
+fn only_a_save_chooser_answers_a_name_that_is_not_there() {
+    val root = fixture()
+    val opening = typed(chooser.opening("pick", Purpose.Open, root, no_suffixes()), "new.pdf")
+    test.assert_eq(chooser.chosen(opening), "")
+    val saving = typed(chooser.opening("pick", Purpose.Save, root, no_suffixes()), "new.pdf")
+    test.assert_eq(chooser.chosen(saving), fs.path_join(root, "new.pdf"))
+    // And a name that IS there is an answer for either.
+    val found = typed(chooser.opening("pick", Purpose.Open, root, no_suffixes()), "Notes.pdf")
+    test.assert_eq(chooser.chosen(found), fs.path_join(root, "Notes.pdf"))
+    test.assert_ok(fs.remove_all(root))
+}
+
+// **A directory is never an answer**, for either purpose: pressing accept on one walks into it.
+#[test]
+fn a_directory_is_never_an_answer() {
+    val root = fixture()
+    test.assert_eq(chooser.chosen(typed(chooser.opening("pick", Purpose.Open, root, no_suffixes()), "zebra")), "")
+    test.assert_eq(chooser.chosen(typed(chooser.opening("pick", Purpose.Save, root, no_suffixes()), "zebra")), "")
+    test.assert_ok(fs.remove_all(root))
+}
+
+fn typed(c: chooser.Chooser, text: string) -> chooser.Chooser {
+    return with c { typed: controls.entry_of(c.typed.name, c.typed.label, text) }
+}
+
+// --------------------------------------------------------------- the pressing
+
+val window = geom.rect_of(0.0, 0.0, 400.0, 400.0)
+
+fn laid_of(c: chooser.Chooser) -> widget.Laid {
+    return widget.layout(chooser.widget_of(c, frame()), window, metrics())
+}
+
+fn holds(l: widget.Laid, name: string) -> bool {
+    switch widget.node_named(l, name) {
+        Some(_) { return true }
+        None { return false }
+    }
+}
+
+fn pressed(c: chooser.Chooser, name: string) -> chooser.Step {
+    val laid = widget.layout(
+        widget.column_of(0.0, [chooser.widget_of(c, frame()), chooser.actions_widget(c, frame())]),
+        window,
+        metrics()
+    )
+    val box = switch widget.node_named(laid, name) {
+        Some(node) { node.bounds }
+        None {
+            test.fail(concat(name, " is not laid out"))
+            return chooser.input(c, name, controls.Input.Press(geom.point_of(0.0, 0.0)), laid, frame())
+        }
+    }
+    val at = geom.point_of(box.x + box.width / 2.0, box.y + box.height / 2.0)
+    val down = chooser.input(c, name, controls.Input.Press(at), laid, frame())
+    return chooser.input(down.chooser, name, controls.Input.Release(at), laid, frame())
+}
+
+// **Up climbs, and stops at the root.** Two presses from `/home/ada` reach `/`, and a third
+// stays there rather than emptying the path.
+#[test]
+fn the_up_button_climbs_and_stops_at_the_root() {
+    val root = fixture()
+    val inside = chooser.opening("pick", Purpose.Open, fs.path_join(root, "zebra"), no_suffixes())
+    test.assert_eq(pressed(inside, "pick/up").chooser.at, root)
+    var climbing = at("/")
+    test.assert_eq(pressed(climbing, "pick/up").chooser.at, "/")
+    test.assert_ok(fs.remove_all(root))
+}
+
+// **Changing directory clears the typed name**, because a name means a file in the directory it
+// was typed in: carrying `report.pdf` upwards would make accept answer a path to a file nobody
+// has looked at.
+#[test]
+fn climbing_clears_the_typed_name() {
+    val root = fixture()
+    val inside = typed(chooser.opening("pick", Purpose.Open, fs.path_join(root, "zebra"), no_suffixes()), "report.pdf")
+    test.assert_eq(pressed(inside, "pick/up").chooser.typed.editor.text, "")
+    test.assert_ok(fs.remove_all(root))
+}
+
+// **Cancel answers cancelled and chooses nothing**, which a caller must be able to tell from a
+// press that chose nothing because nothing was selected.
+#[test]
+fn cancel_is_not_the_same_as_choosing_nothing() {
+    val root = fixture()
+    val c = chooser.opening("pick", Purpose.Open, root, no_suffixes())
+    val step = pressed(c, "pick/cancel")
+    test.assert(step.cancelled)
+    test.assert_eq(chose_in(step), "")
+    val nothing = pressed(c, "pick/accept")
+    test.assert_eq(false, nothing.cancelled)
+    test.assert_eq(chose_in(nothing), "")
+    test.assert_ok(fs.remove_all(root))
+}
+
+// **Accept on a typed directory walks into it rather than refusing it.** Typing a folder's name
+// and pressing Open is how a keyboard user walks the tree.
+#[test]
+fn accepting_a_directory_walks_into_it() {
+    val root = fixture()
+    val c = typed(chooser.opening("pick", Purpose.Open, root, no_suffixes()), "zebra")
+    val step = pressed(c, "pick/accept")
+    test.assert_eq(chose_in(step), "")
+    test.assert_eq(step.chooser.at, fs.path_join(root, "zebra"))
+    test.assert_ok(fs.remove_all(root))
+}
+
+// And accept on a file answers it.
+#[test]
+fn accepting_a_file_answers_its_whole_path() {
+    val root = fixture()
+    val c = typed(chooser.opening("pick", Purpose.Open, root, no_suffixes()), "Notes.pdf")
+    test.assert_eq(chose_in(pressed(c, "pick/accept")), fs.path_join(root, "Notes.pdf"))
+    test.assert_ok(fs.remove_all(root))
+}
+
+fn chose_in(s: chooser.Step) -> string {
+    switch s.chose {
+        Some(path) { return path }
+        None { return "" }
+    }
+}
+
+fn no_suffixes() -> [string] {
+    val none = mutable_array_new<string>()
+    return snapshot(none)
+}

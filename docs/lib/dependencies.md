@@ -101,6 +101,7 @@ flowchart LR
     subgraph group_ui["user interface"]
         a11y["ui.a11y"]
         atspi["ui.atspi"]
+        chooser["ui.chooser"]
         chrome["ui.chrome"]
         controls["ui.controls"]
         desktop["ui.desktop"]
@@ -127,6 +128,12 @@ flowchart LR
     chart --> paint
     chart --> scene
     chart --> shape
+    chooser --> controls
+    chooser --> fs
+    chooser --> geom
+    chooser --> math
+    chooser --> os
+    chooser --> widget
     chrome --> controls
     chrome --> geom
     chrome --> math
@@ -446,7 +453,7 @@ otherwise: everything on a layer depends only on lower layers.
 | 5 | `batch`, `client`, `derive_entity`, `derive_json`, `derive_ord`, `derive_properties`, `derive_routes`, `derive_row`, `derive_validate`, `derive_xml`, `eql`, `icons`, `layout`, `memdb`, `migrate`, `pdf`, `raster`, `schedule`, `toml`, `widget` |
 | 6 | `a11y`, `codec`, `derive_repository`, `focus` |
 | 7 | `atspi`, `controls`, `paging`, `server` |
-| 8 | `chrome`, `desktop`, `navigate`, `rest`, `theme` |
+| 8 | `chooser`, `chrome`, `desktop`, `navigate`, `rest`, `theme` |
 
 ## Each module
 
@@ -458,12 +465,13 @@ otherwise: everything on a layer depends only on lower layers.
 | `bits` | - | `image` |
 | `charset` | - | `codec`, `csv`, `font`, `fs`, `ini`, `io`, `json`, `ndjson`, `pdf`, `properties`, `terminal`, `toml`, `truetype`, `url`, `window`, `xml`, `yaml` |
 | `chart` | `geom`, `math`, `paint`, `scene`, `shape` | `controls` |
+| `chooser` | `controls`, `fs`, `geom`, `math`, `os`, `widget` | - |
 | `chrome` | `controls`, `geom`, `math`, `paint`, `shape`, `widget`, `window` | - |
 | `client` | `clock`, `compress`, `encoding`, `http`, `io`, `locale`, `mime`, `net`, `number`, `os`, `time` | - |
 | `clock` | - | `client`, `datasource`, `jwt`, `log`, `os`, `rest`, `schedule`, `server`, `time`, `uuid` |
 | `codec` | `charset`, `csv`, `json`, `mime`, `ndjson`, `toml`, `xml`, `yaml` | `paging`, `rest`, `server` |
 | `compress` | - | `client`, `image`, `pdfobj`, `server` |
-| `controls` | `a11y`, `chart`, `edit`, `focus`, `geom`, `locale`, `math`, `number`, `paint`, `scene`, `shape`, `time`, `widget` | `chrome`, `desktop`, `navigate`, `theme` |
+| `controls` | `a11y`, `chart`, `edit`, `focus`, `geom`, `locale`, `math`, `number`, `paint`, `scene`, `shape`, `time`, `widget` | `chooser`, `chrome`, `desktop`, `navigate`, `theme` |
 | `crypto` | `encoding`, `random` | `jwt`, `migrate`, `mysql`, `otp`, `pg` |
 | `csv` | `charset`, `fs`, `io`, `json`, `number` | `codec` |
 | `datasource` | `clock`, `db` | `batch`, `eql`, `migrate` |
@@ -485,8 +493,8 @@ otherwise: everything on a layer depends only on lower layers.
 | `expr` | `json`, `regex` | `template` |
 | `focus` | `geom`, `widget` | `controls`, `navigate` |
 | `font` | `charset`, `truetype` | `layout`, `pdf`, `raster`, `widget` |
-| `fs` | `charset`, `io`, `os` | `csv`, `http`, `icons`, `log`, `migrate`, `process`, `properties`, `server`, `sql`, `zone` |
-| `geom` | `math` | `a11y`, `chart`, `chrome`, `controls`, `desktop`, `focus`, `layout`, `paint`, `pdf`, `raster`, `scene`, `shape`, `stroker`, `svg`, `theme`, `truetype`, `widget` |
+| `fs` | `charset`, `io`, `os` | `chooser`, `csv`, `http`, `icons`, `log`, `migrate`, `process`, `properties`, `server`, `sql`, `zone` |
+| `geom` | `math` | `a11y`, `chart`, `chooser`, `chrome`, `controls`, `desktop`, `focus`, `layout`, `paint`, `pdf`, `raster`, `scene`, `shape`, `stroker`, `svg`, `theme`, `truetype`, `widget` |
 | `http` | `fs`, `io`, `locale`, `mime`, `number`, `random`, `url` | `client`, `rest`, `server` |
 | `ibus` | `window` | - |
 | `icons` | `fs`, `ini`, `math`, `os`, `shape`, `svg` | - |
@@ -499,7 +507,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `locale` | - | `client`, `controls`, `encoding`, `eql`, `http`, `ini`, `log`, `memdb`, `mime`, `number`, `paint`, `pg`, `properties`, `schedule`, `server`, `sql`, `svg`, `time`, `toml`, `url`, `xml`, `yaml` |
 | `log` | `clock`, `fs`, `json`, `locale`, `number`, `os` | - |
 | `markdown` | `math` | - |
-| `math` | - | `chart`, `chrome`, `controls`, `geom`, `icons`, `image`, `json`, `markdown`, `paint`, `properties`, `raster`, `shape`, `stroker`, `svg`, `theme` |
+| `math` | - | `chart`, `chooser`, `chrome`, `controls`, `geom`, `icons`, `image`, `json`, `markdown`, `paint`, `properties`, `raster`, `shape`, `stroker`, `svg`, `theme` |
 | `memdb` | `db`, `locale`, `sql` | - |
 | `meta` | - | `derive_entity`, `derive_json`, `derive_ord`, `derive_properties`, `derive_reflect`, `derive_repository`, `derive_routes`, `derive_row`, `derive_validate`, `derive_xml` |
 | `metrics` | `os` | `rest`, `server` |
@@ -510,7 +518,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `ndjson` | `charset`, `json` | `codec` |
 | `net` | - | `client`, `db`, `mysql`, `pg`, `server` |
 | `number` | `locale` | `client`, `controls`, `csv`, `db`, `encoding`, `http`, `image`, `json`, `jwt`, `log`, `mysql`, `pg`, `server`, `sql`, `sqlite`, `toml`, `url`, `uuid`, `yaml`, `zone` |
-| `os` | `clock` | `client`, `fs`, `icons`, `log`, `metrics`, `migrate`, `process`, `properties`, `server`, `zone` |
+| `os` | `clock` | `chooser`, `client`, `fs`, `icons`, `log`, `metrics`, `migrate`, `process`, `properties`, `server`, `zone` |
 | `otp` | `crypto`, `encoding`, `random` | - |
 | `paging` | `codec`, `json`, `mime` | - |
 | `paint` | `geom`, `locale`, `math` | `chart`, `chrome`, `controls`, `image`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `theme`, `widget` |
@@ -542,7 +550,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `url` | `charset`, `locale`, `number` | `db`, `http`, `rest` |
 | `uuid` | `clock`, `db`, `json`, `number`, `random` | `batch`, `eql`, `rest`, `server` |
 | `validate` | `regex` | - |
-| `widget` | `font`, `geom`, `paint`, `scene`, `shape` | `a11y`, `atspi`, `chrome`, `controls`, `desktop`, `focus`, `navigate`, `theme` |
+| `widget` | `font`, `geom`, `paint`, `scene`, `shape` | `a11y`, `atspi`, `chooser`, `chrome`, `controls`, `desktop`, `focus`, `navigate`, `theme` |
 | `window` | `charset` | `chrome`, `desktop`, `ibus` |
 | `xml` | `charset`, `io`, `locale` | `codec`, `svg` |
 | `yaml` | `charset`, `json`, `locale`, `number` | `codec` |

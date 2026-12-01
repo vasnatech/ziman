@@ -91,4 +91,5 @@ Suggested order: A and B first (B1, B2, B4 and B5 are each about a day or less, 
 - [F359 — a layer should not cost a second layout of the window](f359.md)
 - [F360 — flattening the curves in C, and why it was reverted](f360.md)
 - [F361 — a window title bar of our own](f361.md)
+- [F362 — a file chooser, because an application cannot ask for a file](f362.md)
 - [Open — `api-check` fails intermittently under make, never on its own](open-api-check-flake.md)

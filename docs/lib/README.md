@@ -175,6 +175,7 @@ throws. See [syntax/README.md](../syntax/README.md) for `?`, `Result` and `Optio
 | [`controls`](controls.md) | The widget set: what an input does to a control, and what a control looks like. |
 | [`navigate`](navigate.md) | Where an application is, and what changing that owes the user. |
 | [`icons`](icons.md) | The desktop's own icons, by name. |
+| [`chooser`](chooser.md) | . |
 | [`theme`](theme.md) | The looks the control set ships with, and the register of them. |
 
 ## User interface: desktop
