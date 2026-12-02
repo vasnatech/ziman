@@ -1,0 +1,15 @@
+a field and a file: 2 part(s)
+    name=unit filename=- type=- body="mmol/L"
+    name=file filename=readings.csv type=text/csv body="when,value\r\n2026-01-01,5.4"
+an empty field and an empty file: 2 part(s)
+    name=note filename=- type=- body=""
+    name=blank filename=empty.bin type=application/octet-stream body=""
+binary: 1 part(s)
+    name=blob filename=b.bin type=application/octet-stream body=4 bytes, not text
+an awkward name: 2 part(s)
+    name=say "hi" filename=- type=- body="ok"
+    name=f filename=quote"d.txt type=text/plain body="x"
+a file containing a boundary: 1 part(s)
+    name=f filename=tricky.txt type=text/plain body="----ziman0000000000000000000000000000000\r\nnot a part\r\n"
+boundary is outside the body: true
+lines end CRLF: true

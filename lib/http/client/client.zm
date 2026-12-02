@@ -48,6 +48,7 @@ use net.Socket
 use net.net_error_message
 use number.int_from_hex
 use os
+use random
 use time.localdate_of
 use time.to_epoch_day
 

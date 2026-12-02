@@ -1,0 +1,104 @@
+// Writing a `multipart/form-data` body: `client.post_multipart` and the encoder under it.
+//
+// **The library could read a body it could not write.** `server.multipart` has parsed one since
+// F62, but every client that wanted to upload a file wrote the body by hand -- and a hand-written
+// one is where a boundary that was never checked against the file, or an `\n` where a `\r\n`
+// belongs, comes from. This closes the loop: the writer's output is fed to the reader, so neither
+// can drift without the other noticing.
+//
+// The cases that earn their place are the ones a hand-written encoder gets wrong: a file whose
+// bytes CONTAIN the boundary that was drawn for it, a field name holding a quote, and a part that
+// is binary rather than text.
+use client
+use http
+use server
+
+fn req_of(media: string, body: [byte]) -> http.Request {
+    return http.request(http.HttpMethod.Post, "/upload", [http.Header { name: "Content-Type", value: media }], body)
+}
+
+fn describe(p: server.Part) -> string {
+    val text = switch bytes_to_string(unwrap(http.body_bytes(p.body))) {
+        Ok(s) { concat("\"", replace(replace(s, "\r", "\\r"), "\n", "\\n"), "\"") }
+        Err(_) { concat(str(http.body_size(p.body)), " bytes, not text") }
+    }
+    return concat(
+        "name=",
+        p.name,
+        " filename=",
+        switch p.filename { Some(f) { f } None { "-" } },
+        " type=",
+        switch p.content_type { Some(t) { t } None { "-" } },
+        " body=",
+        text
+    )
+}
+
+// Encode the parts, then read them back with the server's own parser.
+fn round_trip(label: string, parts: [client.FormPart]) {
+    val boundary = switch client.multipart_boundary_for(parts) {
+        Ok(one) { one }
+        Err(why) { printf("{}: no boundary -- {}\n", label, why) return }
+    }
+    val body = client.multipart_encode(boundary, parts)
+    val req = req_of(concat("multipart/form-data; boundary=", boundary), body)
+    switch server.multipart(req) {
+        Ok(read) {
+            printf("{}: {} part(s)\n", label, len(read))
+            for one in read {
+                printf("    {}\n", describe(one))
+            }
+        }
+        Err(e) { printf("{}: rejected -- {}\n", label, server.error_text(e)) }
+    }
+}
+
+fn main() {
+    // A form field and an uploaded file beside it, which is what every upload in this application
+    // looks like: the file, plus the few values that say how to read it.
+    round_trip("a field and a file", [
+        client.form_field("unit", "mmol/L"),
+        client.form_file("file", "readings.csv", "text/csv", to_bytes("when,value\r\n2026-01-01,5.4"))
+    ])
+
+    // **A part with no filename is a FIELD, and one with a filename is a FILE**, whatever the
+    // bytes are. That distinction is the whole of what a receiver binds on.
+    round_trip("an empty field and an empty file", [
+        client.form_field("note", ""),
+        client.form_file("blank", "empty.bin", "application/octet-stream", [])
+    ])
+
+    // Binary bytes, carried through untouched: a NUL and a 0xFF survive, which is why the encoder
+    // works in bytes and never in text.
+    round_trip("binary", [
+        client.form_file("blob", "b.bin", "application/octet-stream", [0 as byte, 255 as byte, 10 as byte, 13 as byte])
+    ])
+
+    // **A quote in a field name is escaped, not dropped.** The name goes inside a quoted string in
+    // the part's `Content-Disposition`; raw, it would end that string early and the receiver would
+    // read a different name than the one sent.
+    round_trip("an awkward name", [
+        client.form_field("say \"hi\"", "ok"),
+        client.form_file("f", "quote\"d.txt", "text/plain", to_bytes("x"))
+    ])
+
+    // **The boundary is chosen against the body.** A file that contains the delimiter would be cut
+    // in half and the rest read as another part's headers. Here the file holds a boundary of the
+    // same shape as the one the encoder draws, and the draw must avoid it -- which it does by
+    // checking, not by hoping.
+    val decoy = to_bytes("----ziman0000000000000000000000000000000\r\nnot a part\r\n")
+    round_trip("a file containing a boundary", [
+        client.form_file("f", "tricky.txt", "text/plain", decoy)
+    ])
+
+    // And the boundary drawn for a body never appears inside it, which is the property the check
+    // exists to give.
+    val parts = [client.form_file("f", "x", "text/plain", to_bytes("hello"))]
+    val boundary = unwrap(client.multipart_boundary_for(parts))
+    printf("boundary is outside the body: {}\n", index_of(client.multipart_encode(boundary, parts), to_bytes("hello"), 0) > 0 && index_of(to_bytes("hello"), to_bytes(boundary), 0) < 0)
+
+    // **CRLF between every line.** A `\n`-separated body is accepted by some servers and silently
+    // mis-split by others: the kind of bug that works in development and fails in production.
+    val plain = client.multipart_encode("B", [client.form_field("a", "1")])
+    printf("lines end CRLF: {}\n", index_of(plain, to_bytes("\r\n"), 0) >= 0 && index_of(plain, to_bytes("\n\n"), 0) < 0)
+}

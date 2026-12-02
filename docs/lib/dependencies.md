@@ -151,6 +151,7 @@ flowchart LR
     client --> net
     client --> number
     client --> os
+    client --> random
     client --> time
     codec --> charset
     codec --> csv
@@ -467,7 +468,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `chart` | `geom`, `math`, `paint`, `scene`, `shape` | `controls` |
 | `chooser` | `controls`, `fs`, `geom`, `math`, `os`, `widget` | - |
 | `chrome` | `controls`, `geom`, `math`, `paint`, `shape`, `widget`, `window` | - |
-| `client` | `clock`, `compress`, `encoding`, `http`, `io`, `locale`, `mime`, `net`, `number`, `os`, `time` | - |
+| `client` | `clock`, `compress`, `encoding`, `http`, `io`, `locale`, `mime`, `net`, `number`, `os`, `random`, `time` | - |
 | `clock` | - | `client`, `datasource`, `jwt`, `log`, `os`, `rest`, `schedule`, `server`, `time`, `uuid` |
 | `codec` | `charset`, `csv`, `json`, `mime`, `ndjson`, `toml`, `xml`, `yaml` | `paging`, `rest`, `server` |
 | `compress` | - | `client`, `image`, `pdfobj`, `server` |
@@ -527,7 +528,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `pg` | `crypto`, `db`, `encoding`, `locale`, `net`, `number`, `random` | - |
 | `process` | `encoding`, `fs`, `os`, `random` | - |
 | `properties` | `charset`, `fs`, `locale`, `math`, `os` | `derive_properties` |
-| `random` | - | `crypto`, `http`, `otp`, `pg`, `process`, `uuid` |
+| `random` | - | `client`, `crypto`, `http`, `otp`, `pg`, `process`, `uuid` |
 | `raster` | `font`, `geom`, `image`, `math`, `paint`, `scene`, `shape`, `stroker`, `truetype` | `desktop` |
 | `regex` | - | `expr`, `test`, `validate` |
 | `rest` | `clock`, `codec`, `http`, `io`, `metrics`, `mime`, `server`, `url`, `uuid` | - |

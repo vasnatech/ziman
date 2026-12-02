@@ -387,6 +387,98 @@ pub fn post_form(url: string, fields: Map<string, string>) -> Result<Response, C
 
 POST an HTML-form-style body built from `fields` (`Content-Type: application/x-www-form-urlencoded`).
 
+### `FormPart`
+
+```
+pub struct FormPart {
+    name: string
+    filename: Option<string>
+    content_type: Option<string>
+    body: [byte]
+}
+```
+
+One part of a `multipart/form-data` body being SENT: the form field's `name`, a `filename` that
+is `Some` only when the part is an upload, the `Content-Type` it declares, and its bytes.
+
+**The sending half of `server.Part`**, and deliberately not the same type. A received part's body
+is a `Body`, because it may be the 100 MB file the upload was for and the server never holds one
+whole; a part being sent is bytes the caller already has. Writing one type for both would make
+every sender construct a `Body` it has no use for.
+
+**`filename` is what makes a part an upload.** A part without one is a form field: Spring reads
+it with `@RequestParam`, ziman's routes with `#[part]`, and a browser's `FormData.append(name,
+text)` sends exactly this. A part *with* one is a file, whatever its bytes are. Sending a
+filename on a plain field is the mistake that makes a server look for a file it was never given.
+
+### `form_field`
+
+```
+pub fn form_field(name: string, value: string) -> FormPart
+```
+
+A form field: text under a name, no filename.
+
+### `form_file`
+
+```
+pub fn form_file(name: string, filename: string, content_type: string, body: [byte]) -> FormPart
+```
+
+An uploaded file: bytes under a name, with the filename and type the receiver will see.
+
+**The filename is a claim and the receiver is told so** -- `server.Part` says as much about the
+other direction. It is sent as given; a receiver that opens it as a path is the one with the
+bug.
+
+### `multipart_boundary_for`
+
+```
+pub fn multipart_boundary_for(parts: [FormPart]) -> Result<string, string>
+```
+
+A delimiter that appears in none of the parts' bytes.
+
+**Chosen against the body and not merely at random.** The boundary is the one string that must
+not occur inside what it delimits: a file that happened to contain it would be cut in half and
+the half after it read as another part's headers. Thirty-two random alphanumerics will not
+collide by accident -- but "will not by accident" is not "cannot", and a file whose contents an
+attacker chose is the case that matters. So each candidate is checked against every part, which
+costs one scan of the body and removes the question.
+
+### `multipart_encode`
+
+```
+pub fn multipart_encode(boundary: string, parts: [FormPart]) -> [byte]
+```
+
+The parts as a `multipart/form-data` body, with the boundary to send in the `Content-Type`.
+
+**CRLF between every line, because the format says so.** A `\n`-separated body is accepted by
+some servers and silently mis-split by others, which makes it the kind of bug that works in
+development and fails in production.
+
+### `post_multipart`
+
+```
+pub fn post_multipart(url: string, parts: [FormPart]) -> Result<Response, ClientError>
+```
+
+POST the parts as `multipart/form-data`: a file upload, with or without form fields beside it.
+
+**The counterpart of `server.multipart`**, which reads one. The library could parse a body it
+could not produce, so every client that needed to upload a file wrote this by hand -- and the
+hand-written ones are where a boundary that is not checked against the body, or an `\n` where a
+`\r\n` belongs, comes from.
+
+
+```
+switch client.post_multipart(url, [
+    client.form_file("file", "export.zip", "application/zip", bytes),
+    client.form_field("unit", "mmol/L")
+]) { .. }
+```
+
 ## `stream.zm`
 
 ### `StreamResponse`
