@@ -6444,6 +6444,8 @@ fn cursor_word(c: widget.Cursor) -> string {
         ResizeDownLeft { "down-left" }
         Text { "text" }
         Hand { "hand" }
+        Grab { "grab" }
+        Grabbing { "grabbing" }
     }
 }
 
@@ -8935,4 +8937,541 @@ fn laid_children_of(laid: widget.Laid, name: string) -> [widget.Laid] {
         Some(n) { return n.children }
         None { return [] }
     }
+}
+
+// --- carrying a row out of one list and into another (F363)
+
+// The same five rows, but a list whose rows can be picked up.
+fn movable_five() -> controls.List {
+    return with five() { movable_rows: true }
+}
+
+// A second list beside the first, in a box of its own 200 points to the right -- which is what
+// makes the two drops distinguishable: a point is over one box or the other and never both.
+fn other_five() -> controls.List {
+    return with controls.list_of("chosen", "Chosen", ["Alonzo", "Haskell"]) {
+        movable_rows: true
+    }
+}
+
+// **Boxes five rows deep**, where `list_box()` is two: a drop is aimed at a row with the pointer,
+// so a test about the fourth row needs a box the fourth row is drawn in. (A press below the box
+// still answers a row -- `list_input` hit-tests the two sides and not the bottom, because
+// `target` has already decided the press was for this list -- and a test that leant on that would
+// be asserting about the routing and not about the drag.)
+fn deep_box() -> geom.Rect {
+    return geom.rect_of(0.0, 0.0, 120.0, row_tall() * 5.0)
+}
+
+fn other_box() -> geom.Rect {
+    return geom.rect_of(200.0, 0.0, 120.0, row_tall() * 5.0)
+}
+
+// A press on row `n` of a movable list, and the carry it took hold of.
+//
+// **Asserted to be `Some` here**, so that every test below reads about the drag rather than about
+// unwrapping an option.
+fn took_hold(l: controls.List, n: int) -> controls.Carry {
+    val step = controls.list_input(l, controls.Input.Press(on_row(n, 10.0)), deep_box(), frame())
+    return switch step.carried {
+        Some(c) { c }
+        None {
+            test.assert(false)
+            controls.Carry {
+                from: "", index: -1, value: controls.Value.Blank, locale: locale.default(),
+                started: geom.point_of(0.0, 0.0), at: geom.point_of(0.0, 0.0),
+                grab: geom.point_of(0.0, 0.0), wide: 0.0, tall: 0.0, begun: false
+            }
+        }
+    }
+}
+
+// The carry after the pointer has been moved to a point -- past the threshold, so it has begun.
+fn moved_to(c: controls.Carry, at: geom.Point) -> controls.Carry {
+    return controls.carry_input(c, controls.Input.Move(at)).carry
+}
+
+fn gesture_word(g: controls.Gesture) -> string {
+    return switch g {
+        Carrying { "carrying" }
+        Dropped { "dropped" }
+        Clicked { "clicked" }
+        Cancelled { "cancelled" }
+    }
+}
+
+fn after(c: controls.Carry, input: controls.Input) -> string {
+    return gesture_word(controls.carry_input(c, input).gesture)
+}
+
+#[test]
+fn a_press_on_a_row_takes_hold_of_that_rows_value() {
+    val c = took_hold(movable_five(), 2)
+    test.assert_eq(c.from, "people")
+    test.assert_eq(c.index, 2)
+    test.assert_eq(controls.value_text(c.value, locale.default()), "Alan")
+    // **It has not begun**, which is what leaves a plain click a plain click.
+    test.assert_false(c.begun)
+}
+
+// **A list that does not say its rows move hands back nothing**, which is what keeps every list
+// written before this paying nothing for it: the press still selects, as it always did.
+#[test]
+fn a_list_whose_rows_do_not_move_takes_hold_of_nothing() {
+    val step = to_list(five(), controls.Input.Press(on_row(2, 10.0)))
+    test.assert_eq(step.list.selected, 2)
+    test.assert(Option.is_None(step.carried))
+}
+
+// **A press on the scroll bar is not a press on a row.** The bar's own drag would be competing
+// with a carry for the same pointer, and the bar is answered first.
+#[test]
+fn a_press_on_the_bar_takes_hold_of_no_row() {
+    val tall_enough = with long_list() { name: "people", movable_rows: true }
+    // The trailing edge of the box, which is where `on_the_bar` looks.
+    val on_bar = geom.point_of(list_box().width - 2.0, 10.0)
+    val step = controls.list_input(tall_enough, controls.Input.Press(on_bar), list_box(), frame())
+    test.assert(Option.is_Some(step.list.bar.grabbed))
+    test.assert(Option.is_None(step.carried))
+}
+
+// The grab is where in the row the pointer took hold, so the floating copy keeps that place under
+// the cursor instead of putting its own corner there.
+#[test]
+fn the_grab_is_measured_inside_the_row() {
+    val c = took_hold(movable_five(), 2)
+    test.assert_eq(c.grab.x, 10.0)
+    test.assert_eq(c.grab.y, row_tall() * 0.5)
+    test.assert_eq(c.tall, row_tall())
+    // The row's width and not the list's: the bar's gutter is not part of a row.
+    test.assert(c.wide < list_box().width)
+}
+
+// **A scrolled list hands over the offset the user can see**, not the row's place in the content.
+#[test]
+fn the_grab_of_a_scrolled_list_is_still_inside_the_row() {
+    val scrolled = with movable_five() { offset: row_tall() }
+    val step = controls.list_input(
+        scrolled,
+        controls.Input.Press(geom.point_of(10.0, row_tall() * 0.5)),
+        list_box(),
+        frame()
+    )
+    switch step.carried {
+        // Row one, because the list has scrolled a whole row; the pointer is half a row down the
+        // visible box, so it took hold of the middle of that row.
+        Some(c) { test.assert_eq(c.index, 1) test.assert_eq(c.grab.y, row_tall() * 0.5) }
+        None { test.assert(false) }
+    }
+}
+
+#[test]
+fn a_press_that_does_not_travel_is_a_click_and_not_a_drop() {
+    val c = took_hold(movable_five(), 1)
+    // Three points, which is inside the threshold circle.
+    val nudged = moved_to(c, geom.point_of(13.0, on_row(1, 10.0).y))
+    test.assert_false(nudged.begun)
+    test.assert_eq(after(nudged, controls.Input.Release(nudged.at)), "clicked")
+}
+
+#[test]
+fn a_press_that_travels_becomes_a_drag_and_then_a_drop() {
+    val c = took_hold(movable_five(), 1)
+    val dragged = moved_to(c, geom.point_of(40.0, on_row(3, 10.0).y))
+    test.assert(dragged.begun)
+    test.assert_eq(dragged.at.x, 40.0)
+    test.assert_eq(after(dragged, controls.Input.Release(dragged.at)), "dropped")
+}
+
+// **Once begun it stays begun**, even if the pointer comes back inside the threshold: the gesture
+// is a drag from the moment it was one, and a user who drags out and back has not un-dragged.
+#[test]
+fn a_drag_that_comes_back_is_still_a_drag() {
+    val c = took_hold(movable_five(), 1)
+    val out = moved_to(c, geom.point_of(60.0, 10.0))
+    val back = moved_to(out, c.started)
+    test.assert(back.begun)
+}
+
+#[test]
+fn escape_cancels_a_drag_and_another_press_ends_it() {
+    val c = moved_to(took_hold(movable_five(), 1), geom.point_of(60.0, 10.0))
+    test.assert_eq(after(c, controls.Input.KeyDown(key(controls.Key.Escape))), "cancelled")
+    // A key that is not Escape is swallowed and the row stays in hand.
+    test.assert_eq(after(c, controls.Input.KeyDown(key(key_down))), "carrying")
+    // A second press means the release was never seen, so the carry is let go rather than left
+    // following the pointer for ever.
+    test.assert_eq(after(c, controls.Input.Press(geom.point_of(60.0, 10.0))), "cancelled")
+    // And a wheel does not scroll the list out from under the mark.
+    test.assert_eq(after(c, controls.Input.Wheel(controls.Wheel {
+        at: geom.point_of(60.0, 10.0),
+        vertical: 1,
+        horizontal: 0
+    })), "carrying")
+}
+
+// --- where a drop lands
+
+// The carry, moved to a point, as the destination list reads it.
+fn landing(c: controls.Carry, at: geom.Point, into: controls.List, in_box: geom.Rect) -> int {
+    return controls.landed_in(moved_to(c, at), into, in_box, frame())
+}
+
+// A point `share` of the way down row `n` of the list in `box`.
+fn in_row(in_box: geom.Rect, n: int, share: float) -> geom.Point {
+    return geom.point_of(in_box.x + 10.0, in_box.y + row_tall() * ((n as float) + share))
+}
+
+#[test]
+fn a_drop_over_another_list_lands_at_the_boundary_it_was_aimed_at() {
+    val c = took_hold(movable_five(), 2)
+    val far = other_box()
+    // The top half of row 0 means above it; the bottom half means below it.
+    test.assert_eq(landing(c, in_row(far, 0, 0.25), other_five(), far), 0)
+    test.assert_eq(landing(c, in_row(far, 0, 0.75), other_five(), far), 1)
+    test.assert_eq(landing(c, in_row(far, 1, 0.75), other_five(), far), 2)
+}
+
+// **Below the last row is the end of the list and not nothing**, which is how a row is dropped at
+// the bottom without aiming at a row that is not there.
+#[test]
+fn a_drop_below_the_last_row_lands_at_the_end() {
+    val c = took_hold(movable_five(), 2)
+    val far = other_box()
+    test.assert_eq(landing(c, in_row(far, 4, 0.5), other_five(), far), 2)
+}
+
+#[test]
+fn a_drop_over_nothing_answers_nowhere() {
+    val c = took_hold(movable_five(), 2)
+    val far = other_box()
+    test.assert_eq(landing(c, geom.point_of(600.0, 600.0), other_five(), box), -1)
+    // And the list the pointer is *not* over says so too, which is what lets an application ask
+    // every list and act on the one that answers.
+    test.assert_eq(landing(c, in_row(far, 0, 0.5), movable_five(), deep_box()), -1)
+}
+
+// **The one piece of arithmetic a drag gets wrong.** A row dropped lower in the list it came out
+// of has to account for its own removal: the mark was drawn in boundary 4, and after row 1 has
+// gone every row below it has moved up one, so the row's own index is 3.
+#[test]
+fn a_row_dropped_lower_in_its_own_list_accounts_for_its_own_removal() {
+    val c = took_hold(movable_five(), 1)
+    val near = deep_box()
+    test.assert_eq(landing(c, in_row(near, 3, 0.75), movable_five(), near), 3)
+    // Held to the move itself, which is the line an application writes.
+    val rows = ["Ada", "Grace", "Alan", "Edsger", "Barbara"]
+    test.assert_eq(insert(remove(rows, 1), 3, rows[1]), ["Ada", "Alan", "Edsger", "Grace", "Barbara"])
+}
+
+// Above itself there is nothing to account for: the mark's boundary *is* the index.
+#[test]
+fn a_row_dropped_above_itself_lands_where_the_mark_was() {
+    val c = took_hold(movable_five(), 3)
+    val near = deep_box()
+    test.assert_eq(landing(c, in_row(near, 1, 0.25), movable_five(), near), 1)
+    val rows = ["Ada", "Grace", "Alan", "Edsger", "Barbara"]
+    test.assert_eq(insert(remove(rows, 3), 1, rows[3]), ["Ada", "Edsger", "Grace", "Alan", "Barbara"])
+}
+
+// Dropped back where it was, in either half of its own row, nothing moves.
+#[test]
+fn a_row_dropped_on_itself_stays_where_it_is() {
+    val c = took_hold(movable_five(), 2)
+    val near = deep_box()
+    test.assert_eq(landing(c, in_row(near, 2, 0.25), movable_five(), near), 2)
+    test.assert_eq(landing(c, in_row(near, 2, 0.75), movable_five(), near), 2)
+}
+
+// --- what a drag draws
+
+fn dragging(c: controls.Carry, at: geom.Point, l: controls.List, in_box: geom.Rect) -> controls.Dragged {
+    return controls.dragged_in(
+        Option<controls.Carry>.Some(moved_to(c, at)),
+        l,
+        in_box,
+        frame()
+    )
+}
+
+#[test]
+fn nothing_is_drawn_until_the_press_becomes_a_drag() {
+    val c = took_hold(movable_five(), 2)
+    val resting = controls.dragged_in(
+        Option<controls.Carry>.Some(c),
+        movable_five(),
+        deep_box(),
+        frame()
+    )
+    test.assert_eq(resting.carried, -1)
+    test.assert_eq(resting.insert, -1)
+    // And no carry at all is the same answer.
+    val none = controls.dragged_in(
+        Option<controls.Carry>.None,
+        movable_five(),
+        deep_box(),
+        frame()
+    )
+    test.assert_eq(none.carried, controls.not_dragged().carried)
+}
+
+// **The source list fades its row and the destination marks its boundary**, and each list is
+// asked separately: the list the row came from is not the list the pointer is over.
+#[test]
+fn the_source_fades_its_row_and_the_destination_marks_its_gap() {
+    val c = took_hold(movable_five(), 2)
+    val far = other_box()
+    val source = dragging(c, in_row(far, 1, 0.75), movable_five(), deep_box())
+    test.assert_eq(source.carried, 2)
+    test.assert_eq(source.insert, -1)
+    val into = dragging(c, in_row(far, 1, 0.75), other_five(), far)
+    test.assert_eq(into.carried, -1)
+    test.assert_eq(into.insert, 2)
+}
+
+// The ops a list paints while a drag is over it.
+fn drag_ops(l: controls.List, drag: controls.Dragged) -> [scene.Op] {
+    val laid = widget.layout(controls.list_widget(l, frame(), drag), list_box(), metrics())
+    return widget.paint_ops(laid, metrics())
+}
+
+// Where the thin line is, and how many there are: the mark is the only fill as thin as itself, so
+// it is found by its shape rather than by its colour -- which is the look's business and which a
+// look that made its accent the selection colour would make ambiguous.
+fn marks_in(ops: [scene.Op]) -> [float] {
+    val out = mutable_array_new<float>()
+    for op in ops {
+        if Fill(it) = op {
+            val b = shape.path_bounds(it.path)
+            if b.height > 0.0 && b.height <= 2.0 {
+                push(out, b.y)
+            }
+        }
+        if Nested(group) = op {
+            for y in marks_in(group.ops) {
+                push(out, y)
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+#[test]
+fn the_mark_is_drawn_in_the_boundary_the_drop_would_use() {
+    val plain = marks_in(drag_ops(movable_five(), controls.not_dragged()))
+    test.assert_eq(len(plain), 0)
+    val marked = marks_in(drag_ops(movable_five(), controls.Dragged { carried: -1, insert: 2 }))
+    test.assert_eq(len(marked), 1)
+    // Centred on the boundary between rows 1 and 2.
+    test.assert_eq(marked[0], row_tall() * 2.0 - 1.0)
+}
+
+// **At the top the line is not half outside the list**, which is the one place the centring has to
+// give way.
+#[test]
+fn the_mark_above_the_first_row_stays_inside_the_list() {
+    val marked = marks_in(drag_ops(movable_five(), controls.Dragged { carried: -1, insert: 0 }))
+    test.assert_eq(len(marked), 1)
+    test.assert_eq(marked[0], 0.0)
+}
+
+// **The rows do not move for it.** A mark that was a child of the column would push every row
+// below it down by its own thickness as the pointer crossed the list.
+#[test]
+fn the_mark_does_not_move_a_single_row() {
+    val without = widget.layout(
+        controls.list_widget(movable_five(), frame()),
+        list_box(),
+        metrics()
+    )
+    val with_mark = widget.layout(
+        controls.list_widget(movable_five(), frame(), controls.Dragged { carried: -1, insert: 2 }),
+        list_box(),
+        metrics()
+    )
+    test.assert_eq(node_box(with_mark, "people/3").y, node_box(without, "people/3").y)
+    test.assert_eq(node_box(with_mark, "people/3").height, node_box(without, "people/3").height)
+}
+
+// How solid each row's words are drawn, in the order they are painted.
+fn row_alphas(l: controls.List, drag: controls.Dragged) -> [float] {
+    val out = mutable_array_new<float>()
+    for op in flattened(drag_ops(l, drag)) {
+        if Text(t) = op {
+            if Solid(c) = t.fill {
+                push(out, c.alpha)
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+fn flattened(ops: [scene.Op]) -> [scene.Op] {
+    val out = mutable_array_new<scene.Op>()
+    for op in ops {
+        if Nested(group) = op {
+            for inner in flattened(group.ops) {
+                push(out, inner)
+            }
+        } else {
+            push(out, op)
+        }
+    }
+    return snapshot(out)
+}
+
+// **Faded, not hidden.** Taking the row out of the list would reflow everything under the pointer.
+#[test]
+fn the_carried_row_is_the_only_pale_one() {
+    val solid = row_alphas(movable_five(), controls.not_dragged())
+    test.assert_eq(len(solid), 5)
+    for a in solid {
+        test.assert_eq(a, 1.0)
+    }
+    val flying = row_alphas(movable_five(), controls.Dragged { carried: 2, insert: -1 })
+    test.assert_eq(len(flying), 5)
+    test.assert_eq(flying[1], 1.0)
+    test.assert(flying[2] < 1.0)
+    test.assert_eq(flying[3], 1.0)
+}
+
+// **And it is drawn out of its selection**, which it keeps: the row the pointer picked up is the
+// selected row, and an accent band under the one row that has left the list reads as a row that
+// is in two places.
+#[test]
+fn the_carried_row_is_drawn_out_of_its_selection() {
+    val chosen = with movable_five() { selected: 2 }
+    test.assert_eq(row_said(chosen, controls.not_dragged()), "list item, Alan, selected")
+    test.assert_eq(
+        row_said(chosen, controls.Dragged { carried: 2, insert: -1 }),
+        "list item, Alan"
+    )
+    // The list still holds the selection: it is the drawing that leaves it out, so letting go
+    // puts the row back exactly as it was.
+    test.assert_eq(chosen.selected, 2)
+}
+
+// What a reader says about row 2 of this list, drawn with and without a drag over it.
+fn row_said(l: controls.List, drag: controls.Dragged) -> string {
+    val laid = widget.layout(controls.list_widget(l, frame(), drag), list_box(), metrics())
+    return switch a11y.node_of(a11y.tree_of(laid, "Records", ""), "people/2") {
+        Some(one) { a11y.announce(one) }
+        None { "(no row)" }
+    }
+}
+
+// --- the row in the air
+
+#[test]
+fn the_floating_row_keeps_the_place_it_was_taken_hold_of() {
+    val c = moved_to(took_hold(movable_five(), 2), geom.point_of(300.0, 400.0))
+    val layer = controls.carried_layer(c, frame())
+    switch layer.at {
+        Some(where_) {
+            // The pointer is at 300,400 and took hold 10 points in and half a row down, so the
+            // row's corner is exactly that far up and to the left of the pointer.
+            test.assert_eq(where_.x, 290.0)
+            test.assert_eq(where_.y, 400.0 - row_tall() * 0.5)
+            test.assert_eq(where_.width, c.wide)
+            test.assert_eq(where_.height, row_tall())
+        }
+        None { test.assert(false) }
+    }
+    // **It takes no keys**: the keyboard belongs to the list the row came out of, which is where
+    // Escape has to be heard.
+    test.assert_false(layer.takes_keys)
+}
+
+// **A picture of a row and not a row.** A second `ListItem` in the tree would be a second thing a
+// reader could find and a second thing a click could land on.
+#[test]
+fn the_floating_row_is_not_a_control() {
+    val c = moved_to(took_hold(movable_five(), 2), geom.point_of(300.0, 400.0))
+    val laid = widget.layout(
+        controls.carried_layer(c, frame()).content,
+        geom.rect_of(0.0, 0.0, 120.0, row_tall()),
+        metrics()
+    )
+    test.assert_eq(len(focus.controls(laid)), 0)
+    test.assert(Option.is_None(widget.node_named(laid, "people/2")))
+    // And it draws the words it is carrying, which is the whole of what it is for.
+    test.assert(contains(words_in(widget.paint_ops(laid, metrics())), "Alan"))
+}
+
+// Every word a scene draws, at any depth.
+fn words_in(ops: [scene.Op]) -> [string] {
+    val out = mutable_array_new<string>()
+    for op in flattened(ops) {
+        if Text(t) = op {
+            push(out, t.text)
+        }
+    }
+    return snapshot(out)
+}
+
+// --- the keyboard's half
+
+fn ctrl(k: controls.Key) -> controls.Input {
+    return controls.Input.KeyDown(with controls.keystroke_of(k) { control: true })
+}
+
+#[test]
+fn ctrl_with_an_arrow_answers_where_the_row_moves_to() {
+    val l = with movable_five() { selected: 2 }
+    test.assert_eq(controls.list_input(l, ctrl(key_down), list_box(), frame()).reordered, 3)
+    test.assert_eq(controls.list_input(l, ctrl(key_up), list_box(), frame()).reordered, 1)
+}
+
+// **Off the end is nothing at all**, where a plain arrow clamps: the user asked for a place that
+// does not exist, and answering "it moved to where it already was" would be a lie an application
+// would save.
+#[test]
+fn a_row_at_the_end_does_not_move() {
+    val first = with movable_five() { selected: 0 }
+    test.assert_eq(controls.list_input(first, ctrl(key_up), list_box(), frame()).reordered, -1)
+    val last = with movable_five() { selected: 4 }
+    test.assert_eq(controls.list_input(last, ctrl(key_down), list_box(), frame()).reordered, -1)
+}
+
+// **The list comes back exactly as it was**, which is the invariant: no control in this module has
+// ever reordered its own items, and a keyboard move that did would be the one path a drop could
+// not follow.
+#[test]
+fn a_reorder_leaves_the_list_untouched() {
+    val l = with movable_five() { selected: 2 }
+    val step = controls.list_input(l, ctrl(key_down), list_box(), frame())
+    test.assert_eq(controls.list_text_at(step.list, 2), "Alan")
+    test.assert_eq(controls.list_text_at(step.list, 3), "Edsger")
+    test.assert_eq(step.list.selected, 2)
+    test.assert_false(step.moved)
+}
+
+// **A list whose rows do not move still arrows**, and that is the whole of what the field gates:
+// Ctrl falls through to the selection it would have moved before.
+#[test]
+fn a_list_that_does_not_move_its_rows_ignores_the_modifier() {
+    val l = with five() { selected: 2 }
+    val step = controls.list_input(l, ctrl(key_down), list_box(), frame())
+    test.assert_eq(step.reordered, -1)
+    test.assert_eq(step.list.selected, 3)
+    test.assert(step.moved)
+}
+
+// --- the pointer's shape over a row that moves
+
+fn hand_over(l: controls.List, at: geom.Point) -> string {
+    return cursor_word(controls.list_cursor(l, list_box(), at, frame()))
+}
+
+#[test]
+fn the_open_hand_shows_over_a_row_that_can_be_picked_up() {
+    test.assert_eq(hand_over(movable_five(), on_row(1, 10.0)), "grab")
+    // Not over a list whose rows do not move, not past the last row, not outside the box, and not
+    // when the list is disabled.
+    test.assert_eq(hand_over(five(), on_row(1, 10.0)), "arrow")
+    // Past the last row of a list shorter than its box -- `other_five()` has two rows, so the
+    // third row's worth of height is empty and the hand must not show there.
+    test.assert_eq(hand_over(other_five(), geom.point_of(10.0, row_tall() * 2.5)), "arrow")
+    test.assert_eq(hand_over(movable_five(), geom.point_of(300.0, 10.0)), "arrow")
+    test.assert_eq(hand_over(with movable_five() { disabled: true }, on_row(1, 10.0)), "arrow")
 }

@@ -1,0 +1,322 @@
+// Carrying a row out of one list and into another: a two-column picker.
+//
+// **The drag is held here, beside both lists, and by neither of them** -- which is what
+// `controls.Carry` is for and the only shape this architecture allows. A row crossing from one
+// column to the other is the case a component tree gets wrong: the far side draws it from a
+// different loop, so the thing holding the drag is destroyed half way through the gesture. There
+// is nothing to destroy here. The application holds the carry exactly as it holds the focus.
+//
+// **Three gestures, and all three are wanted.** A drag puts a row where the line is drawn; a
+// *click* on a row sends it across, because clicking is faster and because not everybody can
+// drag; and Ctrl with an arrow moves a row within its column, because a picker whose order can
+// only be set by dragging cannot be ordered without a pointer at all.
+use boxes
+use controls
+use demos/carry_ui
+use geom
+use locale
+use widget
+
+val offered_name = "carry-offered"
+val chosen_name = "carry-chosen"
+
+pub struct Demo {
+    offered: controls.List
+    chosen: controls.List
+    // The row in the air, or nothing. **Not inside either list.**
+    carry: Option<controls.Carry>
+    // What the drag is doing to each column: the faded row and the drop mark.
+    //
+    // **Worked out when the pointer moves and kept**, because a demo's `view` is handed no
+    // geometry -- the gallery lays out the tree *from* what `view` builds, so the boxes a drop is
+    // measured against are last frame's and arrive with the input. This is the same bargain every
+    // layer in this gallery makes (`layer_of` is handed the anchor's box for the same reason).
+    over_offered: controls.Dragged
+    over_chosen: controls.Dragged
+    said: string
+}
+
+pub fn demo() -> Demo {
+    return Demo {
+        offered: movable(controls.list_of(offered_name, "Offered", [
+            "Ada", "ALGOL", "Erlang", "Forth", "Haskell", "Lisp", "Prolog", "Smalltalk"
+        ])),
+        chosen: movable(controls.list_of(chosen_name, "Chosen, in order", ["Ziman"])),
+        carry: Option<controls.Carry>.None,
+        over_offered: controls.not_dragged(),
+        over_chosen: controls.not_dragged(),
+        said: "Drag a row across, or click one."
+    }
+}
+
+// **`movable_rows` is the whole opt-in.** A list that does not say so answers a press with a
+// selection and nothing else, which is what every other list in this gallery does.
+fn movable(l: controls.List) -> controls.List {
+    return with l { movable_rows: true }
+}
+
+pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
+    val style = f.style
+    val m = f.metrics
+    val inner = controls.frame_of(style, m)
+    return carry_ui.screen(
+        carry_ui.Screen {
+            offered: boxed(controls.list_widget(d.offered, inner, d.over_offered), style),
+            chosen: boxed(controls.list_widget(d.chosen, inner, d.over_chosen), style),
+            offered_said: heading("Offered", style),
+            chosen_said: heading("Chosen, in order", style),
+            said: d.said,
+            hint: "Drag to move or reorder. Click sends a row across. Ctrl with an arrow moves one."
+        },
+        f
+    )
+}
+
+fn heading(said: string, style: controls.Style) -> widget.Widget {
+    return widget.label_of(said, style.text.caption.size, style.ink)
+}
+
+// **A column of a picker has an edge, and a list does not draw one.** A list is rows and nothing
+// else -- which is right where one sits in something already framed -- and wrong for a *drop
+// target*, whose whole job is to be a place: a target with no visible boundary is one nobody can
+// see the edges of.
+//
+// **`expand` and not `stretched()`.** A stack's alignment is about the cross axis; a child that
+// has to fill the main one has to say it is flexible. A viewport's natural height is nothing, so
+// without this the list laid out zero points tall inside its own frame.
+fn boxed(list: widget.Widget, style: controls.Style) -> widget.Widget {
+    return widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Column,
+        spacing: 0.0,
+        padding: widget.insets_of(1.0, 1.0, 1.0, 1.0),
+        // The look's own resting edge, which is the one a control is drawn with: a colour chosen
+        // here would be this demo inventing a line the theme has no say in.
+        surface: switch style.states.rest.border {
+            Some(edge) { widget.edged(style.panel, edge.colour, edge.width, style.shape.medium) }
+            None { widget.filled(style.panel) }
+        },
+        align: widget.stretched(),
+        children: [widget.expand(list)],
+        name: ""
+    })
+}
+
+// What each column has to draw, asked **per list**: the one the row came out of fades it, the one
+// the pointer is over marks the gap, and a list nowhere near the pointer is told nothing is
+// happening.
+fn drawing_the_drag(d: Demo, laid: widget.Laid, f: controls.Frame) -> Demo {
+    return with d {
+        over_offered: controls.dragged_in(d.carry, d.offered, boxes.bounds_of(laid, offered_name), f),
+        over_chosen: controls.dragged_in(d.carry, d.chosen, boxes.bounds_of(laid, chosen_name), f)
+    }
+}
+
+// Nothing in the air, so neither column draws anything of a drag.
+fn not_dragging(d: Demo) -> Demo {
+    return with d {
+        over_offered: controls.not_dragged(),
+        over_chosen: controls.not_dragged()
+    }
+}
+
+// The row in the air, over the whole window.
+pub fn layer(d: Demo, f: controls.Frame) -> widget.Layer {
+    return switch d.carry {
+        Some(c) { controls.carried_layer(c, f) }
+        None { controls.carried_layer(nothing_carried(), f) }
+    }
+}
+
+pub fn showing(d: Demo) -> bool {
+    return switch d.carry {
+        Some(c) { c.begun }
+        None { false }
+    }
+}
+
+// A carry that is never drawn: `showing` is false whenever this would be asked for, and a layer
+// is not an `Option` here.
+fn nothing_carried() -> controls.Carry {
+    return controls.Carry {
+        from: "",
+        index: 0,
+        value: controls.Value.Blank,
+        locale: locale.default(),
+        started: geom.point_of(0.0, 0.0),
+        at: geom.point_of(0.0, 0.0),
+        grab: geom.point_of(0.0, 0.0),
+        wide: 0.0,
+        tall: 0.0,
+        begun: false
+    }
+}
+
+// **The closed hand while a row is in hand and the open one over a row that can be taken.** The
+// first cannot come off the laid tree -- the tree does not know a gesture is in progress -- so it
+// is answered from the carry, which is what `widget.Cursor.Grabbing` says to do.
+pub fn cursor(d: Demo, laid: widget.Laid, at: geom.Point, f: controls.Frame) -> widget.Cursor {
+    if showing(d) {
+        return widget.Cursor.Grabbing
+    }
+    val over_offered = controls.list_cursor(d.offered, boxes.bounds_of(laid, offered_name), at, f)
+    if widget.Cursor.is_Grab(over_offered) {
+        return over_offered
+    }
+    return controls.list_cursor(d.chosen, boxes.bounds_of(laid, chosen_name), at, f)
+}
+
+pub fn anchor(d: Demo) -> string {
+    return ""
+}
+
+pub fn input(
+    d: Demo,
+    name: string,
+    input: controls.Input,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> Demo {
+    // **The carry first, and before either list.** It owns the pointer until it lets go, which is
+    // the rule a scroll bar's drag already follows; Escape comes here too, and if it did not the
+    // key would reach the list the row came from and move its selection out from under the
+    // gesture.
+    if Some(c) = d.carry {
+        return carrying(d, c, input, laid, f)
+    }
+    if name == offered_name {
+        return stepped(d, d.offered, input, laid, f)
+    }
+    if name == chosen_name {
+        return stepped(d, d.chosen, input, laid, f)
+    }
+    return d
+}
+
+// One list's answer: it may have taken hold of a row, moved one, or had one activated.
+fn stepped(
+    d: Demo,
+    l: controls.List,
+    input: controls.Input,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> Demo {
+    val step = controls.list_input(l, input, boxes.bounds_of(laid, l.name), f)
+    val after = with_list(d, step.list)
+    if Some(c) = step.carried {
+        return with after { carry: Option<controls.Carry>.Some(c) }
+    }
+    // **The keyboard's reorder is applied here**, not by the list: no control in `lib/ui` reorders
+    // its own items, so what arrives is the index the row should end up at.
+    if step.reordered >= 0 {
+        return with_list(after, moved_within(step.list, step.list.selected, step.reordered))
+    }
+    // Enter or Space, which is the keyboard's twin of a click: the row goes across.
+    if step.activated {
+        return sent_across(after, step.list, step.list.selected)
+    }
+    return after
+}
+
+fn carrying(
+    d: Demo,
+    c: controls.Carry,
+    input: controls.Input,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> Demo {
+    val step = controls.carry_input(c, input)
+    val let_go = not_dragging(with d { carry: Option<controls.Carry>.None })
+    return switch step.gesture {
+        Carrying {
+            drawing_the_drag(
+                with d { carry: Option<controls.Carry>.Some(step.carry) },
+                laid,
+                f
+            )
+        }
+        Cancelled { with let_go { said: "Let go of it: nothing moved." } }
+        // **A press that never travelled is a click**, and a click on a row sends it across.
+        Clicked { sent_across(let_go, source_of(d, step.carry), step.carry.index) }
+        Dropped { dropped(let_go, step.carry, laid, f) }
+    }
+}
+
+// Where the drop landed, asked of **each** list: one of them answers, or neither does and nothing
+// moves.
+fn dropped(d: Demo, c: controls.Carry, laid: widget.Laid, f: controls.Frame) -> Demo {
+    val into_offered = controls.landed_in(c, d.offered, boxes.bounds_of(laid, offered_name), f)
+    if into_offered >= 0 {
+        return landed(d, c, d.offered, into_offered)
+    }
+    val into_chosen = controls.landed_in(c, d.chosen, boxes.bounds_of(laid, chosen_name), f)
+    if into_chosen >= 0 {
+        return landed(d, c, d.chosen, into_chosen)
+    }
+    return with d { said: concat("Dropped outside both lists: ", said_of(c), " stayed put.") }
+}
+
+// The row put into a list at an index -- either moved within its own list, or taken out of the
+// other one.
+fn landed(d: Demo, c: controls.Carry, into: controls.List, at: int) -> Demo {
+    if c.from == into.name {
+        return with with_list(d, moved_within(into, c.index, at)) {
+            said: concat(said_of(c), " moved to ", str(at + 1), " in ", into.label, ".")
+        }
+    }
+    val source = source_of(d, c)
+    val taken = with_rows(source, remove(source.items, c.index))
+    // **The row that arrived is the selected one**, which is what a picker means by a selection:
+    // it is the row being worked on. Leaving the selection where it was would be worse than
+    // merely stale -- an index that was row 2 is a *different row* once something is inserted
+    // above it, so the highlight would move to a row nobody has touched.
+    val given = with with_rows(into, insert(into.items, at, c.value)) { selected: at }
+    return with with_list(with_list(d, taken), given) {
+        said: concat(said_of(c), " moved to ", into.label, ".")
+    }
+}
+
+// A row sent to the other list's end, which is what a click and Enter both mean: there is no
+// pointer saying *where*, so the end is the only honest answer.
+fn sent_across(d: Demo, from: controls.List, index: int) -> Demo {
+    if index < 0 || index >= len(from.items) {
+        return d
+    }
+    val row = from.items[index]
+    val into = if from.name == offered_name { d.chosen } else { d.offered }
+    val taken = with_rows(from, remove(from.items, index))
+    val given = with with_rows(into, push(into.items, row)) { selected: len(into.items) }
+    return with with_list(with_list(d, taken), given) {
+        said: concat(controls.value_text(row, from.locale), " sent to ", into.label, ".")
+    }
+}
+
+// A list with its rows reordered, the moved row keeping the selection.
+fn moved_within(l: controls.List, from: int, to: int) -> controls.List {
+    if from < 0 || from >= len(l.items) {
+        return l
+    }
+    return with with_rows(l, insert(remove(l.items, from), to, l.items[from])) { selected: to }
+}
+
+// A list with new rows, and **its selection brought back inside them**: a list that lost a row off
+// the end would otherwise be left selecting a row that is not there.
+fn with_rows(l: controls.List, rows: [controls.Value]) -> controls.List {
+    val last = len(rows) - 1
+    val kept = if l.selected > last { last } else { l.selected }
+    return with l { items: rows, selected: kept, offset: 0.0 }
+}
+
+fn with_list(d: Demo, l: controls.List) -> Demo {
+    if l.name == offered_name {
+        return with d { offered: l }
+    }
+    return with d { chosen: l }
+}
+
+fn source_of(d: Demo, c: controls.Carry) -> controls.List {
+    return if c.from == offered_name { d.offered } else { d.chosen }
+}
+
+fn said_of(c: controls.Carry) -> string {
+    return controls.value_text(c.value, c.locale)
+}

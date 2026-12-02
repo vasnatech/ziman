@@ -1,0 +1,47 @@
+// The "carrying a row" demo, as design.
+//
+// **The columns' frames are built in `carry.zm` and handed in**, because a border has to be read
+// out of the look's resting row -- `style.states.rest.border` is an `Option` -- and this dialect
+// is one expression of calls and literals with no `switch` in it. A design file arranges what it
+// is given; where a widget comes from is the logic file's business.
+use controls
+use widget
+
+val gap = 8.0
+val list_height = 170.0
+val list_width = 200.0
+val heading = 22.0
+
+pub struct Screen {
+    offered: widget.Widget
+    chosen: widget.Widget
+    offered_said: widget.Widget
+    chosen_said: widget.Widget
+    said: string
+    hint: string
+}
+
+pub fn screen(it: Screen, f: controls.Frame) -> widget.Widget {
+    return widget.column_of(gap, [
+        widget.label_of(it.hint, f.style.text.caption.size, f.style.ink),
+        widget.row_of(gap, [
+            column(it.offered_said, it.offered),
+            column(it.chosen_said, it.chosen),
+            widget.expand(widget.flex())
+        ]),
+        widget.label_of(it.said, f.style.text.caption.size, f.style.ink)
+    ])
+}
+
+// **Each column says what it is above it**, because a list's `label` is its accessible name and
+// is drawn nowhere: two boxes of words side by side say nothing about which is which.
+//
+// **The list's height is stated.** A row does not stretch its children across and a list is as
+// tall as its rows, so the column with one row in it drew a box one row deep beside a column of
+// eight that filled its space -- two halves of one picker at two different heights.
+fn column(said: widget.Widget, list: widget.Widget) -> widget.Widget {
+    return widget.wide_of(list_width, widget.column_of(0.0, [
+        widget.fixed_of(0.0, heading, said),
+        widget.fixed_of(0.0, list_height, list)
+    ]))
+}

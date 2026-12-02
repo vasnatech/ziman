@@ -1,10 +1,12 @@
 # Porting health-record's front end: what the toolkit is missing
 
-Status: **in progress, 2026-11-20.** §4.1 is **closed**: F322, F324-F329 are built, gated and in
-the gallery. Of §4.2's five, **three are built** -- charts (F332, F333), navigation (F331) and the
-virtualised list, which was closed by measuring it out of existence (F334) -- message catalogues
-are designed with the build deliberately deferred, and **the file chooser is the one item left**.
-P1, P2 and P3 are answered; **P4 is still owed**. The port itself has begun: §7.
+Status: **in progress, 2026-12-02.** §4.1 is **closed**: F322, F324-F329 are built, gated and in
+the gallery. §4.2 is **closed too**: charts (F332, F333), navigation (F331), the virtualised list
+closed by measuring it out of existence (F334), the file chooser (F362), and message catalogues
+designed with the build deliberately deferred. P1, P2 and P3 are answered; **P4 is still owed**.
+The port itself is most of the way through §7, and **the gaps it finds now arrive one screen at a
+time rather than from this list**: F363, dragging a row from one list to another, came from the
+dashboard card picker and is written up in `docs/reviews/tasks/f363.md`.
 
 ## 1. Why this document
 
@@ -191,9 +193,9 @@ drag-to-reorder (dnd-kit, 1 file -- dashboard card order).
    control nobody has looked at -- and rendering a demo found a defect that the tests had missed
    in every single one of F323, F326, F332 and F333.
 2. ~~**Charts**, once P1 is answered.~~ **Done** -- F332, F333.
-3. **The platform gates** -- catalogues, navigation, the file chooser -- which are what decide
-   whether the port is a port or a demonstration. Navigation is built, catalogues are designed,
-   **the file chooser is the one left**.
+3. ~~**The platform gates** -- catalogues, navigation, the file chooser -- which are what decide
+   whether the port is a port or a demonstration.~~ Navigation is built (F331), the file chooser
+   is built (F362), and catalogues are designed with the build deferred.
 4. **Then the port itself**, which is where the work now is: §7.
 
 ## 7. The port

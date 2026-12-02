@@ -591,3 +591,48 @@ fn box_named(laid: widget.Laid, name: string) -> geom.Rect {
         }
     }
 }
+
+// --- the pointer's shape, which the window asks the demo for first (F363)
+
+// **This wiring did not exist and nothing noticed.** `all.cursor_of` has dispatched a per-demo
+// cursor since the split pane was built, and the window asked `controls.cursor_at` alone -- so the
+// two shapes that *cannot* come off the laid tree, a table's column edge and a row that can be
+// picked up, were never shown. A gate on the dispatcher would not have caught it: the dispatcher
+// was right and unreachable.
+#[test]
+fn the_window_asks_the_demo_for_a_shape_the_tree_cannot_give() {
+    val s = showing_named(opened(), "Carrying a row")
+    val row = boxes_of(s, "carry-offered/1")
+    val middle = geom.point_of(row.x + row.width / 2.0, row.y + row.height / 2.0)
+    test.assert(widget.Cursor.is_Grab(state.cursor_at(s, laid_of(s), middle, frame())))
+}
+
+// And the tree still answers everywhere the demo has no opinion, which is what makes it a
+// fallback rather than an override: a demo that said `Arrow` for every other point would take the
+// I-beam off its own text fields.
+#[test]
+fn the_tree_still_answers_where_the_demo_has_no_opinion() {
+    val s = showing_named(opened(), "Text field")
+    val field = boxes_of(s, "entry-name")
+    val middle = geom.point_of(field.x + field.width / 2.0, field.y + field.height / 2.0)
+    test.assert(widget.Cursor.is_Text(state.cursor_at(s, laid_of(s), middle, frame())))
+}
+
+// The state showing the demo with this title, reached the way the window reaches it: by the
+// catalogue row that shows it.
+fn showing_named(s: state.State, title: string) -> state.State {
+    val demos = all.all()
+    var row = 0
+    var found = 0 - 1
+    while row < 200 {
+        val at = state.demo_at(s, row)
+        if at >= 0 && all.title_of(demos[at]) == title {
+            found = row
+            row = 200
+        } else {
+            row = row + 1
+        }
+    }
+    test.assert(found >= 0)
+    return state.showing_row(s, found, frame())
+}

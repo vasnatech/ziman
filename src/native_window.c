@@ -215,9 +215,9 @@ static const char *ensure_display(void) {
  *
  * **Created on demand and never freed**, which is right for a handful of shapes: `XCreateFontCursor`
  * allocates a server-side resource, and a program that made one per motion event would leak one per
- * motion event. There are seven, they live as long as the display does, and the display outlives
+ * motion event. There are nine, they live as long as the display does, and the display outlives
  * every window that could be using them. */
-#define CURSOR_KINDS 7
+#define CURSOR_KINDS 9
 static Cursor g_cursors[CURSOR_KINDS];
 static int g_cursor_made[CURSOR_KINDS];
 
@@ -238,6 +238,14 @@ static unsigned int cursor_shape_for(int kind) {
         case 4: return XC_hand2;
         case 5: return XC_top_left_corner;
         case 6: return XC_top_right_corner;
+        /* The two halves of picking something up (F363). The cursor font has an open hand and no
+         * closed one, so the shape for holding something is `XC_fleur` -- the four-way move cross,
+         * which is what GTK and Qt both show while a row is being dragged. `XC_hand1` is the open
+         * hand and is deliberately not `XC_hand2`, the pointing finger case 4 uses for a link: a
+         * link is followed and a row is taken, and showing one hand for both would say they are
+         * the same gesture. */
+        case 7: return XC_hand1;
+        case 8: return XC_fleur;
         default: return XC_left_ptr;
     }
 }

@@ -57,6 +57,8 @@ pub fn set_cursor(w: window.Window, c: widget.Cursor) -> Result<unit, string> {
         Hand { 4 }
         ResizeDownRight { 5 }
         ResizeDownLeft { 6 }
+        Grab { 7 }
+        Grabbing { 8 }
     })
 }
 

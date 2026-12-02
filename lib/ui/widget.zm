@@ -1351,6 +1351,15 @@ pub enum Cursor {
     Text
     // Over something that will be followed.
     Hand
+    // Over something that can be picked up and carried: a row of a list whose rows move.
+    //
+    // **Two shapes and not one, as the two diagonals are.** An open hand says "this can be
+    // taken"; the closed one says "you have it", and a drag that never changed shape leaves a
+    // user unsure whether the press took hold at all. `Grab` is answered from the tree, by
+    // `controls.list_cursor`; `Grabbing` cannot be -- the tree does not know a gesture is in
+    // progress -- so an application answers it from the carry it is holding.
+    Grab
+    Grabbing
 }
 
 pub enum Role {

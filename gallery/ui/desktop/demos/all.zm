@@ -15,6 +15,7 @@ use demos/autocomplete
 use demos/badge
 use demos/button
 use demos/card
+use demos/carry
 use demos/chart
 use demos/chart_bars
 use demos/chart_line
@@ -81,6 +82,7 @@ pub enum Demo {
     TextField(text_field.Demo)
     TextArea(text_area.Demo)
     List(list.Demo)
+    Carry(carry.Demo)
     Tabs(tabs.Demo)
     Tree(tree.Demo)
     Table(table.Demo)
@@ -128,6 +130,7 @@ pub fn all() -> [Demo] {
         Demo.TextField(text_field.demo()),
         Demo.TextArea(text_area.demo()),
         Demo.List(list.demo()),
+        Demo.Carry(carry.demo()),
         Demo.Tabs(tabs.demo()),
         Demo.Tree(tree.demo()),
         Demo.Table(table.demo()),
@@ -174,6 +177,7 @@ pub fn title_of(d: Demo) -> string {
         TextField(_) { "Text field" }
         TextArea(_) { "Text area" }
         List(_) { "List" }
+        Carry(_) { "Carrying a row" }
         Tabs(_) { "Tabs" }
         Tree(_) { "Tree" }
         Table(_) { "Table" }
@@ -221,6 +225,7 @@ pub fn stem_of(d: Demo) -> string {
         TextField(_) { "text_field" }
         TextArea(_) { "text_area" }
         List(_) { "list" }
+        Carry(_) { "carry" }
         Tabs(_) { "tabs" }
         Tree(_) { "tree" }
         Table(_) { "table" }
@@ -265,6 +270,7 @@ pub fn tick_of(d: Demo, f: controls.Frame) -> Option<Demo> {
         TextField(_) { Option<Demo>.None }
         TextArea(_) { Option<Demo>.None }
         List(_) { Option<Demo>.None }
+        Carry(_) { Option<Demo>.None }
         Tabs(_) { Option<Demo>.None }
         Tree(_) { Option<Demo>.None }
         Table(_) { Option<Demo>.None }
@@ -339,6 +345,7 @@ pub fn view_of(d: Demo, f: controls.Frame) -> widget.Widget {
         TextField(it) { text_field.view(it, f) }
         TextArea(it) { text_area.view(it, f) }
         List(it) { list.view(it, f) }
+        Carry(it) { carry.view(it, f) }
         Tabs(it) { tabs.view(it, f) }
         Tree(it) { tree.view(it, f) }
         Table(it) { table.view(it, f) }
@@ -391,6 +398,7 @@ pub fn input_to(
         TextField(it) { Demo.TextField(text_field.input(it, name, input, laid, f)) }
         TextArea(it) { Demo.TextArea(text_area.input(it, name, input, laid, f)) }
         List(it) { Demo.List(list.input(it, name, input, laid, f)) }
+        Carry(it) { Demo.Carry(carry.input(it, name, input, laid, f)) }
         Tabs(it) { Demo.Tabs(tabs.input(it, name, input, laid, f)) }
         Tree(it) { Demo.Tree(tree.input(it, name, input, laid, f)) }
         Table(it) { Demo.Table(table.input(it, name, input, laid, f)) }
@@ -452,6 +460,7 @@ pub fn anchor_of(d: Demo) -> string {
         TextField(_) { "" }
         TextArea(_) { "" }
         List(_) { "" }
+        Carry(it) { carry.anchor(it) }
         Tabs(_) { "" }
         Tree(_) { "" }
         Table(_) { "" }
@@ -539,6 +548,13 @@ pub fn layer_of(d: Demo, at: geom.Rect, laid: widget.Laid, f: controls.Frame) ->
         TextField(_) { Option<widget.Layer>.None }
         TextArea(_) { Option<widget.Layer>.None }
         List(_) { Option<widget.Layer>.None }
+        Carry(it) {
+            if carry.showing(it) {
+                Option<widget.Layer>.Some(carry.layer(it, f))
+            } else {
+                Option<widget.Layer>.None
+            }
+        }
         Tabs(_) { Option<widget.Layer>.None }
         Tree(_) { Option<widget.Layer>.None }
         Table(_) { Option<widget.Layer>.None }
@@ -590,6 +606,7 @@ pub fn group_of(d: Demo) -> string {
         TextField(_) { "Controls" }
         TextArea(_) { "Controls" }
         List(_) { "Controls" }
+        Carry(_) { "Controls" }
         Tabs(_) { "Controls" }
         Tree(_) { "Controls" }
         Table(_) { "Controls" }
@@ -648,6 +665,7 @@ pub fn cursor_of(
         TextField(_) { widget.Cursor.Arrow }
         TextArea(_) { widget.Cursor.Arrow }
         List(_) { widget.Cursor.Arrow }
+        Carry(it) { carry.cursor(it, laid, at, f) }
         Tabs(_) { widget.Cursor.Arrow }
         Tree(_) { widget.Cursor.Arrow }
         ScrollBar(_) { widget.Cursor.Arrow }

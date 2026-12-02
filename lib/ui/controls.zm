@@ -3509,6 +3509,18 @@ pub struct List {
     // the control: the line is measured as before and only the air around it is the caller's. A
     // list that stored its height would be wrong the moment a look changed its type.
     air: Option<float>
+    // Whether a row of this list can be picked up and carried: with the pointer, which is a drag,
+    // and with the keyboard, which is Ctrl and an arrow. Off, as every list was before `Carry`
+    // existed.
+    //
+    // **One field and not two**, though there are two gestures and a list can want only one of
+    // them. The picker this was built for has a left-hand column whose rows are dragged *out* and
+    // never ordered, and it sets this too: the toolkit offers the gesture and the application
+    // decides what it means, which it does already -- `ListStep.reordered` is an answer and not
+    // an action, so a list whose order is derived from somewhere else simply does not act on it.
+    // The alternative was a `carries` beside a `reorders`, four states of which one is a list
+    // that can be dragged out of but not into, which nothing has asked for.
+    movable_rows: bool
 }
 
 pub fn list_of(name: string, label: string, items: [Value]) -> List {
@@ -3527,7 +3539,8 @@ pub fn list_of(name: string, label: string, items: [Value], l: Locale) -> List {
         role: widget.Role.List,
         item_role: widget.Role.ListItem,
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
-        air: Option<float>.None
+        air: Option<float>.None,
+        movable_rows: false
     }
 }
 
@@ -3594,6 +3607,30 @@ pub struct ListStep {
     // grows by thirty rows at a time needs from a toolkit. It is not virtualisation: nothing here
     // renders a thousand rows, and the application decides how many exist.
     reached_end: bool
+    // A press landed on a row of a `movable_rows` list, and this is what it would carry.
+    //
+    // **Answered by the list and held by the application**, which is the arrangement `Carry`
+    // explains at length: the list cannot keep it, because the gesture outlives the list's
+    // involvement in it the moment the pointer leaves the box.
+    //
+    // **Here rather than in a `carried_from` an application calls beside this**, because a press
+    // on a row does two things at once -- it selects the row and it takes hold of it -- and two
+    // calls on one input is two lines that have to stay together for ever. A carry that has not
+    // begun is also how a *click* on a row is reported, so a picker that ignored this would lose
+    // both gestures and not one.
+    carried: Option<Carry>
+    // Where the selected row should move to, or -1: Ctrl with an arrow on a `movable_rows` list.
+    //
+    // **The keyboard's half of a drag, and the accessible one.** A picker whose order can only be
+    // set by dragging cannot be used without a pointer at all, which is what `dnd-kit` keeps a
+    // `KeyboardSensor` for. It is in `list_input` rather than in the application so that every
+    // key a list answers is answered in one place.
+    //
+    // **The index the row ends up at**, which is `landed_in`'s convention and not `Dragged`'s:
+    // these two are what the application acts on, and the boundary a mark is drawn in is for
+    // drawing. So Ctrl-Down on row 2 answers 3, and the move is
+    // `insert(remove(items, 2), 3, items[2])`.
+    reordered: int
 }
 
 // Whether the last row is in view.
@@ -3668,7 +3705,9 @@ pub fn list_input(l: List, input: Input, bounds: Rect, f: Frame) -> ListStep {
                     moved: row != l.selected,
                     activated: false,
                     // A click selects; it does not scroll.
-                    reached_end: false
+                    reached_end: false,
+                    carried: taken_up(l, row, p, bounds, tall, style),
+                    reordered: -1
                 }
             }
         }
@@ -3710,7 +3749,9 @@ fn list_bar_step(l: List, input: Input, bounds: Rect, tall: float, f: Frame) -> 
         list: dragged,
         moved: false,
         activated: false,
-        reached_end: end_reached(l, dragged, bounds, tall)
+        reached_end: end_reached(l, dragged, bounds, tall),
+        carried: Option<Carry>.None,
+        reordered: -1
     }
 }
 
@@ -3720,6 +3761,18 @@ fn list_key(l: List, k: Keystroke, bounds: Rect, tall: float) -> ListStep {
         return held_still(l)
     }
     val per_page = page_rows(l, bounds, tall)
+    // **Ctrl with an arrow moves the row, where the arrow alone moves the selection**, which is
+    // the pair every list that can be ordered uses -- a file manager's, a playlist's, and what
+    // `dnd-kit`'s keyboard sensor is wired up to do. It is answered before the plain arrows so
+    // that the modifier cannot fall through to them and move the selection instead of the row.
+    //
+    // **The row that moved keeps the selection**, which the application does when it applies the
+    // answer: a selection left behind at index 2 would have the next Ctrl-Down move a different
+    // row, so the two halves of this gesture are `items` and `selected` together.
+    if l.movable_rows && k.control && l.selected >= 0 {
+        if Key.is_Down(k.key) { return reordered_to(l, l.selected + 1) }
+        if Key.is_Up(k.key) { return reordered_to(l, l.selected - 1) }
+    }
     if Key.is_Down(k.key) { return selected_to(l, l.selected + 1, bounds, tall) }
     if Key.is_Up(k.key) { return selected_to(l, l.selected - 1, bounds, tall) }
     if Key.is_PageDown(k.key) { return selected_to(l, l.selected + per_page, bounds, tall) }
@@ -3728,10 +3781,48 @@ fn list_key(l: List, k: Keystroke, bounds: Rect, tall: float) -> ListStep {
     if Key.is_End(k.key) { return selected_to(l, last, bounds, tall) }
     if Key.is_Enter(k.key) || Key.is_Space(k.key) {
         if l.selected >= 0 {
-            return ListStep { list: l, moved: false, activated: true, reached_end: false }
+            return ListStep {
+                list: l,
+                moved: false,
+                activated: true,
+                reached_end: false,
+                carried: Option<Carry>.None,
+                reordered: -1
+            }
         }
     }
     return held_still(l)
+}
+
+// A row asked to move to another index: the answer, and **the list exactly as it was**.
+//
+// **Nothing here reorders `items`, and that is an invariant rather than an omission.** A control
+// in this module has never changed its own contents -- `list_input` moves `selected`, `offset` and
+// the bar's grab and nothing else -- and a keyboard reorder that broke the rule would be the one
+// path where it did: a drop *cannot* follow it, because a drag crosses two lists and a step
+// answers for one, so list A's step has no way to put a row into list B. The application applies
+// both, with the same three lines and the same convention:
+//
+//     val rows = insert(remove(l.items, l.selected), to, l.items[l.selected])
+//
+// and `to` is `reordered` here or `landed_in`'s answer there.
+//
+// **Out of range is nothing at all** rather than clamped, which is the difference between this and
+// `selected_to`: a selection pushed off the end stops at the end, because the user asked to look
+// further and there is nothing further; a row pushed off the end has been asked to go somewhere
+// that does not exist, and clamping it would answer "moved" for a keystroke that moved nothing.
+fn reordered_to(l: List, want: int) -> ListStep {
+    if want < 0 || want > len(l.items) - 1 {
+        return held_still(l)
+    }
+    return ListStep {
+        list: l,
+        moved: false,
+        activated: false,
+        reached_end: false,
+        carried: Option<Carry>.None,
+        reordered: want
+    }
 }
 
 // At least one row a page, so a list shorter than one row still moves rather than sticking.
@@ -3759,7 +3850,9 @@ fn selected_to(l: List, want: int, bounds: Rect, tall: float) -> ListStep {
         // **An arrow key can reach the end too**, which is the case an application that only
         // watched the wheel would miss -- and a keyboard user would be the one who could not load
         // the rest of the list.
-        reached_end: end_reached(l, shown, bounds, tall)
+        reached_end: end_reached(l, shown, bounds, tall),
+        carried: Option<Carry>.None,
+        reordered: -1
     }
 }
 
@@ -3769,7 +3862,9 @@ fn scrolled(l: List, offset: float, bounds: Rect, tall: float) -> ListStep {
         list: moved_to,
         moved: false,
         reached_end: end_reached(l, moved_to, bounds, tall),
-        activated: false
+        activated: false,
+        carried: Option<Carry>.None,
+        reordered: -1
     }
 }
 
@@ -3779,7 +3874,48 @@ fn clamped(l: List, offset: float, bounds: Rect, tall: float) -> float {
 
 // Nothing happened, so nothing was reached: this is the answer for an input the list ignored.
 fn held_still(l: List) -> ListStep {
-    return ListStep { list: l, moved: false, activated: false, reached_end: false }
+    return ListStep {
+        list: l,
+        moved: false,
+        activated: false,
+        reached_end: false,
+        carried: Option<Carry>.None,
+        reordered: -1
+    }
+}
+
+// What a press on this row would pick up, or nothing when the list's rows do not move.
+//
+// **The row's own box, measured here and carried**: `grab` is where in the row the pointer took
+// hold, in the content's coordinates, so a list scrolled half a row down hands over the offset
+// the user can actually see. `wide` leaves the scroll bar's gutter out, because that is the width
+// the row is drawn at and a floating copy a gutter wider than its original is visibly not it.
+fn taken_up(
+    l: List,
+    row: int,
+    at: Point,
+    bounds: Rect,
+    tall: float,
+    style: Style
+) -> Option<Carry> {
+    if !l.movable_rows {
+        return Option<Carry>.None
+    }
+    return Option<Carry>.Some(Carry {
+        from: l.name,
+        index: row,
+        value: l.items[row],
+        locale: l.locale,
+        started: at,
+        at: at,
+        grab: geom.point_of(
+            at.x - bounds.x,
+            at.y - bounds.y + l.offset - (row as float) * tall
+        ),
+        wide: bounds.width - bar_gutter(style),
+        tall: tall,
+        begun: false
+    })
 }
 
 // The list as a widget: a control holding a viewport of rows, each row a part of the list.
@@ -3847,22 +3983,38 @@ fn plain_row(v: Value, locale: Locale, style: Style, ink: Color) -> widget.Widge
 }
 
 pub fn list_widget(l: List, f: Frame) -> widget.Widget {
+    return list_widget(l, f, not_dragged())
+}
+
+// The same list, with a row of it in the air.
+//
+// **An overload and not a field on `List`**, because what a drag is doing is not a property of the
+// list: the same list is drawn with a mark in it on one frame and without on the next, from a
+// carry held somewhere else entirely, and a list that stored it would be a second copy of a fact
+// that already has one home. It is also what keeps every existing caller -- and every list that
+// cannot be dragged -- paying nothing.
+pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget {
     val style = f.style
     val m = f.metrics
     val tall = list_row_height(l, m, style)
     val rows = mutable_array_new<widget.Widget>()
     var i = 0
     while i < len(l.items) {
-        val chosen = i == l.selected
-        val row_parts = parts_for(
+        val gone = i == drag.carried
+        // **A carried row is drawn out of its selection and faded, not hidden.** Taking it out of
+        // the list would move every row below it up by one under the pointer -- the rows would
+        // answer a drag by reflowing, which is the thing the mark exists to avoid -- and leaving
+        // it selected would draw the accent band under the one row that has left.
+        val chosen = i == l.selected && !gone
+        val row_parts = faded_if(gone, parts_for(
             style,
             mood_of(
                 l.disabled,
-                pressed_in(f, row_name(l, i)),
+                pressed_in(f, row_name(l, i)) && !gone,
                 chosen,
-                hovered_in(f, row_name(l, i))
+                hovered_in(f, row_name(l, i)) && !gone
             )
-        )
+        ))
         val row = widget.Widget.Group(widget.Stack {
             direction: widget.Direction.Row,
             spacing: 0.0,
@@ -3901,7 +4053,61 @@ pub fn list_widget(l: List, f: Frame) -> widget.Widget {
         state: with widget.no_state() { disabled: l.disabled },
         focus_part: "",
         tab_stop: true,
-        child: widget.scroll_with_gutter("", 0.0, l.offset, bar_gutter(style), widget.column_of(0.0, snapshot(rows)))
+        child: widget.scroll_with_gutter(
+            "",
+            0.0,
+            l.offset,
+            bar_gutter(style),
+            rows_marked(widget.column_of(0.0, snapshot(rows)), drag, tall, style)
+        )
+    })
+}
+
+// The rows a row faded, for the one in the air.
+fn faded_if(gone: bool, p: Parts) -> Parts {
+    if !gone {
+        return p
+    }
+    return with p { ink: paint.fade(p.ink, carried_fade) }
+}
+
+// The rows with a line drawn in the boundary a drop would land in, or just the rows.
+//
+// **Laid over the rows rather than inserted between them**, which is the whole point of a mark: a
+// child of its own in the column would be `drop_mark` points tall and would push every row below
+// it down as the pointer crossed the list. The layer is **inside the viewport**, so the mark
+// scrolls with the rows it is between rather than hanging in the air over them.
+// **Not called `marked`**, which was its first name and which made `controls.marked` -- the
+// public constructor for a row with an icon in it -- unreachable from outside the module: ziman
+// reads one name as one overload set, so a private member poisons the whole set and the error
+// names the *public* function as private. `viewport_of` carries the same note.
+fn rows_marked(rows: widget.Widget, drag: Dragged, tall: float, style: Style) -> widget.Widget {
+    if drag.insert < 0 {
+        return rows
+    }
+    // Centred on the boundary, except at the top, where half of it would be outside the list.
+    val above = (drag.insert as float) * tall - drop_mark / 2.0
+    val line = widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: 0.0,
+        padding: widget.no_insets(),
+        // The look's own one colour, which is what it is for: a mark in the ink would read as a
+        // rule between rows rather than as something the drag is doing.
+        surface: widget.filled(style.accent),
+        align: widget.stretched(),
+        children: [widget.Widget.Nothing],
+        name: ""
+    })
+    return widget.Widget.Layered(widget.Stacked {
+        name: "",
+        layers: [
+            widget.base_layer(rows),
+            widget.base_layer(widget.column_of(0.0, [
+                widget.fixed_of(0.0, if above < 0.0 { 0.0 } else { above }, widget.Widget.Nothing),
+                widget.fixed_of(0.0, drop_mark, line),
+                widget.flex()
+            ]))
+        ]
     })
 }
 
@@ -3909,6 +4115,294 @@ pub fn list_widget(l: List, f: Frame) -> widget.Widget {
 // because a row has no name of its own and an index alone would collide with another list's.
 pub fn row_name(l: List, index: int) -> string {
     return concat(l.name, "/", str(index))
+}
+
+// ------------------------------------------------------------- carrying a row
+
+// A row in flight: picked up out of one list, on its way to a place in a list.
+//
+// **Held beside the lists and by neither of them**, which is less a decision than the only shape
+// this architecture allows: nothing in this module remembers anything between two inputs, so an
+// application holds a carry exactly as it already holds `focused` and `pressed`.
+//
+// It is worth saying what that avoids, because the React application the health-record port
+// follows pays for it in full. `dnd-kit` keeps the drag inside the component tree, so a row
+// crossing from one list to the other **unmounts** -- the far side renders it from a different
+// `map` -- and the library loses the active drag with it. Its whole `DragOverlay` exists for that:
+// a second, always-mounted clone of the row that follows the pointer while the real one dims in
+// place. Here the carry was never inside either list, so what is left of that machinery is the
+// drawing alone -- `carried_layer`, which is a layer because by the end of the gesture the pointer
+// may be anywhere in the window.
+//
+// **The value travels with the carry**, rather than being looked up in the source list at the
+// drop. A list that was rebuilt, scrolled or filtered under a drag still draws it and still
+// answers, and the destination needs nothing from the source but this.
+//
+// **Nothing moves until the drop.** The alternative -- transferring the row between the two lists
+// live, on every move, which is what `dnd-kit` does -- has to undo itself when the gesture is
+// cancelled or ends over nothing, and there is nowhere honest to keep the order it would restore.
+// A mark drawn where the row *would* land has nothing to restore, costs two small layers rather
+// than two re-laid lists per pointer move, and is what a desktop draws anyway.
+pub struct Carry {
+    // The list it came out of, by name, and which row of it. Both are needed at the drop: the
+    // destination takes the value, and the source has a row to take out.
+    from: string
+    index: int
+    // What is being carried and how it is spelled, copied out of the source list -- see above.
+    value: Value
+    locale: Locale
+    // Where the press was. **Kept, because the threshold is measured from it**: a pointer that
+    // wanders four points and comes back has not dragged anything.
+    started: Point
+    // Where the pointer is now.
+    at: Point
+    // Where in the row the pointer took hold, so the floating row keeps the place under the
+    // cursor it was picked up by instead of jumping its corner there.
+    grab: Point
+    // The row's box when it was picked up, which is what the floating row is drawn at. A carry
+    // that measured the *destination* row instead would change size in mid-air over two lists of
+    // different widths.
+    wide: float
+    tall: float
+    // Whether the pointer has moved far enough for this to be a drag.
+    //
+    // **This is what tells a click from a drag, and both are wanted**: every two-column picker
+    // ever built moves a row across on a click as well as on a drag, because clicking is faster
+    // and because a drag is not available to everyone. So a press makes a carry that has not
+    // begun, a release before the threshold is a `Clicked`, and nothing is drawn in between.
+    //
+    // While it is true the window's pointer is `widget.Cursor.Grabbing`: an application sets that
+    // from the carry it is holding rather than from `cursor_at`, which answers from the tree and
+    // the tree does not know a gesture is in progress.
+    begun: bool
+}
+
+// How far the pointer must travel before a press becomes a drag.
+//
+// **Four points, which is `dnd-kit`'s own `activationConstraint` and about what every toolkit
+// uses.** Too small and a click on a trembling hand moves a row; too large and a short drag --
+// one row up, which is the commonest of all -- cannot be done at all.
+pub val carry_threshold = 4.0
+
+// How far a carried row is faded in the list it came out of.
+val carried_fade = 0.35
+
+// How thick the line marking where a drop would land is.
+val drop_mark = 2.0
+
+// What a gesture holding a row did.
+pub enum Gesture {
+    // Still in hand.
+    Carrying
+    // Let go after a real drag: `landed_in` says where, for each list that might have it.
+    Dropped
+    // Let go without ever passing the threshold. **Not a failed drop**: it is a click, and a
+    // picker does on it whatever a click on that row means.
+    Clicked
+    // Escape, or a release the application could make no sense of. Nothing moves.
+    Cancelled
+}
+
+pub struct CarryStep {
+    // The carry as it now is. **Handed back whatever happened**, because a drop needs `from`,
+    // `index` and `value` to act on and the application has just been told to stop holding it.
+    carry: Carry
+    gesture: Gesture
+}
+
+// What an input does to a carry.
+//
+// **A carry takes the input before any control does**, which is the rule `list_input` already
+// states for a scroll bar's drag ("the bar first, and a drag in progress before anything else")
+// and for the same reason: a gesture that has taken hold of something owns the pointer until it
+// lets go. Escape is included, so an application routes a key down here before it routes it to
+// the focus -- which during a drag is the list the row came from, and which would otherwise move
+// the selection out from under the gesture.
+pub fn carry_input(c: Carry, input: Input) -> CarryStep {
+    return switch input {
+        Move(p) { carrying(with c { at: p, begun: c.begun || far_enough(c.started, p) }) }
+        Release(p) {
+            val last = with c { at: p }
+            CarryStep {
+                carry: last,
+                gesture: if last.begun { Gesture.Dropped } else { Gesture.Clicked }
+            }
+        }
+        KeyDown(k) {
+            if Key.is_Escape(k.key) {
+                CarryStep { carry: c, gesture: Gesture.Cancelled }
+            } else {
+                carrying(c)
+            }
+        }
+        // **A second press ends it rather than being ignored.** A press arriving while something
+        // is already in hand means the first release was never seen -- the window lost the
+        // pointer, a menu took it -- and a carry left in hand would follow the pointer for ever.
+        Press(_) { CarryStep { carry: c, gesture: Gesture.Cancelled } }
+        SecondaryPress(_) { CarryStep { carry: c, gesture: Gesture.Cancelled } }
+        KeyUp(_) { carrying(c) }
+        Text(_) { carrying(c) }
+        Paste(_) { carrying(c) }
+        // **A wheel is swallowed and does not scroll.** A list scrolling under a drop mark would
+        // move the mark away from the row the user is aiming at, and auto-scrolling a list from
+        // its edges is a feature of a drag rather than a property of dragging one thing.
+        Wheel(_) { carrying(c) }
+    }
+}
+
+fn carrying(c: Carry) -> CarryStep {
+    return CarryStep { carry: c, gesture: Gesture.Carrying }
+}
+
+// Whether the pointer has left the threshold circle around the press.
+//
+// **Squared, so there is no square root and no float wobble at the boundary.**
+fn far_enough(from: Point, to: Point) -> bool {
+    val dx = to.x - from.x
+    val dy = to.y - from.y
+    return dx * dx + dy * dy > carry_threshold * carry_threshold
+}
+
+// What a drag is doing to one list: which of its rows is in the air, and where a drop would put
+// one.
+//
+// **Two questions about one list and not about the drag**, which is why an application asks it
+// per list: a window with two lists asks twice and gets two different answers, and a window with
+// a list nowhere near the pointer gets `not_dragged()` for free.
+pub struct Dragged {
+    // A row of **this** list that is being carried, or -1. Drawn faded and out of its selection,
+    // which is what makes a list look as though the row has already left it.
+    carried: int
+    // Where a drop in **this** list would insert, counted in row boundaries from 0 to the row
+    // count, or -1 when the pointer is not over this list at all.
+    //
+    // **A boundary and not a row.** `insert` is the gap the mark is drawn in, so 0 is above the
+    // first row and `len(items)` is below the last -- which is how a row is dropped at the end of
+    // a list without aiming at a row that is not there.
+    insert: int
+}
+
+// No drag in progress, which is what every list gets when nothing is in hand.
+pub fn not_dragged() -> Dragged {
+    return Dragged { carried: -1, insert: -1 }
+}
+
+// What this list has to draw, given whatever is in hand.
+//
+// **One call per list per frame**, and the only one a drawing pass needs: `list_widget` takes the
+// answer.
+pub fn dragged_in(carry: Option<Carry>, l: List, bounds: Rect, f: Frame) -> Dragged {
+    if Some(c) = carry {
+        // A press that has not become a drag draws nothing at all -- see `Carry.begun`.
+        if !c.begun {
+            return not_dragged()
+        }
+        return Dragged {
+            carried: if c.from == l.name { c.index } else { -1 },
+            insert: insert_in(c, l, bounds, f)
+        }
+    }
+    return not_dragged()
+}
+
+// Where the carried row ends up in this list, or -1 when the pointer is not over it.
+//
+// **The index the row will have afterwards, not the boundary the mark was drawn in**, and the
+// difference is the one piece of arithmetic a drag gets wrong: a row dropped *lower in the list it
+// came from* has to account for its own removal shifting everything below it up by one. Keeping
+// that here rather than at the call site is the whole reason this function exists beside
+// `dragged_in` -- the two answer different questions and an application needs both, one to draw
+// and one to act.
+//
+//     val to = controls.landed_in(c, s.chosen, box, f)
+//     if to >= 0 {
+//         val rows = insert(remove(s.chosen.items, c.index), to, c.value)
+//     }
+pub fn landed_in(c: Carry, l: List, bounds: Rect, f: Frame) -> int {
+    val at = insert_in(c, l, bounds, f)
+    if at < 0 || c.from != l.name {
+        return at
+    }
+    return if at > c.index { at - 1 } else { at }
+}
+
+// The boundary the pointer is nearest, in this list's own rows.
+fn insert_in(c: Carry, l: List, bounds: Rect, f: Frame) -> int {
+    if !widget.contains(bounds, c.at) {
+        return -1
+    }
+    val tall = list_row_height(l, f.metrics, f.style)
+    val count = len(l.items)
+    // In the content's coordinates, which is where the rows are: a scrolled list is being aimed
+    // at by its pixels and answered by its rows.
+    val y = c.at.y - bounds.y + l.offset
+    val row = floor(y / tall)
+    if row >= count {
+        return count
+    }
+    if row < 0 {
+        return 0
+    }
+    // **The nearer half decides**, which is what puts the mark where the eye expects: a pointer
+    // in the top half of a row means "above this one", in the bottom half "below it".
+    return if y - (row as float) * tall > tall / 2.0 { row + 1 } else { row }
+}
+
+// The floating row that follows the pointer, as a layer over the whole window.
+//
+// **A layer and at the root**, for the reason `widget.layer_at` gives: a layer is reachable only
+// where its ancestors are, so a carried row placed inside the list it came from would vanish at
+// that list's edge -- which is the one place a drag is going.
+//
+// **It declares no control and takes no keys.** It is a picture of a row and not a row: a second
+// `ListItem` in the tree would be a second thing for a reader to find and a second thing a click
+// could land on, and the row it is a picture of is still in the list, still named, still where
+// the keyboard left it.
+pub fn carried_layer(c: Carry, f: Frame) -> widget.Layer {
+    val style = f.style
+    // Resting parts, because a row in the air is not hovered, pressed or selected: the pointer is
+    // over the window, not over this.
+    val parts = parts_for(style, Mood.Rest)
+    val row = widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: 0.0,
+        padding: widget.insets_of(style.space.s, style.space.xs, style.space.s, style.space.xs),
+        // **Raised, which is the only way a flat toolkit can say "this is in your hand".** A
+        // band like the row's own would read as a row that had somehow come loose of its list.
+        surface: raised_of(style, style.face),
+        align: widget.stretched(),
+        children: [row_content(c.value, c.locale, style, parts.ink)],
+        name: ""
+    })
+    return widget.layer_at(
+        geom.rect_of(c.at.x - c.grab.x, c.at.y - c.grab.y, c.wide, c.tall),
+        false,
+        row
+    )
+}
+
+// The shape the pointer should take over a list's box: the open hand over a row that can be
+// picked up, and nothing anywhere else.
+//
+// **Asked of the control, as a table's and a split pane's are**, and for the reason those two
+// give: whether a row can be carried is a fact about this list -- `movable_rows` -- and
+// `cursor_at` answers from the laid tree, which carries no such fact. A row is a `ListItem`
+// whether or not it moves, and a tree that said otherwise would be lying to the reader that
+// reads it.
+//
+// **The cursor is the only affordance a drag has.** It is the argument `cursor_for` already makes
+// for a split pane's divider, which is "a line you cannot tell is draggable until you are already
+// dragging it", and a row is worse off than the line: it looks exactly like every other row.
+pub fn list_cursor(l: List, bounds: Rect, at: Point, f: Frame) -> widget.Cursor {
+    if l.disabled || !l.movable_rows || !widget.contains(bounds, at) {
+        return widget.Cursor.Arrow
+    }
+    val tall = list_row_height(l, f.metrics, f.style)
+    val row = floor((at.y - bounds.y + l.offset) / tall)
+    if row < 0 || row >= len(l.items) {
+        return widget.Cursor.Arrow
+    }
+    return widget.Cursor.Grab
 }
 
 // -------------------------------------------------------------------- the tabs

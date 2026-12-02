@@ -406,6 +406,29 @@ pub fn layer_of(s: State, laid: widget.Laid, f: controls.Frame) -> Option<widget
     return all.layer_of(d, boxes.bounds_of(laid, all.anchor_of(d)), laid, f)
 }
 
+// The pointer's shape over this window: the demo's answer where it has one, and the laid tree's
+// otherwise.
+//
+// **`all.cursor_of` existed and nothing called it**, which is why a table's column edge showed an
+// ordinary arrow in this gallery for as long as the dispatcher has been there: `controls.cursor_at`
+// answers from the tree by role, and the two shapes that cannot be answered that way are exactly
+// the ones a control has to be asked for -- a column edge, whose shape depends on *where in the
+// header* the pointer is, and a row that can be picked up, which looks like every other row.
+// Found while wiring F363's open hand up to something that would show it.
+//
+// **The demo is asked first and the tree is the fallback**, not the other way round: a demo that
+// answers `Arrow` for the points it has no opinion about would otherwise override the I-beam over
+// its own text fields.
+pub fn cursor_at(s: State, laid: widget.Laid, at: geom.Point, f: controls.Frame) -> widget.Cursor {
+    if lit_segment(s.tabs) == demo_tab {
+        val said = all.cursor_of(s.demos[s.at], laid, at, f)
+        if !widget.Cursor.is_Arrow(said) {
+            return said
+        }
+    }
+    return controls.cursor_at(laid, at)
+}
+
 pub fn step(s: State, input: controls.Input, laid: widget.Laid, f: controls.Frame) -> State {
     val style = f.style
     val m = f.metrics

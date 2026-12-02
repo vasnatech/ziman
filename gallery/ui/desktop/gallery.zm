@@ -459,7 +459,10 @@ fn run() -> Result<unit, string> {
                         // already showing, so a move that changes nothing costs an X round trip
                         // of nothing.
                         if Move(at) = input {
-                            switch desktop.set_cursor(w, controls.cursor_at(laid, at)) {
+                            switch desktop.set_cursor(
+                                w,
+                                state.cursor_at(st, laid, at, frame_at(resting, st))
+                            ) {
                                 Ok(_) { unit }
                                 Err(_) { unit }
                             }
