@@ -1,0 +1,47 @@
+// Handing a link to the desktop: `desktop.open_url`.
+//
+// **A window has nowhere to navigate to**, which is the difference between an application and a
+// page. A web front end writes `window.location.href = url` and the same tab becomes the other
+// site; a desktop application has to ask the desktop. This is that asking, and it sits beside
+// `window.put_clipboard` because it is the same kind of thing: the one door between a program's
+// own world and the machine it runs on.
+//
+// What is tested here is the part that does not need a desktop -- the guard. Whether `xdg-open`
+// exists is a property of the machine; which URLs are allowed through to it is a property of this
+// library, and is the half that matters for safety.
+use desktop
+
+fn main() {
+    // **`http` and `https` only.** `open_url` hands its argument to whatever the desktop has
+    // registered for a scheme, and a desktop will cheerfully open `file:///`, `smb://`, or a
+    // scheme some other application claimed. A link that arrived over the network -- an
+    // authorization URL from a server, a link in a document -- is not a thing to hand that power
+    // to.
+    for url in [
+        "https://example.com",
+        "http://example.com/a",
+        // A URL with shell metacharacters is still just a URL: the opener is started with the URL
+        // as an ARGUMENT and never through a shell, so there is nothing here to quote.
+        "https://x.test/a?b=1;c=`id`&d=$(id)",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "data:text/html,<script>x</script>",
+        "smb://server/share",
+        "ftp://x.test/",
+        "",
+        "example.com"
+    ] {
+        printf("{} -> {}\n", if url == "" { "(empty)" } else { url }, desktop.openable(url))
+    }
+
+    // And a refused scheme is refused by `open_url` itself, not merely by the predicate beside it
+    // -- a guard nothing calls is not a guard.
+    switch desktop.open_url("file:///etc/passwd") {
+        Ok(_) { print("a file URL was opened -- WRONG") }
+        Err(why) { printf("refused: {}\n", why) }
+    }
+    switch desktop.open_url("javascript:alert(1)") {
+        Ok(_) { print("a javascript URL was opened -- WRONG") }
+        Err(why) { printf("refused: {}\n", why) }
+    }
+}

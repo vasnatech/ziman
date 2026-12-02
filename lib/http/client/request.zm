@@ -366,20 +366,37 @@ fn append_text(out: MutableArray<byte>, said: string) {
 //         client.form_file("file", "export.zip", "application/zip", bytes),
 //         client.form_field("unit", "mmol/L")
 //     ]) { .. }
-pub fn post_multipart(url: string, parts: [FormPart]) -> Result<Response, ClientError> {
+//
+// **`headers` is here because almost every real upload is authenticated.** A version without it
+// could post to nothing but an open endpoint, which is to say to almost nothing: the caller would
+// have to abandon this function and build the body itself to add one `Authorization` line. The
+// `Content-Type` is this function's own and is appended after whatever is passed, so a caller
+// cannot accidentally replace the boundary it just drew.
+pub fn post_multipart(
+    url: string,
+    parts: [FormPart],
+    headers: Option<[Header]>,
+    timeout_ms: Option<int>
+) -> Result<Response, ClientError> {
     val boundary = switch multipart_boundary_for(parts) {
         Ok(one) { one }
         // **A `BadUrl`, which is the one that means "this request cannot be made".** The others
         // are all about what the network or the peer did; nothing has been sent yet here.
         Err(why) { return err(ClientError.BadUrl(why)) }
     }
+    val sending = mutable_array_new<Header>()
+    for one in get_or(headers, []) {
+        push(sending, one)
+    }
+    push(sending, Header {
+        name: "Content-Type",
+        value: concat("multipart/form-data; boundary=", boundary)
+    })
     return request(
         method: HttpMethod.Post,
         url: url,
         body: multipart_encode(boundary, parts),
-        headers: [Header {
-            name: "Content-Type",
-            value: concat("multipart/form-data; boundary=", boundary)
-        }]
+        headers: snapshot(sending),
+        timeout_ms: timeout_ms
     )
 }

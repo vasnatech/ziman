@@ -233,3 +233,43 @@ intention precisely so that `controls` never reaches a platform -- see F273, and
 `controls.Input.Paste`. Ctrl+C and Ctrl+X are the other half and are not here, because what to
 copy is the *field's* answer, not the keystroke's: a control hands it back on
 `EntryStep.clipboard`, and the application passes that to `window.put_clipboard`.
+
+## Handing a link to the desktop
+
+### `open_url`
+
+```
+pub fn open_url(url: string) -> Result<unit, string>
+```
+
+Open a URL in whatever the desktop uses for one: the user's browser, their mail client, their
+file manager.
+
+**A window has nowhere to navigate to**, which is the difference between an application and a
+page. A web front end writes `window.location.href = url` and the same tab becomes the other
+site; a desktop application has to ask the desktop, and this is where that asking belongs --
+beside `window.put_clipboard`, for the same reason: it is the one door between a program's own
+world and the machine it is running on.
+
+**It does NOT wait.** The opener returns as soon as it has handed the URL over, and the browser
+it starts outlives this program -- `process.release` says so, rather than leaving a child to be
+reaped by a window that is busy painting.
+
+**The URL is passed as an ARGUMENT and never through a shell**, so a URL containing `;` or a
+backtick is a URL and not a command. That is the whole reason this is not two lines at each
+call site.
+
+It is still worth showing the address as well as opening it: a machine with no opener, a
+headless session, or a sandbox without permission all answer `Err` here, and a person who can
+read the link can always paste it themselves.
+
+### `openable`
+
+```
+pub fn openable(url: string) -> bool
+```
+
+**`http` and `https` only.** `open_url` hands its argument to whatever the desktop has
+registered, and a desktop will cheerfully open `file:///`, `smb://` or a scheme some other
+application claimed. A link that arrived over the network is not a thing to hand that power to,
+and no caller of this has ever wanted anything but a web address.

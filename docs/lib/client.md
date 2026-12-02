@@ -461,7 +461,12 @@ development and fails in production.
 ### `post_multipart`
 
 ```
-pub fn post_multipart(url: string, parts: [FormPart]) -> Result<Response, ClientError>
+pub fn post_multipart(
+    url: string,
+    parts: [FormPart],
+    headers: Option<[Header]>,
+    timeout_ms: Option<int>
+) -> Result<Response, ClientError>
 ```
 
 POST the parts as `multipart/form-data`: a file upload, with or without form fields beside it.
@@ -478,6 +483,12 @@ switch client.post_multipart(url, [
     client.form_field("unit", "mmol/L")
 ]) { .. }
 ```
+
+**`headers` is here because almost every real upload is authenticated.** A version without it
+could post to nothing but an open endpoint, which is to say to almost nothing: the caller would
+have to abandon this function and build the body itself to add one `Authorization` line. The
+`Content-Type` is this function's own and is appended after whatever is passed, so a caller
+cannot accidentally replace the boundary it just drew.
 
 ## `stream.zm`
 

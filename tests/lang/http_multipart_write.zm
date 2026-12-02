@@ -11,6 +11,7 @@
 // is binary rather than text.
 use client
 use http
+use net
 use server
 
 fn req_of(media: string, body: [byte]) -> http.Request {
@@ -101,4 +102,68 @@ fn main() {
     // mis-split by others: the kind of bug that works in development and fails in production.
     val plain = client.multipart_encode("B", [client.form_field("a", "1")])
     printf("lines end CRLF: {}\n", index_of(plain, to_bytes("\r\n"), 0) >= 0 && index_of(plain, to_bytes("\n\n"), 0) < 0)
+
+    // **A caller's headers reach the server, and so does the boundary.** Almost every real upload
+    // is authenticated, so a `post_multipart` that could not carry one `Authorization` line could
+    // post to almost nothing -- and the `Content-Type` it appends must be the boundary it drew,
+    // not one a caller passed in. Only a server can see either, so there is one here.
+    val l = unwrap(net.listen("127.0.0.1", 0))
+    val base = format("http://127.0.0.1:{}", net.listener_port(l))
+    spawn accept_loop(l)
+    val answer = unwrap(client.post_multipart(
+        url: concat(base, "/upload"),
+        parts: [client.form_file("f", "x.txt", "text/plain", to_bytes("hello"))],
+        headers: [http.Header { name: "Authorization", value: "Bearer s3cret" }]
+    ))
+    printf("the server saw: {}\n", unwrap(bytes_to_string(answer.body)))
+}
+
+// A socket server that answers with what it was sent, so the request itself can be asserted on.
+fn accept_loop(l: net.Listener) {
+    while true {
+        val c = net.accept(l)
+        switch c {
+            Ok(_) { unit }
+            Err(_) { return }
+        }
+        spawn handle(unwrap(c))
+    }
+}
+
+fn handle(s: net.Socket) {
+    defer net.close(s)
+    unwrap(net.set_timeout(s, 2000))
+    var acc = ""
+    while !contains(acc, "\r\n\r\n") {
+        acc = concat(acc, unwrap(net.read_text(s, 4096)))
+    }
+    val head = split(acc, "\r\n\r\n")[0]
+    val said = concat(
+        "auth=",
+        header_in(head, "authorization"),
+        " type-is-multipart=",
+        str(contains(to_lower(header_in(head, "content-type")), "multipart/form-data; boundary=----ziman"))
+    )
+    put(s, concat(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ",
+        str(byte_len(said)),
+        "\r\n\r\n",
+        said
+    ))
+}
+
+fn header_in(head: string, name: string) -> string {
+    for line in split(head, "\r\n") {
+        val at = index_of(line, ":", 0)
+        if at > 0 {
+            if to_lower(trim(substring(line, 0, at))) == name {
+                return trim(substring(line, at + 1, len(line)))
+            }
+        }
+    }
+    return "(none)"
+}
+
+fn put(s: net.Socket, text: string) {
+    unwrap(net.write_text(s, text))
 }

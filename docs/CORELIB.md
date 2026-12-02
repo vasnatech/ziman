@@ -2912,6 +2912,10 @@ pub fn caret_on_screen(
 
 pub fn input_in(
 
+pub fn open_url(url: string) -> Result<unit, string>
+
+pub fn openable(url: string) -> bool
+
 ```
 
 ## `edit`

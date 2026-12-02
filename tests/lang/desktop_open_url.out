@@ -1,0 +1,12 @@
+https://example.com -> true
+http://example.com/a -> true
+https://x.test/a?b=1;c=`id`&d=$(id) -> true
+file:///etc/passwd -> false
+javascript:alert(1) -> false
+data:text/html,<script>x</script> -> false
+smb://server/share -> false
+ftp://x.test/ -> false
+(empty) -> false
+example.com -> false
+refused: only http and https addresses can be opened
+refused: only http and https addresses can be opened

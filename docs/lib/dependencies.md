@@ -209,6 +209,8 @@ flowchart LR
     derive_xml --> template
     desktop --> controls
     desktop --> geom
+    desktop --> os
+    desktop --> process
     desktop --> raster
     desktop --> scene
     desktop --> widget
@@ -487,7 +489,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `derive_row` | `meta`, `template` | `derive_repository` |
 | `derive_validate` | `meta`, `template` | - |
 | `derive_xml` | `meta`, `template` | - |
-| `desktop` | `controls`, `geom`, `raster`, `scene`, `widget`, `window` | - |
+| `desktop` | `controls`, `geom`, `os`, `process`, `raster`, `scene`, `widget`, `window` | - |
 | `edit` | - | `controls` |
 | `encoding` | `locale`, `number` | `client`, `crypto`, `jwt`, `migrate`, `otp`, `pg`, `process` |
 | `eql` | `datasource`, `db`, `locale`, `sql`, `time`, `uuid` | - |
@@ -519,14 +521,14 @@ otherwise: everything on a layer depends only on lower layers.
 | `ndjson` | `charset`, `json` | `codec` |
 | `net` | - | `client`, `db`, `mysql`, `pg`, `server` |
 | `number` | `locale` | `client`, `controls`, `csv`, `db`, `encoding`, `http`, `image`, `json`, `jwt`, `log`, `mysql`, `pg`, `server`, `sql`, `sqlite`, `toml`, `url`, `uuid`, `yaml`, `zone` |
-| `os` | `clock` | `chooser`, `client`, `fs`, `icons`, `log`, `metrics`, `migrate`, `process`, `properties`, `server`, `zone` |
+| `os` | `clock` | `chooser`, `client`, `desktop`, `fs`, `icons`, `log`, `metrics`, `migrate`, `process`, `properties`, `server`, `zone` |
 | `otp` | `crypto`, `encoding`, `random` | - |
 | `paging` | `codec`, `json`, `mime` | - |
 | `paint` | `geom`, `locale`, `math` | `chart`, `chrome`, `controls`, `image`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `theme`, `widget` |
 | `pdf` | `charset`, `font`, `geom`, `image`, `paint`, `pdfobj`, `scene`, `shape`, `truetype` | - |
 | `pdfobj` | `compress` | `pdf` |
 | `pg` | `crypto`, `db`, `encoding`, `locale`, `net`, `number`, `random` | - |
-| `process` | `encoding`, `fs`, `os`, `random` | - |
+| `process` | `encoding`, `fs`, `os`, `random` | `desktop` |
 | `properties` | `charset`, `fs`, `locale`, `math`, `os` | `derive_properties` |
 | `random` | - | `client`, `crypto`, `http`, `otp`, `pg`, `process`, `uuid` |
 | `raster` | `font`, `geom`, `image`, `math`, `paint`, `scene`, `shape`, `stroker`, `truetype` | `desktop` |

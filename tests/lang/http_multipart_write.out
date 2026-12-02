@@ -13,3 +13,4 @@ a file containing a boundary: 1 part(s)
     name=f filename=tricky.txt type=text/plain body="----ziman0000000000000000000000000000000\r\nnot a part\r\n"
 boundary is outside the body: true
 lines end CRLF: true
+the server saw: auth=Bearer s3cret type-is-multipart=true
