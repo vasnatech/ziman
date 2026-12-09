@@ -278,7 +278,8 @@ Err(name: expected a string)</pre>
         </p>
         <p class="caption">
           This program is <code>tests/lang/readme_example.zm</code>, run by the test suite on every
-          change &mdash; so it stays true. It is one of 1,142 fixtures that work the same way.
+          change &mdash; so it stays true. It is one of 1,288 fixtures that work the same way: 670 pinned to
+          the output they print, 589 to the error they report.
         </p>
       </div>
     </div>
@@ -312,8 +313,11 @@ explicitly)</b>
 1 | fn pick(n: int) -&gt; string {
   | ^</pre>
         <p class="caption">
-          Checked without running: <code>ziman --check</code> loads and type-checks only.
+          Checked without running: <code>ziman --check</code> loads and type-checks only, and
           <code>--json</code> reports each error as one JSON object for an editor or an agent.
+          <code>--fmt</code> formats (<code>--fmt --check</code> lists what would change),
+          <code>--lint</code> reports style findings, <code>--lsp</code> runs a language server,
+          and <code>--profile</code> samples where the time went.
         </p>
       </div>
     </div>
@@ -331,16 +335,30 @@ explicitly)</b>
         are immutable unless declared <code>var</code>.</li>
       <li><b>Errors are values.</b> <code>Result</code> and <code>Option</code> with a prefix
         <code>try</code> to propagate, and a narrow bare-value auto-wrap so <code>return x</code>
-        works in a <code>Result</code> function.</li>
+        works in a <code>Result</code> function. A <code>Result</code> that is never looked at is
+        an error, not a warning, so a failure cannot be dropped by forgetting it.</li>
       <li><b>Control flow.</b> <code>if</code>/<code>else</code>, <code>while</code>,
         <code>for x in arr</code>, an exhaustive <code>switch</code> over enums and results, and
         <code>defer</code> for cleanup.</li>
+      <li><b>Functions.</b> Named arguments, variadic parameters, <code>Option&lt;T&gt;</code>
+        parameters that may be left out, and overload sets chosen on arity and parameter types
+        &mdash; with no implicit conversion and no specificity ranking, so a call that two members
+        could answer is refused rather than guessed, and the message names the argument that left
+        the choice open.</li>
       <li><b>Generics.</b> Explicit type arguments with <code>Eq</code>, <code>Hash</code> and
         <code>Ord</code> bounds. No general traits.</li>
-      <li><b>Derives.</b> <code>#[derive(Json)]</code>, <code>#[derive(Row)]</code> for SQL rows,
-        <code>#[derive(Entity)]</code>, <code>#[derive(Ord)]</code>,
-        <code>#[derive(Properties)]</code>. <code>--emit-derived</code> prints what each one
-        generates.</li>
+      <li><b>Derives.</b> Ten of them: <code>#[derive(Json)]</code>, <code>#[derive(Xml)]</code>,
+        <code>#[derive(Row)]</code> for SQL rows, <code>#[derive(Repository)]</code> for keyed CRUD,
+        <code>#[derive(Routes)]</code> for HTTP routes, <code>#[derive(Validate)]</code> for field
+        constraints, <code>#[derive(Entity)]</code>, <code>#[derive(Ord)]</code>,
+        <code>#[derive(Properties)]</code> and <code>#[derive(Reflect)]</code>. A generator refuses
+        a shape it cannot handle rather than emit code that will not compile, and
+        <code>--emit-derived</code> prints what each one generates, so none of it is magic.</li>
+      <li><b>Testing is in the language.</b> <code>#[test]</code> marks a function and
+        <code>ziman test f.zm</code> runs every one it finds, each inside its own error boundary
+        so one failure does not stop the run, then prints <code>N passed, M failed</code>.
+        <code>--coverage</code> names the lines that did not execute and
+        <code>--coverage-lcov=F</code> writes it in lcov&rsquo;s format for the usual tools.</li>
       <li><b>Concurrency.</b> Real OS threads with <code>spawn</code> and thread-safe channels, in a
         single-writer style rather than shared memory.</li>
       <li><b>Modules.</b> <code>use path/to/mod</code> or <code>use mod.Name as alias</code>. The
@@ -370,6 +388,7 @@ explicitly)</b>
           <tr><td>uuid, number,<br>encoding, compress,<br>bits</td><td>UUIDs, number formatting, base 2/8/16/32/64, deflate and gzip, bitwise helpers</td></tr>
           <tr><td>crypto, jwt, otp</td><td>SHA-256, HMAC, PBKDF2, Argon2id, bcrypt; signed tokens; time-based one-time passwords</td></tr>
           <tr><td>geom, shape, paint,<br>scene, pdf, raster,<br>font, image</td><td>A device-independent 2D drawing model, and two backends that render the same scene: PDF documents and anti-aliased raster images, with embedded TrueType text</td></tr>
+          <tr><td>window, widget,<br>controls, focus, edit,<br>a11y, icons, theme</td><td>A desktop GUI toolkit written in Ziman on top of X11: a widget tree with layout, keyboard focus and text editing, accessibility names and roles, icon themes read from the system&rsquo;s own files, and a terminal mode for the same tree</td></tr>
           <tr><td>properties, log,<br>metrics, regex,<br>schedule, locale*</td><td>Configuration, levelled logging, Prometheus-format metrics, regular expressions, cron and interval scheduling, system locale data</td></tr>
         </tbody>
       </table>
@@ -379,8 +398,8 @@ explicitly)</b>
       bug as more likely there.
     </p>
     <p style="margin-top:22px; max-width:68ch">
-      <a href="library-map.html"><strong>See how the modules fit together</strong></a> &mdash; all 68
-      of them in six layers, with every <code>use</code> drawn as an arrow, and each layer depending
+      <a href="library-map.html"><strong>See how the modules fit together</strong></a> &mdash; all 106
+      of them in nine layers, with every <code>use</code> drawn as an arrow, and each layer depending
       only on the ones below it. Click a module to trace what it reaches and what reaches it. The map
       is drawn from the library's own source each time the site is published, so it cannot drift.
     </p>
@@ -430,9 +449,10 @@ hello, ziman</pre>
   <div class="wrap wrap--wide">
     <p class="eyebrow">Examples</p>
     <p style="max-width:68ch">
-      One runnable program per library module &mdash; 67 of the 68 &mdash; each stored with its
-      expected output and run by the test suite, so an example that drifts from the library fails
-      the build rather than misleading you. They are grouped here the way they are grouped in the
+      One runnable program per library module, 80 of them: one for each of the prelude&rsquo;s ten
+      parts, and one for 70 of the 96 bundled modules. Each is stored with its expected output and
+      run by the test suite, so an example that drifts from the library fails the build rather
+      than misleading you. They are grouped here the way they are grouped in the
       repository, mirroring <code>lib/</code>.
     </p>
       <div class="example-group">
@@ -551,9 +571,13 @@ hello, ziman</pre>
         <li><a href="https://github.com/vasnatech/ziman/blob/main/docs/lib/examples/ui/controls_example.zm">controls</a></li>
       </ul>
     <p class="caption" style="margin-top:18px">
-      Beyond the examples there is a whole application: <strong>health-record-backend-ziman</strong>,
-      an HTTP backend with 27 repositories over SQLite and PostgreSQL, used as the language&rsquo;s
-      North Star and run by its test suite on every change.
+      Beyond the examples there are two whole applications, both used as the language&rsquo;s North
+      Stars and both run by its test suite on every change.
+      <strong>health-record-backend-ziman</strong> is an HTTP backend with 39 repositories over
+      SQLite and PostgreSQL, serving the same 242 endpoints as the Spring application it was ported
+      from, endpoint for endpoint. <strong>health-record-frontend-ziman</strong> is the desktop
+      client for it &mdash; 83,000 lines on the UI toolkit above, which is what finds that
+      toolkit&rsquo;s gaps.
     </p>
   </div>
 </section>
