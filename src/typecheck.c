@@ -3934,9 +3934,18 @@ static int name_reads_builder_at(Module *module, const char *name, int at, const
 /* `f(.., snapshot(b), ..)` where `f` has an overload reading the builder directly: the snapshot
  * is a full copy of `b` and nothing needs it.
  *
- * **Not a style finding.** `snapshot` on a MutableArray copies -- measured at 8.7 seconds for 200
- * snapshots of a 200,000-element array against 0 ms for reading it directly -- so one inside a
- * loop is quadratic. All three instances this rule was written for were
+ * **Not a style finding.** `snapshot` on a MutableArray copies, so one inside a loop is quadratic
+ * in what it copies. Measured 2026-12-09 on the shape the rule was written for -- a dedupe that
+ * asks `contains(.., w)` before pushing -- the copying version takes 1.3 s at 5,000 words, 23 s at
+ * 10,000 and 102 s at 20,000, against 0.07 s, 0.2 s and 0.8 s without the copy, for identical
+ * output. The copy on its own is about 50 ms for 200 copies of a 200,000-element array against
+ * 0 ms for reading it directly.
+ *
+ * **That last figure stood here as 8.7 seconds from 2026-10-28 until 2026-12-09, and does not
+ * reproduce**: it is 174x out, and the comment is older than the allocator work of 2026-11-04 and
+ * the GC fixes after it. The rule is no weaker for it -- the loop numbers above are the harm it
+ * exists to catch -- but a measurement in a comment ages like any other, and nothing re-ran this
+ * one for six weeks. All three instances this rule was written for were
  * `contains(snapshot(seen), x)` inside a walk, in this repository's own `lib/core/template.zm`.
  *
  * Only a direct identifier counts, as `finds_builder_conversion` also requires: a snapshot of
