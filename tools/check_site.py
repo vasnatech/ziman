@@ -113,6 +113,26 @@ def check_code_contrast(page, name, problems):
                     "text" % (name, var, fg, bg, ratio))
 
 
+# A `src` or `href` that names no scheme, no host and no fragment is a file that must be in the
+# directory being published. Nothing else notices a renamed image or a page dropped from a commit:
+# the deploy succeeds and the visitor gets the broken icon.
+LOCAL = re.compile(r"""(?:src|href)\s*=\s*["']([^"'#][^"']*)["']""")
+
+
+def check_local_links(page, name, directory, problems):
+    for ref in LOCAL.findall(page):
+        if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", ref) or ref.startswith("//"):
+            continue
+        target = ref.split("#", 1)[0].split("?", 1)[0]
+        if not target:
+            continue
+        # The site is served from the domain root, so a leading slash is the directory itself and
+        # a bare "/" is the page it serves there.
+        target = target.lstrip("/") or "index.html"
+        if not os.path.isfile(os.path.join(directory, target)):
+            problems.append("%s: references %s, which is not in the directory" % (name, target))
+
+
 def check(directory, examples_dir=None):
     problems = []
 
@@ -153,6 +173,7 @@ def check(directory, examples_dir=None):
         for tag, (line, col) in walk.stray:
             problems.append("%s: </%s> at line %d col %d closes nothing" % (name, tag, line, col))
         check_code_contrast(page, name, problems)
+        check_local_links(page, name, directory, problems)
 
     return problems
 

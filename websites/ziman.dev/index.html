@@ -88,6 +88,7 @@ a:hover { text-decoration-thickness: 2px }
   padding-right: max(20px, env(safe-area-inset-right, 0px));
 }
 .wrap--wide { max-width: 100ch }
+.wrap--wider { max-width: 118ch }
 
 h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; line-height: 1.2 }
 h2 { font-size: 1.5rem; margin: 0 0 .2em }
@@ -120,6 +121,34 @@ p { margin: 0 0 1em }
 .hero .lede { max-width: 60ch }
 .hero .meta { color: var(--ink-soft); font-size: .92rem; margin-top: 1.6em }
 
+/* --- buttons --- */
+.btns { display: flex; flex-wrap: wrap; gap: 12px; margin: 1.8em 0 0 }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  font: 600 .97rem/1 var(--body);
+  padding: 13px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--panel);
+  text-decoration: none;
+  transition: border-color .12s, background .12s;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent) }
+.btn--primary { background: var(--structure); border-color: var(--structure); color: var(--paper) }
+.btn--primary:hover { background: var(--accent); border-color: var(--accent); color: var(--paper) }
+.btn code { font-size: .88em; opacity: .85 }
+
+/* --- screenshots --- */
+figure { margin: 0 }
+figure img {
+  display: block; width: 100%; height: auto;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+}
+figcaption { font-size: .85rem; color: var(--ink-soft); margin-top: 9px }
+
 /* --- code --- */
 pre {
   margin: 0;
@@ -142,7 +171,11 @@ p code, li code, td code { background: var(--panel); padding: .1em .35em; border
 .stack { display: flex; flex-direction: column; gap: 18px }
 
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px }
-@media (max-width: 760px) { .two { grid-template-columns: 1fr } }
+/* The taste block's widest line is 54 monospace characters; an even split clipped it at every
+   viewport under ~1500px, so the code column is given the room it actually needs and the prose
+   beside it takes what is left. */
+.two--lead { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) }
+@media (max-width: 860px) { .two, .two--lead { grid-template-columns: 1fr } }
 .two > * { min-width: 0 }
 
 .caption { font-size: .88rem; color: var(--ink-soft); margin: 0 }
@@ -207,6 +240,7 @@ footer a { color: var(--ink) }
       <a href="#taste">Taste</a>
       <a href="#errors">Errors</a>
       <a href="#library">Library</a>
+      <a href="#editors">Editors</a>
       <a href="#manuals">Manuals</a>
       <a href="#examples">Examples</a>
       <a href="https://github.com/vasnatech/ziman">GitHub</a>
@@ -224,6 +258,11 @@ footer a { color: var(--ink) }
       cheap for an LLM to generate correctly and cheap for a human to check by eye: no implicit coercion, no exceptions, no operator
       overloading, one obvious way to spell most things, and errors that say what to write instead.
     </p>
+    <p class="btns">
+      <a class="btn btn--primary" href="#install">Build it &mdash; two commands</a>
+      <a class="btn" href="https://github.com/vasnatech/ziman/blob/main/docs/TUTORIAL.md">Read the tutorial</a>
+      <a class="btn" href="https://github.com/vasnatech/ziman">Source on GitHub</a>
+    </p>
     <p class="meta">
       The reference interpreter &mdash; lexer, parser, type checker, tree-walking evaluator &mdash;
       is written in C11, but C is only its host. Ziman itself is designed from scratch. It is v0:
@@ -233,9 +272,9 @@ footer a { color: var(--ink) }
 </section>
 
 <section class="section" id="taste">
-  <div class="wrap wrap--wide">
+  <div class="wrap wrap--wider">
     <p class="eyebrow">A taste</p>
-    <div class="two">
+    <div class="two two--lead">
       <div class="stack">
 <pre data-ziman="tests/lang/readme_example.zm"><b>use</b> json
 
@@ -422,6 +461,66 @@ hello, ziman</pre>
   </div>
 </section>
 
+<section class="section" id="editors">
+  <div class="wrap wrap--wider">
+    <p class="eyebrow">Editors</p>
+    <p style="max-width:68ch">
+      The compiler is its own language server. <code>ziman --lsp</code> speaks LSP on stdin and
+      stdout &mdash; there is nothing else to install and no separate toolchain to keep in step with
+      the one that compiles your code.
+    </p>
+    <div class="two">
+      <div class="stack">
+        <h3>VS Code</h3>
+        <p class="caption">
+          <a href="https://github.com/vasnatech/ziman/tree/main/editors/vscode">editors/vscode</a>
+          is a complete extension: highlighting, snippets, bracket and comment handling, a language
+          client, and commands to run or check the open file (<code>Ctrl+Alt+R</code>,
+          <code>Ctrl+Alt+M</code>). It is not on the Marketplace yet &mdash; link it in and reload:
+        </p>
+<pre>$ <b>cd</b> editors/vscode &amp;&amp; npm install
+$ <b>ln</b> -s "$(pwd)" \
+    ~/.vscode/extensions/ziman-lang.ziman-0.3.0</pre>
+        <p class="caption">
+          The grammar&rsquo;s type and builtin lists are generated from <code>ziman --api
+          builtins</code> and a gate fails when the committed copy is not what the generator
+          produces, so it cannot drift away from the language the way a hand-kept grammar does.
+        </p>
+      </div>
+      <div class="stack">
+        <h3>Everything else</h3>
+<pre><span class="cmt">-- Neovim, in a FileType ziman autocmd</span>
+vim.lsp.start({ name = <span class="grn">"ziman"</span>,
+  cmd = { <span class="grn">"ziman"</span>, <span class="grn">"--lsp"</span> },
+  root_dir = vim.fs.root(<span class="grn">0</span>, <span class="grn">"main.zm"</span>) })
+
+<span class="cmt"># Helix, languages.toml</span>
+[language-server.ziman]
+command = <span class="grn">"ziman"</span>
+args = [<span class="grn">"--lsp"</span>]
+
+[[language]]
+name = <span class="grn">"ziman"</span>
+language-servers = [<span class="grn">"ziman"</span>]
+
+<span class="cmt">;; Emacs, eglot</span>
+(add-to-list 'eglot-server-programs
+  '(ziman-mode <span class="grn">"ziman"</span> <span class="grn">"--lsp"</span>))</pre>
+        <p class="caption">
+          Diagnostics from the unsaved buffer, formatting, hover signatures, completion, document
+          and workspace symbols, and go to definition &mdash; which follows a name into the
+          <em>bundled</em> library too, writing the embedded source out to
+          <code>~/.cache/ziman/core/</code> so you can read the module you just called.
+        </p>
+      </div>
+    </div>
+    <p class="caption" style="margin-top:18px">
+      The server is covered by the test suite. The VS Code client is a thin wrapper around it that
+      has had far less use, so it is the likelier half to have a rough edge.
+    </p>
+  </div>
+</section>
+
 <section class="section" id="manuals">
   <div class="wrap">
     <p class="eyebrow">Manuals</p>
@@ -570,14 +669,49 @@ hello, ziman</pre>
         <li><a href="https://github.com/vasnatech/ziman/blob/main/docs/lib/examples/ui/icons_example.zm">icons</a></li>
         <li><a href="https://github.com/vasnatech/ziman/blob/main/docs/lib/examples/ui/controls_example.zm">controls</a></li>
       </ul>
-    <p class="caption" style="margin-top:18px">
-      Beyond the examples there are two whole applications, both used as the language&rsquo;s North
-      Stars and both run by its test suite on every change.
-      <strong>health-record-backend-ziman</strong> is an HTTP backend with 39 repositories over
-      SQLite and PostgreSQL, serving the same 242 endpoints as the Spring application it was ported
-      from, endpoint for endpoint. <strong>health-record-frontend-ziman</strong> is the desktop
-      client for it &mdash; 83,000 lines on the UI toolkit above, which is what finds that
-      toolkit&rsquo;s gaps.
+  </div>
+</section>
+
+<section class="section" id="built">
+  <div class="wrap wrap--wider">
+    <p class="eyebrow">Built with Ziman</p>
+    <p style="max-width:68ch">
+      Two whole applications, both used as the language&rsquo;s North Stars and both run by its test
+      suite on every change. <strong>health-record-backend-ziman</strong> is an HTTP backend with 39
+      repositories over SQLite and PostgreSQL, serving the same 242 endpoints as the Spring
+      application it was ported from, endpoint for endpoint.
+      <strong>health-record-frontend-ziman</strong> is the desktop client for it &mdash; 83,000
+      lines on the UI toolkit above, which is what finds that toolkit&rsquo;s gaps.
+    </p>
+    <div class="stack" style="margin-top:24px; gap:28px">
+      <figure>
+        <img src="shot-vitals.png" width="1888" height="1387" loading="lazy"
+             alt="The desktop client's vitals screen: a sidebar of eighteen record types, a row of
+                  latest-reading cards with coloured status chips, and a list of readings with
+                  units, codes and edit controls.">
+        <figcaption>
+          Vitals. Every row&rsquo;s verdict &mdash; <em>Normal</em>, <em>High</em>, nothing at all
+          for the one measure neither backend judges &mdash; is decided by the client against the
+          reference range for that type, in the unit the reader chose.
+        </figcaption>
+      </figure>
+      <figure>
+        <img src="shot-assessments.png" width="1888" height="1387" loading="lazy"
+             alt="The desktop client's assessments screen: four cards of line charts plotting
+                  questionnaire scores over time, each with its latest score and severity band,
+                  and one card reporting that there is not enough data to draw.">
+        <figcaption>
+          Assessments, plotted by the same device-independent 2D model that writes the
+          project&rsquo;s PDFs &mdash; and honest about the card it has too few points to draw.
+        </figcaption>
+      </figure>
+    </div>
+    <p class="caption" style="margin-top:14px">
+      No screenshot tool was involved. The widget tree the client builds is rendered either to an X11
+      window or straight to a PNG through the raster backend, and these two came out of the second
+      path &mdash; the project&rsquo;s own probe, with no window and no server running. Looking at
+      the result is how most of this toolkit&rsquo;s defects were found: a test asserts what someone
+      thought to ask, and a picture answers the question nobody asked. The records are invented.
     </p>
   </div>
 </section>

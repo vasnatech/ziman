@@ -55,3 +55,20 @@ The page makes claims that the repository can disprove. When one of these change
   **experimental markers** (`*`), which are the modules carrying `#![experimental]` in `lib/`.
 - The **manual links** point at `docs/*.md` on the `main` branch; the **example links** at
   `docs/lib/examples/`.
+- The **editor section** quotes the extension's version in the symlink path
+  (`ziman-lang.ziman-0.3.0`), which is `editors/vscode/package.json`'s `version`, and the four
+  editors' server configuration, which is `editors/vscode/README.md`'s.
+- The **screenshots** (`shot-vitals.png`, `shot-assessments.png`) are the health-record desktop
+  client's vitals and assessments screens, drawn by its own render probe and not by a screenshot
+  tool:
+
+      cd ../health-record/health-record-frontend-ziman
+      ZIMAN_MODULE_PATH=src/main/ziman ../../ziman/ziman-gui src/test/other/shot.zm -- /tmp/hr.png
+      magick /tmp/hr-vitals.png -resize 1888x -strip -colors 220 -depth 8 shot-vitals.png
+
+  Re-draw them when the client's look changes; `check_site.py` only checks that they are present,
+  not that they are current. The records in them are invented, as that probe's test data always is.
+
+A missing file is the one claim the checker does make: every relative `src` and `href` on every
+page must resolve to a file in the directory, so a renamed image fails the gate instead of
+deploying as a broken icon.
