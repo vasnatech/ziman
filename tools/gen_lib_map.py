@@ -6,17 +6,36 @@ Usage: python3 tools/gen_lib_map.py [output.html]   (default: docs/lib/library-m
 """
 import re, os, glob, collections, json, sys
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# **A module is not a file.** Most are `lib/<layer>/<name>.zm`, but five are a folder of parts
+# sharing one namespace -- the Makefile's `*_PARTS` lists, which is the same set src/corelib.c's
+# MODULE_PARTS gives the loader -- and lib/ui/desktop holds several single-file modules in a
+# folder of its own. So: a folder named by a `_PARTS` list is ONE module, and every other .zm is a
+# module wherever it sits. Globbing `lib/*/*.zm` instead, as this did until 2026-12-09, silently
+# dropped all eleven modules that live a level down -- `server`, `client` and `rest` among them,
+# which is why the map used to show two nodes for the whole of lib/http.
+# `PRELUDE_PARTS` is excluded on purpose: the prelude is not a module (see the Makefile), and its
+# ten parts have always been drawn as ten nodes.
+mk=open(ROOT+'/Makefile').read()
+grouped={m.group(1).lower() for m in re.finditer(r'^([A-Z][A-Z0-9_]*)_PARTS\s*:=', mk, re.M)}-{'prelude'}
 mods={}
-for path in glob.glob(ROOT+'/lib/*/*.zm'):
-    mods[os.path.basename(path)[:-3]]=os.path.basename(os.path.dirname(path))
+files=collections.defaultdict(list)
+for path in glob.glob(ROOT+'/lib/**/*.zm', recursive=True):
+    rel=os.path.relpath(path, ROOT+'/lib').split(os.sep)
+    name=rel[-2] if len(rel)>2 and rel[-2] in grouped else rel[-1][:-3]
+    mods[name]=rel[0]                      # the layer is the top folder, not the parent folder
+    files[name].append(path)
 deps=collections.defaultdict(set)
 for n in mods:
-    for line in open(ROOT+'/lib/%s/%s.zm'%(mods[n],n)):
-        m=re.match(r'use ([a-z_]+)',line)
-        if m and m.group(1) in mods and m.group(1)!=n: deps[n].add(m.group(1))
+    for path in files[n]:                  # a multi-part module uses what any of its parts uses
+        for line in open(path):
+            m=re.match(r'use ([a-z_]+)',line)
+            if m and m.group(1) in mods and m.group(1)!=n: deps[n].add(m.group(1))
 level={}
-def depth(n):
-    if n not in level: level[n]=0 if not deps[n] else 1+max(depth(d) for d in deps[n])
+def depth(n,seen=()):
+    # A cycle would recurse for ever here, and a layered library is not supposed to have one, so
+    # say which modules it runs through rather than dying of a stack overflow.
+    if n in seen: sys.exit('gen_lib_map: dependency cycle: '+' -> '.join(seen[seen.index(n):]+(n,)))
+    if n not in level: level[n]=0 if not deps[n] else 1+max(depth(d,seen+(n,)) for d in deps[n])
     return level[n]
 for n in mods: depth(n)
 maxl=max(level.values())
@@ -92,12 +111,13 @@ html='''<title>Ziman Library Map</title>
 <style>
 :root{--bg:#f4f5f7;--panel:#ffffff;--ink:#1c2230;--muted:#5d6678;--line:#c9cfdb;--edge:#8791a6;
 --core:#3d5a99;--core-soft:#e3e9f7;--db:#1a7f78;--db-soft:#dcf1ee;--http:#b5651d;--http-soft:#f8e8d5;--time:#7a4fa3;--time-soft:#eee4f7;
+--graphics:#4f7a21;--graphics-soft:#e7f1d8;--ui:#a8366b;--ui-soft:#f9e1ec;--prelude:#4a5568;--prelude-soft:#e8eaef;
 --use:#d1461f;--usedby:#1c7ed6;--focus:#1c2230}
 :root:not([data-theme="light"]){}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--panel:#1a1f29;--ink:#e6e9f0;--muted:#98a2b6;--line:#2f3748;--edge:#66718a;
---core:#8fa8e6;--core-soft:#232d4a;--db:#57c7bd;--db-soft:#173a38;--http:#e8a463;--http-soft:#42301c;--time:#bf9be6;--time-soft:#35284a;--use:#ff8c66;--usedby:#6fb4f5;--focus:#e6e9f0}}
+--core:#8fa8e6;--core-soft:#232d4a;--db:#57c7bd;--db-soft:#173a38;--http:#e8a463;--http-soft:#42301c;--time:#bf9be6;--time-soft:#35284a;--graphics:#a7cf6e;--graphics-soft:#2b3a18;--ui:#f094bb;--ui-soft:#45202f;--prelude:#a8b3c7;--prelude-soft:#272d3a;--use:#ff8c66;--usedby:#6fb4f5;--focus:#e6e9f0}}
 :root[data-theme="dark"]{--bg:#12151c;--panel:#1a1f29;--ink:#e6e9f0;--muted:#98a2b6;--line:#2f3748;--edge:#66718a;
---core:#8fa8e6;--core-soft:#232d4a;--db:#57c7bd;--db-soft:#173a38;--http:#e8a463;--http-soft:#42301c;--time:#bf9be6;--time-soft:#35284a;--use:#ff8c66;--usedby:#6fb4f5;--focus:#e6e9f0}
+--core:#8fa8e6;--core-soft:#232d4a;--db:#57c7bd;--db-soft:#173a38;--http:#e8a463;--http-soft:#42301c;--time:#bf9be6;--time-soft:#35284a;--graphics:#a7cf6e;--graphics-soft:#2b3a18;--ui:#f094bb;--ui-soft:#45202f;--prelude:#a8b3c7;--prelude-soft:#272d3a;--use:#ff8c66;--usedby:#6fb4f5;--focus:#e6e9f0}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font:14px/1.5 "IBM Plex Sans",system-ui,sans-serif;padding-inline:16px;padding-block:24px 40px}
 main{max-width:1680px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
@@ -109,6 +129,8 @@ header{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;justify-co
 .sw{width:12px;height:12px;border-radius:3px;border:1.5px solid}
 .sw.core{border-color:var(--core);background:var(--core-soft)}.sw.db{border-color:var(--db);background:var(--db-soft)}
 .sw.http{border-color:var(--http);background:var(--http-soft)}.sw.time{border-color:var(--time);background:var(--time-soft)}
+.sw.graphics{border-color:var(--graphics);background:var(--graphics-soft)}.sw.ui{border-color:var(--ui);background:var(--ui-soft)}
+.sw.prelude{border-color:var(--prelude);background:var(--prelude-soft)}
 .ln{width:22px;height:0;border-top:2.5px solid}.ln.use{border-color:var(--use)}.ln.usedby{border-color:var(--usedby)}
 .stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
 #graph{display:block;min-width:1500px;width:100%;height:auto}
@@ -119,6 +141,8 @@ header{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;justify-co
 .node{cursor:pointer;outline:none}
 .node.core rect{fill:var(--core-soft);stroke:var(--core)}.node.db rect{fill:var(--db-soft);stroke:var(--db)}
 .node.http rect{fill:var(--http-soft);stroke:var(--http)}.node.time rect{fill:var(--time-soft);stroke:var(--time)}
+.node.graphics rect{fill:var(--graphics-soft);stroke:var(--graphics)}.node.ui rect{fill:var(--ui-soft);stroke:var(--ui)}
+.node.prelude rect{fill:var(--prelude-soft);stroke:var(--prelude)}
 .node:focus-visible rect{stroke:var(--focus);stroke-width:3}
 .layer-label{font:500 10.5px "IBM Plex Mono",ui-monospace,monospace;fill:var(--muted);letter-spacing:.08em}
 #graph.focus .edge{opacity:.07}
@@ -141,7 +165,7 @@ code{font:12px "IBM Plex Mono",ui-monospace,monospace}
 <header>
 <div><h1>Ziman library map</h1>
 <p class="lede">Which bundled module uses which, named by module, with the folder under lib/ in front when it is not core (<code>http.server</code>, <code>db.pg</code>); a program writes just the module, as in <code>use server</code>. Each arrow runs from a module to one it uses; every module in a layer depends only on layers below it. Select a module to trace it.</p></div>
-<div class="legend"><span><i class="sw core"></i>core</span><span><i class="sw db"></i>databases</span><span><i class="sw http"></i>HTTP</span><span><i class="sw time"></i>time</span>
+<div class="legend"><span><i class="sw core"></i>core</span><span><i class="sw db"></i>databases</span><span><i class="sw http"></i>HTTP</span><span><i class="sw time"></i>time</span><span><i class="sw graphics"></i>graphics</span><span><i class="sw ui"></i>user interface</span><span><i class="sw prelude"></i>prelude</span>
 <span><i class="ln use"></i>it uses</span><span><i class="ln usedby"></i>uses it</span></div>
 </header>
 <div class="stage">'''+"".join(svg)+'''</div>
