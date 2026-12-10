@@ -8,12 +8,17 @@
 
 #define TOMBSTONE ((void *)1)
 
-static size_t hash_ptr(void *p) {
+/* `uint64_t` and not `size_t`: `shard_for` takes the shard from bit 57 upwards, and on a 32-bit
+ * target -- wasm32, armv7, i686 -- narrowing here makes that a shift wider than the type, which is
+ * undefined. It is not a quiet wrong answer either: clang folds the shift to `unreachable`, so every
+ * `handleset_add` traps. Found by building the interpreter for wasm32, which is the only way this
+ * machine can see it; on x86-64 both versions are correct and neither warns. */
+static uint64_t hash_ptr(void *p) {
     uint64_t x = (uint64_t)(uintptr_t)p;
     x ^= x >> 33;
     x *= 0xff51afd7ed558ccdULL;
     x ^= x >> 33;
-    return (size_t)x;
+    return x;
 }
 
 /* What roots a handle, written down because the answer is not this table and the table looks like it
@@ -152,7 +157,10 @@ static int shard_remove(HandleShard *s, void *p) {
  * the bottom ones (`hash_ptr(p) & (capacity - 1)`) -- sharing bits between the two would make the
  * shards correlate with the table positions and fill unevenly. */
 static HandleShard *shard_for(HandleSet *s, void *p) {
-    return &s->shard[(hash_ptr(p) >> 57) & (HANDLESET_SHARDS - 1)];
+    /* Held in a named 64-bit local rather than shifted in place, so the shift stays well defined
+     * even if `hash_ptr` is one day given a narrower return type again. */
+    uint64_t h = hash_ptr(p);
+    return &s->shard[(h >> 57) & (HANDLESET_SHARDS - 1)];
 }
 
 void handleset_add(HandleSet *s, void *p) { shard_add(shard_for(s, p), p); }
