@@ -1,6 +1,6 @@
 # Ziman — Design
 
-Ziman ("language" in Kurdish) is a small, statically-typed language designed
+Ziman is a small, statically-typed language designed
 to be cheap for an LLM to generate correctly and cheap for a human to read
 without running it. It is not modeled on C — C is only this project's
 *implementation* host (the interpreter is written in C; see README for why).

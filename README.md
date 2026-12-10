@@ -4,7 +4,7 @@
 
 [![Gate](https://github.com/vasnatech/ziman/actions/workflows/gate.yml/badge.svg)](https://github.com/vasnatech/ziman/actions/workflows/gate.yml)
 
-Ziman ("language" in Kurdish) is a small, statically-typed language whose
+Ziman is a small, statically-typed language whose
 syntax and semantics are designed to be cheap for an LLM to generate
 correctly and cheap for a human to read without running it: no implicit
 coercion, no exceptions, no operator overloading, one obvious way to spell
