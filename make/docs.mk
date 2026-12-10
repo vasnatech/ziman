@@ -67,7 +67,14 @@ highlight-check:
 # `websites/`, and on 2026-11-15 that cost four red deploys in a row: four examples were added over
 # a day's work (charset, ini, svg, icons) and nothing local knew the page had to list them. The
 # check was always cheap; it was only ever in the wrong place.
+#
+# **The map is drawn first, as the deploy draws it.** `library-map.html` is generated from lib/ and
+# gitignored, so a clean clone does not have it -- and `index.html` links to it, which the file
+# check added in 943fbe08 now reports. Drawing it here matches the workflow's own order and has
+# the side benefit that the generator, and the HTML it produces, are gated before a push rather
+# than only during one.
 site-check:
+	@python3 tools/gen_lib_map.py websites/ziman.dev/library-map.html
 	@python3 tools/check_site.py websites/ziman.dev --examples docs/lib/examples
 
 # Fails when the editor grammar stops giving a token the scope it is meant to. The grammar had no
