@@ -4,6 +4,7 @@
 #include "typecheck.h"
 #include "loader.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,13 +42,22 @@ static int g_fn_index_filled = 0;
 static FnIndexSlot *g_fn_index = NULL;
 static size_t g_fn_index_cap = 0;
 
+/* FNV-1a, computed in `uint64_t` and narrowed once at the end.
+ *
+ * It used to accumulate in a `size_t`, which is the same thing on this machine and not on a
+ * 32-bit one: there both constants silently lose their top halves -- the offset basis becomes
+ * 1939669891 and, worse, the prime 0x100000001b3 becomes 0x1b3, which is 435. A multiplier that
+ * small mixes almost nothing, so names sharing a tail collide. Not a correctness bug, since the
+ * table compares names, and not a speed one at these sizes either; what made it worth changing
+ * is that the hash is now the same number on every target, and that the wasm32 build no longer
+ * has to carry a warning anyone has to decide to ignore. */
 static size_t fn_name_hash(const char *s) {
-    size_t h = 1469598103934665603u; /* FNV-1a */
+    uint64_t h = 1469598103934665603u;
     for (const unsigned char *p = (const unsigned char *)s; *p != '\0'; p++) {
         h ^= *p;
         h *= 1099511628211u;
     }
-    return h;
+    return (size_t)h;
 }
 
 static void fn_index_put(FunctionDecl *fn) {
