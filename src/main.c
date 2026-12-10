@@ -10,6 +10,7 @@
 #include "lsp.h"
 #include "native_compress.h"
 #include "native_csv.h"
+#include "native_encoding.h"
 #include "native_json.h"
 #include "native_http.h"
 #include "native_bits.h"
@@ -218,6 +219,7 @@ static void register_all_natives(void) {
     native_http_register();
     native_thread_register();
     native_csv_register();
+    native_encoding_register();
     native_json_register();
     native_compress_register();
     prelude_register();
