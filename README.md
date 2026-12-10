@@ -2,6 +2,8 @@
 
 # Ziman
 
+[![Gate](https://github.com/vasnatech/ziman/actions/workflows/gate.yml/badge.svg)](https://github.com/vasnatech/ziman/actions/workflows/gate.yml)
+
 Ziman ("language" in Kurdish) is a small, statically-typed language whose
 syntax and semantics are designed to be cheap for an LLM to generate
 correctly and cheap for a human to read without running it: no implicit
@@ -135,7 +137,10 @@ echo 'fn main() { print("hello, ziman") }' > hello.zm
 ```
 
 **Platforms.** Ziman is developed and tested on Linux (x86-64, Fedora); that is the only platform the test
-suite has been run on. It needs a C11 compiler, `make`, and the development files for SQLite, OpenSSL
+suite has been run on. CI runs `make check-fast` in a Fedora 43 container and compiles the interpreter
+in a Debian 13 one, so "it builds on a machine that is not the author's" is checked on every push --
+but the fixture suite still runs on one distribution only, because two graphics fixtures pin the exact
+byte count of zlib's deflate output and a different zlib produces a different number. It needs a C11 compiler, `make`, and the development files for SQLite, OpenSSL
 (3.2 or later, for Argon2id), libxcrypt (bcrypt) and zlib (it links `-lsqlite3 -lssl -lcrypto -lcrypt -lz`). macOS and the BSDs use the same POSIX interfaces
 and will probably build, but nobody has tried, so treat them as untested. Windows does not build natively
 (threads, sockets, directories and signals use POSIX calls directly); use WSL or a Linux container. The

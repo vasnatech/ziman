@@ -1,0 +1,88 @@
+# `make check-fast` on every push and pull request -- the gate the pre-push hook runs, run again
+# somewhere that is not the author's machine.
+#
+# **Why a Fedora container and not `ubuntu-latest` directly.** The gate needs OpenSSL 3.2 or later,
+# because `crypto.argon2id` asks libcrypto for the ARGON2ID KDF and names parameters
+# (`OSSL_KDF_PARAM_ARGON2_LANES` and friends) that `core_names.h` did not define before 3.2.
+# Ubuntu 24.04 LTS, which is what `ubuntu-latest` is, ships OpenSSL 3.0: the build stops with three
+# undeclared identifiers in `native_crypto.c`. Debian 13 is new enough and does build -- there is a
+# job below that proves it -- but it cannot run the fixture suite, because `graphics_image` and
+# `graphics_pdf` pin the exact byte count of zlib's deflate output and Debian's zlib produces a few
+# bytes more or fewer than the one those fixtures were captured on. So the gate runs where the
+# fixtures are true and a second, cheaper job watches the thing that actually broke: whether this
+# still compiles somewhere else.
+#
+# The package list is not a guess. It was found by running this in a container until it passed:
+# `curl` for the http_serve shutdown test, `poppler-utils` so `pdf-if-available` runs instead of
+# skipping, and `glibc-all-langpacks` for the five locale fixtures, which assert Turkish dotted-i
+# casing and Swedish collation and quietly produce English without them.
+name: Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-fast:
+    name: make check-fast (Fedora 43)
+    runs-on: ubuntu-latest
+    container: fedora:43
+    timeout-minutes: 45
+    steps:
+      # Before the checkout, deliberately. Several gates are `git diff --exit-code` against a
+      # generated file, so this has to be a real clone and not actions/checkout's tarball
+      # fallback -- which is what it does when the container has no git.
+      - name: Install the toolchain and the gate's dependencies
+        run: >
+          dnf -y install gcc make python3 pkgconf-pkg-config git curl
+          sqlite-devel openssl-devel libxcrypt-devel zlib-devel openssl
+          poppler-utils glibc-all-langpacks
+
+      - uses: actions/checkout@v6
+
+      # The checkout is owned by a different uid than the one the container runs as, which git
+      # refuses to look at without this.
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build
+        run: make -j"$(nproc)"
+
+      # Everything `make check` runs except the North Star application suite, which needs a private
+      # sibling checkout. `design-if-available` skips here for the same reason (curly is not
+      # beside us) and says so rather than failing.
+      - name: Gate
+        run: make check-fast
+
+  builds-elsewhere:
+    name: build only (Debian 13)
+    runs-on: ubuntu-latest
+    container: debian:13
+    timeout-minutes: 30
+    steps:
+      # A different compiler, libc and zlib than the gate job's. This job is why the GCC 13
+      # preprocessor bug in src/gc_scan.c was found at all: every machine this is developed on has
+      # GCC 14 or later, and nothing here had ever been compiled anywhere else.
+      - name: Install the toolchain
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq build-essential make python3 pkg-config git \
+              libsqlite3-dev libssl-dev libcrypt-dev zlib1g-dev
+
+      - uses: actions/checkout@v6
+
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build
+        run: make -j"$(nproc)"
