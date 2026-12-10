@@ -16,10 +16,13 @@
  * **It lives in tools/ and not in src/ on purpose.** The Makefile wildcards every .c file under
  * src/ into the ordinary build, so a stub there would be linked beside the real thing and collide.
  *
- * Measured: with these four out, 1,395 of the 1,560 cases in tests/lang pass under node against
- * the same expectations the native binary is held to. Of the 165 that do not, 94 are these four
- * modules, 45 want threads this build does not have, and the rest are a browser having no
- * fork/exec, no terminal, no locale data and a capped call stack. Nothing was miscompiled.
+ * Measured: with these four out, 1,399 of the 1,560 cases in tests/lang pass under node against
+ * the same expectations the native binary is held to. Of the 160 that do not, 97 are these four
+ * modules, 45 want threads this build does not have, and the remaining 18 are a browser having no
+ * fork/exec, no terminal, no locale data, a coarser clock, and this build's smaller stack (see
+ * -sSTACK_SIZE in the Makefile). Nothing is miscompiled, and nothing fails in a way the compiler
+ * cannot explain: the host engine's own "Maximum call stack size exceeded", which used to account
+ * for six of these, is gone.
  */
 void native_sqlite_register(void) {}
 void native_crypto_register(void) {}

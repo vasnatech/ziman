@@ -323,7 +323,8 @@ WASM_BUILD := $(BUILD)/wasm
 # so the build refuses rather than warns; the rest stay warnings, because two in the tree today are
 # about hash quality on a 32-bit target and not about correctness.
 WASM_CFLAGS := -std=c11 -O2 -fwrapv -Wall -Wextra -Wpedantic -Wvla -Wshadow \
-    -Werror=shift-count-overflow -I$(BUILD) -Isrc -DZIMAN_VERSION='"$(ZIMAN_VERSION)-wasm"'
+    -Werror=shift-count-overflow -Werror=constant-conversion \
+    -I$(BUILD) -Isrc -DZIMAN_VERSION='"$(ZIMAN_VERSION)-wasm"'
 
 # `--check` and running both work in a page; threads do not, and asking for them is not free:
 # -pthread needs SharedArrayBuffer, which needs the site to send Cross-Origin-Opener-Policy and
@@ -332,7 +333,16 @@ WASM_CFLAGS := -std=c11 -O2 -fwrapv -Wall -Wextra -Wpedantic -Wvla -Wshadow \
 #
 # INITIAL_MEMORY is stated rather than left to grow into: the bundled standard library is about
 # 23 MB of static data once the corelib headers are in, and the default 16 MB cannot hold it.
-WASM_LDFLAGS := -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sSTACK_SIZE=16MB \
+# **-sSTACK_SIZE=1MB, and it is the small number that is deliberate.** A wasm program has two
+# stacks: this one, in linear memory, which src/stack.c can measure and guard; and the host
+# engine's own call stack, which V8 caps near a megabyte and nothing here can see or raise. Only
+# whichever is smaller ever gets to report. Measured over tests/lang with the guard taught to read
+# `emscripten_stack_get_*`: at 16 MB and at 4 MB the engine's stack ran out first and deep
+# recursion arrived as an untranslatable RangeError; at 1 MB all three stack-depth fixtures report
+# Ziman's own "stack depth exceeded" instead. The whole suite is 1,399 passing at 1 MB against
+# 1,395 at 16 MB -- the one it costs is `yaml_flow_nesting_cap`, which recurses 500 deep in Ziman
+# to prove YAML's own 512 cap and now meets this guard first.
+WASM_LDFLAGS := -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sSTACK_SIZE=1MB \
     -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createZiman \
     -sEXPORTED_RUNTIME_METHODS=callMain,FS -sFORCE_FILESYSTEM=1
 

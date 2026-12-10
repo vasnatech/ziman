@@ -11,6 +11,10 @@
 #include <string.h>
 #include <time.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/stack.h>
+#endif
+
 #include "error.h"
 
 __thread char *ziman_stack_limit = NULL;
@@ -36,12 +40,28 @@ static size_t margin_for(size_t stack_size) {
 }
 
 static void measure_this_thread(void) {
-    pthread_attr_t attr;
     void *low = NULL;
     size_t size = 0;
+#ifdef __EMSCRIPTEN__
+    /* **A browser has no pthread_getattr_np**, so without this the limit stayed NULL, every
+     * ZIMAN_STACK_CHECK fell through, and deep recursion in the playground ended as the host's
+     * own RangeError rather than as "stack depth exceeded". Emscripten knows where the stack is:
+     * `_get_base` is its high address and `_get_end` its low one, which is the order
+     * pthread_attr_getstack reports and the opposite of how the names read.
+     *
+     * What this measures is the *linear-memory* stack, sized by -sSTACK_SIZE (see make/wasm.mk).
+     * That is not the only stack in play -- a wasm frame also uses the host engine's own call
+     * stack, which V8 caps at about a megabyte and nothing here can see or raise -- so the guard
+     * is only the one that fires first if the linear-memory stack is the smaller of the two. */
+    low = (void *)emscripten_stack_get_end();
+    size = (size_t)(emscripten_stack_get_base() - emscripten_stack_get_end());
+    if (size == 0) return;
+#else
+    pthread_attr_t attr;
     if (pthread_getattr_np(pthread_self(), &attr) != 0) return; /* cannot measure: no limit rather than a wrong one */
     pthread_attr_getstack(&attr, &low, &size);
     pthread_attr_destroy(&attr);
+#endif
     t_stack_size = size;
     t_stack_low = (char *)low;
     size_t margin = margin_for(size);
@@ -80,10 +100,19 @@ void ziman_stack_slow(void) {
      * exist. */
     t_reporting_overflow = 1;
     size_t mb = (t_stack_size + 1048575) / 1048576;
+#ifdef __EMSCRIPTEN__
+    /* The usual advice is wrong here and worth not giving: a wasm build's stack is fixed at link
+     * time by -sSTACK_SIZE (make/wasm.mk), and --stack-mb cannot change it, because the flag works
+     * by starting a thread with a bigger stack and this build has no threads to start. */
+    ziman_error("runtime", 0, 0,
+                "stack depth exceeded: this %s thread's %zu MB stack is used up (deep or endless recursion?); the size is fixed when the compiler is built for the browser, so --stack-mb cannot raise it",
+                t_is_main ? "main" : "spawned", mb);
+#else
     ziman_error("runtime", 0, 0,
                 "stack depth exceeded: this %s thread's %zu MB stack is used up (deep or endless recursion?); raise it with %s, or plan for fewer threads with --threads=N / ZIMAN_THREADS",
                 t_is_main ? "main" : "spawned", mb,
                 t_is_main ? "--stack-mb=N / ZIMAN_STACK_MB" : "--thread-stack-mb=N / ZIMAN_THREAD_STACK_MB");
+#endif
     t_reporting_overflow = 0;
     ziman_stack_limit = saved; /* only reached when the error was recovered from */
 }
