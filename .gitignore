@@ -57,3 +57,7 @@ websites/ziman.dev/library-map.html
 # before it goes out, and this repo is public, so a draft committed here would
 # publish itself. Remove this line to start version-controlling the series.
 social/
+
+# The playground's compiler: what `make wasm` produces, copied in by the deploy workflow.
+# Never committed -- it is 4.6 MB of build output that changes with every source change.
+websites/ziman.dev/playground/

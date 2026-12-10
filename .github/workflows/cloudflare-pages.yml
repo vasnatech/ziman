@@ -4,8 +4,11 @@
 # account: the custom domain needs no apex workaround (Cloudflare flattens it), the certificate is
 # Cloudflare's, and the DNS record is created by the Pages project rather than by hand.
 #
-# This is a Direct Upload project -- the directory is uploaded as-is, with no build step, because the
-# site is three static files.
+# This is a Direct Upload project -- the directory is uploaded as-is. Almost all of it is static
+# files, with two generated things built here first: the library map, drawn from lib/**/*.zm, and
+# the playground's compiler, which is `make wasm` (see make/wasm.mk). The second is why a change
+# under src/ now redeploys the site: the page ships the compiler, so a compiler change is a change
+# to what visitors get. It adds a few minutes to those deploys and nothing to the rest.
 name: Deploy ziman.dev (Cloudflare)
 
 on:
@@ -19,6 +22,11 @@ on:
       - tools/gen_lib_map.py
       # the library map is drawn from these, so a change to them changes the published site
       - lib/**
+      # the playground is the interpreter, so these are the site too
+      - src/**
+      - tools/wasm/**
+      - make/wasm.mk
+      - Makefile
       - .github/workflows/cloudflare-pages.yml
   workflow_dispatch:
 
@@ -50,6 +58,32 @@ jobs:
       # the directory -- the map included.
       - name: Draw the library map
         run: python3 tools/gen_lib_map.py websites/ziman.dev/library-map.html
+
+      # Built in the pinned Emscripten image, the same one the gate's wasm job uses, rather than by
+      # installing a toolchain on the runner. The output is gitignored: it is 4.6 MB that changes
+      # with every source change, and committing it would put a build artifact in the history of a
+      # public repository for no gain.
+      - name: Build the playground's compiler
+        run: |
+          docker run --rm -v "$PWD":/w -w /w emscripten/emsdk:7.0.4 \
+            bash -c 'git config --global --add safe.directory /w && make wasm'
+          mkdir -p websites/ziman.dev/playground
+          cp build/wasm/ziman-check.mjs build/wasm/ziman-check.wasm websites/ziman.dev/playground/
+
+      # check_site.py validates the `src` and `href` a page declares; the playground loads its
+      # compiler from JavaScript instead, so that it can be fetched on the first press rather than
+      # on every page view -- which puts the path out of that check's reach. This is the half that
+      # knows whether the build produced what the page asks for.
+      - name: The playground's compiler is where the page looks for it
+        run: |
+          missing=0
+          for ref in $(grep -ho 'playground/[A-Za-z0-9_.-]*' websites/ziman.dev/playground*.js | sort -u); do
+            if [ ! -f "websites/ziman.dev/$ref" ]; then
+              echo "::error::the playground loads $ref, which the build did not produce"
+              missing=1
+            fi
+          done
+          exit $missing
 
       - name: Check the site is fit to publish
         run: python3 tools/check_site.py websites/ziman.dev --examples docs/lib/examples

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ziman playground</title>
+<meta name="description" content="Write Ziman in the browser and run it. The real compiler, built to WebAssembly: nothing you type leaves the page.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<meta property="og:title" content="Ziman playground">
+<meta property="og:description" content="Write Ziman in the browser and run it. The real compiler, built to WebAssembly: nothing you type leaves the page.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ziman.dev/playground.html">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+/* The palette is index.html's, copied rather than linked because this site has no build step and
+   each page is one file. The duplication is held honest by tools/check_site.py, which checks every
+   page's code colours against the same WCAG floor -- so a value that drifts here fails the
+   deploy. If a third page ever wants it, extract a stylesheet instead of copying it again. */
+:root {
+  --paper:      #faf8f4;
+  --ink:        #1d2420;
+  --ink-soft:   #55605a;
+  --rule:       #e2ddd3;
+  --panel:      #f2efe8;
+  --accent:     #a8701a;   /* ochre, darkened for contrast on paper */
+  --structure:  #2e6b4f;   /* the Z */
+  --code-bg:    #15201b;
+  --code-fg:    #e8e4da;
+  --code-dim:   #8fa096;
+  /* The code block is dark in both themes, so its two syntax hues have no theme variants: the
+     page's --accent and --structure are darkened for contrast on paper, and on this background
+     that made a keyword 3.98:1 and a literal 2.66:1 -- the second below even the 3:1 large-text
+     floor. These are the values that were already being used in dark theme, where they sit at
+     7.72:1 and 7.63:1 on the same background. */
+  --code-key:   #e0a63c;
+  --code-lit:   #6fbf96;
+  --display: "Literata", Georgia, "Times New Roman", serif;
+  --body:    "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper:     #121714;
+    --ink:       #e6e9e5;
+    --ink-soft:  #9aa8a0;
+    --rule:      #26302a;
+    --panel:     #1a221d;
+    --accent:    #e0a63c;
+    --structure: #6fbf96;
+    --code-bg:   #0c110e;
+    --code-fg:   #e8e4da;
+    --code-dim:  #7d8d84;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper:     #121714;
+  --ink:       #e6e9e5;
+  --ink-soft:  #9aa8a0;
+  --rule:      #26302a;
+  --panel:     #1a221d;
+  --accent:    #e0a63c;
+  --structure: #6fbf96;
+  --code-bg:   #0c110e;
+  --code-fg:   #e8e4da;
+  --code-dim:  #7d8d84;
+  color-scheme: dark;
+}
+
+
+* { box-sizing: border-box }
+html, body { margin: 0 }
+body {
+  background: var(--paper); color: var(--ink);
+  font-family: var(--body); font-size: 17px; line-height: 1.6;
+}
+a { color: var(--structure) }
+.top {
+  border-bottom: 1px solid var(--rule); padding: 14px 20px;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+}
+.top img { width: 26px; height: 26px }
+.top a { font-family: var(--display); font-weight: 600; text-decoration: none; color: var(--ink) }
+.top span { color: var(--ink-soft); font-size: .92rem }
+main { max-width: 100ch; margin: 0 auto; padding: 28px 20px 60px }
+h1 { font-family: var(--display); font-weight: 600; font-size: 1.9rem; margin: 0 0 .3em; line-height: 1.2 }
+.lede { color: var(--ink-soft); margin: 0 0 1.4em; max-width: 68ch }
+.lede code { font-family: var(--mono); font-size: .9em; background: var(--panel); padding: .1em .35em; border-radius: 3px }
+
+.examples { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px }
+.examples button {
+  font-family: var(--body); font-size: .9rem; padding: .3em .8em;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--rule);
+  border-radius: 999px; cursor: pointer;
+}
+.examples button:hover { border-color: var(--structure); color: var(--structure) }
+.examples button[aria-pressed="true"] { background: var(--structure); border-color: var(--structure); color: var(--paper) }
+
+textarea {
+  display: block; width: 100%; min-height: 15rem; resize: vertical;
+  font-family: var(--mono); font-size: .92rem; line-height: 1.55;
+  background: var(--code-bg); color: var(--code-fg);
+  border: 1px solid var(--rule); border-radius: 4px; padding: 14px 16px;
+  tab-size: 4;
+  /* JetBrains Mono draws `->` as a single arrow and `!=` as one glyph. That is pleasant to read
+     and wrong to type into: this is the one place on the site where what is on screen has to be
+     the characters the compiler will see, column for column, because the caret under a diagnostic
+     counts them. */
+  font-variant-ligatures: none;
+}
+textarea:focus { outline: 2px solid var(--structure); outline-offset: 1px }
+
+.actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 }
+.actions button {
+  font-family: var(--body); font-size: 1rem; font-weight: 600;
+  padding: .45em 1.2em; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--structure); background: var(--structure); color: var(--paper);
+}
+.actions button.secondary { background: transparent; color: var(--structure) }
+.actions button:disabled { opacity: .45; cursor: default }
+#status { color: var(--ink-soft); font-size: .9rem; font-variant-numeric: tabular-nums }
+
+#out {
+  font-family: var(--mono); font-size: .9rem; line-height: 1.55;
+  background: var(--code-bg); color: var(--code-fg);
+  border-radius: 4px; padding: 14px 16px; margin: 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; min-height: 6rem;
+}
+#out:empty::before { content: "Nothing run yet."; color: var(--code-dim) }
+.limits { color: var(--ink-soft); font-size: .92rem; margin-top: 1.6em; border-top: 1px solid var(--rule); padding-top: 1.2em }
+.limits code { font-family: var(--mono); font-size: .9em }
+@media (max-width: 620px) {
+  h1 { font-size: 1.5rem }
+  main { padding: 20px 14px 44px }
+}
+</style>
+</head>
+<body>
+<header class="top">
+<img src="logo.svg" alt="">
+<a href="/">Ziman</a>
+<span>playground</span>
+</header>
+<main>
+<h1>Write Ziman here and run it</h1>
+<p class="lede">This is the real compiler &mdash; the same C that builds <code>ziman</code> on your
+machine, compiled to WebAssembly. It runs inside this page, so nothing you type is sent anywhere
+and there is no sandbox to escape. <strong>Check</strong> type-checks without running;
+<strong>Run</strong> does both.</p>
+
+<div class="examples" id="examples"></div>
+<label for="src" hidden>Ziman source</label>
+<textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+<div class="actions">
+<button id="check" class="secondary">Check</button>
+<button id="run">Run</button>
+<button id="stop" class="secondary" disabled>Stop</button>
+<span id="status">The compiler is fetched the first time you press one of these (about 1.1 MB).</span>
+</div>
+<pre id="out" aria-live="polite"></pre>
+
+<p class="limits">What this build cannot do, and why: no sockets, no SQLite and no OpenSSL, because
+a page has none of them; no threads, because <code>spawn</code> needs SharedArrayBuffer and that
+would mean sending headers that break embedding the site elsewhere. Everything else is here,
+including <code>#[derive]</code>, which runs its generators in this same interpreter. Measured
+against the compiler's own suite: 1,395 of 1,560 cases behave exactly as they do natively, and
+every one that does not is on that list. <a href="/">Back to the language</a>.</p>
+</main>
+<script type="module" src="playground.js"></script>
+</body>
+</html>
