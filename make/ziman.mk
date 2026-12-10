@@ -107,8 +107,12 @@ test-tls: $(BIN)
 # `ziman --api`, which answers "what does this module offer" -- the question the 2026-10-09
 # generation benchmark measured as its largest cost. A script, not a fixture: it is a command that
 # takes no program.
+# **`./$(BIN)`, not `$(BIN)`.** The script runs whatever name it is handed, and `$(BIN)` is the
+# bare word `ziman`, so this gate asked the shell's PATH for a binary rather than the one just
+# built: on a machine with an installed ziman it checked that stale copy, and on a clean clone it
+# found nothing at all and reported 32 failures. Every other target here already writes `./$(BIN)`.
 api-check: $(BIN)
-	@./tests/run_api.sh $(BIN)
+	@./tests/run_api.sh ./$(BIN)
 	python3 tools/check_builtins.py
 
 module-path-check: $(BIN)

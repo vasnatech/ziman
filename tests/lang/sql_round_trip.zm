@@ -284,16 +284,21 @@ fn main() {
             // floor on the file count catches an empty or missing folder, which is the vacuous pass
             // worth guarding against. Anything above the floor is the application's business, not
             // this test's. `statements` is still counted because the loop needs it to find nothing.
+            //
+            // **And nothing is printed when all of that holds**, for the same reason one step
+            // further out: the sample application is a private checkout beside this one, so any
+            // line recorded here -- including a line saying it is absent -- pins the fixture to a
+            // directory layout. It did: the recording held the found-it line, so the suite could
+            // only pass on a machine that had the application, and a clone could not go green.
+            // Silence is the pass; every way this can go wrong still prints and so still fails.
             if files < 30 {
                 print(format("  only {} .sql files: this is not the application's migration folder", files))
-            } else {
-                print(format(
-                    "  every migration read, {} that do not round-trip, {} statements in all",
-                    broken,
-                    if statements > 0 { "many" } else { "no" }
-                ))
+            } else if broken > 0 {
+                print(format("  {} migration statement(s) do not round-trip", broken))
+            } else if statements == 0 {
+                print(format("  {} migration files parsed to no statements at all", files))
             }
         }
-        Err(_) { print("  (no sample application checkout here; the corpus above still carries the property)") }
+        Err(_) {}
     }
 }

@@ -9,6 +9,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# **The collation has to be the machine's business, not the document's.** `sort` orders by the
+# current locale, so the module order in the generated file -- and therefore whether
+# `corelib-reference-check` passes -- depended on $LANG: the committed copy is en_US.UTF-8's
+# order, and under C or POSIX the gate reported 23 moved modules on an unchanged library. Found
+# by running the gate in a container, where the locale is C by default.
+export LC_ALL=C
+
 # One line per module, from the module's own header comment -- see tools/gen_module_summaries.py,
 # which carries the argument. This was a hand-written `case` with one arm per module and
 # `*) echo "" ;;` for anything it had not been told about, so **42 of the 92 bundled modules

@@ -35,7 +35,22 @@ static uintptr_t round_up(uintptr_t v, uintptr_t unit) {
  * thing than it sounds like. The vendored collector draws the line in the same place: bdwgc marks
  * `GC_mark_from`, `GC_mark_and_push_stack` and its two eager pushers, pairs the attribute with
  * `GC_ATTR_NOINLINE` in `mach_dep.c`, and leaves `GC_push_all_stacks` -- the driver -- unmarked. */
-#if defined(__SANITIZE_ADDRESS__) || (defined(__has_feature) && __has_feature(address_sanitizer))
+/* **The two feature tests cannot share one `#if`.** GCC did not implement `__has_feature` until
+ * 14, and `&&` in a preprocessor expression does not stop the right-hand side from being *parsed*:
+ * where the macro is unknown, `__has_feature` becomes `0` and `0 (address_sanitizer)` is a syntax
+ * error rather than a false. Ubuntu 24.04 LTS ships GCC 13, so this one line stopped the whole
+ * build there -- found by building in a container, which is the only thing that was ever going to
+ * find it, since every machine this is developed on has GCC 14 or later. Nested, the inner test is
+ * only reached where the macro exists. */
+#if defined(__has_feature)
+#  if __has_feature(address_sanitizer)
+#    define ZIMAN_SCAN_UNDER_ASAN 1
+#  endif
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#  define ZIMAN_SCAN_UNDER_ASAN 1
+#endif
+#ifdef ZIMAN_SCAN_UNDER_ASAN
 __attribute__((noinline)) __attribute__((no_sanitize_address))
 #endif
 static void scan_words(const Arena *a, uintptr_t start, uintptr_t limit,

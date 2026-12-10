@@ -6588,29 +6588,6 @@ pub fn flattened(p: Path, tolerance: float) -> [Polyline]
 
 ```
 
-## `sqlite`
-
-The SQLite driver behind `datasource`.
-
-```
-pub struct Connection {
-    handle: int
-}
-
-pub fn open(path: string) -> Result<Connection, DbError>
-
-pub fn close(conn: Connection)
-
-pub fn execute(conn: Connection, sql: string, params: variadic SqlValue) -> Result<int, DbError>
-
-pub fn query(conn: Connection, sql: string, params: variadic SqlValue) -> Result<[Row], DbError>
-
-pub fn rows(conn: Connection, sql: string, params: variadic SqlValue) -> Result<Iter<Result<Row, DbError>>, DbError>
-
-pub fn driver() -> Driver
-
-```
-
 ## `sql`
 
 **Experimental** (see docs/design/journal/ "Experimental modules"). SQL as a value: a statement tree, a parser that reads one, and a formatter that writes it back.
@@ -6981,6 +6958,29 @@ pub fn format_expr(e: Expr) -> string
 pub fn format_constraint(tc: TableConstraint) -> string
 
 pub fn format(s: Statement) -> string
+
+```
+
+## `sqlite`
+
+The SQLite driver behind `datasource`.
+
+```
+pub struct Connection {
+    handle: int
+}
+
+pub fn open(path: string) -> Result<Connection, DbError>
+
+pub fn close(conn: Connection)
+
+pub fn execute(conn: Connection, sql: string, params: variadic SqlValue) -> Result<int, DbError>
+
+pub fn query(conn: Connection, sql: string, params: variadic SqlValue) -> Result<[Row], DbError>
+
+pub fn rows(conn: Connection, sql: string, params: variadic SqlValue) -> Result<Iter<Result<Row, DbError>>, DbError>
+
+pub fn driver() -> Driver
 
 ```
 
