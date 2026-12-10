@@ -116,17 +116,24 @@ p { margin: 0 0 1em }
 .masthead nav a:hover { color: var(--accent); text-decoration: underline }
 
 /* --- hero --- */
-.hero { padding-block: 56px 40px }
-.hero h1 { font-size: clamp(2.1rem, 6vw, 3.1rem); margin: 0 0 .35em; letter-spacing: -.015em }
-.hero .lede { max-width: 60ch }
-.hero .meta { color: var(--ink-soft); font-size: .92rem; margin-top: 1.6em }
+/* Text on the left, a picture of an application written in the language on the right. The page
+   used to open on a headline, two paragraphs and nothing to look at, and the only images sat
+   7,000px down; the first screen now shows what the language makes as well as claiming it. */
+.hero { padding-block: 52px 40px }
+.hero__grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); gap: 44px; align-items: center }
+@media (max-width: 900px) { .hero__grid { grid-template-columns: 1fr; gap: 30px } }
+.hero h1 { font-size: clamp(2rem, 3.6vw, 2.65rem); margin: 0 0 .4em; letter-spacing: -.015em }
+.hero .lede { max-width: 46ch }
+.hero .meta { color: var(--ink-soft); font-size: .92rem; margin-top: 2em; max-width: 72ch }
+.hero__shot img { box-shadow: 0 14px 34px -12px rgba(0,0,0,.34), 0 2px 8px -2px rgba(0,0,0,.16) }
+.hero__shot figcaption { margin-top: 11px }
 
 /* --- buttons --- */
-.btns { display: flex; flex-wrap: wrap; gap: 12px; margin: 1.8em 0 0 }
+.btns { display: flex; flex-wrap: wrap; gap: 10px; margin: 1.8em 0 0 }
 .btn {
   display: inline-flex; align-items: center; gap: 8px;
-  font: 600 .97rem/1 var(--body);
-  padding: 13px 20px;
+  font: 600 .93rem/1 var(--body);
+  padding: 12px 16px;
   border: 1px solid var(--rule);
   border-radius: 6px;
   color: var(--ink);
@@ -165,9 +172,20 @@ pre .dim { color: var(--code-dim) }
 pre .cmt { color: var(--code-dim); font-style: italic }
 pre .grn { color: var(--code-lit) }
 code { font-family: var(--mono); font-size: .92em }
-p code, li code, td code { background: var(--panel); padding: .1em .35em; border-radius: 3px }
+/* `white-space: nowrap` because the chip's background broke across the line wrap and rendered
+   `#[derive(Row)]` as `# [derive(Row)]` -- a token that does not exist, in a page about a
+   language. The longest of these is 21 characters, which still fits a 390px viewport. */
+p code, li code, td code { background: var(--panel); padding: .1em .35em; border-radius: 3px;
+                           white-space: nowrap }
+.glance li code { background: var(--paper) }
 
-.section { padding-block: 44px; border-top: 1px solid var(--rule) }
+.section { padding-block: 48px; border-top: 1px solid var(--rule) }
+/* **Chapters, not one scroll.** Nine sections all in the same tone at the same width gave a
+   reader no place to stop. Consecutive sections that belong together share a tint, so the page
+   reads as six bands; the hairline rule is kept but made transparent at a tone boundary, where
+   the change of background is the separation and a line as well would be one thing too many. */
+.section--tint { background: var(--panel); border-top-color: transparent }
+.section--tint + .section { border-top-color: transparent }
 .stack { display: flex; flex-direction: column; gap: 18px }
 
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px }
@@ -180,10 +198,27 @@ p code, li code, td code { background: var(--panel); padding: .1em .35em; border
 
 .caption { font-size: .88rem; color: var(--ink-soft); margin: 0 }
 
-/* --- glance list --- */
-.glance { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px }
-.glance li { min-width: 0 }
-.glance b { font-family: var(--display); font-weight: 600 }
+/* --- glance cards --- */
+/* Nine dense paragraphs stacked in one narrow column was the least readable block on the page,
+   and it sat in the middle of it. The same nine facts as cards: each is its own object, the lead
+   word is a heading rather than a bold run inside a sentence, and a reader can take one without
+   reading the eight around it. */
+.glance { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px;
+          grid-template-columns: repeat(auto-fit, minmax(272px, 1fr)) }
+.glance li {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 15px 17px 16px;
+  font-size: .95rem;
+}
+.glance b {
+  display: block;
+  font-family: var(--display); font-weight: 600; font-size: 1.04rem;
+  color: var(--structure);
+  margin-bottom: .4em;
+}
 
 /* --- stdlib --- */
 table { border-collapse: collapse; width: 100%; font-size: .93rem }
@@ -199,20 +234,26 @@ td:first-child { white-space: nowrap; font-family: var(--mono); font-size: .85re
 .links a:hover { text-decoration: underline }
 .links span { display: block; color: var(--ink-soft); font-size: .92rem }
 
-.example-group h3 { font-family: var(--display); font-size: .95rem; margin: 26px 0 9px }
+/* Ninety identical bordered chips read as noise rather than a menu. The border goes -- a filled
+   tile is enough of an object -- and the group heading gains a short rule in the page's own
+   green, which is the one place a reader needs a landmark while scanning seven groups. */
+.example-group h3 {
+  font-family: var(--display); font-size: 1rem; margin: 28px 0 10px;
+  padding-left: 11px; border-left: 3px solid var(--structure);
+}
 .example-group h3 span { font-family: var(--body); font-weight: 400; font-size: .82rem; color: var(--ink-soft); margin-left: 8px }
-.chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; list-style: none }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none }
 .chips a {
   display: inline-block;
   font: 400 .84rem/1 var(--mono);
-  padding: 6px 9px;
-  border: 1px solid var(--rule);
-  border-radius: 4px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 5px;
   color: var(--ink-soft);
   text-decoration: none;
   background: var(--panel);
 }
-.chips a:hover { border-color: var(--accent); color: var(--accent) }
+.chips a:hover { border-color: var(--accent); color: var(--accent); background: var(--paper) }
 
 footer { border-top: 1px solid var(--rule); padding-block: 36px 48px; color: var(--ink-soft); font-size: .92rem }
 footer .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 26px }
@@ -251,18 +292,31 @@ footer a { color: var(--ink) }
 <main>
 
 <section class="hero">
-  <div class="wrap">
-    <h1>A language you can read<br>without running it.</h1>
-    <p class="lede">
+  <div class="wrap wrap--wider">
+    <div class="hero__grid">
+      <div>
+        <h1>A language you can read without running it.</h1>
+        <p class="lede">
       Ziman is small and statically typed. Its syntax and semantics are designed to be
       cheap for an LLM to generate correctly and cheap for a human to check by eye: no implicit coercion, no exceptions, no operator
-      overloading, one obvious way to spell most things, and errors that say what to write instead.
-    </p>
-    <p class="btns">
-      <a class="btn btn--primary" href="#install">Build it &mdash; two commands</a>
-      <a class="btn" href="https://github.com/vasnatech/ziman/blob/main/docs/TUTORIAL.md">Read the tutorial</a>
-      <a class="btn" href="https://github.com/vasnatech/ziman">Source on GitHub</a>
-    </p>
+          overloading, one obvious way to spell most things, and errors that say what to write instead.
+        </p>
+        <p class="btns">
+          <a class="btn btn--primary" href="#install">Build it</a>
+          <a class="btn" href="https://github.com/vasnatech/ziman/blob/main/docs/TUTORIAL.md">Read the tutorial</a>
+          <a class="btn" href="https://github.com/vasnatech/ziman">Source</a>
+        </p>
+      </div>
+      <figure class="hero__shot">
+        <img src="shot-hero.png" width="1000" height="735"
+             alt="A desktop application written in Ziman: a sidebar of record types beside a list
+                  of health readings, each with a coloured status chip and its measurement unit.">
+        <figcaption>
+          A desktop client, 83,000 lines of Ziman on a GUI toolkit also written in Ziman.
+          <a href="#built">More of it below.</a>
+        </figcaption>
+      </figure>
+    </div>
     <p class="meta">
       The reference interpreter &mdash; lexer, parser, type checker, tree-walking evaluator &mdash;
       is written in C11, but C is only its host. Ziman itself is designed from scratch. It is v0:
@@ -271,7 +325,7 @@ footer a { color: var(--ink) }
   </div>
 </section>
 
-<section class="section" id="taste">
+<section class="section section--tint" id="taste">
   <div class="wrap wrap--wider">
     <p class="eyebrow">A taste</p>
     <div class="two two--lead">
@@ -325,7 +379,7 @@ Err(name: expected a string)</pre>
   </div>
 </section>
 
-<section class="section" id="errors">
+<section class="section section--tint" id="errors">
   <div class="wrap wrap--wide">
     <p class="eyebrow">Errors that say what to write instead</p>
     <p style="max-width:68ch">
@@ -364,7 +418,7 @@ explicitly)</b>
 </section>
 
 <section class="section" id="glance">
-  <div class="wrap">
+  <div class="wrap wrap--wider">
     <p class="eyebrow">The language at a glance</p>
     <ul class="glance">
       <li><b>Types.</b> <code>int</code>, <code>float</code>, <code>bool</code>, <code>string</code>,
@@ -445,7 +499,7 @@ explicitly)</b>
   </div>
 </section>
 
-<section class="section" id="install">
+<section class="section section--tint" id="install">
   <div class="wrap">
     <p class="eyebrow">Building and running</p>
 <pre>$ make
@@ -461,7 +515,7 @@ hello, ziman</pre>
   </div>
 </section>
 
-<section class="section" id="editors">
+<section class="section section--tint" id="editors">
   <div class="wrap wrap--wider">
     <p class="eyebrow">Editors</p>
     <p style="max-width:68ch">
@@ -672,7 +726,7 @@ language-servers = [<span class="grn">"ziman"</span>]
   </div>
 </section>
 
-<section class="section" id="built">
+<section class="section section--tint" id="built">
   <div class="wrap wrap--wider">
     <p class="eyebrow">Built with Ziman</p>
     <p style="max-width:68ch">

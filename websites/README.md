@@ -58,9 +58,9 @@ The page makes claims that the repository can disprove. When one of these change
 - The **editor section** quotes the extension's version in the symlink path
   (`ziman-lang.ziman-0.3.0`), which is `editors/vscode/package.json`'s `version`, and the four
   editors' server configuration, which is `editors/vscode/README.md`'s.
-- The **screenshots** (`shot-vitals.png`, `shot-assessments.png`) are the health-record desktop
-  client's vitals and assessments screens, drawn by its own render probe and not by a screenshot
-  tool:
+- The **screenshots** (`shot-hero.png`, `shot-vitals.png`, `shot-assessments.png`) are the
+  health-record desktop client's vitals and assessments screens -- the hero carries the vitals one
+  again at a smaller size -- drawn by its own render probe and not by a screenshot tool:
 
       cd ../health-record/health-record-frontend-ziman
       ZIMAN_MODULE_PATH=src/main/ziman ../../ziman/ziman-gui src/test/other/shot.zm -- /tmp/hr.png
