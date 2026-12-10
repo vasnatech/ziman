@@ -27,7 +27,7 @@ wasm: $(WASM_BUILD)/ziman-check.mjs
 # recompiles on any header change.
 $(WASM_BUILD)/ziman-check.mjs: $(WASM_SRC) $(HDR) $(CORELIB_HEADERS) | $(WASM_BUILD)
 	$(EMCC) $(WASM_CFLAGS) $(WASM_LDFLAGS) -o $@ $(WASM_SRC) -lm
-	@echo "wasm: $@ and $(@:.mjs=.wasm) ($$(du -h $(@:.mjs=.wasm) | cut -f1), about 1.1 MB over brotli)"
+	@echo "wasm: $@ and $(@:.mjs=.wasm) ($$(du -h $(@:.mjs=.wasm) | cut -f1) raw; about 1.4 MB as a CDN sends it -- 'brotli -q 11' gives 1.09 MB here and Cloudflare, compressing on the fly at a lower quality, sent 1,450,978 bytes when this was measured on the live site)"
 
 $(WASM_BUILD):
 	@mkdir -p $(WASM_BUILD)

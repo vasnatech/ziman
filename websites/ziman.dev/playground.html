@@ -9,7 +9,10 @@
 <meta property="og:title" content="Ziman playground">
 <meta property="og:description" content="Write Ziman in the browser and run it. The real compiler, built to WebAssembly: nothing you type leaves the page.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://ziman.dev/playground.html">
+<!-- Cloudflare Pages serves the directory with .html stripped and 308-redirects the long
+     form, so the canonical address is the bare one. Internal links keep the file name, which is
+     what tools/check_site.py can verify against the directory. -->
+<meta property="og:url" content="https://ziman.dev/playground">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap">
@@ -158,7 +161,8 @@ and there is no sandbox to escape. <strong>Check</strong> type-checks without ru
 <button id="check" class="secondary">Check</button>
 <button id="run">Run</button>
 <button id="stop" class="secondary" disabled>Stop</button>
-<span id="status">The compiler is fetched the first time you press one of these (about 1.1 MB).</span>
+<button id="share" class="secondary">Copy link</button>
+<span id="status">The compiler is fetched the first time you press one of these (about 1.4 MB, then cached for a day).</span>
 </div>
 <pre id="out" aria-live="polite"></pre>
 

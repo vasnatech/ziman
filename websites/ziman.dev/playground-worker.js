@@ -5,8 +5,9 @@
  * freeze the tab with no way back. The compiler's own stack-depth guard cannot report politely
  * here -- V8 caps a wasm call stack at about a megabyte whatever -sSTACK_SIZE says, so deep
  * recursion raises a RangeError instead of Ziman's "stack depth exceeded" -- and terminating is
- * the honest answer to that too. And the module is about 1.1 MB over the wire, which is paid on
- * the first run rather than on every page view.
+ * the honest answer to that too. And the module is about 1.4 MB over the wire -- measured on the
+ * live site, where Cloudflare compresses it on the fly at a lower quality than `brotli -q 11`'s
+ * 1.09 MB -- which is paid on the first press rather than on every page view.
  *
  * ziman-check.mjs and its .wasm are NOT in the repository: they are what `make wasm` produces,
  * copied in by the deploy workflow. Imported dynamically, so the page is useful (and this file is

@@ -1,0 +1,17 @@
+# Response headers for ziman.dev, read by Cloudflare Pages.
+#
+# **The playground's compiler is cached; it was not.** Pages sends
+# `cache-control: public, max-age=0, must-revalidate` for every asset by default, and Cloudflare
+# answers these with `cf-cache-status: DYNAMIC` -- so the 1.4 MB of WebAssembly was fetched again,
+# and recompressed again, on every single visit. Measured on the live site before this file
+# existed: 1,450,978 bytes over brotli, every time.
+#
+# A day is the right size of promise here. The file name is stable (`ziman-check.wasm`), so a
+# visitor who has it keeps that compiler until the entry expires; a day-old playground is a
+# non-event, and the alternative -- a content hash in the name -- means teaching Emscripten's glue
+# a different file name, which is a lot of machinery for a page that changes rarely.
+/playground/*
+  Cache-Control: public, max-age=86400
+
+# The page, its script and the worker are small and change together with the rest of the site, so
+# they keep the default: revalidated on every visit, 304 when nothing moved.
