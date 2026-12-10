@@ -237,6 +237,7 @@ td:first-child { white-space: nowrap; font-family: var(--mono); font-size: .85re
 /* Ninety identical bordered chips read as noise rather than a menu. The border goes -- a filled
    tile is enough of an object -- and the group heading gains a short rule in the page's own
    green, which is the one place a reader needs a landmark while scanning seven groups. */
+.to-playground { font-weight: 600 }
 .example-group h3 {
   font-family: var(--display); font-size: 1rem; margin: 28px 0 10px;
   padding-left: 11px; border-left: 3px solid var(--structure);
@@ -363,6 +364,10 @@ footer a { color: var(--ink) }
     print(summarize(<span class="grn">"{\"name\":\"cup\",\"qty\":2}"</span>))
     print(summarize(<span class="grn">"{\"name\":1}"</span>))
 }</pre>
+        <p class="caption">
+          <a class="to-playground" data-ziman-link="tests/lang/readme_example.zm" href="playground.html#code=dXNlIGpzb24KCiNbZGVyaXZlKEpzb24pXQpzdHJ1Y3QgSXRlbSB7CiAgICBuYW1lOiBzdHJpbmcKICAgIHF0eTogaW50Cn0KCmZuIHRvdGFsKGl0ZW1zOiBbSXRlbV0pIC0-IGludCB7CiAgICB2YXIgc3VtID0gMAogICAgZm9yIGl0ZW0gaW4gaXRlbXMgewogICAgICAgIHN1bSA9IHN1bSArIGl0ZW0ucXR5CiAgICB9CiAgICByZXR1cm4gc3VtCn0KCmZuIHN1bW1hcml6ZSh0ZXh0OiBzdHJpbmcpIC0-IFJlc3VsdDxzdHJpbmcsIHN0cmluZz4gewogICAgdmFsIHBhcnNlZCA9IHRyeSBqc29uLnBhcnNlKHRleHQpCiAgICB2YWwgaXRlbSA9IHRyeSBpdGVtX2Zyb21fanNvbihwYXJzZWQpCiAgICByZXR1cm4gb2soZm9ybWF0KCJ7fSB4e30iLCBpdGVtLm5hbWUsIGl0ZW0ucXR5KSkKfQoKZm4gbWFpbigpIHsKICAgIHZhbCBpdGVtcyA9IFsKICAgICAgICBJdGVtIHsgbmFtZTogInBlbiIsIHF0eTogMyB9LAogICAgICAgIEl0ZW0geyBuYW1lOiAiaW5rIiwgcXR5OiA0IH0KICAgIF0KICAgIHByaW50ZigidG90YWwgdW5pdHM6IHt9XG4iLCB0b3RhbChpdGVtcykpCiAgICBwcmludChzdW1tYXJpemUoIntcIm5hbWVcIjpcImN1cFwiLFwicXR5XCI6Mn0iKSkKICAgIHByaW50KHN1bW1hcml6ZSgie1wibmFtZVwiOjF9IikpCn0K">Open this in the playground</a>
+          &mdash; it runs in your browser, not on a server.
+        </p>
       </div>
       <div class="stack">
 <pre data-ziman-out="tests/lang/readme_example.out">total units: 7

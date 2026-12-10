@@ -32,6 +32,7 @@ names, and `--check` says whether doing so would change anything -- which is wha
 highlight-check` runs, so a page and the program it shows cannot disagree.
 """
 
+import base64
 import os
 import re
 import sys
@@ -158,6 +159,21 @@ def escaped(text):
 
 BLOCK = re.compile(r'(<pre data-ziman(?:-out)?="([^"]+)">)(.*?)(</pre>)', re.S)
 
+# A link that opens the program a block shows in ziman.dev's playground. The `href` is written from
+# the same file the block is, so the two cannot come apart: a link that loaded a different program
+# than the one above it would be worse than no link.
+LINK = re.compile(r'(<a\b[^>]*\bdata-ziman-link="([^"]+)"[^>]*\bhref=")([^"]*)(")')
+
+
+def playground_href(source):
+    """`playground.html#code=<base64url>`, the form websites/ziman.dev/playground.js reads.
+
+    The fragment, not a query: a fragment is never sent to a server, which is the promise the
+    playground makes about anything typed into it, and a link out of this page must keep it. The
+    padding is stripped because the reader's `atob` does not need it and a URL is nicer without."""
+    encoded = base64.urlsafe_b64encode(source.encode("utf-8")).decode("ascii").rstrip("=")
+    return "playground.html#code=" + encoded
+
 
 def rewritten(page):
     """The page with every `data-ziman` block filled from the file it names.
@@ -176,7 +192,14 @@ def rewritten(page):
         body = escaped(source) if "-out=" in match.group(1) else marked(source)
         return match.group(1) + body + match.group(4)
 
-    return BLOCK.sub(one, page)
+    def link(match):
+        path = os.path.join(ROOT, match.group(2))
+        if not os.path.exists(path):
+            raise SystemExit("gen_highlight: %s names %s, which does not exist" % (page_name, match.group(2)))
+        source = open(path, encoding="utf-8").read().rstrip("\n") + "\n"
+        return match.group(1) + playground_href(source) + match.group(4)
+
+    return LINK.sub(link, BLOCK.sub(one, page))
 
 
 # A fenced block in Markdown, with the file it shows named in a comment above it. Markdown has no
