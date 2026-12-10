@@ -12,6 +12,13 @@
 # fixtures are true and a second, cheaper job watches the thing that actually broke: whether this
 # still compiles somewhere else.
 #
+# **And why a third job that only compiles, for a target nobody runs on.** wasm32 is the only
+# 32-bit build in the repository, and a 32-bit target is the only place some mistakes are visible
+# at all: src/handles.c returned a 64-bit hash as `size_t` and shifted it by 57, which x86-64
+# compiles without a word and clang folds to a trap on wasm32 -- every `handleset_add` crashed in
+# a browser while `make check` was green here. `make wasm` is also what ziman.dev's playground is
+# built from, so this job is both the 32-bit guard and the check that the page can still be built.
+#
 # The package list is not a guess. It was found by running this in a container until it passed:
 # `curl` for the http_serve shutdown test, `poppler-utils` so `pdf-if-available` runs instead of
 # skipping, and `glibc-all-langpacks` for the five locale fixtures, which assert Turkish dotted-i
@@ -86,3 +93,23 @@ jobs:
 
       - name: Build
         run: make -j"$(nproc)"
+
+  wasm:
+    name: build only (wasm32, Emscripten)
+    runs-on: ubuntu-latest
+    # Pinned to a version rather than `latest`, because this job's whole value is that a red run
+    # means *our* code stopped building for a 32-bit target -- a floating toolchain would make it
+    # ambiguous between that and a new Emscripten. Bump it deliberately. The image already carries
+    # make, awk, python3 and git, so unlike the other two jobs this one installs nothing.
+    container: emscripten/emsdk:7.0.4
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # No separate step for the bundled standard library's headers: `make wasm` has them as a
+      # prerequisite and they are awk over lib/**/*.zm, with no compiler in it.
+      - name: Build for wasm32
+        run: make wasm

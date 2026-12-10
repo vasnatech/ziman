@@ -79,7 +79,7 @@ BIN := ziman
 # against the pre-split Makefile; nothing else would have noticed until someone typed `make`.
 .DEFAULT_GOAL := all
 
-.PHONY: all gui check check-fast lint lib-tests lib-coverage install-hooks unit-tests clean fmt-check fmt-check-backend docs-check experimental-check doc-module-check test test-nogc nogc test-pg test-mysql test-tls test-lsp test-bignum test-decimal test-handles test-arena test-coverage test-gc-object test-gc-copy test-gc-lookup test-gc-scan test-gc-heap test-gc-mark test-gc-env-roots test-gc-interp-roots test-maptable test-handleslot corelib-reference corelib-reference-check charsets charsets-check lib-manual-check not-yet-check syntax-check grammar-check benchmark-check design-index design-index-check design-status-check lint-check lib-map-check highlight-check site-check template-example-check vscode-grammar vscode-grammar-check corelib-sources-check libc-free-check xalloc-check tls-if-available pdf-if-available valgrind test-regex asan ubsan tsan sanitizers analyze handleset-check overload-sets-check lint-lib-check gallery-check gallery design-if-available northstar-if-available module-path-check private-file-check api-check
+.PHONY: all gui wasm wasm-if-available check check-fast lint lib-tests lib-coverage install-hooks unit-tests clean fmt-check fmt-check-backend docs-check experimental-check doc-module-check test test-nogc nogc test-pg test-mysql test-tls test-lsp test-bignum test-decimal test-handles test-arena test-coverage test-gc-object test-gc-copy test-gc-lookup test-gc-scan test-gc-heap test-gc-mark test-gc-env-roots test-gc-interp-roots test-maptable test-handleslot corelib-reference corelib-reference-check charsets charsets-check lib-manual-check not-yet-check syntax-check grammar-check benchmark-check design-index design-index-check design-status-check lint-check lib-map-check highlight-check site-check template-example-check vscode-grammar vscode-grammar-check corelib-sources-check libc-free-check xalloc-check tls-if-available pdf-if-available valgrind test-regex asan ubsan tsan sanitizers analyze handleset-check overload-sets-check lint-lib-check gallery-check gallery design-if-available northstar-if-available module-path-check private-file-check api-check
 
 # Every gate that needs nothing but this repo and a C toolchain: the fixture suite on both builds,
 # the standalone unit tests, formatting, and the documentation guards. One command for "is this
@@ -299,6 +299,43 @@ SAN_TIMEOUT := 30
 
 TSAN_OPTS := halt_on_error=1:history_size=4:suppressions=tools/tsan.supp
 
+# ---------------------------------------------------------------- the browser build
+#
+# `make wasm` compiles the interpreter to WebAssembly for ziman.dev's playground. See make/wasm.mk
+# for the target and tools/wasm/absent_natives.c for what is left out.
+EMCC := emcc
+
+# The four native modules a page cannot have, each because of the library it is compiled against:
+# SQLite, OpenSSL + libxcrypt, OpenSSL + real sockets, and zlib. They are the only files in src/
+# that reach for any of them -- nothing else in the tree does, which is what makes this a list and
+# not an untangling. Their registrars come from tools/wasm/absent_natives.c instead.
+WASM_ABSENT := native_sqlite.c native_crypto.c native_net.c native_compress.c
+WASM_SRC := $(filter-out $(WASM_ABSENT:%=src/%),$(SRC)) tools/wasm/absent_natives.c
+WASM_BUILD := $(BUILD)/wasm
+
+# No $(GC_FLAGS): the collector is not built for wasm32 and a page does not need it, so this is the
+# `nogc` configuration -- nothing is ever freed, which is right for a snippet and wrong for a
+# server. Not $(PLAIN_CFLAGS) either, because that carries `-pthread`: see make/wasm.mk.
+#
+# **`-Werror=shift-count-overflow` is the point of the warning set.** A 32-bit target is the only
+# place a 64-bit shift of a `size_t` is visible, and that exact mistake in src/handles.c made every
+# `handleset_add` trap on wasm32 while x86-64 compiled it without a word. Promoted to an error here
+# so the build refuses rather than warns; the rest stay warnings, because two in the tree today are
+# about hash quality on a 32-bit target and not about correctness.
+WASM_CFLAGS := -std=c11 -O2 -fwrapv -Wall -Wextra -Wpedantic -Wvla -Wshadow \
+    -Werror=shift-count-overflow -I$(BUILD) -Isrc -DZIMAN_VERSION='"$(ZIMAN_VERSION)-wasm"'
+
+# `--check` and running both work in a page; threads do not, and asking for them is not free:
+# -pthread needs SharedArrayBuffer, which needs the site to send Cross-Origin-Opener-Policy and
+# Cross-Origin-Embedder-Policy on every response, which breaks third-party embedding. Measured
+# cost of going without: 45 of 1,560 fixtures, all of them `spawn`, Channel or schedule.
+#
+# INITIAL_MEMORY is stated rather than left to grow into: the bundled standard library is about
+# 23 MB of static data once the corelib headers are in, and the default 16 MB cannot hold it.
+WASM_LDFLAGS := -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sSTACK_SIZE=16MB \
+    -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createZiman \
+    -sEXPORTED_RUNTIME_METHODS=callMain,FS -sFORCE_FILESYSTEM=1
+
 clean:
 	rm -f $(BIN) ziman-nogc ziman-allocprofile ziman-asan ziman-ubsan ziman-tsan ziman-vg \
 	    ziman-asan-gc ziman-ubsan-gc ziman-tsan-gc $(GC_DIR)/gc.o $(GC_LIB) \
@@ -317,3 +354,4 @@ clean:
 include make/c.mk
 include make/ziman.mk
 include make/docs.mk
+include make/wasm.mk
