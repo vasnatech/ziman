@@ -188,4 +188,11 @@ design-status-check:
 template-example-check:
 	python3 tools/check_template_examples.py
 
-docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check
+# AGENTS.md promises that everything in it is a command you can run. This is what keeps that
+# true: every `--flag` it names is one `ziman --help` knows, and every path it points at exists.
+# It needs the binary, which is why it takes $(BIN) rather than being pure Python like its
+# neighbours here.
+agents-check: $(BIN)
+	@python3 tools/check_agents_doc.py ./$(BIN)
+
+docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check

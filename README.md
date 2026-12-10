@@ -90,6 +90,10 @@ This program is `tests/lang/readme_example.zm`, run by the test suite, so it sta
 The full grammar and rules are in [docs/syntax/README.md](docs/syntax/README.md); the
 reasoning is in [docs/design/journal/README.md](docs/design/journal/README.md).
 
+If you are an agent, or pointing one at this repository, start with
+[AGENTS.md](AGENTS.md): how to ask the compiler what exists rather than guessing at it,
+what to check before running anything, and the mistakes it refuses by name.
+
 ## Standard library
 
 Bundled with the binary (`use name`); every `pub` signature is in
