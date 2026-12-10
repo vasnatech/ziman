@@ -107,19 +107,20 @@ test-tls: $(BIN)
 # `ziman --api`, which answers "what does this module offer" -- the question the 2026-10-09
 # generation benchmark measured as its largest cost. A script, not a fixture: it is a command that
 # takes no program.
-# **`./$(BIN)`, not `$(BIN)`.** The script runs whatever name it is handed, and `$(BIN)` is the
-# bare word `ziman`, so this gate asked the shell's PATH for a binary rather than the one just
-# built: on a machine with an installed ziman it checked that stale copy, and on a clean clone it
-# found nothing at all and reported 32 failures. Every other target here already writes `./$(BIN)`.
+# **`./$(BIN)`, not `$(BIN)`.** A target that hands a script or a tool the bare word `ziman` asks
+# the shell's PATH for a binary rather than the one just built: on a machine with an installed
+# ziman the gate checks that stale copy, and on a clean clone it finds nothing -- `api-check`
+# reported 32 failures and `vscode-grammar-check` a FileNotFoundError. Every call site in both
+# .mk files now writes `./$(BIN)`; the scripts' own defaults always had the `./`.
 api-check: $(BIN)
 	@./tests/run_api.sh ./$(BIN)
 	python3 tools/check_builtins.py
 
 module-path-check: $(BIN)
-	@./tests/run_module_path.sh $(BIN)
+	@./tests/run_module_path.sh ./$(BIN)
 
 private-file-check: $(BIN)
-	@./tests/run_private_file_test.sh $(BIN)
+	@./tests/run_private_file_test.sh ./$(BIN)
 
 # The shadow gate stood here from F176 to F180. It ran the new resolver beside the hand-written
 # dispatch arms and failed if they ever chose differently -- 1372 files, 661 calls, zero
@@ -134,17 +135,17 @@ private-file-check: $(BIN)
 # it. Cheap -- one --check of one fixture, since the sets live in the prelude that every program
 # merges.
 overload-sets-check: $(BIN)
-	@./tools/overload_sets.sh $(BIN)
+	@./tools/overload_sets.sh ./$(BIN)
 	@python3 tools/check_set_adjacency.py
 
 # The gallery's design files, against the dialect curly's tools define. Skips when curly is not
 # checked out beside this repository, which is the `northstar-if-available` pattern and the same
 # argument: a gate that depends on another checkout should say so and step aside, not fail.
 design-if-available: $(BIN)
-	@./tests/run_design_check.sh $(BIN)
+	@./tests/run_design_check.sh ./$(BIN)
 
 northstar-if-available: $(BIN)
-	@./tests/run_northstar.sh $(BIN)
+	@./tests/run_northstar.sh ./$(BIN)
 
 northstar-both: $(BIN)
 	@set -e; app=$${ZIMAN_NORTHSTAR:-../health-record/health-record-backend-ziman}; 	if [ ! -x "$$app/src/test/other/run-all.sh" ]; then 	    echo "northstar-both: no North Star checkout at $$app (set ZIMAN_NORTHSTAR)"; exit 1; 	fi; 	cd "$$app/src/test/other" && ZIMAN=$(abspath $(BIN)) ./run-all.sh --both
@@ -161,7 +162,7 @@ northstar-both: $(BIN)
 # are there, say so when they are not, never fail for their absence.
 pdf-if-available: $(BIN)
 	@if command -v pdfinfo >/dev/null 2>&1 && command -v pdftotext >/dev/null 2>&1; then \
-	    ./tests/run_pdf_tests.sh $(BIN); \
+	    ./tests/run_pdf_tests.sh ./$(BIN); \
 	else \
 	    echo "pdf-if-available: skipped -- no pdfinfo/pdftotext (poppler-utils)"; \
 	fi

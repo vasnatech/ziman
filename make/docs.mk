@@ -129,10 +129,10 @@ syntax-check: $(BIN)
 # F149-F162 -- and knew none of the 28 names F178-F180 unprefixed. Nothing was watching, which is
 # the same hole `src/lsp.c` had before F168 and the reason both are now derived.
 vscode-grammar:
-	python3 tools/gen_vscode_grammar.py $(BIN)
+	python3 tools/gen_vscode_grammar.py ./$(BIN)
 
 vscode-grammar-check: $(BIN)
-	python3 tools/gen_vscode_grammar.py $(BIN)
+	python3 tools/gen_vscode_grammar.py ./$(BIN)
 	git diff --exit-code -- editors/vscode/syntaxes/ziman.tmLanguage.json
 
 # The grammar's name lists are derived, but `showcase.zm` -- the file the extension's README sends a
@@ -144,8 +144,8 @@ vscode-grammar-check: $(BIN)
 #
 # This checks `models/user.zm` too, which showcase.zm `use`s and which has no `main` of its own.
 showcase-check: $(BIN)
-	$(BIN) --check editors/vscode/showcase.zm
-	$(BIN) --fmt --check editors/vscode/showcase.zm
+	./$(BIN) --check editors/vscode/showcase.zm
+	./$(BIN) --fmt --check editors/vscode/showcase.zm
 
 # Fails when any **program** this repository ships does not pass `--lint`: the 67 worked examples
 # the library manual prints, and `showcase.zm`.
