@@ -2919,7 +2919,11 @@ int ziman_call_in_module(Module *module, const char *name, Value *args, int argc
     Env *saved_env = g_global_env;
     g_program = module;
     if (module->globals != NULL) g_global_env = module->globals;
-    *out = call_function(module, fn, args, argc, 0, fn->line, fn->col);
+    /* One read of the volatile `fn`: it is volatile so it survives the longjmp to the setjmp
+     * above, and naming it three times in one call is three unsequenced side effects on the same
+     * object, which C11 6.5p2 leaves undefined. clang says so; gcc does not. */
+    FunctionDecl *target = fn;
+    *out = call_function(module, target, args, argc, 0, target->line, target->col);
     g_program = saved;
     g_global_env = saved_env;
     ziman_thread_boundary_leave();
@@ -3056,7 +3060,8 @@ void interpret_tests(Module *module, const char *file_label, int *out_run, int *
             ThreadBoundary boundary;
             ziman_thread_boundary_enter(&boundary);
             if (setjmp(boundary.jb) == 0) {
-                Value cases_value = call_function(module, cases_fn, NULL, 0, 0, cases_fn->line, cases_fn->col);
+                FunctionDecl *target = cases_fn; /* one read of the volatile; see call_in_module */
+                Value cases_value = call_function(module, target, NULL, 0, 0, target->line, target->col);
                 ziman_thread_boundary_leave();
                 cases = cases_value.as.arr;
             } else {

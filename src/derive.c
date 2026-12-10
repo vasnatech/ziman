@@ -1218,20 +1218,29 @@ void generate_derived_functions(Module *module) {
             int is_user = !is_json && !is_row && !is_props && !is_ord && !is_entity && !is_validate
                           && ziman_has_ziman_generator(module, sd->derives[d]);
             if (is_user) {
+                /* Read once into a plain local. `d` is `volatile` so that it survives the
+                 * longjmp back to the setjmp above, and reading a volatile is a side effect, so
+                 * naming it more than once in a single expression is two unsequenced side effects
+                 * on one object -- undefined in C11 (6.5p2) and reported by clang, though not by
+                 * gcc. The value cannot change inside an iteration, so one read is also the
+                 * honest description of what this wants. */
+                const char *target = sd->derives[d];
+                const FieldAttr *attr = derive_attr(sd, d);
                 parse_and_splice(module,
-                                 generated_in_ziman(module, sd->derives[d], sd, NULL,
-                                                    derive_attr(sd, d), sd->line, sd->col),
+                                 generated_in_ziman(module, target, sd, NULL,
+                                                    attr, sd->line, sd->col),
                                  sd->line, sd->col,
-                                 fmt_str("derive(%s) for '%s'", sd->derives[d], sd->name));
+                                 fmt_str("derive(%s) for '%s'", target, sd->name));
                 ziman_recovery_pop();
                 continue;
             }
             if (!is_json && !is_row && !is_props && !is_ord && !is_entity && !is_validate) {
+                const char *unknown = sd->derives[d]; /* one read of the volatile `d`; see above */
                 ziman_error("syntax", sd->line, sd->col,
                             "unknown derive target '%s' on struct '%s' -- the compiler knows Json, "
                             "Row, Properties, Ord, Entity, Reflect and Validate, and a target of "
                             "your own is a module with '#![generator(%s)]' in this file's use list",
-                            sd->derives[d], sd->name, sd->derives[d]);
+                            unknown, sd->name, unknown);
             }
             if (sd->type_params.count > 0 && (is_row || is_props || is_entity || is_validate)) {
                 ziman_error("syntax", sd->line, sd->col, "derive(%s) does not support a generic struct ('%s') -- only Json and Ord do", sd->derives[d], sd->name);
@@ -1361,11 +1370,13 @@ void generate_derived_functions(Module *module) {
              * *wanted* enums could not have them at all. Every target the compiler knows is
              * handled above, so `Json` is the only name left to exclude. */
             if (strcmp(ed->derives[d], "Json") != 0 && ziman_has_ziman_generator(module, ed->derives[d])) {
+                const char *target = ed->derives[d]; /* one read of the volatile `d`; see above */
+                const FieldAttr *attr = enum_derive_attr(ed, d);
                 parse_and_splice(module,
-                                 generated_in_ziman(module, ed->derives[d], NULL, ed,
-                                                    enum_derive_attr(ed, d), ed->line, ed->col),
+                                 generated_in_ziman(module, target, NULL, ed,
+                                                    attr, ed->line, ed->col),
                                  ed->line, ed->col,
-                                 fmt_str("derive(%s) for '%s'", ed->derives[d], ed->name));
+                                 fmt_str("derive(%s) for '%s'", target, ed->name));
                 ziman_recovery_pop();
                 continue;
             }

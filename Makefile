@@ -317,13 +317,18 @@ WASM_BUILD := $(BUILD)/wasm
 # `nogc` configuration -- nothing is ever freed, which is right for a snippet and wrong for a
 # server. Not $(PLAIN_CFLAGS) either, because that carries `-pthread`: see make/wasm.mk.
 #
-# **`-Werror=shift-count-overflow` is the point of the warning set.** A 32-bit target is the only
-# place a 64-bit shift of a `size_t` is visible, and that exact mistake in src/handles.c made every
-# `handleset_add` trap on wasm32 while x86-64 compiled it without a word. Promoted to an error here
-# so the build refuses rather than warns; the rest stay warnings, because two in the tree today are
-# about hash quality on a 32-bit target and not about correctness.
-WASM_CFLAGS := -std=c11 -O2 -fwrapv -Wall -Wextra -Wpedantic -Wvla -Wshadow \
-    -Werror=shift-count-overflow -Werror=constant-conversion \
+# **`-Werror`, and it is the whole point of this build.** This is the only 32-bit target in the
+# repository and the only one compiled by clang, so it is the only place several kinds of mistake
+# are visible at all -- and each of the three found so far was invisible on x86-64 and shipped:
+# a 64-bit shift of a `size_t` that made every `handleset_add` trap (d4f57ed2), an FNV-1a whose
+# constants both lost their top halves (8573b910), and five expressions reading a `volatile` twice
+# without a sequence point, which is undefined and which gcc never mentions.
+#
+# It began as one `-Werror=` flag per mistake, each added after that mistake had already shipped.
+# That only ever guards what has already gone wrong, so once the tree was clean the whole set
+# became an error: a warning here is a 32-bit or clang-only diagnostic that nothing else in the
+# gate can produce, and the next one deserves to stop a build rather than scroll past.
+WASM_CFLAGS := -std=c11 -O2 -fwrapv -Wall -Wextra -Wpedantic -Wvla -Wshadow -Werror \
     -I$(BUILD) -Isrc -DZIMAN_VERSION='"$(ZIMAN_VERSION)-wasm"'
 
 # `--check` and running both work in a page; threads do not, and asking for them is not free:
