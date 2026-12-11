@@ -46,6 +46,20 @@ SKIP=${SKIP:-}
 # under ziman-tsan-gc. Raising it for every build would weaken the guard; the sanitizer
 # targets pass a larger one instead.
 TIMEOUT=${TIMEOUT:-5}
+
+# **`timeout(1)` is GNU coreutils, and macOS does not have it.** Without this every fixture died
+# at `env: timeout: No such file or directory` before the interpreter was invoked -- 1,443 of them,
+# reported as the compiler failing. Homebrew installs the same program as `gtimeout`. With neither,
+# the suite still runs and says what it has given up: a deadlocked fixture will hang instead of
+# being killed, which is worth knowing rather than discovering.
+if command -v timeout >/dev/null 2>&1; then
+    TIMEOUT_CMD=timeout
+elif command -v gtimeout >/dev/null 2>&1; then
+    TIMEOUT_CMD=gtimeout
+else
+    TIMEOUT_CMD=""
+    echo "run_tests.sh: no timeout(1) or gtimeout on PATH -- fixtures run without a deadlock guard"
+fi
 pass=0
 fail=0
 skipped=0
@@ -123,7 +137,9 @@ check_fixture() {
         read -r -a prog_args < "tests/lang/$name.progargs"
         prog_args=(-- ${prog_args[@]+"${prog_args[@]}"})
     fi
-    stdout=$(env ${env_args[@]+"${env_args[@]}"} timeout "$fixture_timeout" "$BIN" "${cli_args[@]+"${cli_args[@]}"}" "$entry" "${prog_args[@]+"${prog_args[@]}"}" <"$stdin_file" 2>/tmp/ziman_test_stderr.$$)
+    local guard=()
+    [ -n "$TIMEOUT_CMD" ] && guard=("$TIMEOUT_CMD" "$fixture_timeout")
+    stdout=$(env ${env_args[@]+"${env_args[@]}"} ${guard[@]+"${guard[@]}"} "$BIN" "${cli_args[@]+"${cli_args[@]}"}" "$entry" "${prog_args[@]+"${prog_args[@]}"}" <"$stdin_file" 2>/tmp/ziman_test_stderr.$$)
     status=$?
     stderr=$(cat /tmp/ziman_test_stderr.$$)
     rm -f /tmp/ziman_test_stderr.$$
@@ -210,7 +226,7 @@ done
 for zm in docs/lib/examples/*/*_example.zm; do
     [ -f "$zm" ] || continue
     name=$(basename "$zm" .zm)
-    if [ "$(timeout "$TIMEOUT" "$BIN" "$zm" 2>&1)" = "$(cat "${zm%.zm}.out")" ]; then
+    if [ "$($TIMEOUT_CMD ${TIMEOUT_CMD:+$TIMEOUT} "$BIN" "$zm" 2>&1)" = "$(cat "${zm%.zm}.out")" ]; then
         echo "PASS $name"; pass=$((pass + 1))
     else
         echo "FAIL $name (${zm} does not print its .out)"; fail=$((fail + 1))

@@ -37,9 +37,11 @@ jobs:
 
       # Homebrew's OpenSSL, because macOS ships LibreSSL headers it has deprecated for years and
       # `crypto.argon2id_hash` needs 3.2 or later. sqlite and zlib are in the SDK.
+      # coreutils for `gtimeout`: `timeout(1)` is GNU, macOS has none, and without one the suite
+      # loses its deadlock guard (tests/run_tests.sh says so rather than pretending otherwise).
       - name: Install what the SDK does not have
         run: |
-          brew install openssl@3 pkg-config
+          brew install openssl@3 pkg-config coreutils
           echo "OPENSSL_PREFIX=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
 
       - name: What this machine is
