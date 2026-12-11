@@ -36,7 +36,7 @@ fn main() {
     print(trim(unwrap(process.output(program: "/bin/echo", args: ["second"]))))
 
     // a non-zero exit brings its transcript back as the Err
-    print(unwrap_err(process.output(program: "/bin/false", args: [])))
+    print(unwrap_err(process.output(program: "/bin/sh", args: ["-c", "exit 1"])))
 
     // a program that cannot start: the Err propagates and nothing is left behind
     print(is_ok(process.output(program: "/nonexistent/zzz", args: [])))

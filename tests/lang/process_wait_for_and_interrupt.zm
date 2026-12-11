@@ -30,7 +30,7 @@ fn main() {
     // 128 + 9: the shell convention for a child a signal ended.
     print(concat("after kill:     ", describe(process.wait_for(slow, 3000))))
 
-    val quick = switch process.start(program: "/bin/true", args: []) {
+    val quick = switch process.start(program: "/bin/sh", args: ["-c", "exit 0"]) {
         Ok(p) { p }
         Err(e) { print(e) return }
     }

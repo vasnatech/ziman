@@ -62,7 +62,7 @@ fn demo(out_path: string) -> Result<unit, string> {
     }
 
     // A failing child is not an error of this call: the exit status is the answer.
-    val failing = try process.start(program: "/bin/false", args: [])
+    val failing = try process.start(program: "/bin/sh", args: ["-c", "exit 1"])
     print(try process.wait(failing))
 
     // Waiting with a timeout answers None while the child is still running, so a supervisor can

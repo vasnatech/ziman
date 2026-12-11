@@ -5,7 +5,7 @@
 use process
 
 fn main() {
-    val p = switch process.start(program: "/bin/true", args: []) {
+    val p = switch process.start(program: "/bin/sh", args: ["-c", "exit 0"]) {
         Ok(proc) { proc }
         Err(e) { print(e) return }
     }

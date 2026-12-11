@@ -14,7 +14,7 @@ fn main() {
     print(concat("echo exits ", str(code)))
 
     // a non-zero exit is a value, not an error: the program ran and said no
-    val refused = switch process.run(program: "/bin/false", args: []) {
+    val refused = switch process.run(program: "/bin/sh", args: ["-c", "exit 1"]) {
         Ok(c) { str(c) }
         Err(e) { concat("<", e, ">") }
     }
