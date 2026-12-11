@@ -514,10 +514,13 @@ $ <b>echo</b> 'fn main() { print("hello, ziman") }' &gt; hello.zm
 $ ./ziman hello.zm
 hello, ziman</pre>
     <p class="caption" style="margin-top:14px">
-      Developed and tested on Linux (x86-64). Needs a C11 compiler, <code>make</code>, and
-      development files for SQLite, OpenSSL 3.2+, libxcrypt and zlib. macOS and the BSDs use the
-      same POSIX interfaces and will probably build, but nobody has tried. Windows needs WSL or a
-      container.
+      Developed on Linux (x86-64). Needs a C11 compiler, <code>make</code>, and development files
+      for SQLite, OpenSSL, libxcrypt and zlib &mdash; OpenSSL 3.2 or later only if you want
+      <code>crypto.argon2id_hash</code>, which is where that KDF arrived; against an older one that
+      single function says so and the rest works. Every push builds it on Fedora 43, Ubuntu 24.04
+      LTS, Debian 13 and wasm32, and runs the test suite on the first two. macOS and the BSDs use
+      the same POSIX interfaces and will probably build, but nobody has tried. Windows needs WSL
+      or a container.
     </p>
   </div>
 </section>

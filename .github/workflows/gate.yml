@@ -1,16 +1,18 @@
 # `make check-fast` on every push and pull request -- the gate the pre-push hook runs, run again
 # somewhere that is not the author's machine.
 #
-# **Why a Fedora container and not `ubuntu-latest` directly.** The gate needs OpenSSL 3.2 or later,
-# because `crypto.argon2id` asks libcrypto for the ARGON2ID KDF and names parameters
-# (`OSSL_KDF_PARAM_ARGON2_LANES` and friends) that `core_names.h` did not define before 3.2.
-# Ubuntu 24.04 LTS, which is what `ubuntu-latest` is, ships OpenSSL 3.0: the build stops with three
-# undeclared identifiers in `native_crypto.c`. Debian 13 is new enough and does build -- there is a
-# job below that proves it -- but it cannot run the fixture suite, because `graphics_image` and
-# `graphics_pdf` pin the exact byte count of zlib's deflate output and Debian's zlib produces a few
-# bytes more or fewer than the one those fixtures were captured on. So the gate runs where the
-# fixtures are true and a second, cheaper job watches the thing that actually broke: whether this
-# still compiles somewhere else.
+# **Why a Fedora container and not `ubuntu-latest` directly.** Fedora is where the whole suite is
+# true: `graphics_image` and `graphics_pdf` pin the exact byte count of zlib's deflate output, and
+# another distribution's zlib produces a few bytes more or fewer, so they are the one thing that
+# keeps the full run on a single image. Everywhere else is a second opinion on the part that
+# should hold anywhere.
+#
+# This used to say something stronger -- that the gate *needs* OpenSSL 3.2, because
+# `crypto.argon2id_raw` named `OSSL_KDF_PARAM_ARGON2_LANES` and friends, which `core_names.h` did not
+# define before 3.2, so on Ubuntu 24.04 LTS the build stopped with three undeclared identifiers.
+# That was true and it was a bug: the most common Linux there is could not build the interpreter
+# at all because one KDF was unavailable on it. The KDF is optional now (src/native_crypto.c), so
+# an older libcrypto builds everything and that one function answers an `Err` saying why.
 #
 # **And why Ubuntu, when Debian already builds.** Not redundancy: Ubuntu 24.04 LTS is the most
 # common Linux there is and it could not build ziman at all until 2026-12-10, for two reasons

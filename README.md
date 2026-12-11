@@ -140,13 +140,22 @@ echo 'fn main() { print("hello, ziman") }' > hello.zm
 ./ziman hello.zm
 ```
 
-**Platforms.** Ziman is developed and tested on Linux (x86-64, Fedora); that is the only platform the test
-suite has been run on. CI runs `make check-fast` in a Fedora 43 container and compiles the interpreter
-in a Debian 13 one, so "it builds on a machine that is not the author's" is checked on every push --
-but the fixture suite still runs on one distribution only, because two graphics fixtures pin the exact
-byte count of zlib's deflate output and a different zlib produces a different number. It needs a C11 compiler, `make`, and the development files for SQLite, OpenSSL
-(3.2 or later, for Argon2id), libxcrypt (bcrypt) and zlib (it links `-lsqlite3 -lssl -lcrypto -lcrypt -lz`). macOS and the BSDs use the same POSIX interfaces
-and will probably build, but nobody has tried, so treat them as untested. Windows does not build natively
+**Platforms.** Ziman is developed on Linux (x86-64, Fedora) and needs a C11 compiler, `make`, and the
+development files for SQLite, OpenSSL, libxcrypt (bcrypt) and zlib (it links
+`-lsqlite3 -lssl -lcrypto -lcrypt -lz`). **OpenSSL 3.2 or later only if you want `crypto.argon2id_hash`**:
+the KDF arrived in 3.2, and against an older libcrypto that one function answers an `Err` saying so
+while everything else works.
+
+Every push builds it four ways and runs the fixture suite on two of them: `make check-fast` in a
+Fedora 43 container, the whole suite again on Ubuntu 24.04 LTS (1,369 cases, the distribution with
+the oldest OpenSSL of the set), a compile on Debian 13, and a compile for wasm32 under Emscripten,
+which is the only 32-bit and only clang-compiled build and so the only one that can see a whole
+class of mistake. Ubuntu skips three fixtures: `crypto_passwords` wants the Argon2 its OpenSSL has
+not got, and `graphics_image` and `graphics_pdf` pin the exact byte count of zlib's deflate output,
+which a different zlib does not reproduce.
+
+macOS and the BSDs use the same POSIX interfaces and will probably build, but nobody has tried, so
+treat them as untested. Windows does not build natively
 (threads, sockets, directories and signals use POSIX calls directly); use WSL or a Linux container. The
 named time zones in `time` read the operating system's zone files (`/usr/share/zoneinfo`, or `$TZDIR`),
 so they also need a system that has them. See docs/roadmap/, "Platform support".

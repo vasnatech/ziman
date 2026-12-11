@@ -230,7 +230,7 @@ static Value native_argon2id_raw(Value *args, int argc, int line, int col) {
     (void)args;
     return value_result(type_ref(result_type), result_obj_new(0, value_string(ziman_xstrdup(
         "argon2id: this build of ziman has no Argon2 -- its OpenSSL is older than 3.2, which is "
-        "where the KDF arrived. Use crypto.bcrypt, or build against OpenSSL 3.2 or later"))));
+        "where the KDF arrived. Use crypto.bcrypt_hash, or build against OpenSSL 3.2 or later"))));
 #else
     int64_t memory = args[2].as.i, iterations = args[3].as.i, lanes = args[4].as.i, length = args[5].as.i;
     if (memory < 8 || memory > (1 << 22) || iterations < 1 || iterations > 1000 || lanes < 1 || lanes > 64 || length < 4 || length > 1024) {
