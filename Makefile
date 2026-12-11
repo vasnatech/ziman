@@ -24,8 +24,14 @@ GC_FLAGS := -DZIMAN_GC -DGC_THREADS -include src/zgc.h -I$(GC_DIR)/include -D_GN
 # used when making a PIE object". Fedora and Debian 13 happen to link it either way, which is why
 # this went unnoticed -- those are the only two the gate builds on. It costs nothing measurable
 # here and makes the collector linkable by any of them.
-GC_BUILD_FLAGS := -O2 -DNDEBUG -fPIC -I$(GC_DIR)/include -DGC_THREADS -DGC_BUILTIN_ATOMIC \
-    -DTHREAD_LOCAL_ALLOC -DPARALLEL_MARK -DUSE_MMAP -DALL_INTERIOR_POINTERS -D_GNU_SOURCE
+# `-DNO_EXECUTE_PERMISSION` because the collector maps its heap PROT_EXEC otherwise, and this
+# interpreter never executes anything it allocates -- it walks a tree, it does not emit code. On
+# Apple Silicon that default is fatal rather than untidy: the kernel refuses a W+X mapping without
+# a JIT entitlement, so bdwgc aborts at the first allocation with "Cannot allocate executable
+# pages" and every fixture dies at SIGABRT. Correct on every platform; required on that one.
+GC_BUILD_FLAGS := -O2 -DNDEBUG -fPIC -DNO_EXECUTE_PERMISSION -I$(GC_DIR)/include -DGC_THREADS \
+    -DGC_BUILTIN_ATOMIC -DTHREAD_LOCAL_ALLOC -DPARALLEL_MARK -DUSE_MMAP -DALL_INTERIOR_POINTERS \
+    -D_GNU_SOURCE
 
 # A second copy of the collector, instrumented, for `make tsan`'s `-gc` configuration.
 #
