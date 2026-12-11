@@ -184,14 +184,20 @@ got.
 **macOS builds, and is not supported.** Those are two different things, so both are worth saying.
 It compiles on arm64 macOS (whatever `macos-latest` currently is) given Homebrew's `openssl@3` --
 the SDK ships LibreSSL headers Apple deprecated years ago -- and `coreutils`, because `timeout(1)`
-is GNU and the suite uses it as its deadlock guard. The last probe run reported **1,444 fixtures
-passing, 7 failing and 5 skipped**. The seven: `locale_case_mapping`,
-`locale_collation_and_numbers` and `locale_date_names`; `httpclient_basic`, `httpclient_binary` and
-`net_dropped_socket_reclaimed`; and `os_machine`, which reads `/proc/loadavg` on a system with no
-`/proc`. One of the five skips is `crypto_passwords`, declared there and **not** for the reason the
-static binary above skips it -- there `bcrypt_verify` still works and only `bcrypt_hash` is missing,
+is GNU and the suite uses it as its deadlock guard. The last probe run reported **1,445 fixtures
+passing, 6 failing and 5 skipped**. The six are two groups: `locale_case_mapping`,
+`locale_collation_and_numbers` and `locale_date_names`, where macOS's case mapping and collation
+differ from glibc's; and `httpclient_basic`, `httpclient_binary` and
+`net_dropped_socket_reclaimed`, which have no diagnosis yet. The `os` module's machine figures
+*do* work there -- there is no `/proc` on macOS, so they come from `sysctl`, Mach and `libproc`
+instead.
+
+One of the five skips is `crypto_passwords`, declared there and **not** for the reason the static
+binary above skips it -- there `bcrypt_verify` still works and only `bcrypt_hash` is missing,
 whereas macOS has no reentrant `crypt` at all, so both halves are absent and the fixture stops on
-its first line. The other four are the X11 groups, for the reason in the next paragraph. What keeps it from being support: there is no Mac binary on the releases page, the job that
+its first line. The other four are the X11 groups, for the reason that follows.
+
+What keeps it from being support: there is no Mac binary on the releases page, the job that
 compiles it ([`.github/workflows/macos-probe.yml`](.github/workflows/macos-probe.yml)) runs only
 when someone asks for it rather than on every push, so a failure there cannot turn `main` red, and
 `lib/ui` has no macOS backend at all -- `ZIMAN_X11` is the only windowing backend in the tree, so

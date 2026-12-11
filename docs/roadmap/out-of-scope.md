@@ -85,16 +85,23 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
     `pthread_get_stackaddr_np` branch in `stack.c`, a `crypt_r` guard, an `xlocale.h` guard), two harness
     fixes (`timeout(1)` is GNU; the suite now finds `gtimeout` or says it has no deadlock guard) and two
     fixture-portability fixes (`/bin/false` is not in the same place everywhere, and `/etc` is a symlink to
-    `/private/etc` there). It reports **1,444 passed, 7 failed, 5 skipped**, and the README now says so.
+    `/private/etc` there). It reports **1,445 passed, 6 failed, 5 skipped**, and the README now says so.
     `crypto_passwords` is now a declared skip there -- and its gap is NOT the one musl has, which is what
     reading the log rather than assuming established: macOS has no reentrant `crypt`, so `bcrypt_verify` is
     absent too and the fixture dies on its first line. Skipping it costs the Argon2 coverage in the same
     file, which works there; splitting the fixture in two would keep it and give Ubuntu back its bcrypt
     coverage, which it loses for the mirror-image reason. That is the better fix and is not done.
+    `os_machine` is CLOSED: `os.*` now has a macOS path for all eight of its /proc readers
+    (`getloadavg`, `sysctl hw.memsize`/`kern.boottime`/`KERN_PROC_PID`, `host_statistics` for CPU ticks
+    and free pages, `proc_pidinfo` for this process), it compiled clean under -Wall -Wextra -Wpedantic
+    on the first attempt, and the fixture's `statvfs` assertions ran there for the first time -- they had
+    never been reached, because the file died on its first machine figure. Reading only that first error
+    would have suggested a one-function fix; the fixture exercises seven readers, so it would have taken
+    seven probe rounds to discover one at a time.
     What remains before it could be a gate, cheapest first: read the three locale fixtures, which
-    are the same class of difference musl has; read `httpclient_basic`, `httpclient_binary` and
-    `net_dropped_socket_reclaimed`, which differ in stdout with empty stderr and have no diagnosis yet; and
-    answer `os_machine` from `sysctl` where there is no `/proc`. A **windowing backend is a separate and much
+    are the same class of difference musl has; and read `httpclient_basic`, `httpclient_binary` and
+    `net_dropped_socket_reclaimed`, which differ in stdout with empty stderr and have no diagnosis yet.
+    A **windowing backend is a separate and much
     larger question** -- `ZIMAN_X11` is the only one in the tree, so the whole of `lib/ui` is absent on
     macOS, and that is why the suite counts ~100 fewer fixtures there.*
     *Update 2026-10-08: a cheaper first step exists, and the C review named it -- **build with clang here**,
