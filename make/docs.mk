@@ -207,4 +207,10 @@ release-link-check:
 site-claims-check:
 	@python3 tools/check_site_claims.py websites/ziman.dev/index.html
 
-docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check
+# The card every link to the site unfurls as is drawn from a live fixture, so editing that
+# fixture would leave it quoting code the project no longer has. Drawing needs a browser; this
+# checks offline that the sources are the ones it was drawn from.
+og-image-check:
+	@python3 tools/check_og_image.py
+
+docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check og-image-check

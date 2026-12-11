@@ -1,0 +1,3 @@
+# What og-image.png was drawn from. tools/check_og_image.py compares this against the
+# files themselves, so editing the example without redrawing the card fails the gate.
+a8b9c64a3fd065520c90db46bd44a98fa7e11ea8bfe1395cfd1499db2576de38  tests/lang/readme_example.zm + tests/lang/readme_example.out
