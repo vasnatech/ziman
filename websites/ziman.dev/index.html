@@ -197,6 +197,9 @@ p code, li code, td code { background: var(--panel); padding: .1em .35em; border
 .two > * { min-width: 0 }
 
 .caption { font-size: .88rem; color: var(--ink-soft); margin: 0 }
+ul.caption { padding-left: 1.25em; margin: .7em 0 }
+ul.caption li { margin-bottom: .4em }
+ul.caption strong { color: var(--ink) }
 
 /* --- glance cards --- */
 /* Nine dense paragraphs stacked in one narrow column was the least readable block on the page,
@@ -305,7 +308,7 @@ footer a { color: var(--ink) }
         </p>
         <p class="btns">
           <a class="btn btn--primary" href="playground.html">Try it in the browser</a>
-          <a class="btn" href="#install">Build it</a>
+          <a class="btn" href="#install">Get it</a>
           <a class="btn" href="https://github.com/vasnatech/ziman/blob/main/docs/TUTORIAL.md">Read the tutorial</a>
           <a class="btn" href="https://github.com/vasnatech/ziman">Source</a>
         </p>
@@ -508,7 +511,30 @@ explicitly)</b>
 
 <section class="section section--tint" id="install">
   <div class="wrap">
-    <p class="eyebrow">Building and running</p>
+    <p class="eyebrow">Getting it</p>
+    <p>
+      <a class="btn btn--primary" href="https://github.com/vasnatech/ziman/releases">Download for Linux</a>
+    </p>
+    <p class="caption" style="margin-top:14px">
+      One statically linked file for x86-64 Linux. Nothing to install and nothing to satisfy
+      &mdash; the same binary runs on Fedora, Debian and Ubuntu in a container with nothing else
+      in it. Two things it cannot do, and both are the C library it is linked against rather than
+      the language:
+    </p>
+    <ul class="caption">
+      <li><strong>Text is folded as ASCII.</strong> <code>to_upper("i", "tr")</code> gives
+        <code>I</code>, not <code>İ</code>; collation and locale-aware number formatting fall back
+        to the root locale. musl carries no locale data.</li>
+      <li><strong><code>crypto.bcrypt_hash</code> is unavailable</strong> &mdash; bcrypt's salt
+        generator is libxcrypt's, which musl has not got. <code>crypto.bcrypt_verify</code> still
+        works, so this build can check a hash made elsewhere, and
+        <code>crypto.argon2id_hash</code> is the better choice for new work anyway.</li>
+    </ul>
+    <p class="caption">
+      If either matters, build it yourself &mdash; it is four packages and a <code>make</code>.
+    </p>
+
+    <p class="eyebrow" style="margin-top:34px">Building it yourself</p>
 <pre>$ make
 $ <b>echo</b> 'fn main() { print("hello, ziman") }' &gt; hello.zm
 $ ./ziman hello.zm
