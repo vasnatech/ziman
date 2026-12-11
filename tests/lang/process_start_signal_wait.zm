@@ -16,7 +16,10 @@ fn main() {
         args: ["-c", "echo in $(pwd) with GREETING=$GREETING; sleep 30"],
         vars: Some([process.env("GREETING", "hi")]),
         out_path: Some(log),
-        cwd: Some("/etc")
+        // `/usr` and not `/etc`: the child prints `pwd`, and on macOS `/etc` is a symbolic link
+        // to `/private/etc`, so the shell resolves it and the fixture reads a different string
+        // for the same directory. `/usr` is a real directory on every system this runs on.
+        cwd: Some("/usr")
     ) {
         Ok(proc) { proc }
         Err(e) { print(concat("start failed: ", e)) return }
