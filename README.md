@@ -147,12 +147,11 @@ the KDF arrived in 3.2, and against an older libcrypto that one function answers
 while everything else works.
 
 Every push builds it four ways and runs the fixture suite on two of them: `make check-fast` in a
-Fedora 43 container, the whole suite again on Ubuntu 24.04 LTS (1,369 cases, the distribution with
-the oldest OpenSSL of the set), a compile on Debian 13, and a compile for wasm32 under Emscripten,
-which is the only 32-bit and only clang-compiled build and so the only one that can see a whole
-class of mistake. Ubuntu skips three fixtures: `crypto_passwords` wants the Argon2 its OpenSSL has
-not got, and `graphics_image` and `graphics_pdf` pin the exact byte count of zlib's deflate output,
-which a different zlib does not reproduce.
+Fedora 43 container, the suite again on Ubuntu 24.04 LTS (the distribution with the oldest OpenSSL
+of the set), a compile on Debian 13, and a compile for wasm32 under Emscripten, which is the only
+32-bit and only clang-compiled build and so the only one that can see a whole class of mistake.
+Ubuntu skips exactly one fixture, `crypto_passwords`, which wants the Argon2 its OpenSSL has not
+got.
 
 macOS and the BSDs use the same POSIX interfaces and will probably build, but nobody has tried, so
 treat them as untested. Windows does not build natively

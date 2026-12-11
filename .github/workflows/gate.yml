@@ -1,11 +1,11 @@
 # `make check-fast` on every push and pull request -- the gate the pre-push hook runs, run again
 # somewhere that is not the author's machine.
 #
-# **Why a Fedora container and not `ubuntu-latest` directly.** Fedora is where the whole suite is
-# true: `graphics_image` and `graphics_pdf` pin the exact byte count of zlib's deflate output, and
-# another distribution's zlib produces a few bytes more or fewer, so they are the one thing that
-# keeps the full run on a single image. Everywhere else is a second opinion on the part that
-# should hold anywhere.
+# **Why a Fedora container and not `ubuntu-latest` directly.** History more than necessity now:
+# Fedora is the machine this is developed on, so it is where the suite has always run. It used to
+# be the only place it could -- `graphics_image` and `graphics_pdf` printed the exact byte count
+# of zlib's deflate output, which another zlib does not reproduce -- but those fixtures assert the
+# encoder's actual promise now, and the suite runs unmodified on Ubuntu too.
 #
 # This used to say something stronger -- that the gate *needs* OpenSSL 3.2, because
 # `crypto.argon2id_raw` named `OSSL_KDF_PARAM_ARGON2_LANES` and friends, which `core_names.h` did not
@@ -149,9 +149,9 @@ jobs:
       - name: Build
         run: make -j"$(nproc)"
 
-      # Not the whole suite: `graphics_image` and `graphics_pdf` pin zlib's exact deflate byte
-      # counts and cannot pass on another distribution (see above), and `crypto_passwords` asks for
-      # the Argon2 this OpenSSL has not got. Everything else does pass here -- measured at 1,369 of
-      # 1,374 on 2026-12-10 -- so what this runs is the part that is meant to be true everywhere.
+      # One skip, and it is a real platform limitation rather than a brittle test:
+      # `crypto_passwords` asks for the Argon2 that OpenSSL 3.0 has not got. Everything else here
+      # passes unmodified -- the two graphics fixtures used to be skipped as well, until they were
+      # changed to assert what the encoder promises instead of what one zlib emits.
       - name: The language suite, minus what this platform cannot hold
-        run: SKIP="graphics_image graphics_pdf crypto_passwords" ./tests/run_tests.sh
+        run: SKIP="crypto_passwords" ./tests/run_tests.sh

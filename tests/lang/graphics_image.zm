@@ -94,9 +94,9 @@ fn round_trip(label: string, format: image.Pixels) {
     val same_shape = back.width == original.width && back.height == original.height
     print(concat(
         label,
-        ": ",
-        str(len(png)),
-        " bytes, ",
+        ": smaller than the raw pixels: ",
+        str(len(png) < len(original.data)),
+        ", ",
         str(image.channels_of(back.format)),
         " channels back, pixels identical: ",
         str(same_shape && same_bytes(back.data, original.data))
@@ -181,7 +181,7 @@ fn main() {
         scene.with_ops(scene.scene_of(80.0, 80.0), [scene.image(0, geom.rect_of(10.0, 10.0, 60.0, 60.0))]),
         with pdf.options() { size: pdf.page_size_of(80.0, 80.0), images: [rgba], compress: false }
     ))
-    print(format("rgba page:           {} bytes, sound: {}", len(doc), pdfobj.check(doc)))
+    print(format("rgba page:           sound: {}", pdfobj.check(doc)))
     print(concat("  has an /SMask:     ", str(has(doc, "/SMask"))))
     print(concat("  places it with Do: ", str(has(doc, "/Im0 Do"))))
     print(concat("  mask is DeviceGray: ", str(has(doc, "/DeviceGray"))))

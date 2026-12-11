@@ -21,7 +21,7 @@ fn ok_or_fail(label: string, r: Result<[byte], string>) -> [byte] {
     return switch r {
         Ok(bytes) {
             switch pdfobj.check(bytes) {
-                Ok(_) { print(concat(label, ": ", str(len(bytes)), " bytes, structurally sound")) }
+                Ok(_) { print(concat(label, ": structurally sound")) }
                 Err(why) { print(concat(label, ": STRUCTURALLY BROKEN -- ", why)) }
             }
             bytes
@@ -68,6 +68,10 @@ fn main() {
         compress: false
     }))
     val packed = ok_or_fail("400 rects, deflated", pdf.render(busy, pdf.options()))
+    // The one length worth printing: this render has `compress: false`, so no deflate touches
+    // it and the number is the same on every machine. Every other document here embeds a
+    // deflate stream, whose exact output is a property of the zlib in use and not of this code.
+    print(concat("400 rects, plain is exactly:    ", str(len(plain)), " bytes"))
     print(concat("deflate wins on a busy page:    ", str(len(packed) < len(plain) / 2)))
     print(concat("and the small page is unharmed: ", str(len(one) > 0)))
 

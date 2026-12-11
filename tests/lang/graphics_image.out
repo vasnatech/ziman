@@ -9,9 +9,9 @@ set off the canvas:  image.set: (5, 0) is outside the canvas
 alpha is gray, same size: true
 colours without alpha:    3
 rgb has no alpha channel: None
-gray round trip : 150 bytes, 1 channels back, pixels identical: true
-rgb round trip  : 177 bytes, 3 channels back, pixels identical: true
-rgba round trip : 218 bytes, 4 channels back, pixels identical: true
+gray round trip : smaller than the raw pixels: true, 1 channels back, pixels identical: true
+rgb round trip  : smaller than the raw pixels: true, 3 channels back, pixels identical: true
+rgba round trip : smaller than the raw pixels: true, 4 channels back, pixels identical: true
 crc32("IEND"):       2923585666
 not a PNG:           image.decode_png: not a PNG (the signature does not match)
 too short:           image.decode_png: too short to be a PNG
@@ -20,7 +20,7 @@ a flipped byte:      image.decode_png: the 'IDAT' chunk fails its CRC
 jpeg 40x30, 3 comps: Ok([40, 30, 3])
 not a JPEG:          image.jpeg_dimensions: not a JPEG (no SOI marker)
 a JPEG with no frame: image.jpeg_dimensions: no frame header found
-rgba page:           1150 bytes, sound: Ok(unit)
+rgba page:           sound: Ok(unit)
   has an /SMask:     true
   places it with Do: true
   mask is DeviceGray: true
