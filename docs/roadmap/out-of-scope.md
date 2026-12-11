@@ -72,7 +72,7 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
     as `Result`, naming, `use` forms); then a page per module, starting with the ones people reach for first
     (`json`, `http`/`httpclient`, `db`/`datasource`, `time`, `fs`, `collections`, then the format modules).
 
-- **Platform support -- Linux only so far; nothing else has been tried.** The interpreter, the natives and
+- **Platform support -- Linux and wasm32 are built and run; macOS builds but is not supported.** The interpreter, the natives and
   the test scripts were written and run on Linux only, and the docs said nothing about platforms until the
   README gained a "Platforms" note. In order, cheapest first:
   - **macOS and the BSDs:** the code uses POSIX interfaces (`pthread`, BSD sockets, `poll`, `dirent`,
@@ -80,6 +80,19 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
     `_GNU_SOURCE`-only function here and there, `-lm`/`-lpthread` differences, the vendored collector's
     platform flags). The first step is a CI job that builds and runs `make test` on macOS, so the README can
     say what is actually true.
+    *Update 2026-12-11: that first step is done -- `.github/workflows/macos-probe.yml`, `workflow_dispatch`
+    only, so it cannot turn `main` red for a platform nothing claims. It took three source fixes (a
+    `pthread_get_stackaddr_np` branch in `stack.c`, a `crypt_r` guard, an `xlocale.h` guard), two harness
+    fixes (`timeout(1)` is GNU; the suite now finds `gtimeout` or says it has no deadlock guard) and two
+    fixture-portability fixes (`/bin/false` is not in the same place everywhere, and `/etc` is a symlink to
+    `/private/etc` there). It reports **1,444 passed, 8 failed, 4 skipped**, and the README now says so.
+    What remains before it could be a gate, cheapest first: declare `crypto_passwords` a skip there the way
+    Ubuntu does (its bcrypt gap is libxcrypt's absence, not a defect); read the three locale fixtures, which
+    are the same class of difference musl has; read `httpclient_basic`, `httpclient_binary` and
+    `net_dropped_socket_reclaimed`, which differ in stdout with empty stderr and have no diagnosis yet; and
+    answer `os_machine` from `sysctl` where there is no `/proc`. A **windowing backend is a separate and much
+    larger question** -- `ZIMAN_X11` is the only one in the tree, so the whole of `lib/ui` is absent on
+    macOS, and that is why the suite counts ~100 fewer fixtures there.*
     *Update 2026-10-08: a cheaper first step exists, and the C review named it -- **build with clang here**,
     which is not installed and so was the one gap that review could not close. A second front end is the
     cheapest way to find remaining UB in 34,000 lines, and it tests the same thing a macOS job does without
