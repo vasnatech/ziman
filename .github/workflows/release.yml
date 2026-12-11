@@ -1,4 +1,10 @@
-# One file you can download and run: ziman, statically linked, for x86-64 Linux.
+# One file you can download and run: ziman, statically linked, for Linux -- x86-64 and arm64.
+#
+# **arm64 is a matrix entry and not a port.** There is no architecture-specific code in src/ --
+# no __x86_64__, no inline assembly, no intrinsics -- the two places that mention alignment are
+# comments on code that aligns deliberately, and the vendored collector has known aarch64 since
+# long before this. So the second architecture is a second runner, and the suite running on it
+# is what turns that reasoning into a fact.
 #
 # **Why static, and why musl.** A dynamically linked build does not travel. Measured on
 # 2026-12-10: the Fedora binary wants `libcrypt.so.2`, which Debian and Ubuntu ship as
@@ -38,9 +44,17 @@ concurrency:
 
 jobs:
   static-linux:
-    name: ziman-x86_64-linux (static, musl)
-    runs-on: ubuntu-latest
+    name: ziman-${{ matrix.arch }}-linux (static, musl)
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
+    strategy:
+      fail-fast: false # one architecture failing should not hide the other's result
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v6
 
@@ -88,22 +102,25 @@ jobs:
               "$image" /ziman /hello.zm
           done
 
+      # The architecture is in every name: two matrix jobs upload into one release, and a shared
+      # `SHA256SUMS` would mean whichever finished second silently replaced the other's.
       - name: Name it after the tag, or the commit
         run: |
           version="${GITHUB_REF_NAME}"
           case "$GITHUB_REF" in refs/tags/*) ;; *) version="$(git rev-parse --short HEAD)" ;; esac
-          mv ziman "ziman-${version}-x86_64-linux"
-          sha256sum "ziman-${version}-x86_64-linux" > SHA256SUMS
-          cat SHA256SUMS
+          test "$(uname -m)" = "${{ matrix.arch }}" # the runner is the architecture it claims
+          mv ziman "ziman-${version}-${{ matrix.arch }}-linux"
+          sha256sum "ziman-${version}-${{ matrix.arch }}-linux" > "SHA256SUMS-${{ matrix.arch }}"
+          cat "SHA256SUMS-${{ matrix.arch }}"
 
       # Every build, so a push to main leaves something runnable behind and a musl break is
       # visible the day it lands rather than the day of a release.
       - uses: actions/upload-artifact@v4
         with:
-          name: ziman-x86_64-linux
+          name: ziman-${{ matrix.arch }}-linux
           path: |
-            ziman-*-x86_64-linux
-            SHA256SUMS
+            ziman-*-${{ matrix.arch }}-linux
+            SHA256SUMS-${{ matrix.arch }}
           retention-days: 14
 
       # `gh` rather than a third-party action: it is on the runner already and it is two commands.
@@ -128,12 +145,15 @@ jobs:
           # subject and the title already says it.
           notes=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | tail -n +2)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" ziman-*-x86_64-linux SHA256SUMS --clobber
+            gh release upload "$GITHUB_REF_NAME" ziman-*-${{ matrix.arch }}-linux \
+              "SHA256SUMS-${{ matrix.arch }}" --clobber
           elif [ -n "$notes" ]; then
             printf '%s\n' "$notes" > /tmp/release-notes.md
             gh release create "$GITHUB_REF_NAME" --notes-file /tmp/release-notes.md $prerelease \
-              --title "$GITHUB_REF_NAME" ziman-*-x86_64-linux SHA256SUMS
+              --title "$GITHUB_REF_NAME" ziman-*-${{ matrix.arch }}-linux \
+              "SHA256SUMS-${{ matrix.arch }}"
           else
             gh release create "$GITHUB_REF_NAME" --generate-notes $prerelease \
-              --title "$GITHUB_REF_NAME" ziman-*-x86_64-linux SHA256SUMS
+              --title "$GITHUB_REF_NAME" ziman-*-${{ matrix.arch }}-linux \
+              "SHA256SUMS-${{ matrix.arch }}"
           fi
