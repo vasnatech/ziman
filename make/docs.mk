@@ -200,4 +200,11 @@ agents-check: $(BIN)
 release-link-check:
 	@python3 tools/check_release_links.py
 
-docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check
+# The website has no build step and nothing regenerates it, so its sentences go stale when
+# something else changes -- four did on 2026-12-11 alone. This holds the two that are *derived*,
+# the architectures the release builds and the platforms the gate builds on, to the workflows
+# that declare them. Adding a platform is meant to fail until the page says so.
+site-claims-check:
+	@python3 tools/check_site_claims.py websites/ziman.dev/index.html
+
+docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check
