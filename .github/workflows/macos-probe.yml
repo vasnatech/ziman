@@ -72,5 +72,17 @@ jobs:
           grep -E "error:|Undefined symbols|ld: " /tmp/build.log | sort -u | head -40
           exit 1
 
-      - name: The language suite
-        run: ./tests/run_tests.sh
+      # The one fixture this platform cannot hold -- and not for the reason musl cannot hold it.
+      # There, `bcrypt_hash` is missing because the salt generator is libxcrypt's, while
+      # `bcrypt_verify` still works, which is why the download page can promise that a hash made
+      # elsewhere still checks. macOS has no *reentrant* `crypt` at all, so src/native_crypto.c
+      # guards out both halves and the fixture stops on its first line, `crypto.bcrypt_verify`,
+      # with the error that says exactly that.
+      #
+      # This skip costs the Argon2 coverage in the same file, which does work here (Homebrew's
+      # OpenSSL is 3.2+). Splitting the fixture into a bcrypt half and an Argon2 half would keep
+      # it -- and would let Ubuntu, which skips the whole thing for the opposite reason, keep its
+      # bcrypt coverage too. That is the better fix; this is the honest one-liner until someone
+      # does it.
+      - name: The language suite, minus what this platform cannot hold
+        run: SKIP="crypto_passwords" ./tests/run_tests.sh

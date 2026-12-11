@@ -185,11 +185,13 @@ got.
 It compiles on arm64 macOS (whatever `macos-latest` currently is) given Homebrew's `openssl@3` --
 the SDK ships LibreSSL headers Apple deprecated years ago -- and `coreutils`, because `timeout(1)`
 is GNU and the suite uses it as its deadlock guard. The last probe run reported **1,444 fixtures
-passing, 8 failing and 4 skipped**. The eight: `crypto_passwords`, which wants the bcrypt salt
-generator libxcrypt has and macOS has not, exactly as on musl above; `locale_case_mapping`,
-`locale_collation_and_numbers` and `locale_date_names`; `httpclient_basic`, `httpclient_binary` and
-`net_dropped_socket_reclaimed`; and `os_machine`, which reads `/proc/loadavg` on a system with no
-`/proc`. What keeps it from being support: there is no Mac binary on the releases page, the job that
+passing, 8 failing and 4 skipped**. The eight: `crypto_passwords`, and **not** for the reason the
+static binary above skips it -- there `bcrypt_verify` still works and only `bcrypt_hash` is
+missing, whereas macOS has no reentrant `crypt` at all, so both halves are absent and the fixture
+stops on its first line (it is a declared skip there now, for that reason);
+`locale_case_mapping`, `locale_collation_and_numbers` and `locale_date_names`;
+`httpclient_basic`, `httpclient_binary` and `net_dropped_socket_reclaimed`; and `os_machine`,
+which reads `/proc/loadavg` on a system with no `/proc`. What keeps it from being support: there is no Mac binary on the releases page, the job that
 compiles it ([`.github/workflows/macos-probe.yml`](.github/workflows/macos-probe.yml)) runs only
 when someone asks for it rather than on every push, so a failure there cannot turn `main` red, and
 `lib/ui` has no macOS backend at all -- `ZIMAN_X11` is the only windowing backend in the tree, so
