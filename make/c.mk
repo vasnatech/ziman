@@ -31,7 +31,7 @@ $(GC_LIB_TSAN): $(GC_SRC)
 	ar rcs $@ $(GC_DIR)/gc-tsan.o
 
 $(BIN): $(OBJ) $(GC_LIB)
-	$(CC) $(CFLAGS) -o $@ $(OBJ) $(GC_LIB) -lm -lsqlite3 -lssl -lcrypto -lcrypt -lz -pthread
+	$(CC) $(CFLAGS) -o $@ $(OBJ) $(GC_LIB) $(ZIMAN_LIBS)
 
 nogc: ziman-nogc
 
@@ -49,12 +49,12 @@ nogc: ziman-nogc
 gui: ziman-gui
 
 ziman-gui: $(SRC) $(HDR) $(CORELIB_HEADERS)
-	$(CC) $(CFLAGS) -DZIMAN_X11 -DZIMAN_ATSPI -DZIMAN_IBUS -DZIMAN_PORTAL $(GUI_CFLAGS) -o $@ $(SRC) $(GC_LIB) -lm -lsqlite3 -lssl -lcrypto -lcrypt -lz -pthread -lX11 -lXext $(GUI_LIBS)
+	$(CC) $(CFLAGS) -DZIMAN_X11 -DZIMAN_ATSPI -DZIMAN_IBUS -DZIMAN_PORTAL $(GUI_CFLAGS) -o $@ $(SRC) $(GC_LIB) $(ZIMAN_LIBS) -lX11 -lXext $(GUI_LIBS)
 
 $(OBJ): $(CORELIB_HEADERS)
 
 ziman-nogc: $(SRC) $(HDR) $(CORELIB_HEADERS)
-	$(CC) $(PLAIN_CFLAGS) -DZIMAN_VERSION='"$(ZIMAN_VERSION)-nogc"' -o $@ $(SRC) -lm -lsqlite3 -lssl -lcrypto -lcrypt -lz -pthread
+	$(CC) $(PLAIN_CFLAGS) -DZIMAN_VERSION='"$(ZIMAN_VERSION)-nogc"' -o $@ $(SRC) $(ZIMAN_LIBS)
 
 # lib/core/<name>.zm -> build/<name>_source.h, a
 # `#define <NAME>_SOURCE "..."` (module name uppercased). A #define, not
@@ -264,7 +264,7 @@ test-gc-pending: src/xalloc.c src/ast.c src/error.c src/stack.c src/bignum.c src
 # how F7's three hottest sites were found (the review had named two different ones). See
 # src/allocsites.c. Run as: ./ziman-allocprofile <program.zm> 2>&1 | sed -n '/allocations by site/,$p'
 ziman-allocprofile: $(SRC) $(HDR) $(CORELIB_HEADERS) $(GC_LIB)
-	$(CC) $(PLAIN_CFLAGS) -DZIMAN_VERSION='"$(ZIMAN_VERSION)-allocprofile"' $(GC_FLAGS) 	    -DZIMAN_ALLOC_PROFILE -o $@ $(SRC) $(GC_LIB) -lm -lsqlite3 -lssl -lcrypto -lcrypt -lz -pthread
+	$(CC) $(PLAIN_CFLAGS) -DZIMAN_VERSION='"$(ZIMAN_VERSION)-allocprofile"' $(GC_FLAGS) 	    -DZIMAN_ALLOC_PROFILE -o $@ $(SRC) $(GC_LIB) $(ZIMAN_LIBS)
 
 asan: $(SRC) $(CORELIB_HEADERS) $(GC_LIB)
 	$(call san_link,asan,,-fwrapv -fsanitize=address,libasan,,)
@@ -311,7 +311,7 @@ sanitizers: asan ubsan tsan
 # which ASan does not do and MSan is not here to do, plus the leak checker that found A26.
 ziman-vg: $(SRC) $(HDR) $(CORELIB_HEADERS)
 	$(CC) $(PLAIN_CFLAGS) -fno-omit-frame-pointer -DZIMAN_VERSION='"$(ZIMAN_VERSION)-vg"' \
-	    -o ziman-vg $(SRC) -lm -lsqlite3 -lssl -lcrypto -lcrypt -lz -pthread
+	    -o ziman-vg $(SRC) $(ZIMAN_LIBS)
 
 valgrind: ziman-vg test-gc-scan test-gc-lookup test-arena test-gc-object test-gc-interp-roots test-handles test-coverage test-regex
 	./tests/run_valgrind.sh ./ziman-vg

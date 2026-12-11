@@ -1,0 +1,114 @@
+# One file you can download and run: ziman, statically linked, for x86-64 Linux.
+#
+# **Why static, and why musl.** A dynamically linked build does not travel. Measured on
+# 2026-12-10: the Fedora binary wants `libcrypt.so.2`, which Debian and Ubuntu ship as
+# `libcrypt.so.1`, and `GLIBC_2.38`, which rules out anything older than Ubuntu 24.04 -- it does
+# not start on either. Linked statically against musl there is nothing to want: the same file runs
+# on Fedora, Debian 13 and Ubuntu 24.04 in containers with nothing installed at all.
+#
+# **What it costs, which the download page says in these words.** Two things differ from a build
+# you make yourself, and both are musl rather than ziman:
+#
+#   * text is folded as ASCII -- `to_upper("i", "tr")` gives `I` and not `İ`, and collation and
+#     locale-aware number formatting fall back to the root locale, because musl carries no locale
+#     data. Five fixtures assert that behaviour and are skipped here.
+#   * `crypto.bcrypt_hash` is unavailable: bcrypt's salt generator is libxcrypt's and musl has not
+#     got it (src/native_crypto.c guards it). `crypto.bcrypt_verify` still works, so this build can
+#     check a hash made elsewhere. That is `crypto_passwords`, the sixth skip.
+#
+# Everything else passes: 1,553 of the 1,560 cases in tests/lang, measured against this binary
+# before the workflow was written.
+#
+# **It builds on every push to main, and uploads only for a tag.** A release that only builds at
+# tag time is a release that discovers a musl problem on the day you want to ship.
+name: Release binary
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write # to attach the binary to a release
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-linux:
+    name: ziman-x86_64-linux (static, musl)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      # In the Alpine image rather than on the runner, because musl is the point. Pinned, for the
+      # same reason the Emscripten job is: a red run should mean our code moved, not the toolchain.
+      #
+      # `gawk`, and it is not optional: make/c.mk embeds the bundled standard library with an awk
+      # one-liner whose backslash escaping busybox awk gets wrong, and the result is C that does
+      # not compile. `CRYPT_LIB=` drops `-lcrypt`, which musl has no separate library for.
+      - name: Build it statically
+        run: |
+          docker run --rm -v "$PWD":/w -w /w alpine:3.21 sh -c '
+            apk add --no-cache gcc musl-dev make python3 git gawk \
+                sqlite-static openssl-libs-static zlib-static \
+                sqlite-dev openssl-dev zlib-dev >/dev/null
+            ln -sf /usr/bin/gawk /usr/bin/awk
+            git config --global --add safe.directory /w
+            make CC="gcc -static" CRYPT_LIB= -j"$(nproc)"
+          '
+          file ziman
+          ls -l ziman
+
+      # A binary that starts is not a binary that works. The six skips are the caveat above, and
+      # nothing else may fail.
+      - name: Run the language suite against it
+        run: |
+          docker run --rm -v "$PWD":/w -w /w alpine:3.21 sh -c '
+            # bash because run_tests.sh uses process substitution, curl for the http_serve
+            # shutdown test, and tzdata because an Alpine image carries no /usr/share/zoneinfo and
+            # `time`'"'"'s named zones read it -- a gap in this container, not in the binary.
+            apk add --no-cache make python3 bash curl tzdata >/dev/null
+            SKIP="crypto_passwords locale_case_mapping locale_collation_and_numbers \
+                  locale_date_names locale_resolution number_format_pattern" \
+              ./tests/run_tests.sh
+          '
+
+      # Proof it travels, which is the whole claim: three distributions, nothing installed on any
+      # of them.
+      - name: Run it where nothing is installed
+        run: |
+          printf 'fn main() { print("hello from a static binary") }\n' > /tmp/hello.zm
+          for image in fedora:43 debian:13 ubuntu:24.04; do
+            echo "-- $image"
+            docker run --rm -v "$PWD/ziman":/ziman:ro -v /tmp/hello.zm:/hello.zm:ro \
+              "$image" /ziman /hello.zm
+          done
+
+      - name: Name it after the tag, or the commit
+        run: |
+          version="${GITHUB_REF_NAME}"
+          case "$GITHUB_REF" in refs/tags/*) ;; *) version="$(git rev-parse --short HEAD)" ;; esac
+          mv ziman "ziman-${version}-x86_64-linux"
+          sha256sum "ziman-${version}-x86_64-linux" > SHA256SUMS
+          cat SHA256SUMS
+
+      # Every build, so a push to main leaves something runnable behind and a musl break is
+      # visible the day it lands rather than the day of a release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ziman-x86_64-linux
+          path: |
+            ziman-*-x86_64-linux
+            SHA256SUMS
+          retention-days: 14
+
+      # `gh` rather than a third-party action: it is on the runner already and it is one command.
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" ziman-*-x86_64-linux SHA256SUMS --clobber

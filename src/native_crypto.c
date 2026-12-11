@@ -162,9 +162,29 @@ static char *copy_cstring(Value v) {
     return out;
 }
 
+/* **bcrypt's salt generator is libxcrypt's, and musl has not got it.** musl provides `crypt` and
+ * `crypt_r` -- so `bcrypt_verify` below works anywhere -- but not `crypt_gensalt_rn`, and no musl
+ * distribution packages libxcrypt. `CRYPT_GENSALT_OUTPUT_SIZE` is defined by libxcrypt's crypt.h
+ * and by nothing else, which makes it the honest thing to detect.
+ *
+ * Optional rather than fatal, for the same reason Argon2 is above: a statically linked build for
+ * the release page is built against musl, and refusing to compile would cost every other function
+ * in this file to keep one. Hashing answers an Err that says so; verifying keeps working, so a
+ * build like this can still check a password hashed elsewhere. */
+#if defined(CRYPT_GENSALT_OUTPUT_SIZE)
+#define ZIMAN_HAVE_BCRYPT_GENSALT 1
+#endif
+
 /* bcrypt_native(password, cost): a `$2b$` hash with a fresh random salt, or an Err. */
 static Value native_bcrypt(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
+#ifndef ZIMAN_HAVE_BCRYPT_GENSALT
+    (void)args;
+    return string_result_err(
+        "bcrypt: this build of ziman cannot create a bcrypt hash -- it is linked against a C "
+        "library without libxcrypt's salt generator (musl, in the statically linked build). "
+        "crypto.bcrypt_verify still works; use crypto.argon2id_hash to hash");
+#else
     int64_t cost = args[1].as.i;
     if (cost < 4 || cost > 31) return string_result_err("bcrypt cost must be between 4 and 31");
     char *password = copy_cstring(args[0]);
@@ -186,6 +206,7 @@ static Value native_bcrypt(Value *args, int argc, int line, int col) {
     free(data);
     free(password);
     return out;
+#endif
 }
 
 /* bcrypt_verify(password, hash): whether `hash` (`$2a$`, `$2b$` or `$2y$`) is the bcrypt hash of `password`. */

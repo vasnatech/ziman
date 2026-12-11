@@ -99,7 +99,11 @@ void ziman_stack_slow(void) {
      * limit NULL it calls back into this function and re-raises, which is how this flag came to
      * exist. */
     t_reporting_overflow = 1;
-    size_t mb = (t_stack_size + 1048575) / 1048576;
+    /* To the nearest megabyte, not up. A thread given exactly 8 MiB has 8 MiB under glibc and
+     * 8 MiB plus a guard page under musl, and rounding up turned the second into "your 9 MB
+     * stack" -- a number nobody asked for, in the message that tells someone which number to
+     * raise. Measured: musl reported one more than glibc for every stack size the suite uses. */
+    size_t mb = (t_stack_size + 524288) / 1048576;
 #ifdef __EMSCRIPTEN__
     /* The usual advice is wrong here and worth not giving: a wasm build's stack is fixed at link
      * time by -sSTACK_SIZE (make/wasm.mk), and --stack-mb cannot change it, because the flag works

@@ -275,7 +275,15 @@ preflight: $(BIN)
 # gcc's own libasan_preinit.o ships with the compiler, so the shared objects are the only part
 # `dnf download libasan libubsan libtsan` has to supply, and no root is needed.
 SAN_CFLAGS := -std=c11 -O1 -g -Wall -Wextra -Wpedantic -fno-omit-frame-pointer -pthread -I$(BUILD)
-SAN_LIBS := -lm -lsqlite3 -lssl -lcrypto -lcrypt -lz -pthread
+# **The libraries every build links, named once.** `-lcrypt` is libxcrypt, which glibc systems
+# package separately and musl does not have at all -- it keeps `crypt_r` in libc. A build for a
+# musl target therefore passes `CRYPT_LIB=` and gets a link line that works, rather than needing
+# this list edited in six places. See .github/workflows/release.yml, which is the one build that
+# does it.
+CRYPT_LIB := -lcrypt
+ZIMAN_LIBS := -lm -lsqlite3 -lssl -lcrypto $(CRYPT_LIB) -lz -pthread
+
+SAN_LIBS := $(ZIMAN_LIBS)
 # Deliberately without -fwrapv, which the ordinary build carries: with it, signed overflow is
 # defined and UBSan's integer checks have nothing to say. This is the build that found A21.
 UBSAN_CHECKS := -fsanitize=undefined,signed-integer-overflow,float-divide-by-zero,float-cast-overflow,bounds-strict,pointer-overflow,unreachable
