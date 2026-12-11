@@ -1,4 +1,12 @@
+#ifdef __APPLE__
+/* macOS keeps the BSD extensions this file needs -- `getloadavg`, `struct kinfo_proc` and the
+ * `p_starttime` inside it -- behind _DARWIN_C_SOURCE, and asking for bare POSIX *hides* them.
+ * The other 44 files here ask for POSIX and get what they need; this one reaches for the machine,
+ * and the machine is exactly where the platforms stop agreeing. */
+#define _DARWIN_C_SOURCE 1
+#else
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include "native_os.h"
 
 #ifdef ZIMAN_GC
@@ -11,9 +19,17 @@
 #include <errno.h>
 #include <signal.h>
 #include <unistd.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef __APPLE__
+#include <libproc.h>    /* proc_pidinfo: resident bytes and threads, where Linux reads /proc/self/status */
+#include <mach/mach.h>  /* host_statistics: CPU ticks and free pages, for /proc/stat and /proc/meminfo */
+#include <sys/sysctl.h> /* hw.memsize, kern.boottime, KERN_PROC_PID */
+#include <sys/time.h>   /* struct timeval, which both of those boot/start instants arrive in */
+#endif
 
 #include "interpreter.h"
 #include "native.h"
@@ -196,8 +212,11 @@ static Value native_os_shutdown_requested(Value *args, int argc, int line, int c
 
 
 /* ---------------------------------------------------------------------
- * The machine and the process: CPUs, memory, disks, load, uptime. Linux reads /proc; where a
- * file is missing the function answers Err("not supported here: ..."), never a made-up number.
+ * The machine and the process: CPUs, memory, disks, load, uptime. Linux reads /proc. macOS has no
+ * /proc at all, so each reader has a second door below -- `sysctl` for the machine's fixed facts,
+ * Mach for its live counters, `libproc` for this process -- and the two paths answer the same
+ * question rather than approximately the same one. Where neither can answer, the function returns
+ * Err("not supported here: ..."), never a made-up number.
  * --------------------------------------------------------------------- */
 
 static Value os_ok_int(int64_t n) {
@@ -216,6 +235,7 @@ static Value os_err_float(const char *message) {
     return value_result(type_ref(type_result(type_scalar(TY_FLOAT), type_scalar(TY_STRING))), result_obj_new(0, value_string(ziman_xstrdup(message))));
 }
 
+#ifndef __APPLE__
 /* The whole of a small /proc file into `buf` (NUL-terminated); 0 when it cannot be read. */
 static int os_read_small(const char *path, char *buf, size_t size) {
     FILE *f = fopen(path, "r");
@@ -234,6 +254,85 @@ static int64_t os_proc_value(const char *text, const char *key, int64_t scale) {
     while (*at == ' ' || *at == '\t') at++;
     return (int64_t)strtoll(at, NULL, 10) * scale;
 }
+#endif /* !__APPLE__ */
+
+#ifdef __APPLE__
+/* The macOS doors. Each answers 1 on success and 0 on failure; every caller turns a 0 into the
+ * same Err("not supported here: ...") the /proc path produces, so a platform that cannot say is
+ * distinguishable from one that says zero. */
+
+/* A `sysctl` name holding one uint64_t (`hw.memsize`). */
+static int os_sysctl_u64(const char *name, uint64_t *out) {
+    uint64_t v = 0;
+    size_t len = sizeof v;
+    if (sysctlbyname(name, &v, &len, NULL, 0) != 0 || len != sizeof v) return 0;
+    *out = v;
+    return 1;
+}
+
+/* This process's resident bytes and live thread count, both out of one call. */
+static int os_mac_task_info(struct proc_taskinfo *out) {
+    int n = proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, out, (int)sizeof *out);
+    return n == (int)sizeof *out;
+}
+
+/* What the machine could hand out without swapping: free plus inactive. Inactive pages are
+ * reclaimable and `vm_stat` counts them the same way, which makes this the analogue of Linux's
+ * MemAvailable rather than of MemFree -- free alone understates it by gigabytes on a machine that
+ * has been up a while, and os_machine asserts total > available > 0. */
+static int os_mac_memory_available(uint64_t *out) {
+    mach_port_t host = mach_host_self();
+    vm_statistics64_data_t vm;
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    kern_return_t rc = host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&vm, &count);
+    mach_port_deallocate(mach_task_self(), host);
+    if (rc != KERN_SUCCESS) return 0;
+    *out = ((uint64_t)vm.free_count + (uint64_t)vm.inactive_count) * (uint64_t)getpagesize();
+    return 1;
+}
+
+/* Busy and total CPU ticks since boot over every CPU -- what /proc/stat's `cpu` line gives.
+ * `mach_host_self` hands out a send right per call and `cpu_usage(ms)` samples twice, so the port
+ * is deallocated rather than leaked once per sample forever. */
+static int os_mac_cpu_ticks(long long *busy, long long *total) {
+    mach_port_t host = mach_host_self();
+    host_cpu_load_info_data_t info;
+    mach_msg_type_number_t count = HOST_CPU_LOAD_INFO_COUNT;
+    kern_return_t rc = host_statistics(host, HOST_CPU_LOAD_INFO, (host_info_t)&info, &count);
+    mach_port_deallocate(mach_task_self(), host);
+    if (rc != KERN_SUCCESS) return 0;
+    *busy = (long long)info.cpu_ticks[CPU_STATE_USER] + (long long)info.cpu_ticks[CPU_STATE_SYSTEM] +
+            (long long)info.cpu_ticks[CPU_STATE_NICE];
+    *total = *busy + (long long)info.cpu_ticks[CPU_STATE_IDLE];
+    return 1;
+}
+
+/* Linux reads an elapsed figure (/proc/uptime) and a tick count (/proc/self/stat); macOS reports
+ * two wall-clock instants, so getting back to the same answer means subtracting from now. */
+static int os_mac_seconds_since(const struct timeval *tv, int64_t *out) {
+    time_t now = time(NULL);
+    if (now == (time_t)-1 || tv->tv_sec <= 0) return 0;
+    int64_t elapsed = (int64_t)now - (int64_t)tv->tv_sec;
+    *out = elapsed < 0 ? 0 : elapsed;
+    return 1;
+}
+
+static int os_mac_boottime(int64_t *out) {
+    struct timeval tv;
+    size_t len = sizeof tv;
+    if (sysctlbyname("kern.boottime", &tv, &len, NULL, 0) != 0) return 0;
+    return os_mac_seconds_since(&tv, out);
+}
+
+static int os_mac_process_uptime(int64_t *out) {
+    struct kinfo_proc kp;
+    size_t len = sizeof kp;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()};
+    memset(&kp, 0, sizeof kp);
+    if (sysctl(mib, 4, &kp, &len, NULL, 0) != 0 || len == 0) return 0;
+    return os_mac_seconds_since(&kp.kp_proc.p_starttime, out);
+}
+#endif /* __APPLE__ */
 
 /* os.cpu_count() -> int: the logical CPUs online (at least 1). */
 static Value native_os_cpu_count(Value *args, int argc, int line, int col) {
@@ -279,11 +378,22 @@ static Value native_os_os_arch(Value *args, int argc, int line, int col) {
 static Value native_os_load_average(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
     Type result_type = type_result(type_array(type_scalar(TY_FLOAT)), type_scalar(TY_STRING));
-    char buf[256];
     double a = 0, b = 0, c = 0;
+#ifdef __APPLE__
+    /* getloadavg(3) is the same three numbers /proc/loadavg's first three fields hold. */
+    double la[3] = {0, 0, 0};
+    if (getloadavg(la, 3) != 3) {
+        return value_result(type_ref(result_type), result_obj_new(0, value_string(ziman_xstrdup("not supported here: getloadavg failed"))));
+    }
+    a = la[0];
+    b = la[1];
+    c = la[2];
+#else
+    char buf[256];
     if (!os_read_small("/proc/loadavg", buf, sizeof buf) || sscanf(buf, "%lf %lf %lf", &a, &b, &c) != 3) {
         return value_result(type_ref(result_type), result_obj_new(0, value_string(ziman_xstrdup("not supported here: cannot read /proc/loadavg"))));
     }
+#endif
     Value *items = ziman_xmalloc(3 * sizeof(Value));
     items[0] = value_float(a);
     items[1] = value_float(b);
@@ -292,38 +402,64 @@ static Value native_os_load_average(Value *args, int argc, int line, int col) {
 }
 
 /* os.memory_total() / os.memory_available() -> Result<int, string>: the machine's memory, in bytes. */
+#ifndef __APPLE__
 static Value os_meminfo(const char *key) {
     char buf[8192];
     if (!os_read_small("/proc/meminfo", buf, sizeof buf)) return os_err_int("not supported here: cannot read /proc/meminfo");
     int64_t v = os_proc_value(buf, key, 1024);
     return v < 0 ? os_err_int("not supported here: no such line in /proc/meminfo") : os_ok_int(v);
 }
+#endif /* !__APPLE__ */
 
 static Value native_os_memory_total(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
+#ifdef __APPLE__
+    uint64_t v = 0;
+    if (!os_sysctl_u64("hw.memsize", &v)) return os_err_int("not supported here: sysctl hw.memsize failed");
+    return os_ok_int((int64_t)v);
+#else
     return os_meminfo("MemTotal:");
+#endif
 }
 
 static Value native_os_memory_available(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
+#ifdef __APPLE__
+    uint64_t v = 0;
+    if (!os_mac_memory_available(&v)) return os_err_int("not supported here: host_statistics64 failed");
+    return os_ok_int((int64_t)v);
+#else
     return os_meminfo("MemAvailable:");
+#endif
 }
 
 /* os.process_memory() -> Result<int, string>: this process's resident memory, in bytes. */
 static Value native_os_process_memory(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
+#ifdef __APPLE__
+    struct proc_taskinfo ti;
+    if (!os_mac_task_info(&ti)) return os_err_int("not supported here: proc_pidinfo failed");
+    return os_ok_int((int64_t)ti.pti_resident_size);
+#else
     char buf[8192];
     if (!os_read_small("/proc/self/status", buf, sizeof buf)) return os_err_int("not supported here: cannot read /proc/self/status");
     int64_t v = os_proc_value(buf, "VmRSS:", 1024);
     return v < 0 ? os_err_int("not supported here: no VmRSS in /proc/self/status") : os_ok_int(v);
+#endif
 }
 
 /* os.thread_count() -> int: this process's threads (-1 where that cannot be read). */
 static Value native_os_thread_count(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
+#ifdef __APPLE__
+    struct proc_taskinfo ti;
+    if (!os_mac_task_info(&ti)) return value_int(-1);
+    return value_int((int64_t)ti.pti_threadnum);
+#else
     char buf[8192];
     if (!os_read_small("/proc/self/status", buf, sizeof buf)) return value_int(-1);
     return value_int(os_proc_value(buf, "Threads:", 1));
+#endif
 }
 
 /* os.disk_total / disk_free / disk_used(path) -> Result<int, string>: the filesystem `path` is on, in bytes. `free` is what an
@@ -361,17 +497,23 @@ static Value native_os_disk_used(Value *args, int argc, int line, int col) {
 static Value native_os_cpu_times_raw(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
     Type result_type = type_result(type_array(type_scalar(TY_INT)), type_scalar(TY_STRING));
+    long long busy = 0, total = 0;
+#ifdef __APPLE__
+    if (!os_mac_cpu_ticks(&busy, &total)) {
+        return value_result(type_ref(result_type), result_obj_new(0, value_string(ziman_xstrdup("not supported here: host_statistics failed"))));
+    }
+#else
     char buf[4096];
     long long v[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     if (!os_read_small("/proc/stat", buf, sizeof buf) ||
         sscanf(buf, "cpu %lld %lld %lld %lld %lld %lld %lld %lld", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) < 4) {
         return value_result(type_ref(result_type), result_obj_new(0, value_string(ziman_xstrdup("not supported here: cannot read /proc/stat"))));
     }
-    long long total = 0;
     for (int i = 0; i < 8; i++) total += v[i];
-    long long idle = v[3] + v[4]; /* idle and iowait */
+    busy = total - (v[3] + v[4]); /* idle and iowait */
+#endif
     Value *items = ziman_xmalloc(2 * sizeof(Value));
-    items[0] = value_int((int64_t)(total - idle));
+    items[0] = value_int((int64_t)busy);
     items[1] = value_int((int64_t)total);
     return value_result(type_ref(result_type), result_obj_new(1, value_array(type_ref(type_array(type_scalar(TY_INT))), array_obj_new(items, 2))));
 }
@@ -387,15 +529,26 @@ static Value native_os_process_cpu_seconds(Value *args, int argc, int line, int 
 /* os.uptime_seconds() -> Result<int, string>: how long the machine has been up. */
 static Value native_os_uptime_seconds(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
+#ifdef __APPLE__
+    int64_t up_s = 0;
+    if (!os_mac_boottime(&up_s)) return os_err_int("not supported here: sysctl kern.boottime failed");
+    return os_ok_int(up_s);
+#else
     char buf[256];
     double up = 0;
     if (!os_read_small("/proc/uptime", buf, sizeof buf) || sscanf(buf, "%lf", &up) != 1) return os_err_int("not supported here: cannot read /proc/uptime");
     return os_ok_int((int64_t)up);
+#endif
 }
 
 /* os.process_uptime_seconds() -> Result<int, string>: how long this process has been running (start time from /proc/self/stat). */
 static Value native_os_process_uptime_seconds(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
+#ifdef __APPLE__
+    int64_t running_s = 0;
+    if (!os_mac_process_uptime(&running_s)) return os_err_int("not supported here: sysctl KERN_PROC_PID failed");
+    return os_ok_int(running_s);
+#else
     char buf[4096], up_buf[256];
     double up = 0;
     if (!os_read_small("/proc/uptime", up_buf, sizeof up_buf) || sscanf(up_buf, "%lf", &up) != 1 ||
@@ -414,6 +567,7 @@ static Value native_os_process_uptime_seconds(Value *args, int argc, int line, i
     if (hz < 1) hz = 100;
     double running = up - (double)start_ticks / (double)hz;
     return os_ok_int(running < 0 ? 0 : (int64_t)running);
+#endif
 }
 
 void native_os_register(void) {

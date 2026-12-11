@@ -5,9 +5,15 @@ the working directory, ending or shutting down the program, and what can be aske
 it runs on (CPUs, memory, disks, load, uptime).
 
 Reading the working directory and the machine figures can fail, so they return a `Result`; the
-rest are plain values or actions. The machine figures come from `/proc` and `statvfs` (Linux;
-on another system a figure that cannot be read is an `Err("not supported here: ...")`, never a
-made-up number). Sizes are in bytes.
+rest are plain values or actions. The machine figures come from `/proc` and `statvfs` on Linux,
+and from `sysctl`, Mach and `libproc` on macOS, which has no `/proc` -- the same question asked
+through whichever door the system opens. On a system with neither, a figure that cannot be read
+is an `Err("not supported here: ...")`, never a made-up number. Sizes are in bytes.
+
+Two figures are not quite the same number on the two systems, and both are the system's own
+definition rather than an approximation chosen here: `memory_available` is MemAvailable on Linux
+and free-plus-inactive pages on macOS (both mean "could be handed out without swapping"), and
+`load_average` comes from `/proc/loadavg` and `getloadavg(3)` respectively.
 
 `use os` -- or `use os.Name` to bring one item in bare.
 
@@ -115,7 +121,8 @@ pub native fn open_descriptors() -> int
 ```
 
 How many file descriptors the process has open (counted from /proc/self/fd), or -1 where that
-cannot be counted. For diagnostics and tests.
+cannot be counted -- which includes macOS, where this one reader has no second door yet.
+For diagnostics and tests.
 
 ### `exit`
 
