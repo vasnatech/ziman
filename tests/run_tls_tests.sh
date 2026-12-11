@@ -29,7 +29,7 @@ mk a "DNS:localhost,IP:127.0.0.1"
 mk b "DNS:other.example.test"
 
 pids=()
-cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; rm -rf "$CERTS"; }
+cleanup() { for p in ${pids[@]+"${pids[@]}"}; do kill "$p" 2>/dev/null; done; rm -rf "$CERTS"; }
 trap cleanup EXIT
 
 openssl s_server -accept 55443 -cert "$CERTS/a.pem" -key "$CERTS/a.key" -www >/dev/null 2>&1 & pids+=($!)

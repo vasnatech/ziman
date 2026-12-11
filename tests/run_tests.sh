@@ -121,9 +121,9 @@ check_fixture() {
     local prog_args=()
     if [ -f "tests/lang/$name.progargs" ]; then
         read -r -a prog_args < "tests/lang/$name.progargs"
-        prog_args=(-- "${prog_args[@]}")
+        prog_args=(-- ${prog_args[@]+"${prog_args[@]}"})
     fi
-    stdout=$(env "${env_args[@]}" timeout "$fixture_timeout" "$BIN" "${cli_args[@]+"${cli_args[@]}"}" "$entry" "${prog_args[@]+"${prog_args[@]}"}" <"$stdin_file" 2>/tmp/ziman_test_stderr.$$)
+    stdout=$(env ${env_args[@]+"${env_args[@]}"} timeout "$fixture_timeout" "$BIN" "${cli_args[@]+"${cli_args[@]}"}" "$entry" "${prog_args[@]+"${prog_args[@]}"}" <"$stdin_file" 2>/tmp/ziman_test_stderr.$$)
     status=$?
     stderr=$(cat /tmp/ziman_test_stderr.$$)
     rm -f /tmp/ziman_test_stderr.$$

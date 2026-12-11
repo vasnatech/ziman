@@ -39,7 +39,7 @@ check() {
     local log="/tmp/ziman_vg_$name.log"
     local leakargs=(--leak-check=no)
     [ "$leaks" = "leaks" ] && leakargs=(--leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite)
-    valgrind "${leakargs[@]}" \
+    valgrind ${leakargs[@]+"${leakargs[@]}"} \
              --suppressions="$SUPP" --log-file="$log" "$@" >/dev/null 2>&1
     local summary
     summary=$(grep -oE 'ERROR SUMMARY: [0-9]+ errors' "$log" | tail -1 | grep -oE '[0-9]+' | head -1)
@@ -56,7 +56,7 @@ check() {
 for name in error_stack_trace error_stack_trace_recursive stack_depth_trace_bounded; do
     args=()
     [ -f "tests/lang/$name.args" ] && read -r -a args < "tests/lang/$name.args"
-    check "$name" noleaks "$BIN" "${args[@]}" "tests/lang/$name.zm"
+    check "$name" noleaks "$BIN" ${args[@]+"${args[@]}"} "tests/lang/$name.zm"
 done
 
 # Leak-checked, because every one of them is clean and their subjects have explicit lifetimes --
