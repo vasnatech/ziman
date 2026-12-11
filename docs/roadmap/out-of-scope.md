@@ -85,9 +85,13 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
     `pthread_get_stackaddr_np` branch in `stack.c`, a `crypt_r` guard, an `xlocale.h` guard), two harness
     fixes (`timeout(1)` is GNU; the suite now finds `gtimeout` or says it has no deadlock guard) and two
     fixture-portability fixes (`/bin/false` is not in the same place everywhere, and `/etc` is a symlink to
-    `/private/etc` there). It reports **1,444 passed, 8 failed, 4 skipped**, and the README now says so.
-    What remains before it could be a gate, cheapest first: declare `crypto_passwords` a skip there the way
-    Ubuntu does (its bcrypt gap is libxcrypt's absence, not a defect); read the three locale fixtures, which
+    `/private/etc` there). It reports **1,444 passed, 7 failed, 5 skipped**, and the README now says so.
+    `crypto_passwords` is now a declared skip there -- and its gap is NOT the one musl has, which is what
+    reading the log rather than assuming established: macOS has no reentrant `crypt`, so `bcrypt_verify` is
+    absent too and the fixture dies on its first line. Skipping it costs the Argon2 coverage in the same
+    file, which works there; splitting the fixture in two would keep it and give Ubuntu back its bcrypt
+    coverage, which it loses for the mirror-image reason. That is the better fix and is not done.
+    What remains before it could be a gate, cheapest first: read the three locale fixtures, which
     are the same class of difference musl has; read `httpclient_basic`, `httpclient_binary` and
     `net_dropped_socket_reclaimed`, which differ in stdout with empty stderr and have no diagnosis yet; and
     answer `os_machine` from `sysctl` where there is no `/proc`. A **windowing backend is a separate and much
