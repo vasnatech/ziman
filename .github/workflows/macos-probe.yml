@@ -30,7 +30,7 @@ permissions:
 jobs:
   does-it-build:
     name: does it build on macOS
-    runs-on: macos-14 # arm64, which is every Mac sold since 2020
+    runs-on: macos-latest # whatever GitHub currently points that at; arm64 today
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
