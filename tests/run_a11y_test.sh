@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # F275's gate: is the accessibility tree readable by something that is not ziman?
 #
 # **The publishing side cannot check this.** A test inside the program could only confirm that

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # F274's gate: does a real input method reach `edit`'s pre-edit model?
 #
 # **The model's own tests cannot check this.** `tests/stdlib/ibus_test.zm` covers the decoder, which

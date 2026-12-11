@@ -12,7 +12,16 @@
 # fixtures are true and a second, cheaper job watches the thing that actually broke: whether this
 # still compiles somewhere else.
 #
-# **And why a third job that only compiles, for a target nobody runs on.** wasm32 is the only
+# **And why Ubuntu, when Debian already builds.** Not redundancy: Ubuntu 24.04 LTS is the most
+# common Linux there is and it could not build ziman at all until 2026-12-10, for two reasons
+# neither Fedora nor Debian can show. Its OpenSSL is 3.0, which has no Argon2 KDF and so none of
+# the `OSSL_KDF_PARAM_ARGON2_*` names `native_crypto.c` used -- three undeclared identifiers, now
+# behind a feature check. And its ld links a position-independent executable by default, which the
+# vendored collector was not compiled for: "relocation R_X86_64_32S against symbol `GC_arrays'".
+# Debian 13 links the same archive without complaint, which is exactly why a second Debian-shaped
+# job would not have caught it.
+#
+# **And why a job that only compiles, for a target nobody runs on.** wasm32 is the only
 # 32-bit build in the repository, and a 32-bit target is the only place some mistakes are visible
 # at all: src/handles.c returned a 64-bit hash as `size_t` and shifted it by 57, which x86-64
 # compiles without a word and clang folds to a trap on wasm32 -- every `handleset_add` crashed in
@@ -113,3 +122,34 @@ jobs:
       # prerequisite and they are awk over lib/**/*.zm, with no compiler in it.
       - name: Build for wasm32
         run: make wasm
+
+  builds-on-the-common-one:
+    name: build only (Ubuntu 24.04 LTS)
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 30
+    steps:
+      # OpenSSL 3.0 here, against Fedora's 3.2+ and Debian 13's. That is the point of the job: the
+      # feature check in native_crypto.c has somewhere to be false, so `crypto.argon2id` answering
+      # "this build has no Argon2" stays a tested path rather than a claim.
+      - name: Install the toolchain
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq build-essential make python3 pkg-config git curl locales-all \
+              libsqlite3-dev libssl-dev libcrypt-dev zlib1g-dev
+
+      - uses: actions/checkout@v6
+
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build
+        run: make -j"$(nproc)"
+
+      # Not the whole suite: `graphics_image` and `graphics_pdf` pin zlib's exact deflate byte
+      # counts and cannot pass on another distribution (see above), and `crypto_passwords` asks for
+      # the Argon2 this OpenSSL has not got. Everything else does pass here -- measured at 1,369 of
+      # 1,374 on 2026-12-10 -- so what this runs is the part that is meant to be true everywhere.
+      - name: The language suite, minus what this platform cannot hold
+        run: SKIP="graphics_image graphics_pdf crypto_passwords" ./tests/run_tests.sh

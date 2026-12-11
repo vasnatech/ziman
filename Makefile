@@ -18,7 +18,13 @@ GC_FLAGS := -DZIMAN_GC -DGC_THREADS -include src/zgc.h -I$(GC_DIR)/include -D_GN
 
 # The options the collector itself is compiled with, named once because there is now more than one
 # build of it (see GC_LIB_TSAN).
-GC_BUILD_FLAGS := -O2 -DNDEBUG -I$(GC_DIR)/include -DGC_THREADS -DGC_BUILTIN_ATOMIC \
+# `-fPIC` because the interpreter is linked as a position-independent executable wherever the
+# toolchain defaults to one, and a static archive compiled without it cannot go into such a link:
+# Ubuntu 24.04's ld refuses with "relocation R_X86_64_32S against symbol `GC_arrays' can not be
+# used when making a PIE object". Fedora and Debian 13 happen to link it either way, which is why
+# this went unnoticed -- those are the only two the gate builds on. It costs nothing measurable
+# here and makes the collector linkable by any of them.
+GC_BUILD_FLAGS := -O2 -DNDEBUG -fPIC -I$(GC_DIR)/include -DGC_THREADS -DGC_BUILTIN_ATOMIC \
     -DTHREAD_LOCAL_ALLOC -DPARALLEL_MARK -DUSE_MMAP -DALL_INTERIOR_POINTERS -D_GNU_SOURCE
 
 # A second copy of the collector, instrumented, for `make tsan`'s `-gc` configuration.

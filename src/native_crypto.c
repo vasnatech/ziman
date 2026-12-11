@@ -209,10 +209,29 @@ static Value native_bcrypt_verify(Value *args, int argc, int line, int col) {
     return value_bool(ok);
 }
 
+/* **Argon2 arrived in OpenSSL 3.2**, and `core_names.h` did not define these parameter names
+ * before it. Without the guard this file does not compile at all against an older libcrypto --
+ * three undeclared identifiers -- which is why Ubuntu 24.04 LTS, whose OpenSSL is 3.0, could not
+ * build ziman by any route: not the interpreter, not the gate, not from a release tarball.
+ *
+ * So the feature is optional, the way `native_window.c`'s backend is: the declaration stands, the
+ * native registers, and it answers an `Err` that says what is missing and what to do instead. A
+ * program that never calls it is unaffected; one that does gets a sentence rather than a link
+ * error on someone else's machine. */
+#if defined(OSSL_KDF_PARAM_ARGON2_LANES) && defined(OSSL_KDF_PARAM_ARGON2_MEMCOST)
+#define ZIMAN_HAVE_ARGON2 1
+#endif
+
 /* argon2id_raw(password, salt, memory_kib, iterations, parallelism, length): the raw Argon2id output (RFC 9106). */
 static Value native_argon2id_raw(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     Type result_type = type_result(byte_array_type(), type_scalar(TY_STRING));
+#ifndef ZIMAN_HAVE_ARGON2
+    (void)args;
+    return value_result(type_ref(result_type), result_obj_new(0, value_string(ziman_xstrdup(
+        "argon2id: this build of ziman has no Argon2 -- its OpenSSL is older than 3.2, which is "
+        "where the KDF arrived. Use crypto.bcrypt, or build against OpenSSL 3.2 or later"))));
+#else
     int64_t memory = args[2].as.i, iterations = args[3].as.i, lanes = args[4].as.i, length = args[5].as.i;
     if (memory < 8 || memory > (1 << 22) || iterations < 1 || iterations > 1000 || lanes < 1 || lanes > 64 || length < 4 || length > 1024) {
         return value_result(type_ref(result_type), result_obj_new(0, value_string(ziman_xstrdup("argon2id: parameters out of range"))));
@@ -243,6 +262,7 @@ static Value native_argon2id_raw(Value *args, int argc, int line, int col) {
     free(salt);
     free(out);
     return v;
+#endif
 }
 
 /* ------------------------------------------------------------- authenticated encryption */
