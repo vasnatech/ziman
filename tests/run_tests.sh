@@ -110,6 +110,20 @@ check_fixture() {
     # to know which build it is in. For a fixture that is *meant* to be slow -- `meta_boundary`
     # runs the whole generator path under --gc-stress, which collects at every safe point -- where
     # raising $TIMEOUT for all 1,400 would weaken the deadlock guard for every one of them.
+    #
+    # **Size it from measurement, not from how long it takes on your machine.** `meta_boundary`
+    # asked for 30s, which held here and was within a whisker of not holding anywhere else.
+    # Measured 2026-12-11, from the CI logs' own timestamps:
+    #
+    #     this development machine   14.9s   2.0x the budget
+    #     Linux CI, three jobs       20.8s, 21.9s, 22.0s   ~1.4x
+    #     macOS CI, the run it passed 25.5s   1.18x
+    #     macOS CI, the next run     >30s -- exit 124, reported as "possible deadlock"
+    #
+    # So it had been one slow runner away from a red gate on every platform, and the first machine
+    # slower than this one to meet it called the suite's slowest fixture a deadlock. It is 60s now:
+    # >=2.3x every duration anyone has observed, and 6 minutes under a sanitizer build, which is
+    # still a useful guard against something that would otherwise hang forever.
     local fixture_timeout="$TIMEOUT"
     local timeout_file="tests/lang/$name.timeout"
     if [ -f "$timeout_file" ]; then
