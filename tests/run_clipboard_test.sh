@@ -181,7 +181,7 @@ if command -v xclip >/dev/null; then
     got="$("$BIN" tests/integration/window/clip_get.zm 2>&1 | sed -n 's/^got \[\(.*\)\]$/\1/p')"
     check clipboard_ziman_can_read_what_another_application_wrote "$theirs" "$got"
     for p in $(pgrep -x xclip 2>/dev/null); do
-        printf '%s\n' "$xclip_before" | grep -qx "$p" || kill "$p" 2>/dev/null
+        grep -qx "$p" <<< "$xclip_before" || kill "$p" 2>/dev/null
     done
 else
     echo "SKIP clipboard_ziman_can_read_what_another_application_wrote (no xclip)"

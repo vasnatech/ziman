@@ -68,7 +68,7 @@ fi
 echo "PASS a11y_on_the_bus"
 
 check() {
-    if printf '%s\n' "$seen" | grep -qF -- "$1"; then
+    if grep -qF -- "$1" <<< "$seen"; then
         echo "PASS a11y_$2"
     else
         echo "FAIL a11y_$2 (no line '$1' in: $(printf '%s' "$seen" | tr '\n' '|'))"
@@ -120,7 +120,7 @@ check 'b" (3 chars) [multi line]' multiline_is_published
 # a control is, the text to tell you what it holds. A tree that published only the first would
 # announce "URL, entry" and stop. These two lines are the pair that catches it -- a node whose
 # `AtkText` answered nothing would keep its name and lose its contents.
-if printf '%s\n' "$seen" | grep -q 'combo box: "Environment" = "staging"'; then
+if grep -q 'combo box: "Environment" = "staging"' <<< "$seen"; then
     echo "PASS a11y_a_choice_announces_what_is_chosen"
 else
     echo "FAIL a11y_a_choice_announces_what_is_chosen (got: $(printf '%s' "$seen" | grep 'combo box' | tr '\n' '|'))"
@@ -128,7 +128,7 @@ else
 fi
 # The leaf's states, asserted as an absence because a prefix match cannot see one: `tree item:
 # "login"` matches whatever follows it.
-if printf '%s\n' "$seen" | grep -qE 'tree item: "login" \['; then
+if grep -qE 'tree item: "login" \[' <<< "$seen"; then
     echo "FAIL a11y_a_leaf_publishes_no_expansion_state ($(printf '%s' "$seen" | grep -F 'tree item: "login"' | tr '\n' '|'))"
     fail=1
 else
@@ -139,7 +139,7 @@ fi
 # fixture.** Everything else asks whether a fact arrived; this asks whether a secret did not. A
 # masked field that drew bullets and published its contents would pass every other line on this
 # page and read the password out loud to the first person using a screen reader.
-if printf '%s\n' "$seen" | grep -qF 'hunter2'; then
+if grep -qF 'hunter2' <<< "$seen"; then
     echo "FAIL a11y_a_password_never_reaches_the_bus ($(printf '%s' "$seen" | grep -F 'hunter2' | tr '\n' '|'))"
     fail=1
 else

@@ -14,16 +14,27 @@ BIN=${1:-./ziman}
 pass=0 fail=0
 # A failure says how big the text it searched was, and what the listing's last line is.
 #
-# **Because one failure here could not be explained and that is its own defect.** On 2026-11-19 a
-# full `make check-fast` reported `fn mutable_array_new` missing from `--api builtins` while the
-# adjacent `fn mutable_array_filled` was found in the same captured output. It passed standalone,
-# never reproduced in twenty-five serial runs, and the listing is byte-for-byte identical across
-# runs -- so it is not ordering, and it cannot be plain truncation either, since `new` is printed
-# *before* `filled`. With the size and the tail printed, the next occurrence distinguishes a short
-# capture from a complete listing that genuinely lacks the line, which is the one thing that could
-# not be told apart after the fact.
+# **This used to fail intermittently, and the cause was the test, not the compiler.** On
+# 2026-11-19 a full `make check-fast` reported `fn mutable_array_new` missing from `--api builtins`
+# while the adjacent `fn mutable_array_filled` was found in the same captured text; on 2026-12-11
+# it happened again with the two names the other way round. It never reproduced standalone.
+#
+# The check used to be `printf '%s' "$text" | grep -qF -- "$pattern"`, under `set -o pipefail`.
+# `grep -q` exits the moment it matches. bash's `printf` flushes in stdio-sized chunks, so 18 KB of
+# listing is about five writes -- and both names that ever failed are in the *first* chunk, at
+# lines 28 and 34 of 345. When the scheduler let grep run and exit before printf finished, the
+# remaining writes took SIGPIPE, printf exited 141, and `pipefail` made the pipeline's status 141
+# even though grep had succeeded. A pass reported as a failure, more likely under the load of a
+# full gate, and impossible to reproduce by running the one script on an idle machine.
+#
+# Demonstrated rather than reasoned: with a large text and an early match, 25 of 25 runs report
+# failure under `pipefail` and 0 of 25 without it.
+#
+# `has` therefore uses bash's own substring test. No pipe, no second process, no SIGPIPE, and the
+# same fixed-string semantics `grep -F` had. The size and tail stay in the message: they are what
+# identified this, by showing the capture was complete.
 has() { # has <name> <pattern> <text>
-    if printf '%s' "$3" | grep -qF -- "$2"; then pass=$((pass + 1)); echo "ok   $1"
+    if [[ "$3" == *"$2"* ]]; then pass=$((pass + 1)); echo "ok   $1"
     else
         fail=$((fail + 1))
         printf 'FAIL %s: no %s in the output (%s bytes, %s lines; last line: %s)\n' \

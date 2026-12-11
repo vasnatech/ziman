@@ -207,20 +207,20 @@ pass "the document is produced"
 info=$(pdfinfo "$WORK/doc.pdf" 2>&1)
 # Per-page sizes need -l; without it pdfinfo reports only the first page's.
 sizes=$(pdfinfo -l 2 "$WORK/doc.pdf" 2>&1)
-if echo "$info" | grep -q "^Pages: *2"; then pass "pdfinfo reads two pages"; else fail "pdfinfo reads two pages" "$info"; fi
-if echo "$info" | grep -q "Poppler check"; then pass "the title reaches the info dictionary"; else fail "the title reaches the info dictionary" "$info"; fi
+if grep -q "^Pages: *2" <<< "$info"; then pass "pdfinfo reads two pages"; else fail "pdfinfo reads two pages" "$info"; fi
+if grep -q "Poppler check" <<< "$info"; then pass "the title reaches the info dictionary"; else fail "the title reaches the info dictionary" "$info"; fi
 # Page 1 is 200x100 and page 2 is 300x150, so a per-page MediaBox is being written rather than one
 # size for the document.
-if echo "$sizes" | grep -qE "Page +1 size: *200 x 100"; then pass "page 1 is 200x100"; else fail "page 1 is 200x100" "$sizes"; fi
-if echo "$sizes" | grep -qE "Page +2 size: *300 x 150"; then pass "page 2 is 300x150"; else fail "page 2 is 300x150" "$sizes"; fi
+if grep -qE "Page +1 size: *200 x 100" <<< "$sizes"; then pass "page 1 is 200x100"; else fail "page 1 is 200x100" "$sizes"; fi
+if grep -qE "Page +2 size: *300 x 150" <<< "$sizes"; then pass "page 2 is 300x150"; else fail "page 2 is 300x150" "$sizes"; fi
 
 text=$(pdftotext "$WORK/doc.pdf" - 2>&1)
 # Extractable text at all is the point: it proves the run went out as text and not as paths.
-if echo "$text" | grep -q "first page text"; then pass "page 1 text extracts"; else fail "page 1 text extracts" "$text"; fi
-if echo "$text" | grep -q "second page"; then pass "page 2 text extracts"; else fail "page 2 text extracts" "$text"; fi
+if grep -q "first page text" <<< "$text"; then pass "page 1 text extracts"; else fail "page 1 text extracts" "$text"; fi
+if grep -q "second page" <<< "$text"; then pass "page 2 text extracts"; else fail "page 2 text extracts" "$text"; fi
 # The CP1252 block above Latin-1, which is where WinAnsi differs from ISO-8859-1.
-if echo "$text" | grep -q "em dash"; then pass "the em dash survives WinAnsi"; else fail "the em dash survives WinAnsi" "$text"; fi
-if echo "$text" | grep -q "quotes"; then pass "curly quotes survive WinAnsi"; else fail "curly quotes survive WinAnsi" "$text"; fi
+if grep -q "em dash" <<< "$text"; then pass "the em dash survives WinAnsi"; else fail "the em dash survives WinAnsi" "$text"; fi
+if grep -q "quotes" <<< "$text"; then pass "curly quotes survive WinAnsi"; else fail "curly quotes survive WinAnsi" "$text"; fi
 
 # ---- an embedded TrueType face, which is phase 3's whole point
 #
@@ -258,13 +258,13 @@ else
     pass "the embedded-font document is produced"
     fonts=$(pdffonts "$WORK/embed.pdf" 2>&1)
     # The three columns that matter: it is a CID font, Identity-H, and actually embedded.
-    if echo "$fonts" | grep -q "CID TrueType"; then pass "the face is a CID TrueType"; else fail "the face is a CID TrueType" "$fonts"; fi
-    if echo "$fonts" | grep -q "Identity-H"; then pass "the encoding is Identity-H"; else fail "the encoding is Identity-H" "$fonts"; fi
+    if grep -q "CID TrueType" <<< "$fonts"; then pass "the face is a CID TrueType"; else fail "the face is a CID TrueType" "$fonts"; fi
+    if grep -q "Identity-H" <<< "$fonts"; then pass "the encoding is Identity-H"; else fail "the encoding is Identity-H" "$fonts"; fi
     # The `emb` column sits immediately after the encoding, so match on that rather than counting
     # fields from the end -- a font name containing a space shifts every column.
-    if echo "$fonts" | grep -qE "Identity-H +yes"; then pass "the font file is embedded"; else fail "the font file is embedded" "$fonts"; fi
+    if grep -qE "Identity-H +yes" <<< "$fonts"; then pass "the font file is embedded"; else fail "the font file is embedded" "$fonts"; fi
     # `sub no` is the design's decision made visible: the whole face goes in, unsubsetted.
-    if echo "$fonts" | grep -qE "Identity-H +yes +no"; then pass "the face is not subsetted, as designed"; else fail "the face is not subsetted, as designed" "$fonts"; fi
+    if grep -qE "Identity-H +yes +no" <<< "$fonts"; then pass "the face is not subsetted, as designed"; else fail "the face is not subsetted, as designed" "$fonts"; fi
 
     # **The check that proves the whole chain.** Encoding, CIDToGIDMap and /ToUnicode all have to
     # agree for this to come back: Turkish ş and İ, an em dash, and Cyrillic.
