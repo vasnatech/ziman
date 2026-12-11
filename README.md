@@ -134,16 +134,18 @@ notes on all of it are in
 
 ## Getting it
 
-One statically linked binary for x86-64 Linux, on the
+One statically linked binary, for **x86-64 or arm64 Linux**, on the
 [releases page](https://github.com/vasnatech/ziman/releases). Nothing to install and no
 shared libraries to satisfy -- the same file runs on Fedora, Debian and Ubuntu in a
-container with nothing else in it.
+container with nothing else in it. Both architectures are built, run through the whole
+language suite, and checked on those three distributions before they are published.
 
 ```sh
-curl -LO https://github.com/vasnatech/ziman/releases/download/v0.1.0/ziman-v0.1.0-x86_64-linux
-chmod +x ziman-v0.1.0-x86_64-linux
+arch=$(uname -m)   # x86_64 or aarch64
+curl -LO "https://github.com/vasnatech/ziman/releases/download/v0.1.1/ziman-v0.1.1-$arch-linux"
+chmod +x "ziman-v0.1.1-$arch-linux"
 echo 'fn main() { print("hello, ziman") }' > hello.zm
-./ziman-v0.1.0-x86_64-linux hello.zm
+"./ziman-v0.1.1-$arch-linux" hello.zm
 ```
 
 Two things that build cannot do, and both are the C library it is linked against rather
