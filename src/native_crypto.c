@@ -6,7 +6,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <crypt.h>
+/* **bcrypt's home is not everywhere.** glibc and musl declare `crypt_r` in <crypt.h>; macOS has
+ * no such header, and its `crypt` has no reentrant form at all. Everything that needs it is
+ * behind ZIMAN_HAVE_CRYPT_R below, so a build without it loses two functions rather than failing
+ * to compile -- the same bargain Argon2 and bcrypt hashing already make. */
+#if defined(__has_include)
+#  if __has_include(<crypt.h>)
+#    include <crypt.h>
+#    define ZIMAN_HAVE_CRYPT_R 1
+#  endif
+#else
+#  include <crypt.h>
+#  define ZIMAN_HAVE_CRYPT_R 1
+#endif
 #include <openssl/bn.h>
 #include <openssl/core_names.h>
 #include <openssl/crypto.h>
@@ -171,7 +183,7 @@ static char *copy_cstring(Value v) {
  * the release page is built against musl, and refusing to compile would cost every other function
  * in this file to keep one. Hashing answers an Err that says so; verifying keeps working, so a
  * build like this can still check a password hashed elsewhere. */
-#if defined(CRYPT_GENSALT_OUTPUT_SIZE)
+#if defined(CRYPT_GENSALT_OUTPUT_SIZE) && defined(ZIMAN_HAVE_CRYPT_R)
 #define ZIMAN_HAVE_BCRYPT_GENSALT 1
 #endif
 
@@ -211,7 +223,18 @@ static Value native_bcrypt(Value *args, int argc, int line, int col) {
 
 /* bcrypt_verify(password, hash): whether `hash` (`$2a$`, `$2b$` or `$2y$`) is the bcrypt hash of `password`. */
 static Value native_bcrypt_verify(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
+    (void)argc;
+#ifndef ZIMAN_HAVE_CRYPT_R
+    /* **Raised, not answered `false`.** This returns a bool, so there is no Err to put the reason
+     * in -- and a quiet `false` would say "that is the wrong password" when the truth is "this
+     * build cannot tell". Those are not the same answer, and only one of them is safe to act on. */
+    (void)args;
+    ziman_error("runtime", line, col,
+                "crypto.bcrypt_verify: this build of ziman has no bcrypt -- it is linked against a "
+                "C library with no reentrant crypt (macOS). Hash and verify with "
+                "crypto.argon2id_hash and crypto.argon2id_verify instead");
+#else
+    (void)line; (void)col;
     size_t hn = (size_t)args[1].as.str.len;
     if (hn != 60) return value_bool(0);
     char *password = copy_cstring(args[0]);
@@ -228,6 +251,7 @@ static Value native_bcrypt_verify(Value *args, int argc, int line, int col) {
     free(password);
     free(hash);
     return value_bool(ok);
+#endif
 }
 
 /* **Argon2 arrived in OpenSSL 3.2**, and `core_names.h` did not define these parameter names

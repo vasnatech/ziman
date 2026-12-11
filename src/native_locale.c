@@ -7,6 +7,17 @@
 
 #include <langinfo.h>
 #include <wctype.h>
+/* **Where the `_l` functions are declared is not the same everywhere.** glibc puts
+ * `strcoll_l`, `nl_langinfo_l` and the `tow*_l` pair in the headers above; macOS declares them
+ * in <xlocale.h>, and without it clang takes each one as an implicit `int`-returning function --
+ * which then shows up as "incompatible integer to pointer conversion" at the call site, two
+ * errors for one cause. Asked by `__has_include` rather than by platform, because the question
+ * is whether the header exists. */
+#if defined(__has_include)
+#  if __has_include(<xlocale.h>)
+#    include <xlocale.h>
+#  endif
+#endif
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>

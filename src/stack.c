@@ -14,6 +14,9 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten/stack.h>
 #endif
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
 
 #include "error.h"
 
@@ -56,6 +59,14 @@ static void measure_this_thread(void) {
     low = (void *)emscripten_stack_get_end();
     size = (size_t)(emscripten_stack_get_base() - emscripten_stack_get_end());
     if (size == 0) return;
+#elif defined(__APPLE__)
+    /* **macOS has no `pthread_getattr_np`.** It answers the same two numbers through a different
+     * pair, and from the other end: `pthread_get_stackaddr_np` is the *high* address, where
+     * pthread_attr_getstack reports the low one. Subtracting the size is the whole conversion. */
+    size = pthread_get_stacksize_np(pthread_self());
+    void *high = pthread_get_stackaddr_np(pthread_self());
+    if (high == NULL || size == 0) return; /* cannot measure: no limit rather than a wrong one */
+    low = (char *)high - size;
 #else
     pthread_attr_t attr;
     if (pthread_getattr_np(pthread_self(), &attr) != 0) return; /* cannot measure: no limit rather than a wrong one */
