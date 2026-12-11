@@ -195,4 +195,9 @@ template-example-check:
 agents-check: $(BIN)
 	@python3 tools/check_agents_doc.py ./$(BIN)
 
-docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check
+# A download URL has to name a version, so it is the one thing in the tree that goes stale
+# because someone cut a tag rather than because someone edited a file.
+release-link-check:
+	@python3 tools/check_release_links.py
+
+docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check

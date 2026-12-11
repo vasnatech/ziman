@@ -132,7 +132,33 @@ collections `MutableArray<T>`, `MutableMap<K, V>`, `MutableSet<T>` and `MutableS
 notes on all of it are in
 [docs/FEATURE-NOTES.md](docs/FEATURE-NOTES.md).
 
-## Building and running
+## Getting it
+
+One statically linked binary for x86-64 Linux, on the
+[releases page](https://github.com/vasnatech/ziman/releases). Nothing to install and no
+shared libraries to satisfy -- the same file runs on Fedora, Debian and Ubuntu in a
+container with nothing else in it.
+
+```sh
+curl -LO https://github.com/vasnatech/ziman/releases/download/v0.1.0/ziman-v0.1.0-x86_64-linux
+chmod +x ziman-v0.1.0-x86_64-linux
+echo 'fn main() { print("hello, ziman") }' > hello.zm
+./ziman-v0.1.0-x86_64-linux hello.zm
+```
+
+Two things that build cannot do, and both are the C library it is linked against rather
+than the language. Text is folded as ASCII, because musl carries no locale data:
+`to_upper("i", "tr")` gives `I` and not `İ`, and collation and locale-aware number
+formatting fall back to the root locale. And `crypto.bcrypt_hash` is unavailable, because
+bcrypt's salt generator belongs to libxcrypt, which musl has not got --
+`crypto.bcrypt_verify` still works, so a hash made elsewhere can still be checked, and
+`crypto.argon2id_hash` is the better choice for new work. Build it yourself if either
+matters.
+
+Or try it without downloading anything: <https://ziman.dev/playground> runs this same
+compiler, built to WebAssembly, in the browser.
+
+## Building it yourself
 
 ```sh
 make

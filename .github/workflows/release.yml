@@ -121,8 +121,18 @@ jobs:
           # reading as one.
           prerelease=""
           case "$GITHUB_REF_NAME" in v0.*) prerelease="--prerelease" ;; esac
+          # The tag's own annotation is the release notes, when it has one. `--generate-notes`
+          # writes a link to the commit list and nothing else, which for v0.1.0 -- a first
+          # release, with no predecessor to diff against -- was the entire page someone landed
+          # on before deciding whether to download 27 MB. Line one is dropped because it is the
+          # subject and the title already says it.
+          notes=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | tail -n +2)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" ziman-*-x86_64-linux SHA256SUMS --clobber
+          elif [ -n "$notes" ]; then
+            printf '%s\n' "$notes" > /tmp/release-notes.md
+            gh release create "$GITHUB_REF_NAME" --notes-file /tmp/release-notes.md $prerelease \
+              --title "$GITHUB_REF_NAME" ziman-*-x86_64-linux SHA256SUMS
           else
             gh release create "$GITHUB_REF_NAME" --generate-notes $prerelease \
               --title "$GITHUB_REF_NAME" ziman-*-x86_64-linux SHA256SUMS
