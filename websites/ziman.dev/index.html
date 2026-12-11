@@ -516,10 +516,11 @@ explicitly)</b>
       <a class="btn btn--primary" href="https://github.com/vasnatech/ziman/releases">Download for Linux</a>
     </p>
     <p class="caption" style="margin-top:14px">
-      One statically linked file for x86-64 Linux. Nothing to install and nothing to satisfy
-      &mdash; the same binary runs on Fedora, Debian and Ubuntu in a container with nothing else
-      in it. Two things it cannot do, and both are the C library it is linked against rather than
-      the language:
+      One statically linked file, for x86-64 or arm64 Linux. Nothing to install and nothing to
+      satisfy &mdash; the same binary runs on Fedora, Debian and Ubuntu in a container with
+      nothing else in it, and both architectures are built, run through the whole language suite
+      and checked on those three distributions before they are published. Two things it cannot
+      do, and both are the C library it is linked against rather than the language:
     </p>
     <ul class="caption">
       <li><strong>Text is folded as ASCII.</strong> <code>to_upper("i", "tr")</code> gives
