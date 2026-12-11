@@ -1,0 +1,74 @@
+# Does ziman build on macOS? Nobody has ever tried.
+#
+# **A probe, not a gate.** It runs only when someone asks for it (`gh workflow run macos-probe`),
+# so a failure cannot turn main red for a platform the project has never claimed. If it comes back
+# green often enough to trust, it earns a place in gate.yml; until then it is a question, and the
+# answer is the point.
+#
+# **`make -k`, deliberately.** A probe that stops at the first error costs a round trip per
+# problem, and a round trip here is a CI run on someone else's hardware. Keep going, and report
+# everything in one go.
+#
+# What is already expected to be missing, from reading the source rather than from running this:
+#
+#   * `pthread_getattr_np` (src/stack.c) is glibc's. macOS has `pthread_get_stackaddr_np` and
+#     `pthread_get_stacksize_np`, which report the same two numbers the other way up.
+#   * `crypt_r` (src/native_crypto.c) is glibc's and musl's. macOS has `crypt` with no reentrant
+#     form, so bcrypt *verification* needs an answer there even though hashing is already optional
+#     behind libxcrypt's `CRYPT_GENSALT_OUTPUT_SIZE`.
+#
+# Both are the same shape as gaps already closed for wasm32 and musl, so the interesting part of
+# this run is what it finds that the reading did not.
+name: macOS probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  does-it-build:
+    name: does it build on macOS
+    runs-on: macos-14 # arm64, which is every Mac sold since 2020
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      # Homebrew's OpenSSL, because macOS ships LibreSSL headers it has deprecated for years and
+      # `crypto.argon2id_hash` needs 3.2 or later. sqlite and zlib are in the SDK.
+      - name: Install what the SDK does not have
+        run: |
+          brew install openssl@3 pkg-config
+          echo "OPENSSL_PREFIX=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+
+      - name: What this machine is
+        run: |
+          sw_vers; uname -m
+          cc --version | head -2
+          echo "openssl: $("$OPENSSL_PREFIX/bin/openssl" version)"
+
+      # `CRYPT_LIB=` because macOS has no separate libcrypt -- the same knob the musl build uses.
+      # `make -k` so every file is attempted and every error is reported.
+      - name: Build, reporting everything that fails
+        id: build
+        continue-on-error: true
+        run: |
+          make -k CRYPT_LIB= \
+            CC="cc -I$OPENSSL_PREFIX/include -L$OPENSSL_PREFIX/lib" \
+            -j"$(sysctl -n hw.ncpu)" 2>&1 | tee /tmp/build.log
+          test -x ./ziman
+
+      - name: What stopped it
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "## macOS build errors" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|Undefined symbols|ld: " /tmp/build.log | sort -u | head -40 \
+            >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|Undefined symbols|ld: " /tmp/build.log | sort -u | head -40
+          exit 1
+
+      - name: The language suite
+        run: ./tests/run_tests.sh
