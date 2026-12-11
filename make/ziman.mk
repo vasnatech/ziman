@@ -68,8 +68,8 @@ gallery: gui
 	ZIMAN_MODULE_PATH=gallery/ui/desktop ./ziman-gui gallery/ui/desktop/gallery.zm
 
 fmt-check: $(BIN)
-	./$(BIN) --fmt --check $$(find lib gallery docs/lib/examples docs/reviews/benchmark/reference tests/integration/pg tests/integration/mysql tests/integration/tls tests/integration/shutdown tests/bench -name '*.zm')
-	./$(BIN) --fmt --canonical --check $$(find lib gallery docs/lib/examples docs/reviews/benchmark/reference tests/integration/pg tests/integration/mysql tests/integration/tls tests/integration/shutdown tests/bench -name '*.zm')
+	./$(BIN) --fmt --check $$(find lib gallery docs/lib/examples docs/reviews/benchmark/reference tests/integration/pg tests/integration/mysql tests/integration/tls tests/integration/shutdown tests/integration/keepalive tests/bench -name '*.zm')
+	./$(BIN) --fmt --canonical --check $$(find lib gallery docs/lib/examples docs/reviews/benchmark/reference tests/integration/pg tests/integration/mysql tests/integration/tls tests/integration/shutdown tests/integration/keepalive tests/bench -name '*.zm')
 fmt-check-backend: $(BIN)
 	@if [ -d "$(BACKEND_DIR)/src" ]; then \
 	    ./$(BIN) --fmt --check $$(find $(BACKEND_DIR)/src -name '*.zm') && \

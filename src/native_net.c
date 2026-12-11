@@ -1280,9 +1280,20 @@ static Value native_net_start_tls_raw(Value *args, int argc, int line, int col) 
 /* ---- an idle-connection cache, for HTTP keep-alive ------------------------------------------
  * A few open sockets parked by key ("https://host:443") so the next request to the same place can
  * reuse one instead of connecting again. The cache holds them strongly (so they are not
- * collected while parked) and drops any that have been idle longer than IDLE_SECONDS. The peer may
- * still have closed a parked socket; the caller (httpclient) retries on a fresh connection when
- * that shows. */
+ * collected while parked) and drops any that have been idle longer than IDLE_SECONDS.
+ *
+ * **A parked socket is checked before it is handed out** (`idle_still_good`), because the peer may
+ * have closed it while it sat here. This used to be left to the caller, whose comment said it
+ * "retries on a fresh connection when that shows" -- and whether it shows at all is a race the
+ * caller cannot win: if the FIN has arrived, the write fails and httpclient's `Stage.Sending` lets
+ * any method be sent again, but if it has not, the write succeeds and the EOF turns up while
+ * reading the response, which is `Stage.Awaiting`, where a POST must stop rather than risk a
+ * duplicate. Same dead socket, two different outcomes, decided by which of two packets won.
+ *
+ * That is why `httpclient_basic` and `httpclient_binary` passed on Linux for months and failed on
+ * macOS: Linux usually has the FIN by then and macOS usually does not. Checking here removes the
+ * race instead of compensating for it, and needs no change to what the caller will retry -- so
+ * the rule that a POST is not repeated after it may have been acted upon stays exactly as it was. */
 enum { IDLE_MAX = 32, IDLE_SECONDS = 30 };
 typedef struct {
     char *key;
@@ -1291,6 +1302,33 @@ typedef struct {
 } IdleEntry;
 static IdleEntry g_idle[IDLE_MAX];
 static pthread_mutex_t g_idle_mu = PTHREAD_MUTEX_INITIALIZER;
+
+/* Whether a parked socket is still fit to write a request on.
+ *
+ * `poll` with a zero timeout asks whether anything is readable *right now*. On a keep-alive
+ * connection that was parked clean, the answer must be no: its response was fully consumed and the
+ * server is waiting to be asked something. So anything readable means it is unfit, and there are
+ * three ways for that to happen, none of them reusable:
+ *
+ *   * the peer sent a FIN -- the bug this exists for, a connection the server closed while parked;
+ *   * there are unread bytes on a connection nobody is reading, so the stream is already out of
+ *     step with the request about to be written on it;
+ *   * POLLHUP/POLLERR/POLLNVAL -- gone.
+ *
+ * Which means the decision needs no `recv` to distinguish them: readable at all is disqualifying.
+ * It cannot close the window completely -- the server may close between this check and the write,
+ * and that case still falls to the caller -- but it removes the case that actually happens, which
+ * is a socket closed long ago and parked ever since. */
+static int idle_still_good(int fd) {
+    struct pollfd p;
+    p.fd = fd;
+    p.events = POLLIN;
+    p.revents = 0;
+    int r;
+    do { r = poll(&p, 1, 0); } while (r < 0 && errno == EINTR);
+    if (r < 0) return 0;  /* cannot tell, so do not gamble */
+    return r == 0;        /* nothing readable: idle and in step */
+}
 
 static void idle_drop(IdleEntry *e) {
     if (e->h != NULL) {
@@ -1336,16 +1374,25 @@ static Value native_net_idle_take_raw(Value *args, int argc, int line, int col) 
     time_t now = time(NULL);
     int64_t found = -1;
     pthread_mutex_lock(&g_idle_mu);
-    int best = -1;
-    for (int i = 0; i < IDLE_MAX; i++) {
-        if (g_idle[i].h == NULL) continue;
-        if (now - g_idle[i].since > IDLE_SECONDS) { idle_drop(&g_idle[i]); continue; }
-        if (strcmp(g_idle[i].key, key) == 0 && (best < 0 || g_idle[i].since >= g_idle[best].since)) best = i;
-    }
-    if (best >= 0) {
+    /* Pick the newest match, check it, and if it has gone bad drop it and pick again -- a host
+     * that closed one parked connection has usually closed all of them. */
+    for (;;) {
+        int best = -1;
+        for (int i = 0; i < IDLE_MAX; i++) {
+            if (g_idle[i].h == NULL) continue;
+            if (now - g_idle[i].since > IDLE_SECONDS) { idle_drop(&g_idle[i]); continue; }
+            if (strcmp(g_idle[i].key, key) == 0 && (best < 0 || g_idle[i].since >= g_idle[best].since)) best = i;
+        }
+        if (best < 0) break;
+        int fd = __atomic_load_n(&g_idle[best].h->fd, __ATOMIC_ACQUIRE);
+        if (fd < 0 || !idle_still_good(fd)) {
+            idle_drop(&g_idle[best]);
+            continue;
+        }
         found = (int64_t)(intptr_t)g_idle[best].h;
         g_idle[best].h = NULL;
         g_idle[best].key = NULL;
+        break;
     }
     pthread_mutex_unlock(&g_idle_mu);
     return value_int(found);

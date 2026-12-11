@@ -308,6 +308,22 @@ while IFS= read -r line; do
     esac
 done < <(BIN="$BIN" tests/run_clipboard_test.sh 2>&1)
 
+# The keep-alive pool's half that only another implementation can check: a peer that sends a FIN
+# and then never closes, so a write from here still succeeds and only the read finds out. `net` has
+# no half-close, so the other end is python3 (skipped without it). `httpclient_basic` and
+# `httpclient_binary` already post on a parked connection their server has closed, and both passed
+# on Linux for months while failing on macOS -- because which of two packets won decided whether
+# the failure landed on a stage that may be retried. This one removes the race from the
+# measurement rather than running the same coin flip again.
+while IFS= read -r line; do
+    echo "$line"
+    case "$line" in
+        PASS*) pass=$((pass + 1)) ;;
+        FAIL*) fail=$((fail + 1)) ;;
+        SKIP*) skipped=$((skipped + 1)) ;;
+    esac
+done < <(BIN="$BIN" tests/run_keepalive_test.sh 2>&1)
+
 # F274's half that only a daemon and an engine can check: keys go to a real input method and what
 # comes back fits `edit`'s pre-edit model. The plumbing runs wherever ibus does; the composition
 # itself is opt-in, because switching the engine changes what the user's other windows do -- see

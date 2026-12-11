@@ -1,0 +1,25 @@
+// Three POSTs to one host, against a server that answers and then half-closes (see
+// tests/tools/halfclose_server.py). The second and third are the ones that matter: by then the
+// client has a parked keep-alive connection the server has finished with, and the question is
+// whether it notices before writing a POST on it.
+//
+// A POST is deliberate. The client will not re-send one that may already have been acted upon, so
+// a POST is the method on which a dead parked connection becomes a visible failure instead of a
+// silent extra round trip -- which is why these print "ok" only if the pool handed out a live
+// socket in the first place.
+use client
+use http.HttpMethod
+use os
+
+fn main() {
+    val port = unwrap(os.get_env("PORT"))
+    val url = format("http://127.0.0.1:{}/", port)
+    for i in 0..3 {
+        val r = client.request(method: HttpMethod.Post, url: url, body: to_bytes("plain text"))
+        if is_ok(r) {
+            printf("POST {} ok {}\n", i, unwrap(r).status)
+        } else {
+            printf("POST {} failed {}\n", i, error_message(unwrap_err(r)))
+        }
+    }
+}
