@@ -6,6 +6,22 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 BIN=${BIN:-./ziman}
+. tests/needs.sh
+
+# **All three tests here serve HTTP**, so all three want real sockets, and a build without them --
+# wasm32 leaves src/native_net.c out entirely -- cannot run any of them. A fixture says that in a
+# `<name>.needs` file; this script prints three test names and so has nowhere to put one, and said
+# so by failing three times on every wasm32 probe run with "still running 4s after the signal".
+#
+# Named one at a time rather than exiting quietly, because the suite counts the lines it is given:
+# a script that printed nothing would make three tests vanish from the totals instead of being
+# reported as skipped.
+if ! have sockets; then
+    echo "SKIP shutdown_TERM (needs sockets)"
+    echo "SKIP shutdown_INT (needs sockets)"
+    echo "SKIP http_serve (needs sockets)"
+    exit 0
+fi
 
 check_signal() {
     local sig="$1" out

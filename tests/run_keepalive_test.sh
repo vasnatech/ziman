@@ -22,6 +22,15 @@ cd "$(dirname "$0")/.."
 
 BIN=${BIN:-./ziman}
 name=keepalive_post_on_a_parked_connection
+. tests/needs.sh
+
+# Two things have to be here, and they fail differently. Without sockets this cannot run at all --
+# the client has nothing to connect with, which is what made it fail on every wasm32 probe run.
+# Without python3 it could run but has no peer that will half-close, which is the whole point.
+if ! have sockets; then
+    echo "SKIP $name (needs sockets)"
+    exit 0
+fi
 
 if ! command -v python3 >/dev/null 2>&1; then
     echo "SKIP $name (no python3 for the half-closing peer)"
