@@ -85,6 +85,15 @@ pub fn uuid_new() -> Uuid {
 // millisecond is one per 244 nanoseconds, and `clock.now_raw` has real nanosecond resolution
 // (consecutive reads differ by a few hundred), so two calls in a row land in different steps.
 //
+// **Which makes the ordering as good as the host's clock, and on one host it is not good.** Under
+// wasm32 the wall clock advances in whole milliseconds, so the fraction is the same for every UUID
+// made inside one and the 12 bits stop discriminating -- 3,000 generated there gave 1,482
+// consecutive pairs out of order, a hair under half, which is what random order inside a
+// millisecond looks like and almost exactly the 974-of-1,999 measured above with no fraction at
+// all. Nothing raises and nothing is undefined: the sort order is simply not available on a clock
+// that cannot see inside a millisecond. `tests/needs/needs_fine_clock.zm` is how the suite asks,
+// and `uuid_extended` is skipped where the answer is no.
+//
 // **Ordering follows the clock, and the clock is `CLOCK_REALTIME`.** A clock stepped backwards by
 // NTP or by hand produces UUIDs that sort before ones already made. That is inherent to v7 -- the
 // timestamp is wall-clock time by definition -- and the alternative, a monotonic counter, needs

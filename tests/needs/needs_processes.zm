@@ -1,0 +1,19 @@
+// Can this build start a child process?
+//
+// wasm32 cannot: `fork`/`posix_spawn` answer ENOSYS there, which arrives as
+// "cannot start '/bin/echo': Function not implemented". Not a raise and not undefined behaviour --
+// a plain Err, which is why the six `process` fixtures failed with a stdout mismatch and an empty
+// stderr and the probe log could not say why until somebody read the diff.
+//
+// `/bin/sh -c` rather than a named utility, because where the utilities live is exactly what this
+// suite has already been caught assuming: `/bin/false` is not on macOS and `/usr/bin/false` is not
+// on Alpine, so two fixtures asserted a path no single system has.
+use process
+use os
+
+fn main() {
+    val r = process.run(program: "/bin/sh", args: ["-c", "exit 0"])
+    if !is_ok(r) {
+        os.exit(1)
+    }
+}

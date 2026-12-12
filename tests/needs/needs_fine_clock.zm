@@ -1,0 +1,31 @@
+// Can the wall clock tell two events inside one millisecond apart?
+//
+// `uuid_new_v7` needs this and says so: a version 7 UUID carries 48 bits of milliseconds, and
+// lib/core/uuid.zm puts the FRACTION of the current millisecond into `rand_a`'s 12 bits for the
+// express purpose of ordering UUIDs made within the same millisecond -- without it, its own
+// comment records, they sort in random order. That fraction comes from `clock.now_raw`'s
+// nanosecond field, so on a host whose clock advances only in milliseconds the fraction is
+// constant and the ordering is gone.
+//
+// Which is what wasm32 does: `uuid_extended` generates 3,000 UUIDs and asks how many sort before
+// their predecessor. Zero here; 1,482 there -- a hair under half, exactly what random order inside
+// a millisecond looks like. Nothing raised and nothing was undefined; the guarantee simply is not
+// available on that clock.
+//
+// The test is the property itself: does the nanosecond field ever carry sub-millisecond detail?
+// A millisecond-resolution clock reports whole milliseconds, so `nanos % 1000000` is always zero.
+use clock
+use os
+
+fn main() {
+    var fine = false
+    for _ in 0..1000 {
+        val t = clock.now_raw()
+        if t[1] % 1000000 != 0 {
+            fine = true
+        }
+    }
+    if !fine {
+        os.exit(1)
+    }
+}
