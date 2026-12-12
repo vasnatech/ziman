@@ -18,13 +18,22 @@ use test
 
 val base: string = concat(fs.temp_dir(), "/ziman-icons-test")
 
-// The tree, written once. Two themes, `zchild` inheriting `zbase`, with the sizes arranged so that
-// every branch of `DirectoryMatchesSize` and `DirectorySizeDistance` is reachable.
+// The tree. Two themes, `zchild` inheriting `zbase`, with the sizes arranged so that every branch
+// of `DirectoryMatchesSize` and `DirectorySizeDistance` is reachable.
+//
+// **Written every run, and it used to be written once.** The guard was
+// `if fs.is_dir(root/zbase) { return root }` -- a directory existing taken as the whole tree
+// existing. It lives under `fs.temp_dir()`, and systemd-tmpfiles ages out FILES while leaving the
+// directories behind: on 2026-12-12 this tree was ten days old, had six files left of its two
+// dozen, and the guard dutifully reported it complete. Seven tests failed for a reason that was
+// nothing to do with icons, and `make check-fast` had passed that morning on the same commit.
+//
+// So the cache is gone rather than made cleverer. Checking for a file instead of a directory would
+// move the same bug one level down, and the whole tree is two dozen tiny files -- writing them is
+// cheaper than the `fs.is_dir` call that was meant to avoid it. **A test whose answer depends on
+// the age of /tmp is not a test.**
 fn tree() -> string {
     val root = concat(base, "/icons")
-    if fs.is_dir(concat(root, "/zbase")) {
-        return root
-    }
     // **The order of `Directories` is load-bearing and so are the two `@2` entries.** Both passes
     // of the lookup walk this list in order, so putting the scaled directories first is what makes
     // the difference between "a directory whose rule matches" and "the closest directory" visible
