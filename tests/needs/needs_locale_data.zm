@@ -1,5 +1,23 @@
 // Does the host carry locale data? `locale.of` answers root for a name it cannot provide, visibly
-// and on purpose, so the test is whether a real locale comes back as itself. musl carries none.
+// and on purpose, so the test is whether a real locale comes back as itself. musl carries none,
+// which is the case this was written for and the one it gets right.
+//
+// **It does NOT get wasm32 right, and that is recorded here rather than fixed, because two
+// attempts at fixing it were both wrong.** Emscripten resolves `tr_TR.UTF-8`, so this answers
+// "present" there, and then all five locale fixtures fail anyway: the name resolves and the data
+// behind it does not exist. A probe that tests a proxy for a capability reports on the proxy.
+//
+// The obvious replacement -- an accented mapping ASCII folding cannot reach, `to_upper("é", en)`
+// -- does not work either, and measuring said so before it shipped: on glibc `to_upper("é", root)`
+// is also `É`, because root is C.UTF-8 and glibc maps Latin-1 there. The fixture's own line about
+// "default is root, so ASCII only" is about the ONE-ARGUMENT `to_upper(s)`, which is a separate
+// ASCII-only native and not the locale path at all.
+//
+// So `locale_data` as one token is probably the wrong shape: the five locale fixtures fail on
+// three platforms for three different reasons -- no data at all (musl), a name without data
+// (wasm32), and data that disagrees with glibc's (macOS). Deciding that wants the wasm failures
+// read first, which has not been done. Until then wasm32 keeps those five in its failure list,
+// honestly, rather than skipping them for a reason that is not true.
 use locale
 use os
 
