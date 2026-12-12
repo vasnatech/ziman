@@ -1,28 +1,35 @@
-// Does the host carry locale data? `locale.of` answers root for a name it cannot provide, visibly
-// and on purpose, so the test is whether a real locale comes back as itself. musl carries none,
-// which is the case this was written for and the one it gets right.
+// Does the host have a real locale database -- one that knows the locales it has, refuses the ones
+// it does not, and has data behind the names?
 //
-// **It does NOT get wasm32 right, and that is recorded here rather than fixed, because two
-// attempts at fixing it were both wrong.** Emscripten resolves `tr_TR.UTF-8`, so this answers
-// "present" there, and then all five locale fixtures fail anyway: the name resolves and the data
-// behind it does not exist. A probe that tests a proxy for a capability reports on the proxy.
+// **Three checks, because this probe has been wrong twice and each wrong version passed one of
+// them.** They are not redundant: no two of the four platforms this is asked on fail the same one.
 //
-// The obvious replacement -- an accented mapping ASCII folding cannot reach, `to_upper("é", en)`
-// -- does not work either, and measuring said so before it shipped: on glibc `to_upper("é", root)`
-// is also `É`, because root is C.UTF-8 and glibc maps Latin-1 there. The fixture's own line about
-// "default is root, so ASCII only" is about the ONE-ARGUMENT `to_upper(s)`, which is a separate
-// ASCII-only native and not the locale path at all.
+//   1. *A real locale comes back as itself.* musl has no locale database at all, so everything
+//      falls back to root -- which is the case the first version of this probe tested, and the
+//      only case it got right.
+//   2. *A name that does not exist comes back as root.* Emscripten accepts ANY name and answers
+//      `klingon.UTF-8`, so check 1 passes there and told us nothing. That is why `locale_data` read
+//      "present" on wasm32 while all five locale fixtures failed.
+//   3. *The data behind the name is that locale's data.* Under wasm32 `nl_langinfo_l` answers
+//      English for every locale -- `locale_date_names` got "Friday, 23 October" for tr, de, ja and
+//      sv alike. A name can resolve over no data, which is the whole lesson here.
 //
-// So `locale_data` as one token is probably the wrong shape: the five locale fixtures fail on
-// three platforms for three different reasons -- no data at all (musl), a name without data
-// (wasm32), and data that disagrees with glibc's (macOS). Deciding that wants the wasm failures
-// read first, which has not been done. Until then wasm32 keeps those five in its failure list,
-// honestly, rather than skipping them for a reason that is not true.
+// October is the month the date fixtures use, and Turkish is the language whose answer differs
+// from English in every one of these -- "Ekim" and nothing like "October".
 use locale
 use os
 
 fn main() {
-    if locale.name_of(locale.of("tr")) == locale.name_of(locale.root()) {
-        os.exit(1)
+    val root_name = locale.name_of(locale.root())
+    val tr = locale.of("tr")
+
+    if locale.name_of(tr) == root_name {
+        os.exit(1) // 1: no locale database; everything is root
+    }
+    if locale.name_of(locale.of("klingon")) != root_name {
+        os.exit(1) // 2: names are accepted without being known
+    }
+    if locale.month_name(tr, 10, true) == locale.month_name(locale.root(), 10, true) {
+        os.exit(1) // 3: the name resolved, the data is the root locale's
     }
 }
