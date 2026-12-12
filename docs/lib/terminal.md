@@ -182,6 +182,22 @@ Whether standard input is a terminal. **Ask this first**: a TUI whose input is a
 refuse rather than render a frame into a file, and everything else in this module is undefined
 when it is false.
 
+### `raw_mode_available`
+
+```
+pub native fn raw_mode_available() -> bool
+```
+
+Whether this *build* can do raw mode at all, which is not the same as whether this *run* has a
+terminal -- `is_tty` answers that one. Both are false under a pipe, and only this one is false on
+a build whose C library has no `termios`: a compiler built for the browser has none, so a TUI
+there cannot work however good the terminal attached to it is.
+
+Written for the suite, which needs to tell "no terminal here" from "no raw mode in this build"
+in order to skip the two terminal tests on the second without hiding a regression on the first.
+Useful to a program for the same reason: a tool that would otherwise print "standard input is not
+a terminal" can say what is actually wrong.
+
 ## The window
 
 ### `size`

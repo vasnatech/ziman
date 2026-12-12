@@ -1,0 +1,19 @@
+// Does this build implement raw mode at all?
+//
+// Not "is there a terminal" -- every probe here runs with the suite's stdin, which is /dev/null,
+// so `is_tty` is false on every platform and answers nothing about the build. `raw_mode_available`
+// asks `tcgetattr` and reads the errno instead: ENOTTY means termios is there and this merely is
+// not a terminal, ENOSYS means the call does not exist. A compiler built for the browser has no
+// termios, and `terminal_keys` and `terminal_screen_sigterm` failed there with "raw mode was not
+// actually entered" on every wasm32 probe run.
+//
+// Measured here: stdin a pipe gives is_tty=false, raw_mode_available=true -- which is the whole
+// distinction, and the reason this question can be asked by a probe when raw mode itself cannot.
+use terminal
+use os
+
+fn main() {
+    if !terminal.raw_mode_available() {
+        os.exit(1)
+    }
+}

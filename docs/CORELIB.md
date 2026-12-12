@@ -7120,6 +7120,8 @@ pub struct Size {
 
 pub native fn is_tty() -> bool
 
+pub native fn raw_mode_available() -> bool
+
 pub fn size() -> Result<Size, string>
 
 pub fn with_raw<T>(body: fn() -> Result<T, string>) -> Result<T, string>

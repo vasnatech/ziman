@@ -152,6 +152,39 @@ static Value native_terminal_is_tty(Value *args, int argc, int line, int col) {
     return value_bool(isatty(STDIN_FILENO) == 1);
 }
 
+/* terminal.raw_mode_available() -> bool: whether this BUILD implements raw mode, as opposed to
+ * whether this RUN happens to have a terminal.
+ *
+ * **Two different questions, and `is_tty` only answers the second.** `set_raw` checks `isatty`
+ * first and refuses a pipe with "standard input is not a terminal", which is the same answer on
+ * every platform -- so nothing could tell a build whose termios works from one where it does not.
+ * That is why `terminal_keys` and `terminal_screen_sigterm` could not be skipped on a build
+ * without termios: there was no question to ask that the platforms answered differently.
+ *
+ * `tcgetattr` is asked and the errno read, because that is where the difference lives:
+ *
+ *   * it succeeds -- a terminal, and termios plainly works;
+ *   * ENOTTY -- termios is implemented and this is simply not a terminal, which is the ordinary
+ *     answer under the test runner, whose stdin is /dev/null;
+ *   * ENOSYS or ENOTSUP -- the call is not implemented. A wasm build has no termios at all.
+ *
+ * Any other errno is treated as available: an unexpected failure is not evidence of absence, and
+ * answering "unavailable" on one would silently skip tests that should have run. */
+static Value native_terminal_raw_mode_available(Value *args, int argc, int line, int col) {
+    (void)args; (void)argc; (void)line; (void)col;
+    struct termios probe;
+    errno = 0;
+    if (tcgetattr(STDIN_FILENO, &probe) == 0) {
+        return value_bool(1);
+    }
+#ifdef ENOTSUP
+    if (errno == ENOSYS || errno == ENOTSUP) return value_bool(0);
+#else
+    if (errno == ENOSYS) return value_bool(0);
+#endif
+    return value_bool(1);
+}
+
 /* terminal.size_raw() -> Result<[int], string>: `[rows, cols]`.
  *
  * An array rather than a struct because Ziman has no tuple type and a native cannot build a
@@ -329,6 +362,7 @@ static Value native_terminal_set_screen(Value *args, int argc, int line, int col
 
 void native_terminal_register(void) {
     native_register("terminal::is_tty", native_terminal_is_tty);
+    native_register("terminal::raw_mode_available", native_terminal_raw_mode_available);
     native_register("terminal::size_raw", native_terminal_size_raw);
     native_register("terminal::set_raw", native_terminal_set_raw);
     native_register("terminal::read_raw", native_terminal_read_raw);
