@@ -178,8 +178,10 @@ Every push builds it four ways and runs the fixture suite on two of them: `make 
 Fedora 43 container, the suite again on Ubuntu 24.04 LTS (the distribution with the oldest OpenSSL
 of the set), a compile on Debian 13, and a compile for wasm32 under Emscripten, which is the only
 32-bit and only clang-compiled build and so the only one that can see a whole class of mistake.
-Ubuntu skips exactly one fixture, `crypto_passwords`, which wants the Argon2 its OpenSSL has not
-got.
+Ubuntu skips exactly one fixture, `crypto_passwords_argon2`, which wants the Argon2 its OpenSSL
+has not got. The three password features each have their own fixture, so a platform missing one of
+them skips one of them: that file used to test all three together, and every platform but Fedora
+skipped the lot.
 
 **macOS is built and tested on every push, and is not shipped.** Those are different things, so
 both are worth saying. It compiles on arm64 macOS given Homebrew's `openssl@3` -- the SDK ships
@@ -187,9 +189,10 @@ LibreSSL headers Apple deprecated years ago -- and `coreutils`, because `timeout
 suite uses it as its deadlock guard. The gate's macOS job reports **1,449 fixtures passing, 0
 failing and 8 skipped**.
 
-Four of those skips are the platform. `crypto_passwords`, and **not** for the reason the static
-binary above skips it: there `bcrypt_verify` still works and only `bcrypt_hash` is missing, whereas
-macOS has no reentrant `crypt` at all, so both halves are absent. Then `locale_case_mapping`, where
+Four of those skips are the platform. Both bcrypt fixtures, and **not** for the reason the static
+binary above skips one of them: there `bcrypt_verify` still works and only `bcrypt_hash` is
+missing, whereas macOS has no reentrant `crypt` at all, so both are absent. Argon2 does work on
+macOS, and `crypto_passwords_argon2` runs there. Then `locale_case_mapping`, where
 Darwin's case tables lack glibc's Turkish tailoring, and `locale_collation_and_numbers` and
 `locale_date_names`, where macOS is *differently* correct -- it groups Arabic with the real
 separators and puts the period on an abbreviated German month. The other four skips are not the

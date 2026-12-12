@@ -150,11 +150,16 @@ jobs:
         run: make -j"$(nproc)"
 
       # One skip, and it is a real platform limitation rather than a brittle test:
-      # `crypto_passwords` asks for the Argon2 that OpenSSL 3.0 has not got. Everything else here
-      # passes unmodified -- the two graphics fixtures used to be skipped as well, until they were
-      # changed to assert what the encoder promises instead of what one zlib emits.
+      # `crypto_passwords_argon2` asks for the Argon2 that OpenSSL 3.0 has not got.
+      #
+      # **It used to be the whole of `crypto_passwords`**, which tested all three password features
+      # in one file -- so this job, missing one of them, skipped bcrypt too, and so did every other
+      # platform for its own different reason. Split into one fixture per feature guard, this job
+      # keeps `crypto_passwords_bcrypt_verify` and `crypto_passwords_bcrypt_hash`, which it can run
+      # perfectly well. Same shape as the two graphics fixtures, which were skipped here until they
+      # were changed to assert what the encoder promises instead of what one zlib emits.
       - name: The language suite, minus what this platform cannot hold
-        run: SKIP="crypto_passwords" ./tests/run_tests.sh
+        run: SKIP="crypto_passwords_argon2" ./tests/run_tests.sh
 
   # **macOS, which was a `workflow_dispatch` probe until 2026-12-11 and is now a gate.**
   #
@@ -218,12 +223,11 @@ jobs:
 
       # Four skips, and all four are the platform rather than a brittle test.
       #
-      #   * `crypto_passwords` -- and NOT for the reason Ubuntu above skips it. There it is the
-      #     Argon2 that OpenSSL 3.0 has not got; here macOS has no reentrant `crypt` at all, so
-      #     both halves of bcrypt are absent and the fixture stops on its first line. Skipping it
-      #     costs the Argon2 coverage in that file, which works here. Splitting the fixture in two
-      #     would keep it AND give Ubuntu back its bcrypt coverage, which it loses for the
-      #     mirror-image reason; that is the better fix and nobody has done it.
+      #   * both bcrypt fixtures, and NOT for the reason Ubuntu above skips its one. There it is
+      #     the Argon2 that OpenSSL 3.0 has not got; here macOS has no reentrant `crypt` at all, so
+      #     `bcrypt_verify` and `bcrypt_hash` are both absent. Argon2 works here (Homebrew's
+      #     OpenSSL is 3.2+), and `crypto_passwords_argon2` therefore runs -- which it could not
+      #     when all three features shared one file and any one of them missing skipped the lot.
       #   * the three locale fixtures, for two different reasons. `locale_case_mapping` is macOS
       #     being LESS capable: Latin accents work, so the locale resolves, but Darwin's case
       #     tables lack glibc's Turkish tailoring and `to_upper("i", "tr")` answers `I` where it
@@ -241,5 +245,6 @@ jobs:
       # folded as ASCII today, a locale it does not currently have.
       - name: The language suite, minus what this platform cannot hold
         run: |
-          SKIP="crypto_passwords locale_case_mapping locale_collation_and_numbers \
+          SKIP="crypto_passwords_bcrypt_verify crypto_passwords_bcrypt_hash \
+                locale_case_mapping locale_collation_and_numbers \
                 locale_date_names" ./tests/run_tests.sh

@@ -113,9 +113,13 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
     the reason this now runs on every push instead of when someone remembers to ask.*
 
     *The four platform skips and why they are skips rather than fixture fixes are documented in gate.yml.
-    The short version: `crypto_passwords` because macOS has no reentrant `crypt` (not musl's gap, which is
-    the salt generator), and the three locale fixtures because they assert one C library's bytes as if they
-    were the specification. **What would close the locale three is a feature, not a test change**: do the
+    The short version: both bcrypt fixtures because macOS has no reentrant `crypt` (not musl's gap, which
+    is only the salt generator), and the three locale fixtures because they assert one C library's bytes as
+    if they were the specification. **`crypto_passwords` was split into one fixture per feature guard on
+    2026-12-11** -- `_bcrypt_verify` (a reentrant `crypt`), `_bcrypt_hash` (libxcrypt's salt generator),
+    `_argon2` (OpenSSL 3.2) -- because testing all three together meant every platform but Fedora skipped
+    all three. Ubuntu 24.04 now keeps both bcrypt halves, the musl release build keeps verification and
+    Argon2, and macOS keeps Argon2. **What would close the locale three is a feature, not a test change**: do the
     tailoring on `lib/core/charset.zm`'s own tables instead of delegating to the host, which would also
     give the shipped musl binary -- where text is folded as ASCII today -- a locale it has never had.*
 

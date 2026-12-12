@@ -20,7 +20,9 @@
 #     data. Five fixtures assert that behaviour and are skipped here.
 #   * `crypto.bcrypt_hash` is unavailable: bcrypt's salt generator is libxcrypt's and musl has not
 #     got it (src/native_crypto.c guards it). `crypto.bcrypt_verify` still works, so this build can
-#     check a hash made elsewhere. That is `crypto_passwords`, the sixth skip.
+#     check a hash made elsewhere. That is `crypto_passwords_bcrypt_hash`, the sixth skip -- and
+#     ONLY that one: when all three password features shared one fixture this build skipped bcrypt
+#     verification and Argon2 as well, both of which it does perfectly well.
 #
 # Everything else passes: 1,553 of the 1,560 cases in tests/lang, measured against this binary
 # before the workflow was written.
@@ -86,7 +88,7 @@ jobs:
             # shutdown test, and tzdata because an Alpine image carries no /usr/share/zoneinfo and
             # `time`'"'"'s named zones read it -- a gap in this container, not in the binary.
             apk add --no-cache make python3 bash curl tzdata >/dev/null
-            SKIP="crypto_passwords locale_case_mapping locale_collation_and_numbers \
+            SKIP="crypto_passwords_bcrypt_hash locale_case_mapping locale_collation_and_numbers \
                   locale_date_names locale_resolution number_format_pattern" \
               ./tests/run_tests.sh
           '
