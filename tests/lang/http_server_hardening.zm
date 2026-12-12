@@ -183,11 +183,20 @@ fn main() {
     net.close(s)
 
     // A request that is slow but inside the limit works, and the connection's timeout is back to the full
-    // limit afterwards: the next request comes after an idle wait longer than what was left of the first (about 200 ms
-    // of the 500, once the third piece was being waited for).
+    // limit afterwards: the next request comes after an idle wait longer than what was left of the first.
+    //
+    // **The sleeps here are 150 + 50 against a limit of 500, and the margin is the point.** They
+    // were 300 + 50, which is 350 of 500 -- a 1.43x margin, and the macOS probe crossed it and got
+    // the 408 the server is right to send for a head that really did take too long. A test whose
+    // two outcomes are 150 ms apart is measuring the runner, not the server.
+    //
+    // The two slowloris cases above need no such widening, which is worth saying because it was
+    // not obvious: neither of them ever sends the head's final blank line, so their 408 comes from
+    // a head that never ends rather than from one that trickles too slowly. Shortening their
+    // trickle to well inside the limit changes nothing, which is how that was established.
     s = connect(port)
     put(s, "GET /health HTTP/1.1\r\n")
-    clock.sleep_millis(300)
+    clock.sleep_millis(150)
     put(s, "Host: a\r\n")
     clock.sleep_millis(50)
     put(s, "\r\n")

@@ -25,6 +25,7 @@
 #include <string.h>
 
 #ifdef __APPLE__
+#include <fcntl.h>      /* F_GETFD, to ask one descriptor at a time whether it is open */
 #include <libproc.h>    /* proc_pidinfo: resident bytes and threads, where Linux reads /proc/self/status */
 #include <mach/mach.h>  /* host_statistics: CPU ticks and free pages, for /proc/stat and /proc/meminfo */
 #include <sys/sysctl.h> /* hw.memsize, kern.boottime, KERN_PROC_PID */
@@ -131,12 +132,27 @@ static Value native_os_collector_enabled(Value *args, int argc, int line, int co
 static Value native_os_open_descriptors(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
 #ifdef __APPLE__
-    /* With no buffer, `proc_pidinfo` answers how many bytes the whole list would need; one entry
-     * per open descriptor. Nothing is allocated and nothing has to be freed, so unlike the
-     * `opendir` below this does not open a descriptor of its own to discount. */
-    int bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, NULL, 0);
-    if (bytes <= 0) return value_int(-1);
-    return value_int((int64_t)((size_t)bytes / sizeof(struct proc_fdinfo)));
+    /* Ask each descriptor number whether it is open. `F_GETFD` fails with EBADF for a number that
+     * is not, and succeeds for one that is, which makes this exact rather than approximate.
+     *
+     * **It replaces `proc_pidinfo(.., PROC_PIDLISTFDS, 0, NULL, 0)`**, whose documented behaviour
+     * is to answer how many bytes the full list would need. That is the idiom everywhere, and it
+     * did not work: the fixture that needs this went on reporting the same `-1` after the change,
+     * so the call was answering <= 0 on a NULL buffer. Sizing a buffer, calling again and dividing
+     * would be the next thing to try, and it would be another guess verified only by a CI run on a
+     * machine this one cannot build for. `F_GETFD` has nothing to be wrong about.
+     *
+     * The cost is a syscall per possible descriptor rather than one call. `os.open_descriptors` is
+     * documented for diagnostics and tests, and the limit is clamped below, so the worst case is a
+     * few milliseconds -- which is the right trade for a number that is either exact or absent. */
+    long limit = sysconf(_SC_OPEN_MAX);
+    if (limit < 1) limit = 256;             /* no answer: the historical minimum */
+    if (limit > 65536) limit = 65536;       /* an unlimited RLIMIT_NOFILE is not an invitation */
+    int open_now = 0;
+    for (long fd = 0; fd < limit; fd++) {
+        if (fcntl((int)fd, F_GETFD) != -1) open_now++;
+    }
+    return value_int((int64_t)open_now);
 #else
     DIR *d = opendir("/proc/self/fd");
     if (d == NULL) return value_int(-1);

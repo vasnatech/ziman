@@ -120,8 +120,9 @@ True in the normal build, false in `ziman-nogc` (which never frees anything).
 pub native fn open_descriptors() -> int
 ```
 
-How many file descriptors the process has open (counted from /proc/self/fd on Linux and from
-`proc_pidinfo` on macOS), or -1 where that cannot be counted. For diagnostics and tests.
+How many file descriptors the process has open (counted from /proc/self/fd on Linux, and by
+asking each descriptor number on macOS), or -1 where that cannot be counted. For diagnostics
+and tests.
 
 ### `exit`
 
