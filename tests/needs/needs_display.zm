@@ -1,0 +1,9 @@
+// Is there a screen to open a window on? The only token here that is environmental rather than a
+// property of the build -- a different machine can change it without recompiling anything.
+use os
+
+fn main() {
+    if !is_Some(os.get_env("DISPLAY")) && !is_Some(os.get_env("WAYLAND_DISPLAY")) {
+        os.exit(1)
+    }
+}

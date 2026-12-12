@@ -1,0 +1,9 @@
+// Is the garbage collector in this build? `ziman-nogc` and the wasm build are both without it, and
+// a fixture that measures reclamation has nothing to measure there.
+use os
+
+fn main() {
+    if !os.collector_enabled() {
+        os.exit(1)
+    }
+}

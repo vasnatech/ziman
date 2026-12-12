@@ -1,0 +1,9 @@
+// Is SQLite linked in? Absent from the wasm build, where `open` raises.
+use sqlite
+use os
+
+fn main() {
+    if !is_ok(sqlite.open(":memory:")) {
+        os.exit(1)
+    }
+}

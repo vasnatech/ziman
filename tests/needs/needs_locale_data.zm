@@ -1,0 +1,10 @@
+// Does the host carry locale data? `locale.of` answers root for a name it cannot provide, visibly
+// and on purpose, so the test is whether a real locale comes back as itself. musl carries none.
+use locale
+use os
+
+fn main() {
+    if locale.name_of(locale.of("tr")) == locale.name_of(locale.root()) {
+        os.exit(1)
+    }
+}

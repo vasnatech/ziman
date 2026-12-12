@@ -64,6 +64,42 @@ pass=0
 fail=0
 skipped=0
 
+# **What this build can do, asked rather than assumed.** Every probe in tests/needs/ is a program
+# that exits 0 when its capability is present, and a fixture with a sibling `<name>.needs` naming
+# a token that is missing is skipped with that reason.
+#
+# This replaces hand-written `SKIP=` lists, of which there were four across two workflows, naming
+# the same fixtures for different reasons and all needing an edit whenever a fixture was renamed or
+# split. The build knows what it has; a fixture states what it wants, once, beside itself; and a
+# new platform needs no list at all.
+#
+# One process per probe, deliberately: an absent native raises rather than answering, so a single
+# program asking every question would die on the first absence and report nothing about the rest.
+# A handful of launches per run, and immune to a raise. tests/needs/README.md says the rest.
+AVAILABLE=""
+for probe in tests/needs/needs_*.zm; do
+    [ -f "$probe" ] || continue
+    token=$(basename "$probe" .zm)
+    token=${token#needs_}
+    if ${TIMEOUT_CMD:+$TIMEOUT_CMD $TIMEOUT} "$BIN" "$probe" >/dev/null 2>&1; then
+        AVAILABLE="$AVAILABLE $token"
+    fi
+done
+
+# The tokens a fixture needs and this build has not got; empty when it can run.
+missing_needs() {
+    local needs_file="tests/lang/$1.needs" want missing=""
+    [ -f "$needs_file" ] || return 0
+    while IFS= read -r want || [ -n "$want" ]; do
+        case "$want" in ""|\#*) continue ;; esac
+        case " $AVAILABLE " in
+            *" $want "*) ;;
+            *) missing="${missing:+$missing, }$want" ;;
+        esac
+    done < "$needs_file"
+    printf '%s' "$missing"
+}
+
 check_fixture() {
     local name="$1" entry="$2"
     for s in $SKIP; do
@@ -73,6 +109,13 @@ check_fixture() {
             return
         fi
     done
+    local lacks
+    lacks=$(missing_needs "$name")
+    if [ -n "$lacks" ]; then
+        echo "SKIP $name (needs $lacks)"
+        skipped=$((skipped + 1))
+        return
+    fi
     local out_file="tests/lang/$name.out"
     local err_file="tests/lang/$name.err"
 

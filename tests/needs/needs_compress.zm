@@ -1,0 +1,9 @@
+// Is zlib linked in? The fourth module the wasm build leaves out.
+use compress
+use os
+
+fn main() {
+    if len(compress.gzip(to_bytes("hello hello hello"))) == 0 {
+        os.exit(1)
+    }
+}

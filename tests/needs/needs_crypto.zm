@@ -1,0 +1,10 @@
+// Is OpenSSL linked in at all? `sha256` is the cheapest call that needs it, and being a native its
+// absence raises.
+use crypto
+use os
+
+fn main() {
+    if len(crypto.sha256(to_bytes("x"))) != 32 {
+        os.exit(1)
+    }
+}

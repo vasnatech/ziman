@@ -1,0 +1,12 @@
+// Are real sockets here? src/native_net.c is one of four modules the wasm build leaves out, where
+// `listen` raises "no registered implementation" rather than answering an Err.
+use net
+use os
+
+fn main() {
+    val l = net.listen("127.0.0.1", 0)
+    if !is_ok(l) {
+        os.exit(1)
+    }
+    net.close(unwrap(l))
+}

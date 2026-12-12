@@ -1,0 +1,14 @@
+// Checking a bcrypt hash needs only a reentrant `crypt`: glibc and musl both have it, macOS does
+// not. Separate from bcrypt_hash because on the shipped musl binary THIS passes and that one does
+// not -- and the download page promises exactly this, which until now nothing tested.
+//
+// `bcrypt_verify` raises where it is unavailable rather than answering false, so the call is the
+// test and no `is_ok` is possible.
+use crypto
+use os
+
+fn main() {
+    if !crypto.bcrypt_verify("U*U", "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW") {
+        os.exit(1)
+    }
+}

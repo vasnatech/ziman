@@ -1,0 +1,10 @@
+// Making a bcrypt hash needs libxcrypt's salt generator. musl has not got it and neither has
+// macOS; a glibc system has.
+use crypto
+use os
+
+fn main() {
+    if !is_ok(crypto.bcrypt_hash(password: "x", cost: 4)) {
+        os.exit(1)
+    }
+}

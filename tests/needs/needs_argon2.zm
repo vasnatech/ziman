@@ -1,0 +1,10 @@
+// Argon2id arrived in OpenSSL 3.2. Ubuntu 24.04 LTS ships 3.0 and answers an Err saying so, which
+// is why this asks `is_ok` instead of calling and hoping.
+use crypto
+use os
+
+fn main() {
+    if !is_ok(crypto.argon2id_raw(to_bytes("password"), to_bytes("somesaltsomesalt"), 32, 1, 1, 16)) {
+        os.exit(1)
+    }
+}

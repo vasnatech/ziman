@@ -149,17 +149,14 @@ jobs:
       - name: Build
         run: make -j"$(nproc)"
 
-      # One skip, and it is a real platform limitation rather than a brittle test:
-      # `crypto_passwords_argon2` asks for the Argon2 that OpenSSL 3.0 has not got.
-      #
-      # **It used to be the whole of `crypto_passwords`**, which tested all three password features
-      # in one file -- so this job, missing one of them, skipped bcrypt too, and so did every other
-      # platform for its own different reason. Split into one fixture per feature guard, this job
-      # keeps `crypto_passwords_bcrypt_verify` and `crypto_passwords_bcrypt_hash`, which it can run
-      # perfectly well. Same shape as the two graphics fixtures, which were skipped here until they
-      # were changed to assert what the encoder promises instead of what one zlib emits.
-      - name: The language suite, minus what this platform cannot hold
-        run: SKIP="crypto_passwords_argon2" ./tests/run_tests.sh
+      # **No skip list, and that is the point.** This job used to skip the whole of
+      # `crypto_passwords` because its OpenSSL 3.0 has no Argon2 -- taking with it the bcrypt
+      # coverage it can run perfectly well. Splitting that fixture per feature guard fixed the
+      # second half; `crypto_passwords_argon2.needs` naming `argon2` fixed the first, so nothing
+      # here has to know which platform this is. The suite asks the build (tests/needs/) and skips
+      # what it cannot do, naming the capability in its own output.
+      - name: The language suite
+        run: ./tests/run_tests.sh
 
   # **macOS, which was a `workflow_dispatch` probe until 2026-12-11 and is now a gate.**
   #
@@ -221,17 +218,25 @@ jobs:
             -j"$(sysctl -n hw.ncpu)"
           test -x ./ziman
 
-      # Four skips, and all four are the platform rather than a brittle test.
+      # **Two skips, where there were four**, and what moved is worth recording because it draws
+      # the line this mechanism has: **a `.needs` token says a capability is ABSENT; it cannot say
+      # a platform answers DIFFERENTLY.**
       #
-      #   * both bcrypt fixtures, and NOT for the reason Ubuntu above skips its one. There it is
-      #     the Argon2 that OpenSSL 3.0 has not got; here macOS has no reentrant `crypt` at all, so
-      #     `bcrypt_verify` and `bcrypt_hash` are both absent. Argon2 works here (Homebrew's
-      #     OpenSSL is 3.2+), and `crypto_passwords_argon2` therefore runs -- which it could not
-      #     when all three features shared one file and any one of them missing skipped the lot.
+      # The two bcrypt fixtures are gone from here. `crypto_passwords_bcrypt_verify.needs` and
+      # `..._bcrypt_hash.needs` name the capability each wants, and this platform's missing
+      # reentrant `crypt` answers both -- so the reason lives beside the fixture instead of in a
+      # list that every platform keeps its own copy of. (Argon2 works here, Homebrew's OpenSSL
+      # being 3.2+, so `crypto_passwords_argon2` runs.)
+      #
+      # What is left could not be expressed that way:
+      #
       #   * two locale fixtures, and macOS is DIFFERENTLY -- arguably more -- correct in both: it
       #     groups Arabic with the real separators (1٬234٬567٫89, not glibc's ASCII 1234567.89), it
       #     puts the period on an abbreviated German or Swedish month, and it accepts an upper-case
-      #     Turkish month name that glibc rejects.
+      #     Turkish month name that glibc rejects. macOS HAS locale data, so `locale_data` is
+      #     present and both fixtures run -- and then disagree with glibc about what is correct.
+      #     That is a judgement about which answer a fixture should assert, not a missing feature,
+      #     which is why it stays written down here and not in a marker.
       #
       # **`locale_case_mapping` used to be a third, and is not any more.** It failed on exactly
       # seven lines, every one of them the Turkic dotted-and-dotless i, which Darwin's case tables
@@ -248,5 +253,4 @@ jobs:
       # folded as ASCII today, a locale it does not currently have.
       - name: The language suite, minus what this platform cannot hold
         run: |
-          SKIP="crypto_passwords_bcrypt_verify crypto_passwords_bcrypt_hash \
-                locale_collation_and_numbers locale_date_names" ./tests/run_tests.sh
+          SKIP="locale_collation_and_numbers locale_date_names" ./tests/run_tests.sh

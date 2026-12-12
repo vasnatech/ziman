@@ -207,6 +207,12 @@ release-link-check:
 site-claims-check:
 	@python3 tools/check_site_claims.py websites/ziman.dev/index.html
 
+# A capability a fixture asks for must be one a probe can answer. A token with no probe is never
+# available, so that fixture is skipped on every platform for ever and still reports -- nothing
+# looks wrong and the coverage is simply gone. A typo does exactly that.
+needs-check:
+	@python3 tools/check_needs.py
+
 # A fixture a workflow skips must exist. `tests/run_tests.sh` cannot tell a typo from a deleted
 # fixture, so a SKIP word matching nothing is silently a no-op and the skip stops happening --
 # which surfaces as a platform going red for a reason its workflow thought it had covered. Twelve
@@ -220,4 +226,4 @@ skip-names-check:
 og-image-check:
 	@python3 tools/check_og_image.py
 
-docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check og-image-check skip-names-check
+docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check og-image-check skip-names-check needs-check

@@ -1,0 +1,10 @@
+// Can this build start a thread? wasm32 cannot: `-pthread` needs SharedArrayBuffer, which needs
+// COOP/COEP headers, which break third-party embedding -- so the browser build goes without, and
+// `spawn` raises there. The raise is the answer; nothing below it has to run.
+fn work() {
+    print("")
+}
+
+fn main() {
+    spawn work()
+}
