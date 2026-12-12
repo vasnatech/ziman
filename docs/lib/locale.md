@@ -14,9 +14,20 @@ has generated, and this machine had 890 of them. docs/roadmap/'s Locale entry ca
 measurements and the limits.
 
 **What this cannot do**, so it is said once here rather than discovered: one-to-many case
-mapping. `towupper_l` maps one character to one character, so German `ß` does not become `SS`
-and the Greek final sigma is not contextual. Those need ICU or a bundled table; everything else
-the OS answers correctly.
+mapping. The host's `towupper_l` maps one character to one character, so German `ß` does not
+become `SS`, and the Greek final sigma and Lithuanian's retained dot are contextual rather than
+one-to-one. Those three need ICU or a bundled table.
+
+**The Turkic tailoring is ziman's own, not the host's.** Unicode names exactly three
+language-sensitive tailorings, and Turkish and Azeri's dotted-and-dotless i is the only one that
+is one code point in and one out -- so it is the only one that fits here, and it is done in
+`src/native_locale.c` rather than asked of the C library. glibc already had it and Darwin did
+not, so the same program answered `ISTANBUL` on macOS and `İSTANBUL` on Fedora. It now answers
+the same on both, because the answer is the compiler's.
+
+That does not reach a build whose C library has no Turkish locale at all: the static musl release
+resolves `locale.of("tr")` to root, visibly and on purpose (rule 4 below), so there is no Turkic
+locale there to tailor.
 
 **Three rules decide what a Locale is for:**
 

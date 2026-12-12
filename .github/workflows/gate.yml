@@ -228,13 +228,16 @@ jobs:
       #     `bcrypt_verify` and `bcrypt_hash` are both absent. Argon2 works here (Homebrew's
       #     OpenSSL is 3.2+), and `crypto_passwords_argon2` therefore runs -- which it could not
       #     when all three features shared one file and any one of them missing skipped the lot.
-      #   * the three locale fixtures, for two different reasons. `locale_case_mapping` is macOS
-      #     being LESS capable: Latin accents work, so the locale resolves, but Darwin's case
-      #     tables lack glibc's Turkish tailoring and `to_upper("i", "tr")` answers `I` where it
-      #     must answer `İ`. `locale_collation_and_numbers` and `locale_date_names` are macOS being
-      #     DIFFERENTLY, and arguably more, correct: it groups Arabic with the real separators
-      #     (1٬234٬567٫89, not glibc's ASCII 1234567.89), it puts the period on an abbreviated
-      #     German or Swedish month, and it accepts an upper-case Turkish month name glibc rejects.
+      #   * two locale fixtures, and macOS is DIFFERENTLY -- arguably more -- correct in both: it
+      #     groups Arabic with the real separators (1٬234٬567٫89, not glibc's ASCII 1234567.89), it
+      #     puts the period on an abbreviated German or Swedish month, and it accepts an upper-case
+      #     Turkish month name that glibc rejects.
+      #
+      # **`locale_case_mapping` used to be a third, and is not any more.** It failed on exactly
+      # seven lines, every one of them the Turkic dotted-and-dotless i, which Darwin's case tables
+      # do not carry and glibc's do. That tailoring is now ziman's own rather than the host's
+      # (src/native_locale.c), so the fixture runs here -- which is the difference between a skip
+      # that records a platform limit and a skip that was hiding one worth fixing.
       #
       # So all three assert one C library's bytes as if they were the specification, which is the
       # defect the two graphics fixtures had. Those were CHANGED rather than skipped; that cure was
@@ -246,5 +249,4 @@ jobs:
       - name: The language suite, minus what this platform cannot hold
         run: |
           SKIP="crypto_passwords_bcrypt_verify crypto_passwords_bcrypt_hash \
-                locale_case_mapping locale_collation_and_numbers \
-                locale_date_names" ./tests/run_tests.sh
+                locale_collation_and_numbers locale_date_names" ./tests/run_tests.sh

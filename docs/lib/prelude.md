@@ -4081,6 +4081,10 @@ tr)` is `İ` and `to_lower("I", tr)` is `ı`.
 `FI`, and the Greek final sigma is not contextual. lib/core/locale.zm's header says this once
 and docs/roadmap/ carries what it would take to fix.
 
+The Turkish and Azeri mapping above is the exception, and the reason is that it *is* one-to-one:
+it is applied by ziman rather than by the host, so it does not depend on whether the C library
+this binary was compiled against happens to carry the tailoring. Darwin's does not.
+
 ### `to_lower`
 
 ```

@@ -266,11 +266,60 @@ static Value native_locale_default_raw(Value *args, int argc, int line, int col)
  *
  * Invalid UTF-8 is a runtime error naming the byte, the same judgement `chars` and `len` make --
  * reachable only through `append_byte`, since that is the one route left to such a string. */
-static locale_t locale_for(const Value *loc, int line, int col) {
-    if (loc != NULL) return handle_of_struct(*loc, line, col)->loc;
+static LocaleHandle *handle_for(const Value *loc, int line, int col) {
+    if (loc != NULL) return handle_of_struct(*loc, line, col);
     LocaleHandle *h = __atomic_load_n(&g_default, __ATOMIC_ACQUIRE);
-    if (h != NULL) return h->loc;
-    return root_handle(line, col)->loc;
+    if (h != NULL) return h;
+    return root_handle(line, col);
+}
+
+static locale_t locale_for(const Value *loc, int line, int col) {
+    return handle_for(loc, line, col)->loc;
+}
+
+/* **Turkish and Azeri, done here rather than asked of the host.**
+ *
+ * Unicode defines exactly three language-sensitive case tailorings (SpecialCasing.txt): Turkic
+ * dotted-and-dotless i, Lithuanian's retained dot, and Greek final sigma. The last two are
+ * *contextual* -- they depend on neighbouring characters -- so they belong to full case mapping,
+ * which this module states plainly that it does not do. The Turkic one is one code point in, one
+ * out, so it is the only one that fits simple case mapping, and it is two mappings:
+ *
+ *     to_upper   i  U+0069  ->  İ  U+0130     (the default would give I  U+0049)
+ *     to_lower   I  U+0049  ->  ı  U+0131     (the default would give i  U+0069)
+ *
+ * glibc's `towupper_l` already does this under `tr_TR`; Darwin's does not, so the same program gave
+ * `ISTANBUL` on macOS and `İSTANBUL` on Fedora. Doing it here makes the answer the compiler's
+ * rather than the host C library's, which is the only way it can be the same on both.
+ *
+ * The two reverse mappings are included as well, and they are NOT tailorings -- U+0131 -> I and
+ * U+0130 -> i are Unicode's default simple mappings. They are written out because a C library whose
+ * tables do not carry those code points returns them unchanged, which would make a Turkic round
+ * trip exact on one platform and lossy on another for a second, unrelated reason.
+ *
+ * **What this does not reach.** On a build whose C library has no Turkish locale at all -- the
+ * static musl release -- `locale.of("tr")` answers root, visibly and by `locale.of`'s documented
+ * contract, so there is no Turkic locale here to tailor. Giving that build Turkish casing would
+ * mean a handle that claims a language the host cannot provide, which `locale_resolution` exists
+ * to forbid. It stays a skip there, and for a second reason anyway: `en` is root too, so the
+ * accented mappings in that fixture fold as ASCII. */
+static int locale_is_turkic(const LocaleHandle *h) {
+    const char *name = h->name;
+    if (name == NULL) return 0;
+    if (strncmp(name, "tr", 2) != 0 && strncmp(name, "az", 2) != 0) return 0;
+    /* `tr`, `tr_TR`, `tr-TR`, `tr_TR.UTF-8` -- but not a language that merely starts with those
+     * two letters, if one ever exists. */
+    return name[2] == '\0' || name[2] == '_' || name[2] == '-' || name[2] == '.';
+}
+
+static uint32_t case_map_one(uint32_t cp, locale_t L, int upper, int turkic) {
+    if (turkic) {
+        if (upper && cp == 0x69) return 0x130;  /* i -> İ, the tailoring */
+        if (!upper && cp == 0x49) return 0x131; /* I -> ı, the tailoring */
+        if (upper && cp == 0x131) return 0x49;  /* ı -> I, Unicode's default, written out */
+        if (!upper && cp == 0x130) return 0x69; /* İ -> i, Unicode's default, written out */
+    }
+    return (uint32_t)(upper ? towupper_l((wint_t)cp, L) : towlower_l((wint_t)cp, L));
 }
 
 int ziman_locale_default_is_root(void) {
@@ -280,7 +329,9 @@ int ziman_locale_default_is_root(void) {
 }
 
 Value ziman_locale_case_map(Value s, const Value *loc, int upper, int line, int col) {
-    locale_t L = locale_for(loc, line, col);
+    LocaleHandle *h = handle_for(loc, line, col);
+    locale_t L = h->loc;
+    const int turkic = locale_is_turkic(h);
     const uint8_t *in = (const uint8_t *)s.as.str.ptr;
     size_t n = s.as.str.len;
     /* A mapped code point can encode longer than the one it replaces (U+00DF is 2 bytes, U+1E9E is
@@ -295,8 +346,8 @@ Value ziman_locale_case_map(Value s, const Value *loc, int upper, int line, int 
             ziman_error("runtime", line, col, "%s: string is not valid UTF-8 (invalid sequence at byte %zu)",
                         upper ? "to_upper" : "to_lower", pos);
         }
-        wint_t mapped = upper ? towupper_l((wint_t)cp, L) : towlower_l((wint_t)cp, L);
-        w += (size_t)ziman_utf8_encode((uint32_t)mapped, out + w);
+        uint32_t mapped = case_map_one(cp, L, upper, turkic);
+        w += (size_t)ziman_utf8_encode(mapped, out + w);
         pos += (size_t)adv;
     }
     out[w] = '\0';
@@ -304,7 +355,11 @@ Value ziman_locale_case_map(Value s, const Value *loc, int upper, int line, int 
 }
 
 int ziman_locale_equals_fold(Value a, Value b, const Value *loc, int line, int col) {
-    locale_t L = locale_for(loc, line, col);
+    LocaleHandle *h = handle_for(loc, line, col);
+    locale_t L = h->loc;
+    /* The same tailoring as `to_lower`, or `equals_ignore_case("ID", "id", tr)` would answer true
+     * while `to_lower("ID", tr)` answered `ıd` -- two doors disagreeing about one locale. */
+    const int turkic = locale_is_turkic(h);
     const uint8_t *x = (const uint8_t *)a.as.str.ptr;
     const uint8_t *y = (const uint8_t *)b.as.str.ptr;
     size_t nx = a.as.str.len, ny = b.as.str.len;
@@ -320,7 +375,7 @@ int ziman_locale_equals_fold(Value a, Value b, const Value *loc, int line, int c
                         "equals_ignore_case: string is not valid UTF-8 (invalid sequence at byte %zu)",
                         ax == 0 ? px : py);
         }
-        if (towlower_l((wint_t)cx, L) != towlower_l((wint_t)cy, L)) return 0;
+        if (case_map_one(cx, L, 0, turkic) != case_map_one(cy, L, 0, turkic)) return 0;
         px += (size_t)ax;
         py += (size_t)ay;
     }
