@@ -75,15 +75,23 @@ jobs:
       #
       # Nothing is skipped. The point is to find out what the list IS, and a probe that starts from
       # someone's guess about that can only confirm it.
+      # **`shell: bash`, and the first run of this probe is why.** This container's default step
+      # shell is `sh -e` -- dash, because the image ships no bash until the step above installs it
+      # -- and `set -o pipefail` is a bashism, so the step died on its own first line with
+      # "Illegal option -o pipefail" and ran no fixtures at all. 48 seconds, no suite, no finding.
+      # The pipeline needs pipefail (the suite's status must survive `tee`), so the shell has to be
+      # the one that has it. `tests/run_tests.sh` needs bash anyway for process substitution.
       - name: The whole suite, nothing skipped
         id: suite
         continue-on-error: true
+        shell: bash
         run: |
           set -o pipefail
           BIN=tools/wasm/ziman-wasm TIMEOUT=20 ./tests/run_tests.sh 2>&1 | tee /tmp/suite.log
 
       - name: What failed, grouped so it can be triaged
         if: always()
+        shell: bash
         run: |
           total=$(grep -cE '^FAIL ' /tmp/suite.log || true)
           echo "## wasm32: $total failing" >> "$GITHUB_STEP_SUMMARY"
