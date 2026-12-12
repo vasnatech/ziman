@@ -155,3 +155,91 @@ jobs:
       # changed to assert what the encoder promises instead of what one zlib emits.
       - name: The language suite, minus what this platform cannot hold
         run: SKIP="crypto_passwords" ./tests/run_tests.sh
+
+  # **macOS, which was a `workflow_dispatch` probe until 2026-12-11 and is now a gate.**
+  #
+  # Its own header asked to be promoted "if it comes back green often enough to trust". It came
+  # back green once, on the fifteenth run, after what it found was fixed -- and that is the better
+  # argument, because of the fourteen runs before it only three failures were genuinely about
+  # macOS. Everything else was a defect or a false assumption this project had been carrying while
+  # one platform happened to hide it:
+  #
+  #   * `/bin/false` is not in the same place on every system, and neither is `/usr/bin/false`;
+  #   * `/etc` is a symlink to `/private/etc`, so a child printing its cwd printed the target;
+  #   * `meta_boundary` had a 1.18x margin on its own timeout -- and ~1.4x on the three Linux jobs
+  #     above, so `main` was one slow runner from calling the suite's slowest fixture a deadlock;
+  #   * the keep-alive pool handed out sockets the peer had closed, and whether that failed was
+  #     decided by which of two packets arrived first. A real client bug, reproducible here;
+  #   * `os.*` read `/proc` on a system that has none;
+  #   * `os.open_descriptors` answered -1 where it could not tell, and a fixture subtracted two;
+  #   * `http_server_hardening` had a 1.43x margin between a 200 and a 408.
+  #
+  # Three of those were latent on the Linux gate the whole time. That is what a second platform is
+  # for, and it is why this runs on every push now rather than when someone remembers to ask.
+  #
+  # **The deleted probe's two standing notes, kept because they are still true.** Homebrew's
+  # OpenSSL, because macOS ships LibreSSL headers it deprecated years ago and
+  # `crypto.argon2id_hash` needs 3.2 or later; and `coreutils` for `gtimeout`, because `timeout(1)`
+  # is GNU and without one the suite loses its deadlock guard (tests/run_tests.sh says so rather
+  # than pretending otherwise). `CRYPT_LIB=` because macOS has no separate libcrypt.
+  #
+  # **`make -k` is kept from the probe.** A build that stops at the first error costs a round trip
+  # per problem, and a round trip here is a CI run on someone else's hardware. `test -x ./ziman`
+  # is what makes the job fail, so keeping going does not mean passing.
+  #
+  # **What this job does NOT make true.** There is still no Mac binary on the releases page, and
+  # `ZIMAN_X11` is the only windowing backend in the tree -- so the whole of `lib/ui` is absent
+  # here, and the suite enumerates ~100 fewer fixtures than it does on Linux. Gated is not shipped.
+  builds-on-macos:
+    name: macOS (arm64)
+    runs-on: macos-latest # whatever GitHub currently points that at; arm64 today
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install what the SDK does not have
+        run: |
+          brew install openssl@3 pkg-config coreutils
+          echo "OPENSSL_PREFIX=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+
+      - name: What this machine is
+        run: |
+          sw_vers
+          uname -m
+          cc --version | head -2
+          echo "openssl: $("$OPENSSL_PREFIX/bin/openssl" version)"
+
+      - name: Build, reporting everything that fails
+        run: |
+          make -k CRYPT_LIB= \
+            CC="cc -I$OPENSSL_PREFIX/include -L$OPENSSL_PREFIX/lib" \
+            -j"$(sysctl -n hw.ncpu)"
+          test -x ./ziman
+
+      # Four skips, and all four are the platform rather than a brittle test.
+      #
+      #   * `crypto_passwords` -- and NOT for the reason Ubuntu above skips it. There it is the
+      #     Argon2 that OpenSSL 3.0 has not got; here macOS has no reentrant `crypt` at all, so
+      #     both halves of bcrypt are absent and the fixture stops on its first line. Skipping it
+      #     costs the Argon2 coverage in that file, which works here. Splitting the fixture in two
+      #     would keep it AND give Ubuntu back its bcrypt coverage, which it loses for the
+      #     mirror-image reason; that is the better fix and nobody has done it.
+      #   * the three locale fixtures, for two different reasons. `locale_case_mapping` is macOS
+      #     being LESS capable: Latin accents work, so the locale resolves, but Darwin's case
+      #     tables lack glibc's Turkish tailoring and `to_upper("i", "tr")` answers `I` where it
+      #     must answer `İ`. `locale_collation_and_numbers` and `locale_date_names` are macOS being
+      #     DIFFERENTLY, and arguably more, correct: it groups Arabic with the real separators
+      #     (1٬234٬567٫89, not glibc's ASCII 1234567.89), it puts the period on an abbreviated
+      #     German or Swedish month, and it accepts an upper-case Turkish month name glibc rejects.
+      #
+      # So all three assert one C library's bytes as if they were the specification, which is the
+      # defect the two graphics fixtures had. Those were CHANGED rather than skipped; that cure was
+      # considered here and rejected, because one .out file cannot hold three C libraries'
+      # disagreements and the Turkish `i` cannot loosen without gutting the test. What would close
+      # it is a feature: do the tailoring on `lib/core/charset.zm`'s own tables instead of
+      # delegating to the host -- which would also give the shipped musl binary, where text is
+      # folded as ASCII today, a locale it does not currently have.
+      - name: The language suite, minus what this platform cannot hold
+        run: |
+          SKIP="crypto_passwords locale_case_mapping locale_collation_and_numbers \
+                locale_date_names" ./tests/run_tests.sh

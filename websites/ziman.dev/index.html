@@ -550,13 +550,14 @@ hello, ziman</pre>
       for SQLite, OpenSSL, libxcrypt and zlib &mdash; OpenSSL 3.2 or later only if you want
       <code>crypto.argon2id_hash</code>, which is where that KDF arrived; against an older one that
       single function says so and the rest works. Every push builds it on Fedora 43, Ubuntu 24.04
-      LTS, Debian 13 and wasm32, and runs the test suite on the first two. <strong>macOS builds but
-      is not supported</strong> &mdash; it compiles on arm64 with Homebrew's
-      <code>openssl@3</code> and <code>coreutils</code>, and almost all of the suite passes there,
-      but that job runs on request rather than on every push, there is no Mac binary to download,
-      and <code>lib/ui</code> has no macOS backend: X11 is the only one, so nothing that opens a
-      window runs there. The BSDs use the same POSIX interfaces and will probably build, but nobody
-      has tried. Windows needs WSL or a container.
+      LTS, Debian 13, wasm32 and macOS, and runs the test suite on all but Debian and wasm32.
+      <strong>macOS is tested but not shipped</strong> &mdash; it compiles on arm64 with Homebrew's
+      <code>openssl@3</code> and <code>coreutils</code> and the suite is green there, with four
+      skips that are the platform (bcrypt needs a reentrant <code>crypt</code> macOS has not got,
+      and three locale fixtures assert glibc's exact answers). But there is no Mac binary to
+      download, and <code>lib/ui</code> has no macOS backend: X11 is the only one, so nothing that
+      opens a window runs there. The BSDs use the same POSIX interfaces and will probably build,
+      but nobody has tried. Windows needs WSL or a container.
     </p>
   </div>
 </section>

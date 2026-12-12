@@ -35,6 +35,12 @@ PLATFORM_READS = {
     "ubuntu:24.04": "Ubuntu 24.04",
     "emscripten/emsdk:7.0.4": "wasm32",
 }
+# A gate platform that is not a container, so the check above cannot see it -- `container:` is how
+# the four Linux and wasm jobs name themselves, and a macOS job names itself with `runs-on:`.
+# **That gap was real**: the macOS job was added on 2026-12-11 and this guard had nothing to say
+# about it, which is exactly the silence it exists to prevent. `ubuntu-*` is deliberately not here,
+# because it is the host the containers run on rather than a platform the gate claims.
+RUNNER_READS = {"macos-latest": "macOS"}
 
 TAG = re.compile(r"<[^>]+>")
 ENTITY = re.compile(r"&[a-z]+;")
@@ -58,6 +64,8 @@ def main(argv):
     checks = [
         ("release.yml builds", declared(".github/workflows/release.yml", r"- arch: (\S+)"), ARCH_READS),
         ("the gate builds on", declared(".github/workflows/gate.yml", r"container: (\S+)"), PLATFORM_READS),
+        ("the gate also runs on", declared(".github/workflows/gate.yml",
+                                           r"runs-on: ((?:macos|windows)-\S+)"), RUNNER_READS),
     ]
     for label, found, reads in checks:
         if not found:
@@ -82,7 +90,8 @@ def main(argv):
         return 1
     print("check_site_claims.py: the page names every architecture the release builds (%s) and "
           "every platform the gate uses (%s)"
-          % (", ".join(sorted(ARCH_READS.values())), ", ".join(sorted(PLATFORM_READS.values()))))
+          % (", ".join(sorted(ARCH_READS.values())),
+             ", ".join(sorted(list(PLATFORM_READS.values()) + list(RUNNER_READS.values())))))
     return 0
 
 

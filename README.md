@@ -181,28 +181,24 @@ of the set), a compile on Debian 13, and a compile for wasm32 under Emscripten, 
 Ubuntu skips exactly one fixture, `crypto_passwords`, which wants the Argon2 its OpenSSL has not
 got.
 
-**macOS builds, and is not supported.** Those are two different things, so both are worth saying.
-It compiles on arm64 macOS (whatever `macos-latest` currently is) given Homebrew's `openssl@3` --
-the SDK ships LibreSSL headers Apple deprecated years ago -- and `coreutils`, because `timeout(1)`
-is GNU and the suite uses it as its deadlock guard. The last probe run reported **1,445 fixtures
-passing, 6 failing and 5 skipped**. The six are two groups: `locale_case_mapping`,
-`locale_collation_and_numbers` and `locale_date_names`, where macOS's case mapping and collation
-differ from glibc's; and `httpclient_basic`, `httpclient_binary` and
-`net_dropped_socket_reclaimed`, which have no diagnosis yet. The `os` module's machine figures
-*do* work there -- there is no `/proc` on macOS, so they come from `sysctl`, Mach and `libproc`
-instead.
+**macOS is built and tested on every push, and is not shipped.** Those are different things, so
+both are worth saying. It compiles on arm64 macOS given Homebrew's `openssl@3` -- the SDK ships
+LibreSSL headers Apple deprecated years ago -- and `coreutils`, because `timeout(1)` is GNU and the
+suite uses it as its deadlock guard. The gate's macOS job reports **1,449 fixtures passing, 0
+failing and 8 skipped**.
 
-One of the five skips is `crypto_passwords`, declared there and **not** for the reason the static
-binary above skips it -- there `bcrypt_verify` still works and only `bcrypt_hash` is missing,
-whereas macOS has no reentrant `crypt` at all, so both halves are absent and the fixture stops on
-its first line. The other four are the X11 groups, for the reason that follows.
+Four of those skips are the platform. `crypto_passwords`, and **not** for the reason the static
+binary above skips it: there `bcrypt_verify` still works and only `bcrypt_hash` is missing, whereas
+macOS has no reentrant `crypt` at all, so both halves are absent. Then `locale_case_mapping`, where
+Darwin's case tables lack glibc's Turkish tailoring, and `locale_collation_and_numbers` and
+`locale_date_names`, where macOS is *differently* correct -- it groups Arabic with the real
+separators and puts the period on an abbreviated German month. The other four skips are not the
+platform at all: no `DISPLAY`, no `libatspi`, no `make gui`, which skip on a headless Linux box too.
 
-What keeps it from being support: there is no Mac binary on the releases page, the job that
-compiles it ([`.github/workflows/macos-probe.yml`](.github/workflows/macos-probe.yml)) runs only
-when someone asks for it rather than on every push, so a failure there cannot turn `main` red, and
-`lib/ui` has no macOS backend at all -- `ZIMAN_X11` is the only windowing backend in the tree, so
-nothing that opens a window runs there, which is also why the suite counts ~100 fewer fixtures on
-macOS than on Linux.
+What is still not true: **there is no Mac binary on the releases page**, and `lib/ui` has no macOS
+backend -- `ZIMAN_X11` is the only windowing backend in the tree, so nothing that opens a window
+runs there, which is also why the suite counts ~100 fewer fixtures on macOS than on Linux. Tested
+is not shipped.
 
 The BSDs use the same POSIX interfaces and will probably build, but nobody has tried, so treat them
 as untested. Windows does not build natively

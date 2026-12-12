@@ -72,7 +72,7 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
     as `Result`, naming, `use` forms); then a page per module, starting with the ones people reach for first
     (`json`, `http`/`httpclient`, `db`/`datasource`, `time`, `fs`, `collections`, then the format modules).
 
-- **Platform support -- Linux and wasm32 are built and run; macOS builds but is not supported.** The interpreter, the natives and
+- **Platform support -- Linux, wasm32 and macOS are built on every push; only Linux is shipped.** The interpreter, the natives and
   the test scripts were written and run on Linux only, and the docs said nothing about platforms until the
   README gained a "Platforms" note. In order, cheapest first:
   - **macOS and the BSDs:** the code uses POSIX interfaces (`pthread`, BSD sockets, `poll`, `dirent`,
@@ -80,40 +80,50 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
     `_GNU_SOURCE`-only function here and there, `-lm`/`-lpthread` differences, the vendored collector's
     platform flags). The first step is a CI job that builds and runs `make test` on macOS, so the README can
     say what is actually true.
-    *Update 2026-12-11: that first step is done -- `.github/workflows/macos-probe.yml`, `workflow_dispatch`
-    only, so it cannot turn `main` red for a platform nothing claims. It took three source fixes (a
-    `pthread_get_stackaddr_np` branch in `stack.c`, a `crypt_r` guard, an `xlocale.h` guard), two harness
-    fixes (`timeout(1)` is GNU; the suite now finds `gtimeout` or says it has no deadlock guard) and two
-    fixture-portability fixes (`/bin/false` is not in the same place everywhere, and `/etc` is a symlink to
-    `/private/etc` there). It reports **1,445 passed, 6 failed, 5 skipped**, and the README now says so.
-    `crypto_passwords` is now a declared skip there -- and its gap is NOT the one musl has, which is what
-    reading the log rather than assuming established: macOS has no reentrant `crypt`, so `bcrypt_verify` is
-    absent too and the fixture dies on its first line. Skipping it costs the Argon2 coverage in the same
-    file, which works there; splitting the fixture in two would keep it and give Ubuntu back its bcrypt
-    coverage, which it loses for the mirror-image reason. That is the better fix and is not done.
-    `os_machine` is CLOSED: `os.*` now has a macOS path for all eight of its /proc readers
-    (`getloadavg`, `sysctl hw.memsize`/`kern.boottime`/`KERN_PROC_PID`, `host_statistics` for CPU ticks
-    and free pages, `proc_pidinfo` for this process), it compiled clean under -Wall -Wextra -Wpedantic
-    on the first attempt, and the fixture's `statvfs` assertions ran there for the first time -- they had
-    never been reached, because the file died on its first machine figure. Reading only that first error
-    would have suggested a one-function fix; the fixture exercises seven readers, so it would have taken
-    seven probe rounds to discover one at a time.
-    What remains before it could be a gate, cheapest first: read the three locale fixtures, which
-    are the same class of difference musl has; and read `httpclient_basic`, `httpclient_binary` and
-    `net_dropped_socket_reclaimed`, which differ in stdout with empty stderr and have no diagnosis yet.
-    A **windowing backend is a separate and much
-    larger question** -- `ZIMAN_X11` is the only one in the tree, so the whole of `lib/ui` is absent on
-    macOS, and that is why the suite counts ~100 fewer fixtures there.*
-    *Update 2026-10-08: a cheaper first step exists, and the C review named it -- **build with clang here**,
-    which is not installed and so was the one gap that review could not close. A second front end is the
-    cheapest way to find remaining UB in 34,000 lines, and it tests the same thing a macOS job does without
-    the job: `cc` on macOS *is* clang. That review's survey of the POSIX and glibc dependencies found "would
-    not compile elsewhere" to be the dominant category and **no** case of "would compile and be wrong" --
-    `mallopt` is behind `__GLIBC__`, the `/proc` and cgroup reads in `stack.c:144-157` fall back for
-    "unreadable (not Linux)", and `getline`/`strndup`/`pthread_attr_setstacksize` are POSIX rather than glibc-
-    only. The two places where another compiler could be right and this one wrong are both filed: the signed
-    `<<` at `native_bits.c:96`, which works only by a documented GCC extension (A21), and the `double` punning
-    in `native_metrics.c` (A19), which is what clang is most likely to surface.*
+    *Update 2026-12-11: **done, and macOS is now a gate job in `.github/workflows/gate.yml`** rather
+    than the `workflow_dispatch` probe it started as -- the probe asked to be promoted "if it comes back
+    green often enough to trust", came back green on its fifteenth run, and has been deleted so there is
+    one macOS invocation and one skip list rather than two that can drift. It reports **1,449 passed, 0
+    failed, 8 skipped**.*
+
+    *Getting there cost three source fixes (a `pthread_get_stackaddr_np` branch in `stack.c`, a `crypt_r`
+    guard, an `xlocale.h` guard), a macOS path for all nine of `os.*`'s /proc readers (`getloadavg`,
+    `sysctl hw.memsize`/`kern.boottime`/`KERN_PROC_PID`, `host_statistics` for CPU ticks and free pages,
+    `proc_pidinfo` for this process, `F_GETFD` for the descriptor count) and two harness fixes. **But the
+    interesting part is what it found that was not about macOS at all**, because of fifteen runs only three
+    failures were:*
+
+    * *`/bin/false` is not in the same place on every system, and neither is `/usr/bin/false`.*
+    * *`/etc` is a symlink to `/private/etc`, so a child printing its cwd printed the target.*
+    * ***`meta_boundary` had a 1.18x margin on its own 30s timeout -- and ~1.4x on the three Linux jobs.***
+      *So `main` was one slow runner away from calling the suite's slowest fixture a deadlock, and had been
+      for as long as the fixture existed. Now 60s, sized from measured durations rather than from how long
+      it takes on this machine.*
+    * ***The keep-alive pool handed out sockets the peer had closed***, *and whether that surfaced was
+      decided by which of two packets arrived first: an RST in time makes the body write fail, which is
+      `Stage.Sending` where any method may be re-sent, and an RST too late means the EOF turns up while
+      reading, which is `Stage.Awaiting` where a POST must stop. A real client bug, reproducible on Linux,
+      fixed in the pool (`idle_take` now polls a parked socket) rather than by widening POST retries. It
+      has a regression test that cannot flake, because its peer never closes at all.*
+    * *`os.open_descriptors` answered -1 where it could not tell, and `net_dropped_socket_reclaimed`
+      subtracts two of them. A reader that says "cannot tell" is harmless until something compares it.*
+    * *`http_server_hardening` had a 1.43x margin between a 200 and a 408.*
+
+    *Three of those were latent on the Linux gate. That is the argument for a second platform, and it is
+    the reason this now runs on every push instead of when someone remembers to ask.*
+
+    *The four platform skips and why they are skips rather than fixture fixes are documented in gate.yml.
+    The short version: `crypto_passwords` because macOS has no reentrant `crypt` (not musl's gap, which is
+    the salt generator), and the three locale fixtures because they assert one C library's bytes as if they
+    were the specification. **What would close the locale three is a feature, not a test change**: do the
+    tailoring on `lib/core/charset.zm`'s own tables instead of delegating to the host, which would also
+    give the shipped musl binary -- where text is folded as ASCII today -- a locale it has never had.*
+
+    *Still NOT true, and both are bigger than anything above: there is no Mac binary on the releases page,
+    and `ZIMAN_X11` is the only windowing backend in the tree, so the whole of `lib/ui` is absent on macOS
+    and the suite enumerates ~100 fewer fixtures there. **A windowing backend is a separate and much larger
+    question.** Tested is not shipped.*
+
   - **Windows through a POSIX layer (MSYS2 or Cygwin):** build there and record what breaks. Expect the
     `Makefile` and the bash test scripts to work as they are and the socket and signal code to need attention.
   - **A native Windows build:** a thin portability layer in C for threads (Windows threads, or a pthreads
