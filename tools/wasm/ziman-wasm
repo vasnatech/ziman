@@ -1,0 +1,20 @@
+#!/bin/sh
+# `ziman`, as wasm32, for anything that takes a path to the compiler -- `tests/run_tests.sh` above
+# all, which only needs $BIN to be something it can exec with arguments.
+#
+# Built by `make wasm-cli`, which is the command-shaped link of the same sources the browser build
+# uses. Exists because the suite is the only thing that can answer what a 32-bit clang build *does*
+# as opposed to whether it compiles, and the two mistakes that build has already caught -- a 64-bit
+# shift of a `size_t`, and an FNV-1a whose constants lost their top halves -- were both invisible
+# on x86-64 and both shipped.
+#
+# `exec` so signals and the exit status are the program's own, not this script's: the suite reads
+# the status for every .err and .diag fixture, and sends signals to the shutdown tests.
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cli="$here/build/wasm/ziman-cli.js"
+if [ ! -f "$cli" ]; then
+    echo "ziman-wasm: $cli is missing -- run 'make wasm-cli' (needs emcc)" >&2
+    exit 127
+fi
+exec node "$cli" "$@"

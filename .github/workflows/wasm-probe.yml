@@ -1,0 +1,109 @@
+# What does the 32-bit clang build *do*, as opposed to whether it compiles?
+#
+# The gate's wasm32 job runs `make wasm` and stops there. That is worth having -- it is the only
+# 32-bit and only clang-compiled build in the repository, and `-Werror` on it has already caught
+# three mistakes that were invisible on x86-64 and had shipped: a 64-bit shift of a `size_t` that
+# made every `handleset_add` trap, an FNV-1a whose constants both lost their top halves, and five
+# expressions reading a `volatile` twice without a sequence point.
+#
+# But all three of those were *compile-time* findings. The class nobody has looked for is the other
+# one: code that compiles clean on a 32-bit target and is wrong when it runs. The shift was only
+# caught because clang folded it to a trap; a narrower truncation would have compiled quietly and
+# answered the wrong number.
+#
+# **A probe, not a gate**, and for the same reason the macOS one was: it runs when asked
+# (`gh workflow run wasm-probe`), so a failure cannot turn main red for something nothing claims.
+# It earns a gate job if what it reports can be reduced to a declared skip list with reasons, which
+# is exactly how macOS went from fourteen failures to an enforced job.
+#
+# **What is already expected to fail, from reading rather than running.** The Makefile has the
+# measurements from the playground spike: 45 fixtures use `spawn`, a Channel or `schedule`, and
+# this build has no `-pthread` because threads in a page need SharedArrayBuffer, which needs
+# COOP/COEP headers, which break third-party embedding. Four native modules are absent by
+# construction (SQLite, OpenSSL + libxcrypt, OpenSSL + sockets, zlib -- see
+# tools/wasm/absent_natives.c), so every `db_`, `crypto_`, `net_`, `http` and compression fixture
+# goes with them. The spike counted 1,399 of 1,560 passing, which puts the expected failure list
+# near 160.
+#
+# So the interesting part of this run is NOT the count. It is any failure that is *not* in one of
+# those groups -- a fixture with no reason to care which word size it is on, failing anyway.
+name: wasm32 probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  does-the-suite-run:
+    name: the suite on wasm32
+    runs-on: ubuntu-latest
+    # The image carries emsdk and node. The suite also wants bash (process substitution), python3
+    # (tools/check_diag.py) and curl (the http shutdown test), so those are installed rather than
+    # assumed -- the gate's build-only job needs none of them and says so.
+    container: emscripten/emsdk:7.0.4
+    # ~1,560 node invocations, each loading about 23 MB of bundled standard library before it can
+    # parse a line. Generous on purpose: a probe that runs out of wall clock reports nothing.
+    timeout-minutes: 90
+    steps:
+      - name: Install what the suite needs
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bash python3 curl make git
+
+      - uses: actions/checkout@v6
+
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: What this toolchain is
+        run: |
+          emcc --version | head -2
+          node --version
+
+      - name: Build it as a command rather than a page
+        run: |
+          make wasm-cli
+          ls -l build/wasm/ziman-cli.js build/wasm/ziman-cli.wasm
+          ./tools/wasm/ziman-wasm --version
+
+      # **TIMEOUT=20, not the default 5.** Every fixture is a fresh node process loading the whole
+      # bundled library before it runs, so the per-fixture budget has to cover a startup the native
+      # build does not have. A fixture that times out here says nothing about 32-bit correctness,
+      # which is what this is for.
+      #
+      # Nothing is skipped. The point is to find out what the list IS, and a probe that starts from
+      # someone's guess about that can only confirm it.
+      - name: The whole suite, nothing skipped
+        id: suite
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          BIN=tools/wasm/ziman-wasm TIMEOUT=20 ./tests/run_tests.sh 2>&1 | tee /tmp/suite.log
+
+      - name: What failed, grouped so it can be triaged
+        if: always()
+        run: |
+          total=$(grep -cE '^FAIL ' /tmp/suite.log || true)
+          echo "## wasm32: $total failing" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^[0-9]+ passed' /tmp/suite.log >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "### by prefix -- the expected groups are thread/db/crypto/net/http/compress" \
+              >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^FAIL ' /tmp/suite.log | sed -E 's/^FAIL ([a-z0-9]+)_.*/\1/; s/^FAIL (\S+).*/\1/' \
+              | sort | uniq -c | sort -rn >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "### every failure" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^FAIL ' /tmp/suite.log | sed -E 's/ \(.*//' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^FAIL ' /tmp/suite.log | sed -E 's/^FAIL ([a-z0-9]+)_.*/\1/; s/^FAIL (\S+).*/\1/' \
+              | sort | uniq -c | sort -rn
+          grep -E '^[0-9]+ passed' /tmp/suite.log || true
+
+      - name: Fail the run if the suite did
+        if: steps.suite.outcome == 'failure'
+        run: exit 1

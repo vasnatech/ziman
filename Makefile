@@ -371,6 +371,21 @@ WASM_LDFLAGS := -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sSTACK_SIZE=1MB \
     -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createZiman \
     -sEXPORTED_RUNTIME_METHODS=callMain,FS -sFORCE_FILESYSTEM=1
 
+# **The same compilation, linked to be a command instead of a page.** The flags above make a module
+# a browser imports; these make a program node runs, which is what lets `tests/run_tests.sh` point
+# `BIN` at wasm32 and ask the whole suite what a 32-bit clang build actually does rather than only
+# whether it compiles.
+#
+# Three differences and each is load-bearing. `-sNODERAWFS=1` replaces Emscripten's virtual
+# filesystem with node's real one, so a fixture's path means what it means everywhere else -- the
+# browser build must NOT have this, which is why these are separate flags and not an addition.
+# No `MODULARIZE`/`EXPORT_ES6`, so emcc emits a script that runs `main` with `process.argv` instead
+# of a module something has to import and call. And `INVOKE_RUN` is left at its default of 1 for
+# the same reason, with `EXIT_RUNTIME=1` kept so the process exit status is the program's -- which
+# the suite reads for every `.err` and `.diag` fixture.
+WASM_CLI_LDFLAGS := -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=32MB -sSTACK_SIZE=1MB \
+    -sNODERAWFS=1 -sEXIT_RUNTIME=1
+
 clean:
 	rm -f $(BIN) ziman-nogc ziman-allocprofile ziman-asan ziman-ubsan ziman-tsan ziman-vg \
 	    ziman-asan-gc ziman-ubsan-gc ziman-tsan-gc $(GC_DIR)/gc.o $(GC_LIB) \

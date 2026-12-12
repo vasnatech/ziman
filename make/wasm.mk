@@ -14,7 +14,7 @@
 # to a trap. Every `handleset_add` crashed in the browser while `make check` was green here. See
 # the commit that fixed it, and tools/wasm/absent_natives.c for what the browser build leaves out.
 
-.PHONY: wasm wasm-if-available
+.PHONY: wasm wasm-cli wasm-if-available
 
 wasm: $(WASM_BUILD)/ziman-check.mjs
 
@@ -28,6 +28,15 @@ wasm: $(WASM_BUILD)/ziman-check.mjs
 $(WASM_BUILD)/ziman-check.mjs: $(WASM_SRC) $(HDR) $(CORELIB_HEADERS) | $(WASM_BUILD)
 	$(EMCC) $(WASM_CFLAGS) $(WASM_LDFLAGS) -o $@ $(WASM_SRC) -lm
 	@echo "wasm: $@ and $(@:.mjs=.wasm) ($$(du -h $(@:.mjs=.wasm) | cut -f1) raw; about 1.4 MB as a CDN sends it -- 'brotli -q 11' gives 1.09 MB here and Cloudflare, compressing on the fly at a lower quality, sent 1,450,978 bytes when this was measured on the live site)"
+
+# The same sources linked as a command node can run, so the suite can be pointed at wasm32. See
+# WASM_CLI_LDFLAGS in the top-level Makefile for why that needs different link flags rather than
+# extra ones, and .github/workflows/wasm-probe.yml for what it is for.
+wasm-cli: $(WASM_BUILD)/ziman-cli.js
+
+$(WASM_BUILD)/ziman-cli.js: $(WASM_SRC) $(HDR) $(CORELIB_HEADERS) | $(WASM_BUILD)
+	$(EMCC) $(WASM_CFLAGS) $(WASM_CLI_LDFLAGS) -o $@ $(WASM_SRC) -lm
+	@echo "wasm-cli: $@ -- run it with tools/wasm/ziman-wasm, or BIN=tools/wasm/ziman-wasm ./tests/run_tests.sh"
 
 $(WASM_BUILD):
 	@mkdir -p $(WASM_BUILD)
