@@ -283,6 +283,25 @@ done
 for zm in docs/lib/examples/*/*_example.zm; do
     [ -f "$zm" ] || continue
     name=$(basename "$zm" .zm)
+    # An example may carry a `.needs` beside itself, exactly as a fixture does -- `use sqlite` in a
+    # manual's worked example is as unavailable on a build without SQLite as it is in a fixture.
+    # The file lives next to the example rather than in tests/lang/, because that is where the
+    # thing it describes lives and a marker apart from its subject is a marker that goes stale.
+    example_lacks=""
+    if [ -f "${zm%.zm}.needs" ]; then
+        while IFS= read -r want || [ -n "$want" ]; do
+            case "$want" in ""|\#*) continue ;; esac
+            case " $AVAILABLE " in
+                *" $want "*) ;;
+                *) example_lacks="${example_lacks:+$example_lacks, }$want" ;;
+            esac
+        done < "${zm%.zm}.needs"
+    fi
+    if [ -n "$example_lacks" ]; then
+        echo "SKIP $name (needs $example_lacks)"
+        skipped=$((skipped + 1))
+        continue
+    fi
     if [ "$($TIMEOUT_CMD ${TIMEOUT_CMD:+$TIMEOUT} "$BIN" "$zm" 2>&1)" = "$(cat "${zm%.zm}.out")" ]; then
         echo "PASS $name"; pass=$((pass + 1))
     else

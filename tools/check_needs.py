@@ -34,14 +34,17 @@ def main():
 
     problems = []
     tokens_seen = 0
-    files = sorted(glob.glob(os.path.join(ROOT, "tests/lang/*.needs")))
+    # Fixtures, and the library manual's worked examples, which the suite runs the same way and
+    # which carry their markers beside themselves.
+    files = sorted(glob.glob(os.path.join(ROOT, "tests/lang/*.needs")) +
+                   glob.glob(os.path.join(ROOT, "docs/lib/examples/*/*.needs")))
     for needs in files:
         name = os.path.basename(needs)[:-len(".needs")]
-        fixture = os.path.join(ROOT, "tests/lang", name + ".zm")
-        multi = os.path.join(ROOT, "tests/lang", name, "main.zm")
-        if not os.path.exists(fixture) and not os.path.exists(multi):
-            problems.append("%s.needs has no fixture -- tests/lang/%s.zm does not exist"
-                            % (name, name))
+        subject = needs[:-len(".needs")] + ".zm"
+        multi = os.path.join(os.path.dirname(needs), name, "main.zm")
+        if not os.path.exists(subject) and not os.path.exists(multi):
+            problems.append("%s has no subject -- %s does not exist"
+                            % (os.path.relpath(needs, ROOT), os.path.relpath(subject, ROOT)))
         for line in io.open(needs, encoding="utf-8").read().splitlines():
             token = line.strip()
             if not token or token.startswith("#"):
