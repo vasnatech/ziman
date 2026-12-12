@@ -121,9 +121,23 @@ static Value native_os_collector_enabled(Value *args, int argc, int line, int co
 }
 
 /* os.open_descriptors() -> int: how many file descriptors this process has open (Linux: the
- * entries of /proc/self/fd), or -1 where that cannot be counted. */
+ * entries of /proc/self/fd; macOS: `proc_pidinfo`), or -1 where that cannot be counted.
+ *
+ * **This one was left answering -1 on macOS, on the stated grounds that no fixture asks it for a
+ * number.** That was wrong: `net_dropped_socket_reclaimed` asks it twice and compares the two, so
+ * -1 made `after > before` false and the fixture failed for a reason that had nothing to do with
+ * the collector reclaiming sockets, which is what it is about. A reader that answers "cannot tell"
+ * is only harmless until something subtracts two of them. */
 static Value native_os_open_descriptors(Value *args, int argc, int line, int col) {
     (void)args; (void)argc; (void)line; (void)col;
+#ifdef __APPLE__
+    /* With no buffer, `proc_pidinfo` answers how many bytes the whole list would need; one entry
+     * per open descriptor. Nothing is allocated and nothing has to be freed, so unlike the
+     * `opendir` below this does not open a descriptor of its own to discount. */
+    int bytes = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, NULL, 0);
+    if (bytes <= 0) return value_int(-1);
+    return value_int((int64_t)((size_t)bytes / sizeof(struct proc_fdinfo)));
+#else
     DIR *d = opendir("/proc/self/fd");
     if (d == NULL) return value_int(-1);
     int n = 0;
@@ -131,6 +145,7 @@ static Value native_os_open_descriptors(Value *args, int argc, int line, int col
     while ((e = readdir(d)) != NULL) if (e->d_name[0] != '.') n++;
     closedir(d);
     return value_int(n - 1); /* not counting the descriptor opendir itself used */
+#endif
 }
 
 /* os.exit(code): flush stdout/stderr and leave the process with `code`. */
