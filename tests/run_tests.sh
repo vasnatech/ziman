@@ -81,7 +81,14 @@ for probe in tests/needs/needs_*.zm; do
     [ -f "$probe" ] || continue
     token=$(basename "$probe" .zm)
     token=${token#needs_}
-    if ${TIMEOUT_CMD:+$TIMEOUT_CMD $TIMEOUT} "$BIN" "$probe" >/dev/null 2>&1; then
+    # A probe may carry a sibling `.args`, exactly as a fixture does, for a capability that is only
+    # visible when the compiler is asked to do something: `settable_stack` is whether `--stack-mb`
+    # is honoured, and no program can see that without being run with it.
+    probe_args=()
+    if [ -f "${probe%.zm}.args" ]; then
+        read -r -a probe_args < "${probe%.zm}.args"
+    fi
+    if ${TIMEOUT_CMD:+$TIMEOUT_CMD $TIMEOUT} "$BIN" ${probe_args[@]+"${probe_args[@]}"} "$probe" >/dev/null 2>&1; then
         AVAILABLE="$AVAILABLE $token"
     fi
 done

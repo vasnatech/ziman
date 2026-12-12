@@ -1,0 +1,19 @@
+// Is the default stack deeper than a browser build's fixed megabyte?
+//
+// Separate from `settable_stack`, and deliberately so: `yaml_flow_nesting_cap` passes no flags. It
+// nests a flow collection 500 deep to prove YAML's own 512 cap refuses 5,000 -- and on wasm32 it
+// never reaches the cap, because 500 levels of the parser's recursion exhaust the fixed 1 MB stack
+// first. What it needs is a default big enough, which is not the same question as whether a flag
+// can change it, and conflating the two would be the proxy mistake this file has already made
+// twice elsewhere.
+//
+// 501 MB with no flag here, against wasm32's 1 MB. The threshold is 4 MB: far above anything fixed
+// and small, far below anything computed from the memory a machine actually has.
+use thread
+use os
+
+fn main() {
+    if thread.stack_remaining() < 4194304 {
+        os.exit(1)
+    }
+}

@@ -1,0 +1,25 @@
+// Is the main thread's stack size the program's to choose?
+//
+// `--stack-mb` and `ZIMAN_STACK_MB` pick it, and three fixtures exist to check that they are
+// obeyed: `stack_depth_exceeded` asks for 8 MB and expects the error to name 8 MB,
+// `stack_depth_env_override` asks for 2 MB through the environment, and
+// `stack_depth_deep_recursion_works` asks for 256 MB and expects 20,000 frames to fit.
+//
+// A wasm build cannot obey any of them: `-sSTACK_SIZE=1MB` is fixed at link time, and the runtime
+// says so in as many words -- "the size is fixed when the compiler is built for the browser, so
+// --stack-mb cannot raise it". All three fixtures died with that message.
+//
+// **This probe is run with `--stack-mb=8` (see the .args beside it) and checks it got about 8 MB**,
+// which is the capability itself rather than anything near it. Measured on the machine this was
+// written on: 7.7 MB remaining under `--stack-mb=8`, 501 MB with no flag at all, 1.7 MB under
+// `--stack-mb=2`. So the window is generous at the bottom and closed at the top -- a build that
+// ignored the flag and handed over its default would be well outside it in either direction.
+use thread
+use os
+
+fn main() {
+    val left = thread.stack_remaining()
+    if left < 4194304 || left > 9437184 {
+        os.exit(1)
+    }
+}
