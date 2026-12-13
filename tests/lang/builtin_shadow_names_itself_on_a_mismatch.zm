@@ -1,0 +1,17 @@
+// Shadowing a prelude name is deliberate (F164) and `builtin_shadowed_by_program.zm` is the
+// fixture that it works. This is the other half: when a call then fails BECAUSE of the shadow, the
+// message says so.
+//
+// Without it the reader is told "argument 1 of 'is_ok' expects int, found Result<int, string>" --
+// true, and silent about the one fact that explains it. The declaration can live in a file this
+// one never imports; the recorded case was a *test* file taking the name and breaking a call
+// program-wide.
+fn is_ok(count: int) -> bool {
+    return count > 0
+}
+
+fn main() {
+    val r: Result<int, string> = ok(1)
+    print(is_ok(5))
+    print(is_ok(r))
+}

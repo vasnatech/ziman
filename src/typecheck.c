@@ -1582,6 +1582,8 @@ static const char *authored_callee(const Expr *e) {
 }
 
 static int overload_set_size(Module *module, const char *name);
+/* Defined beside the shadow list it reads; used by the call paths above it. */
+static const char *shadow_note(const char *name);
 
 /* The `concat` declaration a call resolved to, found by what parameter one is: `string` for the
  * pieces form, `[T]` for the parts form, a struct (a MutableArray) for the in-place form, which
@@ -3758,10 +3760,12 @@ static TypeList infer_call_type_args(Module *module, Env *env, Expr *e, Function
              * parameter. */
             if (blame_pos > 0) {
                 const char *advice = when_unmatched_for_name(module, fn->name);
-                ziman_error("type", blame_at->line, blame_at->col, "argument %d of '%s' expects %s, found %s%s%s",
+                const char *shadow = shadow_note(fn->name);
+                ziman_error("type", blame_at->line, blame_at->col, "argument %d of '%s' expects %s, found %s%s%s%s",
                             blame_pos, fn->name, type_name(blame_pattern), type_name(blame_actual),
                             advice != NULL ? " -- " : "",
-                            advice != NULL ? advice : "");
+                            advice != NULL ? advice : "",
+                            shadow != NULL ? shadow : "");
             }
             /* The second pass typed a lambda argument and found it answers nothing, which names
              * both the argument and what is missing from it -- where "write it explicitly" would
@@ -3860,6 +3864,38 @@ static FunctionDecl *shadowing_fn(const char *name) {
         if (strcmp(name, g_builtin_shadows[i]->name) == 0) return g_builtin_shadows[i];
     }
     return NULL;
+}
+
+/* **A call that failed on a name this program took from the prelude says so.** Without it, a file
+ * declaring `fn is_ok(x: int)` makes every `is_ok(result)` anywhere in the program read "argument 1
+ * of 'is_ok' expects int, found Result<int, string>" -- true, and silent about the only thing that
+ * explains it. The declaration can be in a file this one never imports, so there is nothing at the
+ * call site to look at; the memory of this costing real time came from a *test* file taking the
+ * name.
+ *
+ * Shadowing a prelude name is deliberate (F164): a program may replace one without being told it
+ * conflicts. So this does not refuse or resolve differently -- it only names the shadow and the way
+ * back. `prelude.<name>(..)` reaches the prelude's, which `verify_prelude_qualified` already
+ * guarantees is the one it answers with.
+ *
+ * Returns NULL when the name is not shadowed, which is all but a handful of calls, so the common
+ * path costs one pass over a list that is almost always empty. */
+static const char *shadow_note(const char *name) {
+    static char buf[400];
+    const FunctionDecl *own = shadowing_fn(name);
+    if (own == NULL) return NULL;
+    if (own->source_file != NULL) {
+        snprintf(buf, sizeof buf,
+                 " -- '%s' here is the one declared at %s:%d, which shadows the prelude's; call that "
+                 "one as 'prelude.%s(..)'",
+                 name, own->source_file, own->line, name);
+    } else {
+        snprintf(buf, sizeof buf,
+                 " -- '%s' here is the one declared at line %d, which shadows the prelude's; call that "
+                 "one as 'prelude.%s(..)'",
+                 name, own->line, name);
+    }
+    return buf;
 }
 
 /* The names `prelude.name(...)` may reach: the interpreter-dispatched builtins, and the prelude's
@@ -4879,7 +4915,9 @@ ordinary_call:;
                             : "");
         }
     } else if (e->as.call.args.count != fn->params.count) {
-        ziman_error("type", e->line, e->col, "function '%s' expects %d argument(s), found %d", name, fn->params.count, e->as.call.args.count);
+        const char *shadow = shadow_note(name);
+        ziman_error("type", e->line, e->col, "function '%s' expects %d argument(s), found %d%s",
+                    name, fn->params.count, e->as.call.args.count, shadow != NULL ? shadow : "");
     }
     for (int i = 0; i < fixed_count; i++) {
         Type expected = substitute_type(fn->params.items[i].type, &fn->type_params, type_args);
@@ -4911,10 +4949,12 @@ ordinary_call:;
              * `set(aSet, item)` is that call: two arguments match only the `Mutable<T>` cell, and
              * the advice about `add` lives on the array member. */
             const char *advice = when_unmatched_for_name(module, name);
+            const char *shadow = shadow_note(name);
             ziman_error("type", arg->line, arg->col,
-                        "argument %d of '%s' expects %s, found %s%s%s",
+                        "argument %d of '%s' expects %s, found %s%s%s%s",
                         i + 1, name, type_name(expected), type_name(arg_type),
-                        advice != NULL ? " -- " : "", advice != NULL ? advice : "");
+                        advice != NULL ? " -- " : "", advice != NULL ? advice : "",
+                        shadow != NULL ? shadow : "");
         }
     }
     /* The trailing (variadic) arguments -- either zero or more individual
