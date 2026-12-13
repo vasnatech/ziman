@@ -456,7 +456,15 @@ typedef struct Stmt Stmt;
  * (`Circle(r)`), and its block. */
 typedef struct {
     char *variant;
-    char *binder; /* NULL when the arm has no `(name)` */
+    /* One level of nesting, and one only: `Ok(Some(n))` is variant="Ok", inner_variant="Some",
+     * binder="n". NULL for the ordinary `Ok(x)`, where the binder is the outer payload itself.
+     *
+     * **Why one level.** `Result<Option<T>>` is the shape of every "look it up, it may fail, it
+     * may be missing" function, so the first level pays for itself. Arbitrary depth does not: it
+     * would make a pattern something a reader -- or a generator -- has to unfold recursively to
+     * know what binds what, which is the opposite of what this language is for. */
+    char *inner_variant;
+    char *binder; /* NULL when the arm has no `(name)`, or when the inner variant carries nothing */
     Stmt *body;
     int line, col;
 } SwitchArm;

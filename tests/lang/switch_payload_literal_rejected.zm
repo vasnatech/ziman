@@ -1,0 +1,9 @@
+enum Key { Char(string) Enter }
+fn main() {
+    val k = Key.Char("q")
+    switch k {
+        Char("q") { print("quit") }
+        Char(c) { print(c) }
+        Enter { print("enter") }
+    }
+}

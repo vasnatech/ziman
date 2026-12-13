@@ -1,0 +1,52 @@
+// One level of nesting: `Ok(Some(n))`, which is the shape of every "look it up, it may fail, it
+// may be missing" function and was two switches until now.
+//
+// It is parsed and then rewritten into exactly those two switches -- `Ok($patN) { switch $patN
+// { .. } }` -- so the exhaustiveness of BOTH levels is checked by machinery that did not change.
+// switch_nested_*_rejected.zm are the arms of that claim.
+
+fn look_up(key: string) -> Result<Option<int>, string> {
+    if key == "bad" {
+        return err("no such table")
+    }
+    if key == "missing" {
+        return ok(Option<int>.None)
+    }
+    return ok(Option<int>.Some(7))
+}
+
+fn describe(key: string) -> string {
+    switch look_up(key) {
+        Ok(Some(n)) { return concat("found ", str(n)) }
+        Ok(None) { return "absent" }
+        Err(why) { return concat("failed: ", why) }
+    }
+}
+
+enum Outcome {
+    Settled(Option<string>)
+    Pending
+}
+
+fn main() {
+    print(describe("here"))
+    print(describe("missing"))
+    print(describe("bad"))
+
+    // A user enum nested in a user enum, not just Result/Option -- and a nested variant that
+    // carries nothing beside one that does.
+    for o in [Outcome.Settled(Option<string>.Some("yes")), Outcome.Settled(Option<string>.None), Outcome.Pending] {
+        switch o {
+            Settled(Some(text)) { print(concat("settled: ", text)) }
+            Settled(None) { print("settled with nothing") }
+            Pending { print("pending") }
+        }
+    }
+
+    // The binder is scoped to its own arm, so the same name in two arms does not collide.
+    switch look_up("here") {
+        Ok(Some(n)) { print(n + 1) }
+        Ok(None) { print(0) }
+        Err(n) { print(len(n)) }
+    }
+}

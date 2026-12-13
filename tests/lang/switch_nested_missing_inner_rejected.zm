@@ -1,0 +1,7 @@
+fn get() -> Result<Option<int>, string> { return ok(Option<int>.Some(3)) }
+fn main() {
+    switch get() {
+        Ok(Some(n)) { print(n) }
+        Err(e) { print(e) }
+    }
+}

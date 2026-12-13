@@ -1928,6 +1928,90 @@ static Stmt *parse_for(Parser *p) {
 /* `switch expr { Variant[(binder)] { body } ... }` -- see ast.h's
  * switch_stmt comment. Variant names are bare (the scrutinee's type says
  * which enum they belong to); casing tells them from binders. */
+/* `Ok(Some(n))` and `Ok(None)` become `Ok($patN) { switch $patN { Some(n) {..} None {..} } }`.
+ *
+ * **A rewrite into two ordinary switches, and that is the whole implementation.** `switch` is
+ * already desugared in the typechecker into the `is_X`/`unwrap_X` calls a person could write by
+ * hand, precisely so that payload typing, generics and the does-every-path-return check come from
+ * machinery that already exists. Nesting earns the same treatment one level up: after this, the
+ * typechecker sees two plain switches and checks BOTH for exhaustiveness with code that has not
+ * changed. No new path can accept a switch that misses a case, because there is no new path.
+ *
+ * The arms keep their original line and column, so `Ok(None)` missing is still reported at the
+ * inner arm the reader wrote rather than at a position this function invented.
+ *
+ * An outer variant written both ways -- `Ok(Some(n))` beside `Ok(x)` -- is refused rather than
+ * ordered, because either reading is defensible and neither is obvious. */
+static void group_nested_arms(Stmt *s, Parser *p) {
+    (void)p;
+    SwitchArm *arms = s->as.switch_stmt.arms;
+    int n = s->as.switch_stmt.arm_count;
+    int any = 0;
+    for (int i = 0; i < n; i++) if (arms[i].inner_variant != NULL) any = 1;
+    if (!any) return;
+
+    static int pattern_counter = 0;
+    SwitchArm *out = ziman_xmalloc(sizeof(SwitchArm) * (size_t)n);
+    int out_count = 0;
+    int *taken = ziman_xcalloc((size_t)n, sizeof(int));
+
+    for (int i = 0; i < n; i++) {
+        if (taken[i]) continue;
+        /* Every arm for this outer variant, in the order they were written. */
+        int group[64];
+        int group_n = 0;
+        for (int j = i; j < n && group_n < 64; j++) {
+            if (!taken[j] && strcmp(arms[j].variant, arms[i].variant) == 0) {
+                group[group_n++] = j;
+                taken[j] = 1;
+            }
+        }
+        if (group_n == 1 && arms[i].inner_variant == NULL) {
+            out[out_count++] = arms[i];
+            continue;
+        }
+        for (int g = 0; g < group_n; g++) {
+            if (arms[group[g]].inner_variant == NULL) {
+                ziman_error("syntax", arms[group[g]].line, arms[group[g]].col,
+                            "the arms for '%s' mix a nested pattern with a plain one -- write every "
+                            "arm for '%s' the same way, or bind the payload once and switch on it "
+                            "in the arm", arms[i].variant, arms[i].variant);
+            }
+        }
+        char hidden[32];
+        snprintf(hidden, sizeof hidden, "$pat%d", pattern_counter++);
+
+        SwitchArm *inner_arms = ziman_xmalloc(sizeof(SwitchArm) * (size_t)group_n);
+        for (int g = 0; g < group_n; g++) {
+            SwitchArm a = arms[group[g]];
+            a.variant = a.inner_variant;
+            a.inner_variant = NULL;
+            inner_arms[g] = a;
+        }
+        Stmt *inner = stmt_new(STMT_SWITCH, arms[i].line, arms[i].col);
+        Expr *scrut = expr_new(EXPR_IDENT, arms[i].line, arms[i].col);
+        scrut->as.ident_name = ziman_xstrdup(hidden);
+        inner->as.switch_stmt.scrutinee = scrut;
+        inner->as.switch_stmt.arms = inner_arms;
+        inner->as.switch_stmt.arm_count = group_n;
+
+        Stmt *body = stmt_new(STMT_BLOCK, arms[i].line, arms[i].col);
+        stmt_list_push(&body->as.block.stmts, inner);
+
+        SwitchArm outer;
+        memset(&outer, 0, sizeof outer);
+        outer.variant = arms[i].variant;
+        outer.binder = ziman_xstrdup(hidden);
+        outer.body = body;
+        outer.line = arms[i].line;
+        outer.col = arms[i].col;
+        out[out_count++] = outer;
+    }
+    free(taken);
+    s->as.switch_stmt.arms = out;
+    s->as.switch_stmt.arm_count = out_count;
+}
+
 static Stmt *parse_switch(Parser *p) {
     Token *kw = previous(p);
     Stmt *s = stmt_new(STMT_SWITCH, kw->line, kw->col);
@@ -1944,9 +2028,36 @@ static Stmt *parse_switch(Parser *p) {
         arm.col = variant_tok->col;
         arm.variant = dup_token_text(variant_tok);
         if (match(p, TOK_LPAREN)) {
-            Token *binder_tok = expect(p, TOK_IDENT, "a name for the variant's payload");
-            require_lower_start(binder_tok, "a payload name");
-            arm.binder = dup_token_text(binder_tok);
+            /* **A literal here is the commonest near-miss, so it gets its own answer.** `Char("q")`
+             * reads like a pattern in every other language with them, and `expect` would only say
+             * "found string literal" -- true, and no help. A pattern binds; the comparison goes in
+             * the arm. */
+            if (check(p, TOK_STRING_LIT) || check(p, TOK_INT_LIT) || check(p, TOK_FLOAT_LIT) ||
+                check(p, TOK_BYTE_LIT) || check(p, TOK_BIGINT_LIT) || check(p, TOK_DECIMAL_LIT) ||
+                check(p, TOK_TRUE) || check(p, TOK_FALSE)) {
+                Token *lit = cur(p);
+                ziman_error("syntax", lit->line, lit->col,
+                            "a payload pattern binds the value, it does not compare it -- bind a name "
+                            "and compare inside the arm: '%s(x) { if x == ... }'", arm.variant);
+            }
+            Token *first = expect(p, TOK_IDENT, "a name for the variant's payload");
+            if (starts_upper(first->start)) {
+                /* `Ok(Some(n))` / `Ok(None)`: one variant inside one variant. */
+                arm.inner_variant = dup_token_text(first);
+                if (match(p, TOK_LPAREN)) {
+                    Token *inner = expect(p, TOK_IDENT, "a name for the inner variant's payload");
+                    if (starts_upper(inner->start)) {
+                        ziman_error("syntax", inner->line, inner->col,
+                                    "a payload pattern is one level deep, so '%s' cannot be matched inside "
+                                    "'%s(%s(..))' -- bind it and switch again in the arm",
+                                    dup_token_text(inner), arm.variant, arm.inner_variant);
+                    }
+                    arm.binder = dup_token_text(inner);
+                    expect(p, TOK_RPAREN, "')'");
+                }
+            } else {
+                arm.binder = dup_token_text(first);
+            }
             expect(p, TOK_RPAREN, "')'");
         }
         arm.body = parse_block(p);
@@ -1961,6 +2072,7 @@ static Stmt *parse_switch(Parser *p) {
     if (s->as.switch_stmt.arm_count == 0) {
         ziman_error("syntax", kw->line, kw->col, "a 'switch' needs at least one arm");
     }
+    group_nested_arms(s, p);
     return s;
 }
 
