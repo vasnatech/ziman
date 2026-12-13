@@ -17,7 +17,8 @@
 # mode by entering it (no terminal); this script could have, having the pty, but a check that
 # performs the thing under test means a regression in raw mode skips the tests that would catch it;
 # and borrowing another token -- wasm32 also lacks `processes` and `sockets` -- is the proxy mistake
-# that made `locale_data` and `fine_clock` each answer "present" on a platform that had neither.
+# that made `locale_data` answer "present" on a platform with no locale data, and that made a
+# `fine_clock` probe answer "absent" on macOS, where the fixture it gated passes.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 BIN=${BIN:-./ziman}

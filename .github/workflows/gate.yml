@@ -172,6 +172,17 @@ jobs:
       #     terminal, which only this test's own harness has.
       #   * `terminal_screen_sigterm` -- a different cause: the handler that leaves the alternate
       #     screen on SIGTERM never runs, so the screen is never left. Signals, not termios.
+      #   * `uuid_extended` -- the wall clock advances in whole milliseconds here, so version 7's
+      #     12 bits of sub-millisecond time are constant and its ordering collapses: 1,482 of 2,999
+      #     consecutive pairs out of order, against 0 on x86-64. lib/core/uuid.zm carries the
+      #     measurement and what it means.
+      #
+      #     **This was a derived skip for one day and is stated now.** A `fine_clock` probe
+      #     required the clock's granularity to be finer than one 244 ns step -- true here, false
+      #     on wasm32, and also false on macOS, where the fixture passes. The threshold was
+      #     sufficient but not necessary, so a passing fixture started being skipped and real
+      #     coverage left the gate. Probing this wants a measurement spaced like a UUID creation
+      #     rather than like a clock read; until someone does that, it is written down.
       #
       # Neither capability exists on a platform that will not be running a TUI, so both are written
       # down here rather than probed, exactly as macOS's two locale fixtures are.
@@ -180,7 +191,7 @@ jobs:
         run: |
           set -o pipefail
           BIN=tools/wasm/ziman-wasm TIMEOUT=20 \
-            SKIP="terminal_keys terminal_screen_sigterm" ./tests/run_tests.sh
+            SKIP="terminal_keys terminal_screen_sigterm uuid_extended" ./tests/run_tests.sh
 
   builds-on-the-common-one:
     name: build only (Ubuntu 24.04 LTS)

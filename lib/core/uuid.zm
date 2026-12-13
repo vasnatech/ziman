@@ -91,8 +91,17 @@ pub fn uuid_new() -> Uuid {
 // consecutive pairs out of order, a hair under half, which is what random order inside a
 // millisecond looks like and almost exactly the 974-of-1,999 measured above with no fraction at
 // all. Nothing raises and nothing is undefined: the sort order is simply not available on a clock
-// that cannot see inside a millisecond. `tests/needs/needs_fine_clock.zm` is how the suite asks,
-// and `uuid_extended` is skipped where the answer is no.
+// that cannot see inside a millisecond. `uuid_extended` is skipped on wasm32 for that reason,
+// named in the gate's own workflow.
+//
+// **A probe for this was tried and withdrawn, which is worth knowing before trying it again.** It
+// measured the clock's granularity -- the smallest non-zero gap between two readings -- and
+// required it to be finer than one 244 ns step. True here (40 ns) and false on wasm32, but ALSO
+// false on macOS, where `uuid_extended` passes perfectly well. The threshold is sufficient and not
+// necessary: what v7 needs is that two UUID CREATIONS land in different steps, and creating one
+// takes far longer than reading the clock twice. Measured here, two bare reads differ in only 386
+// of 1,000 tries while 3,000 real UUIDs give 0 pairs out of order. macOS sits in that gap. Any
+// future probe has to be spaced like the work, not like a clock read.
 //
 // **Ordering follows the clock, and the clock is `CLOCK_REALTIME`.** A clock stepped backwards by
 // NTP or by hand produces UUIDs that sort before ones already made. That is inherent to v7 -- the
