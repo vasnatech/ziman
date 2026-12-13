@@ -1,0 +1,15 @@
+# **This is a .diag and not a .err because the thing asserted is the COUNT.** A `.err` matches a
+# substring and would pass just as happily with three diagnostics as with one, which is exactly the
+# defect: the missing `)` on line 6 used to be followed by "expected 'fn', found identifier" at the
+# innocent `Err` arm, because an arm's header failing unwound past the whole switch and
+# resynchronised at a declaration boundary.
+#
+# No `...` line, so this asserts there is nothing after it. A second diagnostic here is a
+# regression even if the first one is still right.
+#
+# The intermediate attempt is worth recording: resynchronising on the line, as parse_block does for
+# statements, made it THREE -- skipping to the end of line 6 leaves the parser inside the arm body,
+# where the next statement starts with `{` and earns "a '{ .. }' block is a value, not a statement".
+# An arm opens a brace it may fail to close, which a statement usually does not, so arms
+# resynchronise on brace depth instead.
+syntax 6:14 expected ')', found '{'

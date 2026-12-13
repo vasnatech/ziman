@@ -1,0 +1,9 @@
+// A mistake in an arm's HEADER must be reported once, not twice.
+fn get() -> Result<int, string> { return ok(1) }
+
+fn main() {
+    switch get() {
+        Ok(n { print(n) }
+        Err(e) { print(e) }
+    }
+}

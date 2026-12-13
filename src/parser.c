@@ -2019,7 +2019,53 @@ static Stmt *parse_switch(Parser *p) {
     expect(p, TOK_LBRACE, "'{'");
     skip_newlines(p);
     int capacity = 0;
-    while (!check(p, TOK_RBRACE)) {
+    int errors_before = ziman_error_count();
+    /* **One arm at a time behind a recovery point**, the same shape parse_block already uses for one
+     * statement at a time and the top level for one declaration. Without it, a mistake in an arm's
+     * *header* -- `Ok(n { ... }`, a missing paren -- unwound to the statement boundary outside the
+     * whole `switch`, which then resynchronised at the next line and reported the innocent arm after
+     * it as a second error: "expected 'fn', found identifier" at `Err(e)`. An arm body is already
+     * covered, being a block; the header was not.
+     *
+     * A second error that is an artifact of the first is worse here than elsewhere, because the
+     * reader cannot tell which of the two is real -- and the artifact names a line that is correct.
+     * parse_block's comment makes the same argument for statements and records D2 item 27 measuring
+     * eight mistakes costing eight runs.
+     *
+     * Arms are newline-delimited, so the synchronisation point is the next line, exactly as there.
+     * TOK_EOF ends the loop as well as `}`: after recovery the parser can reach the end of the file
+     * with the brace never found. */
+    while (!check(p, TOK_RBRACE) && !check(p, TOK_EOF)) {
+        jmp_buf arm_jb;
+        volatile int arm_start = p->pos;
+        ziman_recovery_push(&arm_jb);
+        if (setjmp(arm_jb) != 0) {
+            /* **Resynchronise on brace depth, not on the line.** parse_block skips the rest of the
+             * failed statement's line, which works there because a statement does not usually open a
+             * brace it fails to close. An arm does: `Ok(n { print(n) }` fails at the `{`, and skipping
+             * to the end of that line leaves the parser *inside* the arm body, where the next
+             * statement begins with `{` -- which then reports "a '{ .. }' block is a value, not a
+             * statement", an artifact two steps removed from the mistake. Measured: line-skipping
+             * turned two errors into three.
+             *
+             * So walk forward counting braces and stop at the next thing that can legally start an
+             * arm -- an uppercase name at depth zero -- or at the `}` that closes the switch. */
+            if (p->pos <= arm_start) p->pos = arm_start + 1; /* always make progress, or this loops */
+            int depth = 0;
+            while (!check(p, TOK_EOF)) {
+                if (check(p, TOK_LBRACE)) {
+                    depth++;
+                } else if (check(p, TOK_RBRACE)) {
+                    if (depth == 0) break; /* the switch's own closing brace */
+                    depth--;
+                } else if (depth == 0 && check(p, TOK_IDENT) && starts_upper(cur(p)->start)) {
+                    break; /* the next arm */
+                }
+                advance_tok(p);
+            }
+            skip_newlines(p);
+            continue;
+        }
         Token *variant_tok = expect(p, TOK_IDENT, "a variant name");
         require_upper_start(variant_tok, "a variant name");
         SwitchArm arm;
@@ -2061,6 +2107,7 @@ static Stmt *parse_switch(Parser *p) {
             expect(p, TOK_RPAREN, "')'");
         }
         arm.body = parse_block(p);
+        ziman_recovery_pop();
         if (s->as.switch_stmt.arm_count == capacity) {
             capacity = capacity == 0 ? 4 : capacity * 2;
             s->as.switch_stmt.arms = ziman_xrealloc(s->as.switch_stmt.arms, sizeof(SwitchArm) * (size_t)capacity);
@@ -2069,7 +2116,10 @@ static Stmt *parse_switch(Parser *p) {
         skip_newlines(p);
     }
     expect(p, TOK_RBRACE, "'}'");
-    if (s->as.switch_stmt.arm_count == 0) {
+    /* Only when nothing else went wrong: an arm that failed to parse has already been reported, and
+     * "needs at least one arm" on top of it would be the same artifact this recovery point exists to
+     * remove. */
+    if (s->as.switch_stmt.arm_count == 0 && ziman_error_count() == errors_before) {
         ziman_error("syntax", kw->line, kw->col, "a 'switch' needs at least one arm");
     }
     group_nested_arms(s, p);
