@@ -3550,6 +3550,10 @@ pub fn size(path: string) -> Result<int, FsError>
 
 pub fn modified_seconds(path: string) -> Result<int, FsError>
 
+pub fn list_names(path: string) -> Result<[string], FsError>
+
+pub fn list_paths(path: string) -> Result<[string], FsError>
+
 pub fn list_dir(path: string) -> Result<[string], FsError>
 
 pub fn resolve(name: string) -> Option<string>

@@ -12,7 +12,7 @@ fn demo(dir: string) -> Result<unit, fs.FsError> {
     print(trim(try fs.read_text(path)))
     print(fs.file_name(path))
     print(fs.extension(path))
-    print(try fs.list_dir(fs.parent_dir(path)))
+    print(try fs.list_names(fs.parent_dir(path)))
 
     // Read a big file one line at a time instead of all at once. A line is itself a Result -- the
     // file can fail halfway through -- so `if Ok(..) =` tests it and names the text in one step.

@@ -12,11 +12,17 @@ fn main() {
     print(unwrap(fs.read_text(p)))
     print(fs.size(p))
     print(fs.rename(p, format("{}/b.txt", d)))
-    print(fs.list_dir(d))
+    print(fs.list_names(d))
+    // The same entry, joined to the directory it came from. Asserted beside `list_names` on
+    // purpose: the two differing in exactly the directory prefix is the whole contract, and the
+    // bug that split them was a bare name being read as a path.
+    print(prelude.len(unwrap(fs.list_paths(d))) == prelude.len(unwrap(fs.list_names(d))))
+    print(starts_with(unwrap(fs.list_paths(d))[0], concat(d, "/")))
+    print(ends_with(unwrap(fs.list_paths(d))[0], unwrap(fs.list_names(d))[0]))
     print(fs.remove(format("{}/b.txt", d)))
     print(fs.remove(d))
     print(fs.exists(d))
     print(fs.write_text("/nonexistent_dir/x", "y"))
-    print(fs.list_dir("/nonexistent_dir"))
+    print(fs.list_names("/nonexistent_dir"))
     print(fs.size("/nonexistent_dir"))
 }

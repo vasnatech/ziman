@@ -18,7 +18,7 @@ use process
 // Temporary files this module would leave behind, by the only name shape it ever writes.
 fn leaked() -> int {
     var n = 0
-    for entry in unwrap(fs.list_dir(fs.temp_dir())) {
+    for entry in unwrap(fs.list_names(fs.temp_dir())) {
         if starts_with(entry, "ziman_process_") {
             n = n + 1
         }

@@ -104,7 +104,7 @@ fn main() {
 
     // The application's own migrations, which is the realistic shape: a file of statements.
     val dir = "../health-record/health-record-backend-ziman/src/main/resources/migrations"
-    if Ok(entries) = fs.list_dir(dir) {
+    if Ok(entries) = fs.list_names(dir) {
         val scripts = mutable_array_new<string>()
         var chars = 0
         for name in sort(entries) {

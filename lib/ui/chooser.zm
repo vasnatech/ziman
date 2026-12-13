@@ -139,7 +139,7 @@ pub fn at_dir(c: Chooser, path: string) -> Chooser {
 // **The one impure function here.** Everything the ordering and the filtering do is `entries_of`,
 // which is given the names and answers the rows.
 pub fn read_dir(path: string, suffixes: [string]) -> Result<[Entry], string> {
-    switch fs.list_dir(path) {
+    switch fs.list_names(path) {
         Ok(names) { return ok(entries_of(path, names, suffixes)) }
         Err(e) { return err(fs.fs_error_message(e)) }
     }
@@ -199,11 +199,14 @@ pub fn shown(name: string, suffixes: [string]) -> bool {
     if prelude.len(suffixes) == 0 {
         return true
     }
-    val dotted = fs.extension(name)
-    if dotted == "" {
+    val ext = fs.extension(name)
+    if ext == "" {
         return false
     }
-    val suffix = to_lower(substring(dotted, 1, len(dotted)))
+    // `fs.extension` answers without the dot, so there is nothing to strip here any more -- it
+    // used to include one and this read `substring(dotted, 1, ..)`, which is why the variable was
+    // called `dotted`.
+    val suffix = to_lower(ext)
     // **The suffixes are normalised here as well as at construction**, because this is public and
     // is the function that decides: one that only worked on a `Chooser`'s already-lowered field
     // would be right in the application and wrong for anyone who called it, which is the sort of

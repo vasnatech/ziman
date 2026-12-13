@@ -22,7 +22,7 @@ fn main() {
     print(fs.write_text_atomic(fs.path_join(d, "atomic.txt"), "hello"))
     print(fs.write_text_atomic(fs.path_join(d, "atomic.txt"), "second"))
     print(unwrap(fs.read_text(fs.path_join(d, "atomic.txt"))))
-    print(fs.list_dir(d))
+    print(fs.list_names(d))
     print(unwrap(fs.modified_seconds(f)) > 1600000000)
     print(is_ok(fs.modified_seconds(fs.path_join(d, "missing"))))
     print(is_ok(fs.read_bytes("/nonexistent_dir/x")))

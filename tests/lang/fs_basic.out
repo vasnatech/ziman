@@ -7,6 +7,9 @@ hello world
 Ok(11)
 Ok(unit)
 Ok([b.txt])
+true
+true
+true
 Ok(unit)
 Ok(unit)
 false

@@ -390,7 +390,7 @@ fn read_migration(dir: string, file: string) -> Result<Migration, DbError> {
 // `load_for` is what substitutes, and its checksums are the ones a database stores. Use this to list or inspect
 // the files; use `load_for` to get what will actually run.
 pub fn load(dir: string) -> Result<[Migration], DbError> {
-    val names = switch fs.list_dir(dir) {
+    val names = switch fs.list_names(dir) {
         Ok(listed) { listed }
         Err(e) { return err(problem(fs.fs_error_message(e))) }
     }

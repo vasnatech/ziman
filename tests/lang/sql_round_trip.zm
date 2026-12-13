@@ -232,7 +232,7 @@ fn main() {
     }
 
     print("-- the application's real migrations, from disk --")
-    switch fs.list_dir(migrations) {
+    switch fs.list_names(migrations) {
         Ok(entries) {
             var files = 0
             var statements = 0

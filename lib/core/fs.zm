@@ -301,12 +301,37 @@ pub fn modified_seconds(path: string) -> Result<int, FsError> {
     return lift(modified_seconds_raw(path))
 }
 
-// The names in a directory, sorted (no "." or ".."). Names only, not paths: join them with
-// `path_join`.
+// The names in a directory, sorted (no "." or ".."). Names only, not paths.
 native fn list_dir_raw(path: string) -> Result<[string], string>
 
-pub fn list_dir(path: string) -> Result<[string], FsError> {
+// **The bare names in `path`**, sorted, without "." or "..": `["a.json", "sub"]`. Files and
+// directories alike -- ask `is_dir` which is which. For something you can open, see `list_paths`.
+pub fn list_names(path: string) -> Result<[string], FsError> {
     return lift(list_dir_raw(path))
+}
+
+// **The full paths in `path`**, sorted: `["/tmp/x/a.json", "/tmp/x/sub"]`. The same entries as
+// `list_names`, each joined to the directory it came from, which is what a caller that intends to
+// open, read or stat them needs.
+//
+// **Two functions rather than one, because one was read two ways.** The old `list_dir` answered
+// bare names, and every caller in this repository wanted that and joined them itself with
+// `path_join` -- while a caller outside it read the name as a path, passed it to `read_text`, and
+// silently read relative to the working directory instead. Nothing raised; the listing just
+// appeared empty while saving worked. Neither of these names can be read the other way.
+pub fn list_paths(path: string) -> Result<[string], FsError> {
+    val names = try list_names(path)
+    val out = prelude.mutable_array_new<string>()
+    for name in names {
+        prelude.push(out, path_join(path, name))
+    }
+    return ok(prelude.snapshot(out))
+}
+
+// Bare names, as `list_names` answers them.
+#[deprecated("use list_names for bare names, or list_paths for paths you can open")]
+pub fn list_dir(path: string) -> Result<[string], FsError> {
+    return list_names(path)
 }
 
 // `name` (a file or a directory), found by searching `ZIMAN_RESOURCE_PATH` -- a colon-separated list of
@@ -473,10 +498,16 @@ pub fn parent_dir(path: string) -> string {
     return if at == 0 { "/" } else { substring(trimmed, 0, at) }
 }
 
-// The extension of the last segment including the dot, or "" if it has none:
-// `extension("a/b.tar.gz")` is ".gz"; `extension(".bashrc")` and `extension("a/b")` are "".
+// The extension of the last segment WITHOUT the dot, or "" if it has none:
+// `extension("a/b.tar.gz")` is `gz`; `extension(".bashrc")` and `extension("a/b")` are "".
+//
+// **It used to include the dot**, and that was the wrong call: `extension(p) == "json"` is what
+// every caller writes and it was silently false for ever, while the one caller in this repository
+// that got it right named its variable `dotted` to remember. A comparison is the whole point of
+// asking for an extension, so the value should be the thing compared. Add the dot back with
+// `concat(".", extension(p))` if a display needs it.
 pub fn extension(path: string) -> string {
     val name = file_name(path)
     val at = last_index_of(name, ".")
-    return if at <= 0 { "" } else { substring(name, at, len(name)) }
+    return if at <= 0 { "" } else { substring(name, at + 1, len(name)) }
 }

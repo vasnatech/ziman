@@ -29,10 +29,10 @@ fn collect_names(items: [migrate.Migration]) -> [string] {
 fn main() {
     val dir = "/tmp/ziman_migrate_dialects"
     if fs.exists(dir) {
-        for name in unwrap(fs.list_dir(dir)) {
+        for name in unwrap(fs.list_names(dir)) {
             val path = fs.path_join(dir, name)
             if fs.is_dir(path) {
-                for inner in unwrap(fs.list_dir(path)) {
+                for inner in unwrap(fs.list_names(path)) {
                     unwrap(fs.remove(fs.path_join(path, inner)))
                 }
             }

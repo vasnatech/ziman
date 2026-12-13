@@ -47,7 +47,7 @@ fn checksum_of(r: Result<[migrate.Migration], DbError>, version: int) -> string 
 fn main() {
     val dir = "/tmp/ziman_migrate_type_tokens"
     if fs.exists(dir) {
-        for name in unwrap(fs.list_dir(dir)) {
+        for name in unwrap(fs.list_names(dir)) {
             unwrap(fs.remove(fs.path_join(dir, name)))
         }
     } else {

@@ -32,7 +32,7 @@ fn demo(dir: string) -> Result<unit, fs.FsError> {
     print(trim(try fs.read_text(path)))
     print(fs.file_name(path))
     print(fs.extension(path))
-    print(try fs.list_dir(fs.parent_dir(path)))
+    print(try fs.list_names(fs.parent_dir(path)))
 
     // Read a big file one line at a time instead of all at once. A line is itself a Result -- the
     // file can fail halfway through -- so `if Ok(..) =` tests it and names the text in one step.
@@ -81,7 +81,7 @@ Output:
 buy milk
 call Ada
 todo.txt
-.txt
+txt
 [todo.txt]
 1
 /tmp/ziman_manual_fs_example/notes/todo.txt
@@ -276,11 +276,38 @@ pub fn size(path: string) -> Result<int, FsError>
 pub fn modified_seconds(path: string) -> Result<int, FsError>
 ```
 
+### `list_names`
+
+```
+pub fn list_names(path: string) -> Result<[string], FsError>
+```
+
+**The bare names in `path`**, sorted, without "." or "..": `["a.json", "sub"]`. Files and
+directories alike -- ask `is_dir` which is which. For something you can open, see `list_paths`.
+
+### `list_paths`
+
+```
+pub fn list_paths(path: string) -> Result<[string], FsError>
+```
+
+**The full paths in `path`**, sorted: `["/tmp/x/a.json", "/tmp/x/sub"]`. The same entries as
+`list_names`, each joined to the directory it came from, which is what a caller that intends to
+open, read or stat them needs.
+
+**Two functions rather than one, because one was read two ways.** The old `list_dir` answered
+bare names, and every caller in this repository wanted that and joined them itself with
+`path_join` -- while a caller outside it read the name as a path, passed it to `read_text`, and
+silently read relative to the working directory instead. Nothing raised; the listing just
+appeared empty while saving worked. Neither of these names can be read the other way.
+
 ### `list_dir`
 
 ```
 pub fn list_dir(path: string) -> Result<[string], FsError>
 ```
+
+Bare names, as `list_names` answers them.
 
 ### `resolve`
 
@@ -384,5 +411,11 @@ Everything before the last segment: `parent_dir("a/b/c.txt")` is "a/b"; "." for 
 pub fn extension(path: string) -> string
 ```
 
-The extension of the last segment including the dot, or "" if it has none:
-`extension("a/b.tar.gz")` is ".gz"; `extension(".bashrc")` and `extension("a/b")` are "".
+The extension of the last segment WITHOUT the dot, or "" if it has none:
+`extension("a/b.tar.gz")` is `gz`; `extension(".bashrc")` and `extension("a/b")` are "".
+
+**It used to include the dot**, and that was the wrong call: `extension(p) == "json"` is what
+every caller writes and it was silently false for ever, while the one caller in this repository
+that got it right named its variable `dotted` to remember. A comparison is the whole point of
+asking for an extension, so the value should be the thing compared. Add the dot back with
+`concat(".", extension(p))` if a display needs it.
