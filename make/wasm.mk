@@ -31,7 +31,7 @@ $(WASM_BUILD)/ziman-check.mjs: $(WASM_SRC) $(HDR) $(CORELIB_HEADERS) | $(WASM_BU
 
 # The same sources linked as a command node can run, so the suite can be pointed at wasm32. See
 # WASM_CLI_LDFLAGS in the top-level Makefile for why that needs different link flags rather than
-# extra ones, and .github/workflows/wasm-probe.yml for what it is for.
+# extra ones, and the gate's wasm32 job, which runs the suite against it.
 wasm-cli: $(WASM_BUILD)/ziman-cli.js
 
 $(WASM_BUILD)/ziman-cli.js: $(WASM_SRC) $(HDR) $(CORELIB_HEADERS) | $(WASM_BUILD)

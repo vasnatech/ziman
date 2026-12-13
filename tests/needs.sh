@@ -20,3 +20,18 @@ have() {
     fi
     "${BIN:-./ziman}" "tests/needs/needs_$1.zm" >/dev/null 2>&1
 }
+
+# `skip_requested <name>`: whether $SKIP names this test.
+#
+# **$SKIP used to reach only tests/lang fixtures.** run_tests.sh matched it in `check_fixture`, and
+# the test scripts it execs print their own names, so `SKIP="shutdown_INT"` did exactly nothing and
+# said so to nobody. Found on 2026-12-12 by tools/check_skip_names.py, which refused two such names
+# in gate.yml -- the guard catching the mechanism rather than a typo.
+#
+# A script that reports names has to ask, because only it knows what it is about to print.
+skip_requested() {
+    case " ${SKIP-} " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}

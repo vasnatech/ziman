@@ -29,12 +29,23 @@ WORKFLOWS = (".github/workflows/gate.yml", ".github/workflows/release.yml")
 
 
 def fixture_names():
-    """Every name tests/run_tests.sh could match: single files, and multi-file directories."""
+    """Every name the suite can skip: fixtures, and what the test scripts declare they report.
+
+    **The second half was missing and the gap was real.** $SKIP reached only tests/lang fixtures,
+    so naming a test printed by one of tests/run_*.sh skipped nothing and warned nobody -- which
+    this check caught on 2026-12-12 by refusing two such names in gate.yml. The scripts honour
+    $SKIP now (tests/needs.sh, `skip_requested`), and each one that reports names declares them in
+    a `# reports:` line, because nothing else in the tree knows those names exist.
+    """
     names = set()
     for zm in glob.glob(os.path.join(ROOT, "tests/lang/*.zm")):
         names.add(os.path.basename(zm)[:-3])
     for entry in glob.glob(os.path.join(ROOT, "tests/lang/*/main.zm")):
         names.add(os.path.basename(os.path.dirname(entry)))
+    for script in glob.glob(os.path.join(ROOT, "tests/run_*.sh")):
+        for line in io.open(script, encoding="utf-8").read().splitlines():
+            if line.startswith("# reports:"):
+                names.update(line[len("# reports:"):].split())
     return names
 
 

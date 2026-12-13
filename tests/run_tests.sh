@@ -323,7 +323,7 @@ while IFS= read -r line; do
         PASS*) pass=$((pass + 1)) ;;
         FAIL*) fail=$((fail + 1)) ;;
     esac
-done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" tests/run_shutdown_test.sh 2>&1)
+done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" SKIP="$SKIP" tests/run_shutdown_test.sh 2>&1)
 
 # Real-terminal tests (the suite's own stdin is a /dev/null, by design -- see the .in note above).
 # tests/stdlib/terminal_test.zm covers the escape-sequence table, which is pure; this covers raw
@@ -336,7 +336,7 @@ while IFS= read -r line; do
         FAIL*) fail=$((fail + 1)) ;;
         SKIP*) skipped=$((skipped + 1)) ;;
     esac
-done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" tests/run_terminal_test.sh 2>&1)
+done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" SKIP="$SKIP" tests/run_terminal_test.sh 2>&1)
 
 # Real-window tests. tests/stdlib/window_test.zm covers the event protocol, which is pure; this
 # covers `present` reaching the screen with its channels in the right order, which is checked by
@@ -349,7 +349,7 @@ while IFS= read -r line; do
         FAIL*) fail=$((fail + 1)) ;;
         SKIP*) skipped=$((skipped + 1)) ;;
     esac
-done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" tests/run_window_test.sh 2>&1)
+done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" SKIP="$SKIP" tests/run_window_test.sh 2>&1)
 
 # F275's half that only another process can check: the accessibility tree is published over AT-SPI
 # and read back off the session's bus by `tests/tools/atspi_dump.c`, the way a screen reader reads
@@ -362,7 +362,7 @@ while IFS= read -r line; do
         FAIL*) fail=$((fail + 1)) ;;
         SKIP*) skipped=$((skipped + 1)) ;;
     esac
-done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" tests/run_a11y_test.sh 2>&1)
+done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" SKIP="$SKIP" tests/run_a11y_test.sh 2>&1)
 
 # F328's half that only two processes can check: a selection is a live promise between windows, so
 # a single program that put text somewhere and read it back would pass with the whole protocol
@@ -375,7 +375,7 @@ while IFS= read -r line; do
         FAIL*) fail=$((fail + 1)) ;;
         SKIP*) skipped=$((skipped + 1)) ;;
     esac
-done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" tests/run_clipboard_test.sh 2>&1)
+done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" SKIP="$SKIP" tests/run_clipboard_test.sh 2>&1)
 
 # The keep-alive pool's half that only another implementation can check: a peer that sends a FIN
 # and then never closes, so a write from here still succeeds and only the read finds out. `net` has
@@ -391,7 +391,7 @@ while IFS= read -r line; do
         FAIL*) fail=$((fail + 1)) ;;
         SKIP*) skipped=$((skipped + 1)) ;;
     esac
-done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" tests/run_keepalive_test.sh 2>&1)
+done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" SKIP="$SKIP" tests/run_keepalive_test.sh 2>&1)
 
 # F274's half that only a daemon and an engine can check: keys go to a real input method and what
 # comes back fits `edit`'s pre-edit model. The plumbing runs wherever ibus does; the composition
@@ -404,7 +404,7 @@ while IFS= read -r line; do
         FAIL*) fail=$((fail + 1)) ;;
         SKIP*) skipped=$((skipped + 1)) ;;
     esac
-done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" tests/run_ibus_test.sh 2>&1)
+done < <(BIN="$BIN" AVAILABLE="$AVAILABLE" SKIP="$SKIP" tests/run_ibus_test.sh 2>&1)
 
 echo "----"
 if [ "$skipped" -gt 0 ]; then echo "$pass passed, $fail failed, $skipped skipped"; else echo "$pass passed, $fail failed"; fi

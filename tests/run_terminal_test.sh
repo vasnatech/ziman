@@ -23,6 +23,10 @@ cd "$(dirname "$0")/.."
 BIN=${BIN:-./ziman}
 . tests/needs.sh
 
+# The names this script prints, declared so tools/check_skip_names.py can accept them in a
+# workflow's SKIP= -- they are not tests/lang fixtures and nothing else knows they exist.
+# reports: terminal_keys terminal_scope_restores terminal_crash_restores terminal_sigterm_restores terminal_screen_crash terminal_screen_sigterm
+
 # **All six, named one at a time.** The suite counts the lines it is given, so a script that
 # printed nothing would make these vanish from the totals rather than be reported as skipped -- and
 # the first version of this guard named only the two that fail on wasm32, which would have silently
@@ -42,6 +46,10 @@ fail=0
 
 run_case() {
     local name="$1" mode="$2" program="$3"
+    if skip_requested "$name"; then
+        echo "SKIP $name"
+        return 0
+    fi
     if ! BIN="$BIN" timeout 30 python3 -I tests/terminal_pty.py "$name" "$mode" "$program"; then
         fail=1
     fi

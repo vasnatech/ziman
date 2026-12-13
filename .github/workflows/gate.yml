@@ -105,16 +105,40 @@ jobs:
       - name: Build
         run: make -j"$(nproc)"
 
+  # **wasm32: builds AND runs, as of 2026-12-12.** This was build-only, and separately a
+  # `workflow_dispatch` probe ran the suite. The probe went from 163 failures to 2 and the two left
+  # are stated below, so the two jobs became one: one invocation, one skip list, nothing that can
+  # drift between them.
+  #
+  # **Building is still half the point.** This is the only 32-bit and only clang-compiled build
+  # here, and `-Werror` on it has caught three mistakes that were invisible on x86-64 and had
+  # shipped: a 64-bit shift of a `size_t` that made every `handleset_add` trap, an FNV-1a whose
+  # constants both lost their top halves, and five expressions reading a `volatile` twice without a
+  # sequence point. The version is pinned rather than `latest` so a red run means *our* code stopped
+  # building, not that Emscripten moved. Bump it deliberately.
+  #
+  # **Running is the other half, and it found what compiling could not**: `uuid_new_v7` is
+  # documented as time-ordered and is not, on a clock that cannot resolve one of its 244 ns steps --
+  # 1,482 of 2,999 consecutive pairs out of order there against 0 on x86-64. Nothing raised, nothing
+  # was undefined, `-Werror` was clean. That is the class a build-only job cannot see, and the
+  # reason this one now runs 1,456 fixtures instead of none.
+  #
+  # The image carries make, awk, python3, node and git; the suite also wants bash (process
+  # substitution) and curl (the http shutdown test), which are installed below. TIMEOUT=20 rather
+  # than the default 5, because every fixture is a fresh node process loading ~23 MB of bundled
+  # library before it parses a line -- a fixture that times out on startup says nothing about
+  # 32-bit correctness. That also makes this the slowest job here at about 14 minutes.
   wasm:
-    name: build only (wasm32, Emscripten)
+    name: builds and runs (wasm32, Emscripten)
     runs-on: ubuntu-latest
-    # Pinned to a version rather than `latest`, because this job's whole value is that a red run
-    # means *our* code stopped building for a 32-bit target -- a floating toolchain would make it
-    # ambiguous between that and a new Emscripten. Bump it deliberately. The image already carries
-    # make, awk, python3 and git, so unlike the other two jobs this one installs nothing.
     container: emscripten/emsdk:7.0.4
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
+      - name: Install what the suite needs
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bash curl
+
       - uses: actions/checkout@v6
 
       - name: Let git read the checkout
@@ -122,8 +146,41 @@ jobs:
 
       # No separate step for the bundled standard library's headers: `make wasm` has them as a
       # prerequisite and they are awk over lib/**/*.zm, with no compiler in it.
-      - name: Build for wasm32
+      - name: Build the browser module
         run: make wasm
+
+      # The same sources linked as a command node can run, which is what lets the suite point `BIN`
+      # at wasm32. Separate link flags rather than extra ones -- the browser build must NOT have
+      # raw filesystem access. See WASM_CLI_LDFLAGS in the Makefile.
+      - name: Build it as a command, and check it runs
+        run: |
+          make wasm-cli
+          ./tools/wasm/ziman-wasm --version
+
+      # **Two skips, and both are the platform succeeding without doing anything** -- which is the
+      # one thing a `.needs` token cannot express. Every other absence here is derived: 162 fixtures
+      # skip because a probe in tests/needs/ reports `threads`, `sockets`, `sqlite`, `crypto`,
+      # `compress`, `processes`, `locale_data`, `fine_clock`, `settable_stack` or `deep_stack`
+      # missing, and the suite names the capability in each line.
+      #
+      #   * `terminal_keys` -- Emscripten's termios are stubs that RETURN SUCCESS. `isatty` is true
+      #     (the harness gives it a real pty), `tcgetattr` succeeds, `tcsetattr` succeeds, and the
+      #     flags do not change: "raw mode was not actually entered (echo/canon)". There is no error
+      #     to observe, so `terminal.raw_mode_available()` -- added for exactly this, and which does
+      #     distinguish a build with no termios from a run with no terminal -- answers true here and
+      #     cannot help. Detecting a lie needs setting a flag and reading it back, which needs a
+      #     terminal, which only this test's own harness has.
+      #   * `terminal_screen_sigterm` -- a different cause: the handler that leaves the alternate
+      #     screen on SIGTERM never runs, so the screen is never left. Signals, not termios.
+      #
+      # Neither capability exists on a platform that will not be running a TUI, so both are written
+      # down here rather than probed, exactly as macOS's two locale fixtures are.
+      - name: The language suite
+        shell: bash
+        run: |
+          set -o pipefail
+          BIN=tools/wasm/ziman-wasm TIMEOUT=20 \
+            SKIP="terminal_keys terminal_screen_sigterm" ./tests/run_tests.sh
 
   builds-on-the-common-one:
     name: build only (Ubuntu 24.04 LTS)
