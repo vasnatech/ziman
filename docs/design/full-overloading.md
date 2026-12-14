@@ -879,3 +879,89 @@ A derived `<type>_compare` is found by looking it up in the module. `src/prelude
 **That is the shape of the remaining three too, generalised.** `format`, `printf` and `error_message` are in `BUILTIN_NO_SIGNATURE` for *typing* reasons -- a rule that reads more than types -- and `error_message` has this same implementation-side twin: it looks up `<type>_message`. The two reasons coincide, and §11 only counted the first. A name whose implementation needs the module is as stuck as one whose rule needs more than types, and nothing in the measurement distinguished them.
 
 So the effort has run to its end rather than been abandoned, and the useful artifact is the table above: **a fifth polymorphic builtin would be a new design question, not the next item on a list.** `BUILTINS_WITH_NAMED_ARGS` is empty, no collection arm remains, and the three populations are stable.
+
+## 19. A program's declaration joins the prelude's set, instead of only shadowing it
+
+Added 2026-12-14. F164 made a program's own top-level `fn` **shadow** a prelude name of the same
+spelling, and §18 closed the population of builtins without closing this: a shadow is all-or-nothing.
+The program's declaration wins every call to that name, and the prelude's becomes unreachable except
+through `prelude.<name>(..)`.
+
+The rule now: **a program declaration joins the prelude's overload set when every call can tell them
+apart, and shadows it when it cannot.** This is the same sentence §16 already enforced for two
+*same-origin* declarations, with the origin partition removed at resolution time -- and only there.
+
+### Why joining cannot steal a working call
+
+The property that makes this safe is not a heuristic, it is the admission rule itself. Two
+declarations join only when `ovl_indistinguishable_at` says no argument list matches both. So for any
+call, **at most one member of a joined set can accept it**. A call that the program's own declaration
+accepts is therefore still answered by the program's own declaration, after joining exactly as before
+it. Joining can only add an answer where today there is an error.
+
+That is why this needed no new resolution machinery and no change to how a call is checked. The
+candidate collector already gathered every declaration of a name regardless of origin; what blocked
+the prelude's was one short-circuit in `check_call` -- `fn = shadow_fn != NULL ? shadow_fn : ...` --
+which took the shadow outright and never consulted the resolver.
+
+### What does *not* join, and why each is excluded
+
+| excluded | reason |
+|---|---|
+| a name with no prelude *declaration* | an interpreter-dispatched builtin has no signature to be told apart from; F179's shadow registration counts these, and they stay pure shadows |
+| `format`, `printf`, `error_message` | `BUILTIN_NO_SIGNATURE` -- a rule that reads more than types chooses them (§18), so a resolver that reads only types must not be handed the choice |
+| `#[compiler_resolved]` on either side | §16: a rule in `check_call` already chooses between those declarations |
+| a non-`pub` prelude declaration | it is not callable from program code at all (the visibility gate below `ordinary_call`). Joining it would let the resolver pick a member and then reject it, turning a working shadow into an error about the prelude's own machinery |
+
+The visibility exclusion is the one that is not obvious, and it is the reason this is decided per
+*name* rather than per call: the set a program may reach has to be uniform before the resolver sees
+it, or §5's "every overload set is uniformly visible" stops holding for exactly the sets this adds.
+
+### The bug this found on the way
+
+The short-circuit did not only hide the prelude's declarations -- it hid **the program's own**. A
+program declaring two distinguishable versions of a prelude name got the *first* one for every call,
+because `shadow_fn != NULL` skipped the resolver entirely:
+
+```
+fn first(a: int, b: int) -> int { return a }
+fn first(a: string, b: string) -> string { return b }
+
+first("x", "y")   // error: argument 1 of 'first' expects int, found string
+```
+
+The same two declarations under any name the prelude does not have resolve correctly. So the defect
+was never about the prelude at all: it was that taking a prelude name turned the program's own set
+into a non-set. Both halves are fixed by the same change, and `overload_pick` gained a
+`program_only` mode so that a name that does *not* join still resolves among the program's own
+declarations rather than collapsing to the first.
+
+### Reading the whole of both sides
+
+Only the *first* of a program's declarations is registered as the shadow (F179's registration keys
+on the name), and the decision was first written to ask about that one alone. That made it depend on
+the order the declarations were written in:
+
+```
+fn first(a: int, b: int) -> int { return a }   // distinguishable from the prelude's, by arity
+fn first(items: [int]) -> int { return items[0] }  // INDISTINGUISHABLE from first<T>(items: [T])
+
+first([9, 8, 7])   // "expects 2 argument(s), found 1" -- against the declaration it never meant
+```
+
+The sets joined on the strength of the two-parameter declaration; the one-parameter one then shared
+the call with the prelude's, nothing could choose, and the fallback handed it to the shadow -- the
+*other* declaration. Writing the two the other way round gave a different answer again.
+
+So the test reads every declaration on each side, and one indistinguishable pair anywhere blocks the
+join. That is also the right answer rather than merely the safe one: not joining leaves the
+program's own declarations to resolve among themselves, and `first(items: [int])` is what
+`first([9, 8, 7])` meant.
+
+### What a joined call can now report that it could not before
+
+An ambiguity. Distinguishability is checked at the parameter-count floor (F239's narrower
+invariant), so a call that *omits* an optional parameter may still fail to separate two joined
+members, and gets §5's ambiguity error with its escape. This is the same treatment a same-origin set
+has always given such a call; it is not special to joining, and `prelude.<name>(..)` remains the way
+to name the prelude's member outright.

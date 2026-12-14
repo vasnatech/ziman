@@ -1,0 +1,32 @@
+// **A program's declaration JOINS the prelude's overload set when every call can tell them apart**
+// (§19 of docs/design/full-overloading.md). F164 made such a declaration a *shadow*, which is
+// all-or-nothing: it won every call to the name and left the prelude's reachable only as
+// `prelude.<name>(..)`.
+//
+// The prelude's `is_ok` takes a `Result`; this one takes an `int`. No argument list matches both,
+// which is the admission rule -- the same sentence §16 applies to two declarations that live in the
+// same place. So both are reachable under the bare name, each for the arguments it declares.
+//
+// The guarantee that makes this safe is in the rule, not in a heuristic: joining requires every
+// pair to be distinguishable, so at most one member can accept any given call. A call the program's
+// own declaration accepts is still answered by it. Joining can only answer a call that used to be
+// an error -- `is_ok(r)` here is that call.
+fn is_ok(code: int) -> bool {
+    return code >= 200 && code < 300
+}
+
+fn main() {
+    val r: Result<int, string> = ok(7)
+    val bad: Result<int, string> = err("nope")
+
+    // the program's own: an int
+    print(is_ok(200))
+    print(is_ok(404))
+
+    // the prelude's: a Result. An error before §19, whichever way it was written.
+    print(is_ok(r))
+    print(is_ok(bad))
+
+    // and the qualified spelling still names the prelude's outright, as it always did
+    print(prelude.is_ok(r))
+}

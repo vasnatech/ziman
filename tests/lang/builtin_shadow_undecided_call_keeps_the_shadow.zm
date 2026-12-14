@@ -1,0 +1,31 @@
+// **A joined call that resolution cannot decide keeps the shadow it had** (§19).
+//
+// `ovl_indistinguishable_at` is a declaration-site test, and F239 records that it keeps a narrower
+// invariant than "every call": it compares parameters position by position, at the arities the two
+// share. A variadic member widens that gap. `sum(items: [int])` -- the prelude's -- and
+// `sum(variadic nums: int)` below differ at every position the test compares, so the pair is
+// admitted as distinguishable. The call `sum(nums)` over an `[int]` still matches both, because a
+// lone trailing argument may be the variadic's *spread* form.
+//
+// So the second half of the rule is load-bearing, not belt-and-braces: join when every call can
+// tell them apart, shadow when it cannot. The pick declines and the shadow answers, which is what
+// this program did before §19 and must keep doing. `tests/lang/variadic_zero_args` is the call
+// that found this; this fixture is here to say why it fails if the fallback is ever removed.
+fn sum(nums: variadic int) -> int {
+    var total = 0
+    for n in nums {
+        total = total + n
+    }
+    return total
+}
+
+fn spread(nums: [int]) -> int {
+    return sum(nums)
+}
+
+fn main() {
+    print(sum())
+    print(sum(1, 2, 3))
+    print(spread([4, 5, 6]))
+    print(prelude.sum([7, 8]))
+}

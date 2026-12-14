@@ -2,16 +2,20 @@
 // fixture that it works. This is the other half: when a call then fails BECAUSE of the shadow, the
 // message says so.
 //
-// Without it the reader is told "argument 1 of 'is_ok' expects int, found Result<int, string>" --
-// true, and silent about the one fact that explains it. The declaration can live in a file this
-// one never imports; the recorded case was a *test* file taking the name and breaking a call
-// program-wide.
+// Without it the reader is told "argument 1 of 'is_ok' expects int, found string" -- true, and
+// silent about the one fact that explains it. The declaration can live in a file this one never
+// imports; the recorded case was a *test* file taking the name and breaking a call program-wide.
+//
+// **The argument is one that NEITHER declaration accepts, and that is the point since §19.** A
+// program's declaration now joins the prelude's set where every call can tell them apart, so
+// `is_ok(r)` over a Result reaches the prelude's and succeeds -- `builtin_shadow_joins_the_set.zm`
+// pins that. What is left for the shadow note is the call that resolution cannot answer at all,
+// which falls back to the shadow and reports against it.
 fn is_ok(count: int) -> bool {
     return count > 0
 }
 
 fn main() {
-    val r: Result<int, string> = ok(1)
     print(is_ok(5))
-    print(is_ok(r))
+    print(is_ok("text"))
 }

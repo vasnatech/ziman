@@ -1584,6 +1584,7 @@ static const char *authored_callee(const Expr *e) {
 static int overload_set_size(Module *module, const char *name);
 /* Defined beside the shadow list it reads; used by the call paths above it. */
 static const char *shadow_note(const char *name);
+static FunctionDecl *shadowing_fn_any(const char *name);
 
 /* The `concat` declaration a call resolved to, found by what parameter one is: `string` for the
  * pieces form, `[T]` for the parts form, a struct (a MutableArray) for the in-place form, which
@@ -2538,7 +2539,8 @@ static int ovl_shape_allows(const Expr *arg, Type pattern) {
 }
 
 /* §4, steps 1-5. Never checks a context-dependent argument; checks every other one exactly once. */
-static void overload_resolve(Module *module, Env *env, Expr *e, const char *name, OverloadResolution *r) {
+static void overload_resolve(Module *module, Env *env, Expr *e, const char *name, int program_only,
+                             OverloadResolution *r) {
     memset(r, 0, sizeof *r);
     r->outcome = OVL_NO_MATCH;
 
@@ -2551,6 +2553,11 @@ static void overload_resolve(Module *module, Env *env, Expr *e, const char *name
          * what makes `prelude.len(my_struct)` an error instead of quietly reaching the program's
          * own `len`, which is the whole point of writing the qualifier. */
         if (e->as.call.prelude_qualified && f->source_file != NULL) continue;
+        /* `program_only`: the program took this prelude name and the two sets do *not* join (§19),
+         * so the prelude's declarations are not candidates -- but the program's own still are, and
+         * there may be several of them. Without this the set collapses to whichever declaration
+         * came first, which is the defect §19 records. */
+        if (program_only && f->source_file == NULL) continue;
         if (r->live_count >= OVL_MAX_CANDIDATES) { r->outcome = OVL_UNSUPPORTED; return; }
         r->live[r->live_count++] = f;
     }
@@ -2685,6 +2692,17 @@ static int overload_set_size_visible(Module *module, const FunctionDecl *fn) {
     return n;
 }
 
+/* How many of the program's *own* declarations share this name. The companion to
+ * `overload_set_size` for §19's not-joined path, where the prelude's are not candidates. */
+static int program_decl_count(Module *module, const char *name) {
+    int n = 0;
+    for (int i = 0; i < module->functions.count; i++) {
+        const FunctionDecl *f = module->functions.items[i];
+        if (strcmp(f->name, name) == 0 && f->source_file != NULL && ++n > 1) return n;
+    }
+    return n;
+}
+
 static int overload_set_size(Module *module, const char *name) {
     int n = 0;
     for (int i = 0; i < module->functions.count; i++) {
@@ -2804,11 +2822,34 @@ static int overload_expected_types(const OverloadResolution *all, int pos, char 
 static int ovl_min_arity(const FunctionDecl *f);
 static int ovl_is_variadic(const FunctionDecl *f);
 
-static FunctionDecl *overload_pick(Module *module, Env *env, Expr *e, const char *name) {
+/* **The joined set's pick, which declines instead of erroring** (§19).
+ *
+ * A joined set must only ever *add* an answer. `ovl_indistinguishable_at` is a declaration-site
+ * test, and F239 already records that it keeps a narrower invariant than "every call" -- a call
+ * that omits an optional parameter can fail to separate two members it calls distinguishable. A
+ * variadic member widens that gap further: `sum(items: [int])` and `sum(variadic nums: int)`
+ * differ at every position the test compares, and the call `sum(nums)` still matches both, because
+ * a lone trailing argument may be the spread form. `tests/lang/variadic_zero_args` is that call.
+ *
+ * So an undecided joined call falls back to the shadow -- which is the second half of the rule
+ * itself: join when every call can tell them apart, shadow when it cannot. The guarantee this
+ * keeps is the one §19 claims: a call that worked before works unchanged, and resolution is
+ * consulted only to answer calls that used to be errors. */
+static FunctionDecl *overload_try_pick(Module *module, Env *env, Expr *e, const char *name) {
     OverloadResolution r;
-    overload_resolve(module, env, e, name, &r);
+    overload_resolve(module, env, e, name, 0, &r);
+    return r.outcome == OVL_RESOLVED ? r.chosen : NULL;
+}
+
+static FunctionDecl *overload_pick(Module *module, Env *env, Expr *e, const char *name, int program_only) {
+    OverloadResolution r;
+    overload_resolve(module, env, e, name, program_only, &r);
     if (r.outcome == OVL_RESOLVED) return r.chosen;
-    if (r.outcome == OVL_UNSUPPORTED) return find_function(module, name); /* absurdly large set: old behaviour */
+    /* absurdly large set: old behaviour -- and under `program_only` the old behaviour is the
+     * shadow, not `find_function`, which answers with the prelude's declaration. */
+    if (r.outcome == OVL_UNSUPPORTED) {
+        return program_only ? shadowing_fn_any(name) : find_function(module, name);
+    }
 
     char list[1024];
     list[0] = '\0';
@@ -2913,6 +2954,7 @@ static FunctionDecl *overload_pick(Module *module, Env *env, Expr *e, const char
         FunctionDecl *f = module->functions.items[i];
         if (strcmp(f->name, name) != 0) continue;
         if (e->as.call.prelude_qualified && f->source_file != NULL) continue; /* as in overload_resolve */
+        if (program_only && f->source_file == NULL) continue;                  /* likewise */
         all.live[all.live_count++] = f;
     }
     overload_report_candidates(&all, list, sizeof list);
@@ -3839,6 +3881,11 @@ static int is_builder_type(Type t) {
  * file already paid once and fixed (F130). Shadowing is rare, so this stays short. */
 static FunctionDecl **g_builtin_shadows = NULL;
 static int g_builtin_shadow_count = 0;
+/* Per entry: does the program's declaration *join* the prelude's overload set (§19 of
+ * docs/design/full-overloading.md) rather than shadow it outright? Decided once, where the entry is
+ * registered, because the answer is a property of the declarations and not of any call -- and
+ * because the visibility half of it must be settled before the resolver sees the set at all. */
+static char *g_builtin_shadow_joins = NULL;
 
 /* The program's declaration of a name a builtin also has, or NULL. It holds the declaration rather
  * than the name because `find_function` answers the *first* one, which for a shadowed name is the
@@ -3880,6 +3927,60 @@ static FunctionDecl *shadowing_fn(const char *name) {
  *
  * Returns NULL when the name is not shadowed, which is all but a handful of calls, so the common
  * path costs one pass over a list that is almost always empty. */
+/* Whether a shadowed name's two sets join. Read per call, so it stays a scan over a list that is
+ * almost always empty -- the decision itself was made at registration. */
+static int shadow_joins(const char *name) {
+    if (!g_checking_program_body) return 0;
+    for (int i = 0; i < g_builtin_shadow_count; i++) {
+        if (strcmp(name, g_builtin_shadows[i]->name) == 0) return g_builtin_shadow_joins[i];
+    }
+    return 0;
+}
+
+/* **Does this program declaration join the prelude's set, or shadow it?** §19.
+ *
+ * Joining is admitted by exactly the rule §16 applies to two same-origin declarations: every pair
+ * must be one that no argument list can match both of. That is what makes joining safe rather than
+ * merely useful -- at most one member of a joined set can accept any given call, so a call the
+ * program's own declaration accepts is still answered by it, and joining can only add an answer
+ * where today there is an error.
+ *
+ * The four exclusions are §19's table. The visibility one is the reason this is decided here, for
+ * the name, instead of at the call: a set the program may reach has to be uniformly visible before
+ * the resolver sees it, or it could pick a member and have the gate below `ordinary_call` reject
+ * it -- turning a working shadow into an error about the prelude's own machinery. */
+static int shadow_joins_prelude(Module *module, const char *name) {
+    if (ziman_builtin_no_signature_reason(name) != NULL) return 0;
+    int prelude_decls = 0;
+    for (int i = 0; i < module->functions.count; i++) {
+        const FunctionDecl *p = module->functions.items[i];
+        if (strcmp(p->name, name) != 0 || p->source_file != NULL) continue;
+        if (p->visibility != VIS_PUBLIC) return 0;
+        if (p->compiler_resolved) return 0;
+        /* **Every one of the program's declarations, not merely the first.** Only the first is
+         * registered as the shadow, and asking about it alone made the answer depend on the order
+         * they were written in: a program declaring `first(a: int, b: int)` and `first(items:
+         * [int])` joined on the strength of the two-parameter one, while the other is
+         * indistinguishable from the prelude's `first<T>(items: [T])`. The call `first([9, 8, 7])`
+         * then had two members accepting it, declined to the shadow, and was reported against the
+         * two-parameter declaration it was never trying to reach.
+         *
+         * One indistinguishable pair anywhere means the sets do not join -- which leaves the
+         * program's own declarations to resolve among themselves, and that is the right answer for
+         * that program: its `first(items: [int])` is what `first([9, 8, 7])` meant. */
+        for (int j = 0; j < module->functions.count; j++) {
+            const FunctionDecl *own = module->functions.items[j];
+            if (strcmp(own->name, name) != 0 || own->source_file == NULL) continue;
+            if (own->compiler_resolved) return 0;
+            if (ovl_indistinguishable_at(own, p) >= 0) return 0;
+        }
+        prelude_decls++;
+    }
+    /* No prelude *declaration* at all: the name is one the interpreter dispatches (F179), so there
+     * is no signature to be told apart from and nothing to join. It stays a pure shadow. */
+    return prelude_decls > 0;
+}
+
 static const char *shadow_note(const char *name) {
     static char buf[400];
     const FunctionDecl *own = shadowing_fn(name);
@@ -4741,11 +4842,36 @@ ordinary_call:;
      * already honours (interpreter.c's `e->call_fn != NULL` branch, built for speed and now
      * load-bearing for correctness too).
      *
-     * A shadowing user function still wins outright: F164 made a program's own top-level `fn`
-     * shadow a builtin, and an overload set is not a reason to take that back. */
-    FunctionDecl *fn = shadow_fn != NULL ? shadow_fn : find_function(module, name);
-    if (shadow_fn == NULL && fn != NULL && overload_set_size(module, name) > 1) {
-        fn = overload_pick(module, env, e, name);
+     * A shadowing user function used to win outright here: F164 made a program's own top-level
+     * `fn` shadow a builtin, and `fn = shadow_fn` honoured that by never consulting the resolver.
+     * §19 of the design document replaces that with the rule F164 was reaching for -- the program's
+     * declaration **joins** the prelude's set when every call can tell them apart, and shadows it
+     * only when it cannot.
+     *
+     * Three paths, and the middle one is the defect §19 found: the old short-circuit hid the
+     * program's own second declaration just as thoroughly as it hid the prelude's, so a program
+     * declaring two distinguishable versions of a prelude name got the first for every call. */
+    FunctionDecl *fn;
+    if (shadow_fn != NULL) {
+        if (shadow_joins(name)) {
+            /* Joined: the whole set, prelude declarations included. The pick *declines* rather
+             * than erroring, so an undecided call keeps the shadow it has today -- see
+             * `overload_try_pick` for the call that proves this is not belt-and-braces. */
+            FunctionDecl *picked = overload_set_size(module, name) > 1
+                                       ? overload_try_pick(module, env, e, name)
+                                       : NULL;
+            fn = picked != NULL ? picked : shadow_fn;
+        } else if (program_decl_count(module, name) > 1) {
+            /* Not joined, but the program declared more than one: resolve among its own. */
+            fn = overload_pick(module, env, e, name, 1);
+        } else {
+            fn = shadow_fn; /* a lone shadow over a set that does not join: exactly as before */
+        }
+    } else {
+        fn = find_function(module, name);
+        if (fn != NULL && overload_set_size(module, name) > 1) {
+            fn = overload_pick(module, env, e, name, 0);
+        }
     }
     /* **The prelude's own visibility, enforced from outside it (2026-10-22).**
      *
@@ -7577,6 +7703,7 @@ static void check_function(Module *module, FunctionDecl *fn) {
 void typecheck(Module *module) {
     overload_sets_report(module);
     g_builtin_shadows = NULL;
+    g_builtin_shadow_joins = NULL;
     g_builtin_shadow_count = 0;
     g_checking_program_body = 0;
 
@@ -7838,6 +7965,9 @@ void typecheck(Module *module) {
             if (dispatched) {
                 g_builtin_shadows = ziman_xrealloc(g_builtin_shadows,
                                                    (size_t)(g_builtin_shadow_count + 1) * sizeof(FunctionDecl *));
+                g_builtin_shadow_joins = ziman_xrealloc(g_builtin_shadow_joins,
+                                                        (size_t)(g_builtin_shadow_count + 1) * sizeof(char));
+                g_builtin_shadow_joins[g_builtin_shadow_count] = (char)shadow_joins_prelude(module, fn->name);
                 g_builtin_shadows[g_builtin_shadow_count++] = fn;
             }
         }

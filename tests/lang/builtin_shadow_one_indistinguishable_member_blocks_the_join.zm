@@ -1,0 +1,30 @@
+// **One indistinguishable member anywhere means the sets do not join** (§19), and the whole of each
+// side is read to find out.
+//
+// Only the *first* of a program's declarations is registered as the shadow, and the join decision
+// was first written to ask about that one alone. That made the answer depend on the order the
+// declarations were written in: `first(a: int, b: int)` is distinguishable from the prelude's
+// `first<T>(items: [T])` by arity, so the sets joined on its strength -- while `first(items: [int])`
+// below is indistinguishable from it, `[T]` unifying with `[int]` at the same arity.
+//
+// The call `first([9, 8, 7])` then had two members accepting it, no way to choose, and fell back to
+// the shadow -- which is the two-parameter declaration it was never trying to reach. It was
+// reported as "expects 2 argument(s), found 1", naming the wrong one of the program's own
+// functions. Declaring these two the other way round gave a different answer again.
+//
+// Not joining is the right outcome and not merely the safe one: it leaves the program's own two
+// declarations to resolve among themselves, and `first(items: [int])` is what `first([9, 8, 7])`
+// meant. The prelude's stays reachable the way a shadowed declaration always is.
+fn first(a: int, b: int) -> int {
+    return a
+}
+
+fn first(items: [int]) -> int {
+    return items[0]
+}
+
+fn main() {
+    print(first(1, 2))
+    print(first([9, 8, 7]))
+    print(prelude.first([9, 8, 7]))
+}

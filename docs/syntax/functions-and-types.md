@@ -210,11 +210,25 @@ fn main() {
   may appear in **any order** — the label alone resolves it.
 - **Every parameter must still be given exactly once** (except an `Option<T>` one, next
   section) — too few, too many, an unknown name, or a repeated name is a compile error.
-- **A program's own function shadows a builtin of the same name.** `fn count(conn, table) -> int`
-  is legal beside the builtin `count`, and a bare `count(...)` in that file reaches the program's
-  one. The shadow is invisible to the library: the prelude's own calls always reach the builtin, so
-  shadowing `len` cannot break `lib/prelude/`. A `use`d module could always do this; the main
-  file could not until 2026-10-18, which was an asymmetry rather than a rule.
+- **A program's own function may take a builtin's name.** `fn count(conn, table) -> int` is legal
+  beside the builtin `count`. What a bare `count(...)` then reaches depends on whether the two can
+  be told apart:
+  - **They join into one overload set when every call can tell them apart** — the same rule two
+    declarations in the same place live under. `fn is_ok(code: int)` beside the prelude's
+    `is_ok(r: Result<T, E>)` means `is_ok(404)` reaches yours and `is_ok(result)` reaches the
+    prelude's. Joining can only *add* an answer: at most one member of a joined set can accept any
+    given call, so a call your own declaration accepts is still answered by it.
+  - **Yours shadows the prelude's when they cannot** — `fn first(items: [int])` against the
+    prelude's `first<T>(items: [T])`, whose bare type variable matches anything. Then a bare
+    `first(...)` is always yours, and the prelude's is reachable only as `prelude.first(...)`.
+  - A call that is left **undecided** between joined members — which a variadic parameter can still
+    manage — keeps the shadow, so it behaves as it did before the two joined.
+
+  The shadow is invisible to the library either way: the prelude's own calls always reach the
+  builtin, so shadowing `len` cannot break `lib/prelude/`. A `use`d module could always do this;
+  the main file could not until 2026-10-18, which was an asymmetry rather than a rule. Joining
+  arrived 2026-12-14 (§19 of docs/design/full-overloading.md); before it, taking the name hid the
+  prelude's declaration outright — and hid a second declaration of your own under the same name.
 - **`prelude.name(...)` reaches the shadowed one.** `prelude` is the one qualifier that names no
   module: it resolves against the prelude's declarations and the builtins only, so a file that has
   taken `format` or `len` for its own type can still call the original — `prelude.format("{} of {}",

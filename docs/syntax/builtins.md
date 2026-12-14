@@ -5,9 +5,11 @@ Part of the [v0 syntax reference](README.md).
 ## Builtins
 
 These need no `use` — they are the prelude's declarations plus the handful the interpreter
-dispatches by name. **A file may declare a name a builtin has**, and a bare call then reaches its
-own (see "A program's own function shadows a builtin" under named arguments); `prelude.name(...)`
-reaches the builtin past it, and is the only way to.
+dispatches by name. **A file may declare a name a builtin has.** The two then join into one
+overload set where every call can tell them apart, and the file's own shadows the builtin where no
+call can (see "A program's own function may take a builtin's name" under named arguments);
+`prelude.name(...)` names the builtin outright either way, and is the only way to reach one its
+signature cannot be told apart from.
 
 - `print(x)` — one argument of any non-void type, writes its display form plus a newline to
   stdout. A `float` displays as the shortest decimal text that reads back exactly, always with

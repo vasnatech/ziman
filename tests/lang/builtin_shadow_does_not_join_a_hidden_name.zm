@@ -1,0 +1,23 @@
+// **A prelude declaration a program may not call is not joined into its set** (§19's fourth
+// exclusion, and the one that is not obvious).
+//
+// `array_order_of` is the prelude's one non-`pub` declaration: it is part of the prelude's own
+// machinery, and the visibility gate in `check_call` refuses it to program code. It is also
+// perfectly distinguishable from the declaration below -- two parameters against one -- so the
+// admission rule alone would join them.
+//
+// Joining it would let the resolver pick a member the program is then told it may not call. The
+// call below would report "function 'array_order_of' is private to the file that declares it --
+// it is part of the prelude's own machinery", about a name the program declared itself. The
+// message a reader needs is the one about their own declaration's arity, and the escape with it.
+//
+// This is why §19 is decided per *name*, at registration, rather than per call: the set a program
+// may reach has to be uniformly visible before the resolver ever sees it.
+fn array_order_of(label: string) -> string {
+    return concat("order: ", label)
+}
+
+fn main() {
+    print(array_order_of("by name"))
+    print(array_order_of([3, 1, 2], true))
+}

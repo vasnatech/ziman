@@ -1,0 +1,27 @@
+// **Taking a prelude name must not turn the program's own overload set into a non-set.**
+//
+// This is the defect §19 found on its way, and it was never about the prelude at all. The
+// short-circuit that implemented shadowing -- `fn = shadow_fn` -- skipped the overload resolver
+// entirely, so a program declaring two distinguishable versions of a prelude name got whichever
+// one came *first* for every call. `first("x", "y")` below was "argument 1 of 'first' expects int,
+// found string", naming a declaration the call was not trying to reach.
+//
+// The same two declarations under a name the prelude does not have have always resolved correctly,
+// which is what makes this a defect rather than a design: the only thing that changed was the
+// spelling of the name.
+fn first(a: int, b: int) -> int {
+    return a
+}
+
+fn first(a: string, b: string) -> string {
+    return b
+}
+
+fn main() {
+    print(first(1, 2))
+    print(first("x", "y"))
+
+    // the prelude's own `first`, which these two shadow (they are indistinguishable from it: its
+    // parameter is a bare type variable, which unifies with anything), is still named this way
+    print(prelude.first([9, 8, 7]))
+}
