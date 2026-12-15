@@ -1,4 +1,4 @@
-ziman: type error at 2:13 in tests/lang/errors_cascade_suppressed.zm: call to undefined function 'missing_function'
+ziman: type error at 2:13 in tests/lang/errors_cascade_suppressed.zm: call to undefined function 'missing_function' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
   |
 2 |     val a = missing_function(1)
   |             ^

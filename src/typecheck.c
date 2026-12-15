@@ -578,6 +578,15 @@ typedef struct {
     int mutable_decl;
 } LintVar;
 
+/* **The `--api` pointer is said once per run, not once per error.** (P1-17.)
+ *
+ * Naming the flag in the two commonest diagnostics is the point of that item -- a reader fishing for
+ * a library name hits them first, and the 2026-10-12 benchmark measured 264/167/131/109 compiler
+ * invocations of fishing without `--api` against 8/6/3/12 with it. But `errors_cascade_suppressed`
+ * reports four errors and `errors_several_functions` six, and a twenty-word pointer repeated on
+ * each is a wall rather than help: the reader needs the flag named once. The fixtures that print
+ * whole multi-error runs are what showed this; the first draft repeated it. */
+static int g_api_hint_given = 0;
 static int g_lint_on = 0;
 static int g_lint_count = 0;
 static LintVar *g_lint_vars = NULL;
@@ -5160,6 +5169,19 @@ ordinary_call:;
         if (suggestion != NULL) {
             ziman_error("type", e->line, e->col, "call to undefined function '%s' -- did you mean '%s'?", name, suggestion);
         }
+        /* **The one diagnostic a reader fishing for a library name hits first, so it names the
+         * flag that ends the fishing.** (P1-17.) With no suggestion to offer there is nothing else
+         * in this message to go on, and the alternative is guessing: the 2026-10-12 benchmark
+         * measured 264/167/131/109 compiler invocations spent looking for names without `--api`
+         * against 8/6/3/12 with it. The suggestion branch above says something more specific and
+         * is left alone. */
+        if (!g_api_hint_given) {
+            g_api_hint_given = 1;
+            ziman_error("type", e->line, e->col,
+                        "call to undefined function '%s' -- 'ziman --api builtins' lists the names "
+                        "that need no 'use', and 'ziman --api' the modules that provide the rest",
+                        name);
+        }
         ziman_error("type", e->line, e->col, "call to undefined function '%s'", name);
     }
     /* A `builtin fn` is bodiless, and `interpreter.c` checks `call_fn` *before* the builtin id,
@@ -6174,6 +6196,17 @@ static Type check_expr(Module *module, Env *env, Expr *e) {
                     ziman_error("type", e->line, e->col,
                                 "Ziman has no '%s' -- declare with 'val' (never reassigned) or 'var' (may be), "
                                 "e.g. 'val x = 1' or 'var x = 1'", e->as.ident_name);
+                }
+                /* A name that is not a variable is very often a function the author expected to
+                 * exist, which is why this carries the same pointer as the undefined-call message
+                 * (P1-17). */
+                if (!g_api_hint_given) {
+                    g_api_hint_given = 1;
+                    ziman_error("type", e->line, e->col,
+                                "use of undefined variable '%s' -- if it was meant to be a function, "
+                                "'ziman --api builtins' lists the names that need no 'use' and "
+                                "'ziman --api' the modules that provide the rest",
+                                e->as.ident_name);
                 }
                 ziman_error("type", e->line, e->col, "use of undefined variable '%s'", e->as.ident_name);
             }
@@ -7915,6 +7948,7 @@ void typecheck(Module *module) {
     g_builtin_shadows = NULL;
     g_builtin_shadow_joins = NULL;
     g_builtin_shadow_count = 0;
+    g_api_hint_given = 0;
     g_checking_program_body = 0;
 
     /* Struct names and field names within a struct must be unique --

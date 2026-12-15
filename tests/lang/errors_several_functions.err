@@ -10,7 +10,7 @@ ziman: type error at 11:18 in tests/lang/errors_several_functions.zm: cannot ini
    |
 11 |     val x: int = "text"
    |                  ^
-ziman: type error at 13:13 in tests/lang/errors_several_functions.zm: use of undefined variable 'undefined_name'
+ziman: type error at 13:13 in tests/lang/errors_several_functions.zm: use of undefined variable 'undefined_name' -- if it was meant to be a function, 'ziman --api builtins' lists the names that need no 'use' and 'ziman --api' the modules that provide the rest
    |
 13 |     val y = undefined_name + 1
    |             ^

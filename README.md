@@ -10,6 +10,14 @@ correctly and cheap for a human to read without running it: no implicit
 coercion, no exceptions, no operator overloading, one obvious way to spell
 most things, and errors that say what to write instead.
 
+**Start with `ziman --api`.** It lists the bundled modules; `ziman --api fs`
+prints one module's `pub` types and signatures in the language's own notation,
+and `ziman --api builtins` the names that need no `use`. The syntax is cheap to
+guess and the *library* is not -- it is in no model's pretraining -- and a
+benchmark run of 50 tasks measured the difference: searching for names without
+this flag took 264, 167, 131 and 109 compiler invocations on four tasks, against
+8, 6, 3 and 12 with it.
+
 The reference interpreter (lexer, parser, type checker, tree-walking
 evaluator) is written in C, but C is only its host language; Ziman itself is
 a from-scratch design. It is v0: complete enough to run a real backend (see

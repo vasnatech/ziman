@@ -834,7 +834,19 @@ int main(int argc, char **argv) {
         else if (strncmp(a, "--stack-mb=", 11) == 0) stack_main_mb = atol(a + 11);
         else if (strncmp(a, "--thread-stack-mb=", 18) == 0) stack_thread_mb = atol(a + 18);
         else if (strncmp(a, "--threads=", 10) == 0) stack_threads = atol(a + 10);
-        else if (strcmp(a, "--version") == 0 || strcmp(a, "-V") == 0) { printf("ziman %s\n", ZIMAN_VERSION); return 0; }
+        else if (strcmp(a, "--version") == 0 || strcmp(a, "-V") == 0) {
+            /* **The second line is not decoration.** The library is 98 bundled modules and 2,332
+             * `pub` signatures, none of it in any model's pretraining, and the 2026-10-12 benchmark
+             * measured what not knowing that costs: tasks took 264/167/131/109 compiler invocations
+             * of name-fishing without `--api` and 8/6/3/12 with it. A 10-40x difference turning on
+             * whether one flag is found, against a syntax cost that one diagnostic retires. P1-17
+             * of docs/reviews/language-design-review-2026-12-14.md: it should be impossible to
+             * miss, and `--help` alone was not enough. */
+            printf("ziman %s\n", ZIMAN_VERSION);
+            printf("  'ziman --api' lists the bundled modules; 'ziman --api <module>' prints its\n"
+                   "  signatures, and 'ziman --api builtins' the names that need no 'use'.\n");
+            return 0;
+        }
         else if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0) { usage(stdout); return 0; }
         else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, "ziman: unknown option '%s'\n", a); usage(stderr); return 2; }
         else { files[n_files++] = (char *)a; if (file == NULL) file = a; }
