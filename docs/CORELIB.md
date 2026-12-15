@@ -7449,6 +7449,10 @@ pub fn to_epoch_day(d: LocalDate) -> int
 
 pub fn localdate_from_epoch_day(epoch_day: int) -> LocalDate
 
+pub fn http_date(unix_seconds: int) -> string
+
+pub fn parse_http_date(text: string) -> Option<int>
+
 pub fn add_days(d: LocalDate, days: int) -> LocalDate
 
 pub fn add_months(d: LocalDate, months: int) -> LocalDate

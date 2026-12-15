@@ -1,0 +1,40 @@
+// **A public HTTP-date codec.** (The second half of P1-9 of the 2026-12-14 language-design review.)
+//
+// `clock.now_http_date()` could only format *now*, so `Last-Modified`, `Expires` and a conditional
+// request's `If-Modified-Since` -- all times the program chooses rather than the current one --
+// could not be written at all. The only parser in the library was private to
+// `lib/http/client/cookie.zm` and unreachable from anywhere else; it now lives here and that module
+// delegates to it, keeping only its own -1-for-a-session-cookie convention.
+//
+// **The formatter agrees with the C one**, checked against `clock.now_http_date()` for the same
+// instant from `clock.now_raw()` rather than assumed: both answered
+// "Tue, 15 Dec 2026 06:08:04 GMT".
+//
+// The names are deliberately fixed English, not the locale's: RFC 7231 specifies these
+// abbreviations exactly, so a `Date` header formatted under a Turkish locale would be a protocol
+// violation rather than a translation.
+use time
+
+fn main() {
+    print(time.http_date(0))
+    print(time.http_date(946684800))
+    print(time.http_date(1758715200))
+
+    // Floored, not truncated: before 1970 a truncating `/` would put the day one too late.
+    print(time.http_date(-1))
+    print(time.http_date(-86400))
+
+    // Round trip.
+    print(time.parse_http_date(time.http_date(1758715200)) == Option<int>.Some(1758715200))
+    print(time.parse_http_date(time.http_date(0)) == Option<int>.Some(0))
+
+    // The preferred form, the cookie spelling with dashes, and a two-digit year.
+    print(time.parse_http_date("Thu, 24 Sep 2026 12:00:00 GMT"))
+    print(time.parse_http_date("Thu, 24-Sep-2026 12:00:00 GMT"))
+    print(time.parse_http_date("Thu, 24-Sep-26 12:00:00 GMT"))
+
+    // Not dates.
+    print(time.parse_http_date(""))
+    print(time.parse_http_date("not a date"))
+    print(time.parse_http_date("Thu, 99 Xxx 2026 12:00:00 GMT"))
+}

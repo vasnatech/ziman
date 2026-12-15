@@ -250,6 +250,39 @@ pub fn localdate_from_epoch_day(epoch_day: int) -> LocalDate
 
 The date `epoch_day` days after 1970-01-01 (the inverse of `to_epoch_day`).
 
+## HTTP dates (RFC 7231)
+
+### `http_date`
+
+```
+pub fn http_date(unix_seconds: int) -> string
+```
+
+**`unix_seconds` as an HTTP date**: `http_date(1758715200)` is `"Thu, 24 Sep 2026 12:00:00 GMT"`.
+
+`clock.now_http_date()` could only format *now*, so `Last-Modified`, `Expires` and a conditional
+request's `If-Modified-Since` could not be written at all -- every one of them is a time the
+program chooses rather than the current one. P1-9 of
+docs/reviews/language-design-review-2026-12-14.md.
+
+Always GMT, as the RFC requires ("GMT" literally, not an offset).
+
+### `parse_http_date`
+
+```
+pub fn parse_http_date(text: string) -> Option<int>
+```
+
+**An HTTP date as seconds since the epoch**, or None when it is not one.
+
+Accepts the RFC 7231 preferred form and the two obsolete ones it says a recipient must also
+parse, plus the dash-separated spelling cookies use (`Thu, 24-Sep-26 12:00:00 GMT`) and a
+two-digit year, which `Set-Cookie` headers still carry. The day name is not checked against the
+date: a server that disagrees with itself about the weekday is not a reason to drop a header.
+
+This was private to `lib/http/client/cookie.zm`, where it was the only HTTP-date parser in the
+library and no other caller could reach it.
+
 ### `add_days`
 
 ```

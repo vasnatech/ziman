@@ -50,6 +50,7 @@ use number.int_from_hex
 use os
 use random
 use time.localdate_of
+use time.parse_http_date
 use time.to_epoch_day
 
 // Case folding here is **protocol folding**, so it names the invariant locale rather than taking

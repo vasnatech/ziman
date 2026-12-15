@@ -41,45 +41,17 @@ fn default_path(target: string) -> string {
     return if slash <= 0 { "/" } else { substring(path, 0, slash) }
 }
 
-val month_names: [string] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-
-// Seconds since the epoch of an HTTP date ("Thu, 24 Sep 2026 12:00:00 GMT", also with dashes), or -1.
-fn parse_http_date(text: string) -> int {
-    val parts = split(replace(trim(text), "-", " "), " ")
-    val fields = mutable_array_new<string>()
-    for p in parts {
-        if byte_len(p) > 0 {
-            push(fields, p)
-        }
-    }
-    val f = snapshot(fields)
-    if len(f) < 5 {
-        return -1
-    }
-    val day = parse_int(f[1])
-    val year_parsed = parse_int(f[3])
-    val clock_parts = split(f[4], ":")
-    if !is_ok(day) || !is_ok(year_parsed) || len(clock_parts) != 3 {
-        return -1
-    }
-    var month = 0
-    for i in 0..12 {
-        if to_lower(substring(f[2], 0, 3), invariant) == month_names[i] {
-            month = i + 1
-        }
-    }
-    val hh = parse_int(clock_parts[0])
-    val mm = parse_int(clock_parts[1])
-    val ss = parse_int(clock_parts[2])
-    if month == 0 || !is_ok(hh) || !is_ok(mm) || !is_ok(ss) {
-        return -1
-    }
-    var year = unwrap(year_parsed)
-    if year < 100 {
-        year = if year < 70 { 2000 + year } else { 1900 + year }
-    }
-    if Ok(d) = localdate_of(year, month, unwrap(day)) {
-        return to_epoch_day(d) * 86400 + unwrap(hh) * 3600 + unwrap(mm) * 60 + unwrap(ss)
+// Seconds since the epoch of an HTTP date ("Thu, 24 Sep 2026 12:00:00 GMT", also with dashes), or
+// -1 for a `Set-Cookie` that cannot be read as one.
+//
+// **The parser itself moved to `time.parse_http_date` on 2026-12-14** (P1-9 of the language-design
+// review): it was the library's only HTTP-date parser and no other caller could reach it, while
+// `Last-Modified` and `If-Modified-Since` could not be written at all. What is left here is the
+// -1 convention this module's `Cookie.expires` field uses, which is a cookie matter rather than a
+// date one.
+fn parse_http_date_or_minus_one(text: string) -> int {
+    if Some(secs) = parse_http_date(text) {
+        return secs
     }
     return -1
 }
@@ -132,7 +104,7 @@ fn parse_set_cookie(value: string, u: Url, now: int) -> Option<Cookie> {
                 max_age_seen = true
             }
         } else if key == "expires" && !max_age_seen {
-            expires = parse_http_date(val_text)
+            expires = parse_http_date_or_minus_one(val_text)
         }
     }
     return Option<Cookie>.Some(Cookie {

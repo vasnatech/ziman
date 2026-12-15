@@ -982,6 +982,101 @@ pub fn localdate_from_epoch_day(epoch_day: int) -> LocalDate {
     return date_of_epoch_day(epoch_day)
 }
 
+// ------------------------------------------------------------------ HTTP dates (RFC 7231)
+
+// **Fixed English names, not the locale's.** RFC 7231 specifies these three-letter abbreviations
+// exactly, so a `Date` header formatted under a Turkish or German locale would be a protocol
+// violation rather than a translation. `locale.day_name`/`month_name` are for showing a human a
+// date; these are for the wire.
+val http_day_names: [string] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+val http_month_names: [string] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+// **`unix_seconds` as an HTTP date**: `http_date(1758715200)` is `"Thu, 24 Sep 2026 12:00:00 GMT"`.
+//
+// `clock.now_http_date()` could only format *now*, so `Last-Modified`, `Expires` and a conditional
+// request's `If-Modified-Since` could not be written at all -- every one of them is a time the
+// program chooses rather than the current one. P1-9 of
+// docs/reviews/language-design-review-2026-12-14.md.
+//
+// Always GMT, as the RFC requires ("GMT" literally, not an offset).
+pub fn http_date(unix_seconds: int) -> string {
+    // **Floored, not truncated.** `/` and `%` round toward zero, so for a time before 1970 they
+    // would put the seconds-of-day negative and the day one too late.
+    var days = unix_seconds / 86400
+    var secs = unix_seconds - days * 86400
+    if secs < 0 {
+        secs = secs + 86400
+        days = days - 1
+    }
+    val d = date_of_epoch_day(days)
+    return concat(
+        http_day_names[day_of_week_of(d.year, d.month, d.day)],
+        ", ",
+        pad_start(str(d.day), 2, "0"),
+        " ",
+        http_month_names[d.month - 1],
+        " ",
+        pad_start(str(d.year), 4, "0"),
+        " ",
+        pad_start(str(secs / 3600), 2, "0"),
+        ":",
+        pad_start(str((secs / 60) % 60), 2, "0"),
+        ":",
+        pad_start(str(secs % 60), 2, "0"),
+        " GMT"
+    )
+}
+
+// **An HTTP date as seconds since the epoch**, or None when it is not one.
+//
+// Accepts the RFC 7231 preferred form and the two obsolete ones it says a recipient must also
+// parse, plus the dash-separated spelling cookies use (`Thu, 24-Sep-26 12:00:00 GMT`) and a
+// two-digit year, which `Set-Cookie` headers still carry. The day name is not checked against the
+// date: a server that disagrees with itself about the weekday is not a reason to drop a header.
+//
+// This was private to `lib/http/client/cookie.zm`, where it was the only HTTP-date parser in the
+// library and no other caller could reach it.
+pub fn parse_http_date(text: string) -> Option<int> {
+    val parts = split(replace(trim(text), "-", " "), " ")
+    val fields = mutable_array_new<string>()
+    for piece in parts {
+        if byte_len(piece) > 0 {
+            push(fields, piece)
+        }
+    }
+    val f = snapshot(fields)
+    if len(f) < 5 {
+        return Option<int>.None
+    }
+    val day = parse_int(f[1])
+    val year_parsed = parse_int(f[3])
+    val clock_parts = split(f[4], ":")
+    if !is_ok(day) || !is_ok(year_parsed) || len(clock_parts) != 3 {
+        return Option<int>.None
+    }
+    var month = 0
+    for i in 0..12 {
+        if to_lower(substring(f[2], 0, 3), locale.root()) == to_lower(http_month_names[i], locale.root()) {
+            month = i + 1
+        }
+    }
+    val hh = parse_int(clock_parts[0])
+    val mm = parse_int(clock_parts[1])
+    val ss = parse_int(clock_parts[2])
+    if month == 0 || !is_ok(hh) || !is_ok(mm) || !is_ok(ss) {
+        return Option<int>.None
+    }
+    // A two-digit year is the obsolete forms' own rule: 70-99 is the 1900s, 00-69 the 2000s.
+    var year = unwrap(year_parsed)
+    if year < 100 {
+        year = if year < 70 { 2000 + year } else { 1900 + year }
+    }
+    if Ok(d) = localdate_of(year, month, unwrap(day)) {
+        return Option<int>.Some(to_epoch_day(d) * 86400 + unwrap(hh) * 3600 + unwrap(mm) * 60 + unwrap(ss))
+    }
+    return Option<int>.None
+}
+
 // `d` moved by `days` (negative to go back), across month and year ends.
 pub fn add_days(d: LocalDate, days: int) -> LocalDate {
     return date_of_epoch_day(to_epoch_day(d) + days)
