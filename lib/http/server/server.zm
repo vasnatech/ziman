@@ -60,7 +60,6 @@ val http_1_1 = "HTTP/1.1"
 val continue_response = "HTTP/1.1 100 Continue\r\n\r\n"
 
 use clock
-use codec
 use compress
 use fs
 use http.Body
