@@ -160,6 +160,33 @@ fn main() {
   writes its type arguments, `spawn worker<int>(args)`). **The spawned function must return
   `void`** -- there's no join/thread-handle, so its result is only observable through a
   `Channel` it's explicitly given, and `spawn` is a statement, not an expression.
+- **What threads actually buy you today, measured.** Allocation-heavy work does **not** scale with
+  the thread count, and this is a property of the runtime rather than of any program. Per-thread
+  identical work on a 16-core machine, best of three (`ziman`, 2026-12-14):
+
+  | threads | aggregate throughput | vs. one thread |
+  |---|---|---|
+  | 1 | 2.74 M units/s | 1.00x |
+  | 2 | 3.92 M | 1.43x |
+  | 4 | 5.52 M | **2.01x — the peak** |
+  | 8 | 2.78 M | 1.01x |
+  | 16 | 2.06 M | **0.75x — worse than one thread** |
+
+  **The interpreter is not the limit**: the same harness with no allocation gets 5.6x on 16 cores.
+  **The collector is most of it**: the same source under `./ziman-nogc` holds 4.32 M units/s at 16
+  threads, 2.1x the collected build. But not all of it — `ziman-nogc` peaks at 4 threads too
+  (2.82x, falling to 2.16x at 16), so something below the collector contends as well. Holding
+  *total* work constant, CPU time grows 5.5x from 1 thread to 16 while the work does not, which is
+  contention rather than extra work; `--profile` puts 9.8% of a single thread in the collector and
+  35.7% at four. `--gc-heap-floor-mb` does not move any of it.
+
+  **What that means for a server.** `server.serve` is one thread per connection and almost
+  everything a request does allocates — parsing, headers, JSON, strings. Sixteen concurrent
+  requests doing real allocation get *less* aggregate throughput than one. Threads still help for
+  blocking I/O (a thread waiting on a socket contends for nothing) and for compute; they do not
+  help for allocation. This is a known ceiling, not a tuning knob: see P0-2 of
+  `docs/reviews/language-design-review-2026-12-14.md`. Splitting mark time from allocation-lock
+  time needs `perf`, which needs `kernel.perf_event_paranoid` lowered, and has not been done.
 - **A runtime error in a spawned thread ends that thread, not the program**: written to stderr,
   the thread's `defer`red calls run (innermost first), everything else continues (a main-thread
   error still ends the program). `spawn worker(x) on_error handler` (`handler: fn(string)`) runs
