@@ -1,1 +1,1 @@
-function 'one_opt' expects 2 argument(s), found 1
+function 'one_opt' expects 2 argument(s), found 1 -- 'b' is an Option, and an Option may be omitted only in a NAMED call: write 'one_opt(a: ..)' with a label on every argument

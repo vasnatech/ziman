@@ -3981,6 +3981,88 @@ static int shadow_joins_prelude(Module *module, const char *name) {
     return prelude_decls > 0;
 }
 
+/* **A positional call that is short of `Option` parameters, told how to omit them.** (P1-1 of
+ * docs/reviews/language-design-review-2026-12-14.md.)
+ *
+ * `f(1)` on `fn f(a: int, b: Option<int>, c: Option<int>)` said only "expects 3 argument(s), found
+ * 1", which is true and leaves the reader to discover the rule it is enforcing: a positional call
+ * must supply *every* parameter, optional ones included, and omission is a named-call feature. The
+ * docs said "every fixed parameter" until the same review, so the reader could not even look it up.
+ * Every library API of one required parameter plus options is reached this way -- `log.logger` has
+ * eight parameters, seven of them optional.
+ *
+ * **Offered only when the named call would actually work**, which means every parameter the call
+ * did not reach is omittable. If a required one is also missing, `f(a: 1)` fails too and saying
+ * otherwise would send the reader somewhere that does not help; the plain arity message is the
+ * right one there.
+ *
+ * Returns NULL in every other case, which is almost every call, so the common path costs one
+ * comparison. */
+static const char *omittable_note(const FunctionDecl *fn, const char *name, int given) {
+    static char buf[480];
+    if (given < 0 || given >= fn->params.count) return NULL;
+    /* A variadic tail is not an omission and has its own message. */
+    if (fn->params.count > 0 && fn->params.items[fn->params.count - 1].is_variadic) return NULL;
+
+    char names[256];
+    names[0] = '\0';
+    int listed = 0;
+    for (int i = given; i < fn->params.count; i++) {
+        if (!is_option_type(fn->params.items[i].type)) return NULL; /* a required one is missing too */
+        const char *pn = fn->params.items[i].name;
+        if (pn == NULL) return NULL;
+        int left = (int)(sizeof names - strlen(names) - 1);
+        if (left <= 0) break;
+        if (listed > 0) {
+            /* "a and b", "a, b and c" -- the last separator differs, as in prose. */
+            const char *sep = (i == fn->params.count - 1) ? " and " : ", ";
+            snprintf(names + strlen(names), (size_t)left, "%s", sep);
+            left = (int)(sizeof names - strlen(names) - 1);
+            if (left <= 0) break;
+        }
+        snprintf(names + strlen(names), (size_t)left, "'%s'", pn);
+        listed++;
+    }
+    if (listed == 0) return NULL;
+
+    /* The escape, written with the labels this call would need: `f(a: ..)`. Showing the shape
+     * rather than the argument text keeps this out of the business of re-printing expressions. */
+    char labels[160];
+    labels[0] = '\0';
+    for (int i = 0; i < given && i < fn->params.count; i++) {
+        const char *pn = fn->params.items[i].name;
+        if (pn == NULL) { labels[0] = '\0'; break; }
+        int left = (int)(sizeof labels - strlen(labels) - 1);
+        if (left <= 0) break;
+        snprintf(labels + strlen(labels), (size_t)left, "%s%s: ..", i > 0 ? ", " : "", pn);
+    }
+
+    /* **Spelled the way the author writes it, not the way the loader stores it.** A bundled
+     * declaration's name is qualified with `::` (`log::logger`), which is what the rest of this
+     * message prints, but `log::logger(..)` is not valid source -- the call is `log.logger(..)`.
+     * A suggestion exists to be copied, so it gets the source spelling. */
+    char callee[128];
+    snprintf(callee, sizeof callee, "%s", name);
+    for (char *q = callee; *q != '\0'; q++) {
+        if (q[0] == ':' && q[1] == ':') {
+            q[0] = '.';
+            memmove(q + 1, q + 2, strlen(q + 2) + 1);
+        }
+    }
+
+    if (labels[0] != '\0') {
+        snprintf(buf, sizeof buf,
+                 " -- %s %s Option, and an Option may be omitted only in a NAMED call: write "
+                 "'%s(%s)' with a label on every argument",
+                 names, listed == 1 ? "is an" : "are", callee, labels);
+    } else {
+        snprintf(buf, sizeof buf,
+                 " -- %s %s Option, and an Option may be omitted only in a NAMED call",
+                 names, listed == 1 ? "is an" : "are");
+    }
+    return buf;
+}
+
 static const char *shadow_note(const char *name) {
     static char buf[400];
     const FunctionDecl *own = shadowing_fn(name);
@@ -5042,8 +5124,12 @@ ordinary_call:;
         }
     } else if (e->as.call.args.count != fn->params.count) {
         const char *shadow = shadow_note(name);
-        ziman_error("type", e->line, e->col, "function '%s' expects %d argument(s), found %d%s",
-                    name, fn->params.count, e->as.call.args.count, shadow != NULL ? shadow : "");
+        const char *omit = e->as.call.args.count < fn->params.count
+                               ? omittable_note(fn, name, e->as.call.args.count)
+                               : NULL;
+        ziman_error("type", e->line, e->col, "function '%s' expects %d argument(s), found %d%s%s",
+                    name, fn->params.count, e->as.call.args.count,
+                    omit != NULL ? omit : "", shadow != NULL ? shadow : "");
     }
     for (int i = 0; i < fixed_count; i++) {
         Type expected = substitute_type(fn->params.items[i].type, &fn->type_params, type_args);
