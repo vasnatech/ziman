@@ -489,11 +489,47 @@ pub fn acquire_timeout(conn: Connection, timeout_ms: int) -> Result<Connection, 
     return conn
 }
 
+// **A swapped `release(taken, conn)` is refused instead of leaking the connection.**
+//
+// Both parameters are `Connection`, so the compiler cannot tell the pool from the connection
+// borrowed out of it, and the wrong order type-checks. What happened then was nothing at all: the
+// `if Pool(pool) = conn` test failed, the function returned, and the borrowed connection was never
+// parked. Nothing raised at the call. The pool simply had one fewer connection for the rest of the
+// process, and the symptom arrived later and elsewhere -- a timeout at an unrelated `acquire`,
+// once enough of them had been lost. On a pool of two, two swapped releases are enough.
+//
+// The test is exact rather than heuristic: a pool in the *second* position can only be a swap,
+// since nothing hands out a pool to be given back. Releasing a `Direct` is a documented no-op, so
+// two `Direct`s in either order stay harmless and this says nothing about them. Found as P1-8 of
+// docs/reviews/language-design-review-2026-12-14.md.
+//
+// **Why not the `Borrowed` wrapper the review asked for.** A distinct type would make the swap a
+// *compile* error, which is better, and it changes `acquire`'s return type -- so every caller in
+// this repository and in the North Star backend would have to change with it. That is a reasonable
+// trade to make deliberately and a poor one to make as a side effect of a bug fix; this closes the
+// hole at the cost of one comparison and leaves the API decision open.
+fn refuse_swapped(taken: Connection, what: string) {
+    if Pool(_) = taken {
+        val bad: Result<unit, string> = err(concat(
+            what,
+            ": the arguments are the wrong way round -- the pool goes first and the connection ",
+            "taken out of it second. As written this would park nothing and lose that connection ",
+            "from the pool for the rest of the process."
+        ))
+        val _ = unwrap(bad)
+    }
+}
+
 // Gives back a connection taken with `acquire`. Pair every `acquire` with
 // a `defer datasource.release(...)`. A connection released while a transaction is
 // still open goes back dirty -- roll it back first (`defer datasource.rollback`
 // registered *after* the release defer runs before it).
+//
+// **The pool goes first and the connection taken out of it second.** Both are a `Connection`, so
+// the wrong order type-checks; it is refused at the call rather than quietly parking nothing and
+// losing that connection from the pool.
 pub fn release(conn: Connection, taken: Connection) {
+    refuse_swapped(taken, "datasource.release")
     if Pool(pool) = conn {
         park(pool.idle, taken)
     }
@@ -503,7 +539,10 @@ pub fn release(conn: Connection, taken: Connection) {
 // closed and a fresh one opened in its place (the failed one goes back if none can be opened).
 // Use it instead of `release` when the connection is known to be broken. Does nothing on a
 // connection that isn't a pool.
+//
+// **The pool goes first**, as in `release`, and the wrong order is refused for the same reason.
 pub fn discard(conn: Connection, taken: Connection) {
+    refuse_swapped(taken, "datasource.discard")
     if Pool(pool) = conn {
         park(pool.idle, replacement(pool, taken))
     }

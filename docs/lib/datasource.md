@@ -373,6 +373,10 @@ a `defer datasource.release(...)`. A connection released while a transaction is
 still open goes back dirty -- roll it back first (`defer datasource.rollback`
 registered *after* the release defer runs before it).
 
+**The pool goes first and the connection taken out of it second.** Both are a `Connection`, so
+the wrong order type-checks; it is refused at the call rather than quietly parking nothing and
+losing that connection from the pool.
+
 ### `discard`
 
 ```
@@ -383,6 +387,8 @@ Gives back a connection taken with `acquire` that has failed with a connection e
 closed and a fresh one opened in its place (the failed one goes back if none can be opened).
 Use it instead of `release` when the connection is known to be broken. Does nothing on a
 connection that isn't a pool.
+
+**The pool goes first**, as in `release`, and the wrong order is refused for the same reason.
 
 ## Transactions
 

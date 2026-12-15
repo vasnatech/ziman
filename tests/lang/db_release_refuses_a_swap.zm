@@ -1,0 +1,39 @@
+// **`release(taken, conn)` is refused rather than silently losing the connection.** (P1-8 of the
+// 2026-12-14 language-design review.)
+//
+// Both parameters are `Connection`, so the wrong order type-checks, and what used to happen was
+// nothing: the `if Pool(pool) = conn` test failed, the function returned, and the borrowed
+// connection was never parked. No error at the call. The pool just had one fewer connection for
+// the rest of the process, and the symptom surfaced later and somewhere else -- a timeout at an
+// unrelated `acquire`. Measured before the fix: on a pool of two, two swapped releases exhausted
+// it and the next `acquire_timeout` failed with "timed out after 300 ms waiting for a pooled
+// connection", 20 lines away from the mistake.
+//
+// The guard is exact, not a heuristic: a pool in the *second* position can only be a swap, because
+// nothing hands out a pool to be given back. Releasing a `Direct` stays the documented no-op.
+use datasource
+use sqlite
+
+val drivers = datasource.registry([sqlite.driver()])
+
+fn main() {
+    val path = "/tmp/ziman_fixture_release_swap.db"
+    val pool = unwrap(datasource.open_pool(drivers, concat("sqlite:", path), 2))
+
+    // The right way round, twice, to show the pool still cycles.
+    val a = unwrap(datasource.acquire(pool))
+    datasource.release(pool, a)
+    val b = unwrap(datasource.acquire(pool))
+    datasource.release(pool, b)
+    print("cycled twice")
+
+    // A direct connection is unaffected: release on one is a no-op either way round.
+    val direct = unwrap(datasource.open(drivers, concat("sqlite:", path)))
+    datasource.release(direct, direct)
+    print("direct release is still a no-op")
+
+    // And the swap is refused.
+    val c = unwrap(datasource.acquire(pool))
+    datasource.release(c, pool)
+    print("unreachable")
+}
