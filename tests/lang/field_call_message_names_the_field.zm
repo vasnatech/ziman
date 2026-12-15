@@ -1,0 +1,33 @@
+// **A two-level field call is told that the field reading is real.** (P1-13 of the 2026-12-14
+// language-design review.)
+//
+// `p.band.draw(4)`, where `draw` is a `fn(int) -> int` field on `Band`, used to be told there is no
+// function named 'draw' -- when `draw` is exactly what is being named, and the same call one level
+// up (`b.draw(4)`) works, which is what L2 fixed. The review calls it a revert to the misleading
+// form the previous review complained about.
+//
+// The parser has no types here, so it cannot tell a method call from a field call and names both
+// readings. The branch for "no prelude function of that name" named only the half it could check,
+// which is the half that is false for a field.
+struct Band {
+    draw: fn(int) -> int
+}
+
+struct Page {
+    band: Band
+}
+
+fn twice(n: int) -> int {
+    return n * 2
+}
+
+fn main() {
+    val b = Band { draw: twice }
+    val p = Page { band: b }
+
+    // One level works, and is pinned here so the message below is about the chain and nothing else.
+    print(b.draw(4))
+
+    // Two levels: refused, with both readings named and the binding that fixes it.
+    print(p.band.draw(4))
+}

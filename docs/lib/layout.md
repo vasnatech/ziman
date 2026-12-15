@@ -340,8 +340,12 @@ pub struct Band {
 A header or footer. `draw` takes the page number and the total and returns ops positioned
 relative to the band's own top-left corner.
 
-**Calling it needs a local binding** -- `(band.draw)(page, total)` is a syntax error, so every
-call site here does `val render = band.draw` first. Checked, not assumed.
+**Calling it needs no binding, and the note here said otherwise until 2026-12-15.**
+`(band.draw)(page, total)` really is a syntax error -- that half was checked and still holds --
+but the conclusion drawn from it was wrong: `band.draw(page, total)` on a plain variable works,
+and has since L2. The two call sites below bound `val render = band.draw` for no reason. The real
+limit is the *chain*: `page.band.draw(..)` is still refused, and says so (P1-13 of
+docs/reviews/language-design-review-2026-12-14.md).
 
 ### `PageTemplate`
 

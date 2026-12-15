@@ -980,12 +980,26 @@ static int method_call_hint(const char *member, const char *qualifier, char *hin
 void ziman_report_method_chain_call(const char *member, int line, int col) {
     char hint[160];
     if (!method_call_hint(member, "v", hint, sizeof hint)) {
+        /* **"There is no function named X" is only half the story, and for a field it is the wrong
+         * half.** (P1-13 of docs/reviews/language-design-review-2026-12-14.md.)
+         *
+         * `p.band.draw(4)`, where `draw` is a `fn(int) -> int` field on `Band`, got this branch and
+         * was told there is no function named 'draw' -- when `draw` is exactly what is being named,
+         * the compiler knows `p.band`'s type, and the call is legal one level up (`b.draw(4)`
+         * works, which is what L2 fixed). The review calls it a revert to the misleading form the
+         * previous review complained about, and it is right: this pass has no types, so the first
+         * reading it offered was the only one it was sure of, and that reading is false here.
+         *
+         * Both readings are now named in both branches. The branch below has always said it; this
+         * one said only the half that happens to be checkable from the prelude's name list. */
         ziman_error("syntax", line, col,
                     "Ziman has no methods, so '.%s(...)' cannot be called on the result of an expression -- a "
-                    "function takes its receiver as an argument instead, but there is no function named '%s': "
-                    "'ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a "
-                    "module's own",
-                    member, member);
+                    "function takes its receiver as an argument instead, and there is no function named '%s' "
+                    "either ('ziman --api builtins' lists the ones that need no 'use', and "
+                    "'ziman --api <module>' a module's own). If '%s' is a struct field holding a function "
+                    "value, that is callable -- but only on a plain variable, so bind the inner expression "
+                    "with 'val v = ...' and write 'v.%s(...)'",
+                    member, member, member, member);
     }
     ziman_error("syntax", line, col,
                 "Ziman has no methods, so '.%s(...)' cannot be called on the result of an expression -- a "

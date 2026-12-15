@@ -1,0 +1,1 @@
+If 'draw' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.draw(...)'
