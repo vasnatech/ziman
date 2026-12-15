@@ -1,1 +1,1 @@
-cannot be passed to another thread with 'spawn': it belongs to the thread
+cannot be passed to another thread with 'spawn': it belongs to the thread that made it, because it captures a builder, a Mutable cell or an Iter -- its written type does not say so, since a capture is not part of it

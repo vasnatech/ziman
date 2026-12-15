@@ -1,1 +1,1 @@
-MutableString cannot be sent over a channel
+MutableString cannot be sent over a channel: it belongs to the thread that made it, as a builder or an iterator does -- send the finished value instead ('snapshot' gives the string it has built)

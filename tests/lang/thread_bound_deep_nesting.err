@@ -1,1 +1,1 @@
-cannot be passed to another thread
+cannot be passed to another thread with 'spawn': it holds something that belongs to the thread that made it -- a builder (MutableArray, MutableString, MutableMap, MutableSet), a Mutable cell or an Iter, in a field or an element. Send finished values instead: 'snapshot' for a builder, 'get' for a cell, and an array of the items for an Iter

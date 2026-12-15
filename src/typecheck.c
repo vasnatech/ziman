@@ -215,10 +215,58 @@ static int name_claims_mutable(const char *name) {
     return next == '\0' || (next >= 'A' && next <= 'Z');
 }
 
+/* **How to turn one thread-bound type into something sendable.** The six that carry
+ * `#[thread_bound]` are `MutableArray`, `MutableString`, `MutableMap`, `MutableSet`, `Mutable` and
+ * `Iter`; five of them answer to `snapshot` and `Mutable` answers to `get`.
+ *
+ * This exists because the message used to end "send the finished value instead -- snapshot,
+ * snapshot, snapshot, the items as an array", which is what a per-type list collapses into when it
+ * is written as one string. It reads as a stutter, and it is the message for *every* thread-
+ * boundary mistake in the language. P1-2 of docs/reviews/language-design-review-2026-12-14.md. */
+static const char *thread_bound_escape(Type t) {
+    if (t.kind != TY_STRUCT || t.struct_name == NULL) return NULL;
+    if (strcmp(t.struct_name, "MutableArray") == 0) return "'snapshot' gives the array it has built";
+    if (strcmp(t.struct_name, "MutableString") == 0) return "'snapshot' gives the string it has built";
+    if (strcmp(t.struct_name, "MutableMap") == 0) return "'snapshot' gives the Map it has built";
+    if (strcmp(t.struct_name, "MutableSet") == 0) return "'snapshot' gives the Set it has built";
+    if (strcmp(t.struct_name, "Mutable") == 0) return "'get' reads the value out of the cell";
+    if (strcmp(t.struct_name, "Iter") == 0) return "collect the items first, and send the array";
+    return NULL;
+}
+
 static void reject_thread_bound(Module *module, Type t, const char *what, int line, int col) {
     if (type_holds_thread_bound(module, t, NULL)) {
+        const char *escape = thread_bound_escape(t);
+        if (escape != NULL) {
+            ziman_error("type", line, col,
+                        "%s cannot be %s: it belongs to the thread that made it, as a builder or an "
+                        "iterator does -- send the finished value instead (%s)",
+                        type_name(t), what, escape);
+        }
+        /* **A lambda is its own case, and saying "in a field or an element" of one would be wrong.**
+         * `fn()` carries nothing in its written type; what makes it unsendable is what it *captured*
+         * (Type.func_captures_thread_bound, set where the lambda is checked). A reader told to look
+         * at fields would find none -- the builder is named in the body, which is the only place it
+         * appears. `tests/lang/diag_lambda_builder_crosses_thread` is this case, and it caught this
+         * wording being wrong. */
+        if (t.kind == TY_FUNC && t.func_captures_thread_bound) {
+            ziman_error("type", line, col,
+                        "%s cannot be %s: it belongs to the thread that made it, because it captures a "
+                        "builder, a Mutable cell or an Iter -- its written type does not say so, since "
+                        "a capture is not part of it. Have the lambda take what it needs as a "
+                        "parameter, or finish the value before the lambda ('snapshot' for a builder, "
+                        "'get' for a cell) and capture that instead",
+                        type_name(t), what);
+        }
+        /* `t` is not itself a builder: it *holds* one, somewhere down a field or an element, so
+         * there is no single conversion to name. Say that it is the contents that cannot travel,
+         * which is the part a reader of the old message could not have guessed from a type that
+         * looks perfectly ordinary. */
         ziman_error("type", line, col,
-                    "%s cannot be %s: it belongs to the thread that made it, as a builder or an iterator does (send the finished value instead -- snapshot, snapshot, snapshot, the items as an array)",
+                    "%s cannot be %s: it holds something that belongs to the thread that made it -- a "
+                    "builder (MutableArray, MutableString, MutableMap, MutableSet), a Mutable cell or "
+                    "an Iter, in a field or an element. Send finished values instead: 'snapshot' for a "
+                    "builder, 'get' for a cell, and an array of the items for an Iter",
                     type_name(t), what);
     }
 }

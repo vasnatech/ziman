@@ -1,1 +1,1 @@
-cannot be the type of a module-level val
+MutableString cannot be the type of a module-level val (every thread would share it): it belongs to the thread that made it, as a builder or an iterator does -- send the finished value instead ('snapshot' gives the string it has built)
