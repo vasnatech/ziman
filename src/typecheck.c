@@ -2394,6 +2394,13 @@ static Type helper_first(Module *module, Env *env, Expr *e, int argc, const char
  * all -- a search would have to undo the AST rewrites `check_expr` performs (24 sites), and a
  * shadow pass that mutated the tree would change the behaviour it is supposed to be observing. */
 
+/* Whether the body being checked belongs to the program rather than to a bundled module. A shadow
+ * is only visible from program code: the prelude's own functions sit in this same module's list,
+ * so without this a program declaring `fn len(x: string)` made every `len(...)` *inside the
+ * prelude itself* resolve to it, and the prelude stopped type-checking. Shadowing a name is the
+ * program's business and must not reach the library it is shadowing. */
+static int g_checking_program_body = 0;
+
 #define OVL_MAX_CANDIDATES 32
 
 typedef enum { OVL_NO_MATCH, OVL_RESOLVED, OVL_AMBIGUOUS, OVL_UNSUPPORTED } OverloadOutcome;
@@ -2607,6 +2614,18 @@ static void overload_resolve(Module *module, Env *env, Expr *e, const char *name
          * there may be several of them. Without this the set collapses to whichever declaration
          * came first, which is the defect §19 records. */
         if (program_only && f->source_file == NULL) continue;
+        /* **A program's declaration is invisible from inside the library it shadows**, which is
+         * what `g_checking_program_body` has always been for -- the comment on it says the prelude
+         * "stopped type-checking" without it. The *resolver* did not honour it: the candidate list
+         * is built from every declaration of the name, so a program declaring
+         * `fn repeat(piece: string, times: int)` put a second candidate in front of the prelude's
+         * own `repeat(fill, whole)` call and the prelude's call became ambiguous.
+         *
+         * Latent until a prelude function was added under a name a program already used, which is
+         * exactly what P1-9 did: `tests/lang/httpclient_stream` declares its own `repeat` and broke
+         * the moment the prelude had one. Every future prelude addition carried the same hazard, so
+         * this is a fix for the class and not for the name. */
+        if (!g_checking_program_body && f->source_file != NULL) continue;
         if (r->live_count >= OVL_MAX_CANDIDATES) { r->outcome = OVL_UNSUPPORTED; return; }
         r->live[r->live_count++] = f;
     }
@@ -3004,6 +3023,7 @@ static FunctionDecl *overload_pick(Module *module, Env *env, Expr *e, const char
         if (strcmp(f->name, name) != 0) continue;
         if (e->as.call.prelude_qualified && f->source_file != NULL) continue; /* as in overload_resolve */
         if (program_only && f->source_file == NULL) continue;                  /* likewise */
+        if (!g_checking_program_body && f->source_file != NULL) continue;      /* likewise */
         all.live[all.live_count++] = f;
     }
     overload_report_candidates(&all, list, sizeof list);
@@ -3940,12 +3960,7 @@ static char *g_builtin_shadow_joins = NULL;
  * than the name because `find_function` answers the *first* one, which for a shadowed name is the
  * builtin -- so the ordinary-call path needs this to be handed the right signature, not merely
  * told that one exists. */
-/* Whether the body being checked belongs to the program rather than to a bundled module. A shadow
- * is only visible from program code: the prelude's own functions sit in this same module's list,
- * so without this a program declaring `fn len(x: string)` made every `len(...)` *inside the
- * prelude itself* resolve to it, and the prelude stopped type-checking. Shadowing a name is the
- * program's business and must not reach the library it is shadowing. */
-static int g_checking_program_body = 0;
+/* `g_checking_program_body` is defined above `overload_resolve`, which reads it. */
 
 static FunctionDecl *shadowing_fn_any(const char *name) {
     for (int i = 0; i < g_builtin_shadow_count; i++) {

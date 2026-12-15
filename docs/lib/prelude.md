@@ -3773,6 +3773,66 @@ pub native fn trim(s: string) -> string
 
 `s` without leading and trailing blanks (space, tab, CR, LF).
 
+### `trim_start`
+
+```
+pub fn trim_start(s: string) -> string
+```
+
+**`s` without leading blanks**, the front half of `trim` (space, tab, CR, LF).
+
+Four private copies of a pad or repeat helper existed across `lib/` because these five primitives
+did not (P1-9 of docs/reviews/language-design-review-2026-12-14.md).
+
+Scanned by byte, not by character. `len` and `substring` count *characters*, so a
+`while i < len(s)` scan is O(n) per iteration on text with real multi-byte characters and the
+whole loop quadratic -- the defect P0-1 fixed in `url.percent_decode` the same day. A blank is
+ASCII, so the byte scan is both exact and linear.
+
+### `trim_end`
+
+```
+pub fn trim_end(s: string) -> string
+```
+
+**`s` without trailing blanks**, the back half of `trim`. Scanned by byte, for the reason
+`trim_start` gives.
+
+### `repeat`
+
+```
+pub fn repeat(text: string, times: int) -> string
+```
+
+**`text` written `times` times**: `repeat("ab", 3)` is `"ababab"`. Empty for `times` of zero or
+less, and for empty text.
+
+Built through a builder rather than `s = concat(s, text)` in a loop, which is quadratic -- the
+shape `ziman --lint` reports and which this function exists to stop every caller writing.
+
+### `pad_start`
+
+```
+pub fn pad_start(s: string, width: int, fill: string) -> string
+```
+
+**`s` padded to `width` characters by adding `fill` at the front**: `pad_start("7", 3, "0")` is
+`"007"`. `s` unchanged when it is already that long or longer -- padding never truncates -- and
+unchanged when `fill` is empty, since there is nothing to pad with.
+
+`width` counts characters, as `len` does, so padding a column of text containing accents lines up
+on screen rather than in bytes. A multi-character `fill` repeats and is cut where the width runs
+out (`pad_start("x", 5, "ab")` is `"ababx"`).
+
+### `pad_end`
+
+```
+pub fn pad_end(s: string, width: int, fill: string) -> string
+```
+
+**`s` padded to `width` characters by adding `fill` at the end**: `pad_end("ab", 4, ".")` is
+`"ab.."`. The same rules as `pad_start`.
+
 ### `is_empty`
 
 ```

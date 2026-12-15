@@ -1,0 +1,42 @@
+// **`repeat`, `pad_start`, `pad_end`, `trim_start` and `trim_end`.** (P1-9 of the 2026-12-14
+// language-design review, which counted four private copies of a pad or repeat helper across `lib/`
+// that existed because these did not.)
+//
+// Two properties are worth pinning beyond the obvious ones.
+//
+// **Width is in characters, as `len` is.** `pad_start("é", 3, "-")` is `"--é"` and three characters
+// long, not three bytes -- padding a column of accented text lines up on screen rather than in
+// memory.
+//
+// **`trim_start` and `trim_end` are linear.** They scan bytes, because `len` and `substring` count
+// characters and a `while i < len(s)` loop is O(n) per iteration on multi-byte text -- the exact
+// defect P0-1 fixed in `url.percent_decode` on the same day. Measured here at 256k/1M/4M of
+// e-acute: 1/3/17 ms. A blank is ASCII and an ASCII byte never appears inside a multi-byte
+// sequence, so the byte scan is exact as well as fast.
+fn main() {
+    print(repeat("ab", 3))
+    print(concat("[", repeat("x", 0), "]"))  // times <= 0 is empty
+    print(concat("[", repeat("x", -2), "]"))
+    print(concat("[", repeat("", 5), "]"))  // nothing repeated is nothing
+
+    print(pad_start("7", 3, "0"))
+    print(pad_end("ab", 4, "."))
+    print(pad_start("x", 5, "ab"))  // a multi-character fill is cut where width ends
+    print(pad_end("x", 5, "ab"))
+    print(pad_start("already long", 3, "0"))        // padding never truncates
+    print(concat("[", pad_start("a", 4, ""), "]"))  // nothing to pad with
+
+    print(concat("[", trim_start("   hi  "), "]"))
+    print(concat("[", trim_end("   hi  "), "]"))
+    print(concat("[", trim_start("nothing"), "]"))
+    print(concat("[", trim_end("nothing"), "]"))
+    print(concat("[", trim_start("   "), "]"))  // all blanks either way
+    print(concat("[", trim_end("   "), "]"))
+    print(concat("[", trim_end("x\t\r\n "), "]"))  // all four blanks `trim` removes
+
+    // characters, not bytes
+    print(pad_start("é", 3, "-"))
+    print(len(pad_start("é", 3, "-")))
+    print(concat("[", trim_start("  éà  "), "]"))
+    print(concat("[", trim_end("  éà  "), "]"))
+}

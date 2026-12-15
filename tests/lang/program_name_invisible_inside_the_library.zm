@@ -1,0 +1,33 @@
+// **A program's own declaration is invisible from inside the library it shadows**, including to the
+// overload resolver.
+//
+// `g_checking_program_body` has always existed for this -- its comment records that without it a
+// program declaring `fn len(x: string)` made every `len(...)` *inside the prelude* resolve to it,
+// and the prelude stopped type-checking. The resolver did not honour it: a candidate list was built
+// from every declaration of the name regardless of origin.
+//
+// Latent until a prelude function arrived under a name a program already used. Adding `repeat` to
+// the prelude (P1-9 of the 2026-12-14 language-design review) did exactly that, and
+// `tests/lang/httpclient_stream` -- which declares its own `repeat` for unrelated reasons -- failed
+// with "'repeat' is ambiguous here" reported at `lib/prelude/string.zm:302`, inside the prelude's
+// own `pad_start`. Every future prelude addition carried the same hazard.
+//
+// This fixture is the general case rather than that one: a program declares a `repeat` that is
+// indistinguishable from the prelude's, calls its own, and calls a prelude function that uses the
+// prelude's internally. Both must work.
+fn repeat(piece: string, times: int) -> string {
+    return concat("mine:", piece, ":", str(times))
+}
+
+fn main() {
+    // The program's own shadows the prelude's, as F164 says it should.
+    print(repeat("a", 2))
+
+    // `prelude.repeat` still reaches past the shadow.
+    print(prelude.repeat("ab", 3))
+
+    // And `pad_start`, which calls `repeat` *inside the prelude*, is unaffected by the shadow --
+    // this is the call that was ambiguous.
+    print(pad_start("7", 5, "0"))
+    print(pad_end("x", 4, "-"))
+}
