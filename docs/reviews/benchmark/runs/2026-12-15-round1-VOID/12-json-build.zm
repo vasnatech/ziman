@@ -1,0 +1,8 @@
+import json
+
+fn main() {
+    var obj = json.object()
+    obj.set("status", json.text("ok"))
+    obj.set("count", json.integer(3))
+    print(json.write(obj))
+}

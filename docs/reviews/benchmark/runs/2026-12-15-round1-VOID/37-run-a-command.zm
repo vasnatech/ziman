@@ -1,0 +1,12 @@
+import process
+
+fn main() {
+    val started = process.run("echo", ["hello from a child"])
+    switch started {
+        Ok(result) => {
+            print(result.stdout)
+            println("exit: " + to_text(result.exit_code))
+        }
+        Err(error) => println(error)
+    }
+}

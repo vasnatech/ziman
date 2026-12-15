@@ -1,0 +1,40 @@
+fn add_texts(first: text, second: text) -> Result<int, text> {
+    var a = 0
+    switch parse_int(first) {
+        Some(n) => {
+            a = n
+        }
+        None => {
+            return Err("not a number: " + first)
+        }
+    }
+
+    var b = 0
+    switch parse_int(second) {
+        Some(n) => {
+            b = n
+        }
+        None => {
+            return Err("not a number: " + second)
+        }
+    }
+
+    return Ok(a + b)
+}
+
+fn show(first: text, second: text) {
+    switch add_texts(first, second) {
+        Ok(sum) => {
+            print(to_text(sum))
+        }
+        Err(message) => {
+            print("error: " + message)
+        }
+    }
+}
+
+fn main() {
+    show("12", "30")
+    show("7", "x")
+    show("abc", "1")
+}

@@ -1,0 +1,25 @@
+import json
+
+fn main() {
+    val source = "{\"name\": \"Ada\", \"age\": 36, \"address\": {\"city\": \"London\"}}"
+
+    val parsed = json.parse(source)
+    if Err(problem) = parsed {
+        print(problem)
+        return
+    }
+
+    if Ok(root) = parsed {
+        if Some(name) = root.get("name") {
+            print(name.as_text())
+        }
+        if Some(age) = root.get("age") {
+            print(age.as_int())
+        }
+        if Some(address) = root.get("address") {
+            if Some(city) = address.get("city") {
+                print(city.as_text())
+            }
+        }
+    }
+}

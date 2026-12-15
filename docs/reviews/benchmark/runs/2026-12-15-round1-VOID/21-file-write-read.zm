@@ -1,0 +1,24 @@
+import fs
+
+fn main() {
+    val path = "/tmp/ziman_bench_21.txt"
+
+    var content = ""
+    for name in ["alpha", "beta", "gamma"] {
+        content = content + name + "\n"
+    }
+
+    if Err(e) = fs.write_text(path, content) {
+        return
+    }
+
+    if Ok(text) = fs.read_text(path) {
+        var number = 1
+        for line in text.split("\n") {
+            if len(line) > 0 {
+                print(number.to_text() + ": " + line)
+                number = number + 1
+            }
+        }
+    }
+}

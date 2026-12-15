@@ -1,0 +1,78 @@
+val digits = "0123456789"
+
+fn int_to_text(value: int) -> text {
+    if value == 0 {
+        return "0"
+    }
+    var rest = value
+    var out = ""
+    while rest > 0 {
+        val d = rest % 10
+        out = digits.substring(d, d + 1) + out
+        rest = rest / 10
+    }
+    return out
+}
+
+fn digit_value(ch: text) -> int {
+    var d = 0
+    while d < 10 {
+        if digits.substring(d, d + 1) == ch {
+            return d
+        }
+        d = d + 1
+    }
+    return -1
+}
+
+fn encode(input: text) -> text {
+    val n = len(input)
+    var out = ""
+    var i = 0
+    while i < n {
+        val ch = input.substring(i, i + 1)
+        var j = i + 1
+        while j < n {
+            if input.substring(j, j + 1) != ch {
+                break
+            }
+            j = j + 1
+        }
+        out = out + ch + int_to_text(j - i)
+        i = j
+    }
+    return out
+}
+
+fn decode(input: text) -> text {
+    val n = len(input)
+    var out = ""
+    var i = 0
+    while i < n {
+        val ch = input.substring(i, i + 1)
+        var j = i + 1
+        var count = 0
+        while j < n {
+            val d = digit_value(input.substring(j, j + 1))
+            if d < 0 {
+                break
+            }
+            count = count * 10 + d
+            j = j + 1
+        }
+        var k = 0
+        while k < count {
+            out = out + ch
+            k = k + 1
+        }
+        i = j
+    }
+    return out
+}
+
+fn main() {
+    val source = "aaabccddddbbb"
+    val encoded = encode(source)
+    print(encoded)
+    print(decode(encoded))
+}

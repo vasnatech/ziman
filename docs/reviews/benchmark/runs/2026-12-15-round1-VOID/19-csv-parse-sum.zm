@@ -1,0 +1,19 @@
+fn main() {
+    val csv = "name,age\nAda,36\nAlan,41\nGrace,45"
+
+    var total = 0
+    var count = 0
+
+    for line in text.split(csv, "\n") {
+        val fields = text.split(text.trim(line), ",")
+        if len(fields) == 2 {
+            if Ok(age) = int.parse(fields[1]) {
+                print(fields[0] + " is " + fields[1])
+                total = total + age
+                count = count + 1
+            }
+        }
+    }
+
+    print("average: " + int.to_text(total / count))
+}

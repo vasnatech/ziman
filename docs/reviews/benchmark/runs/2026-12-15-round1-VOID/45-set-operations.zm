@@ -1,0 +1,33 @@
+fn append_number(acc: text, value: int) -> text {
+    if len(acc) == 0 {
+        return to_text(value)
+    }
+    return acc + ", " + to_text(value)
+}
+
+fn main() {
+    val first = [1, 2, 3, 4, 5]
+    val second = [4, 5, 6, 7]
+
+    var both = ""
+    var only_first = ""
+    var only_second = ""
+
+    for x in first {
+        if contains(second, x) {
+            both = append_number(both, x)
+        } else {
+            only_first = append_number(only_first, x)
+        }
+    }
+
+    for y in second {
+        if !contains(first, y) {
+            only_second = append_number(only_second, y)
+        }
+    }
+
+    print("both: " + both)
+    print("only first: " + only_first)
+    print("only second: " + only_second)
+}

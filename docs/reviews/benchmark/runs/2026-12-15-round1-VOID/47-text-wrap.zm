@@ -1,0 +1,20 @@
+fn main() {
+    val text = "the quick brown fox jumps over the lazy dog"
+    val limit = 16
+
+    var line = ""
+    for word in text.split(" ") {
+        if len(line) == 0 {
+            line = word
+        } else if len(line) + 1 + len(word) <= limit {
+            line = line + " " + word
+        } else {
+            print(line)
+            line = word
+        }
+    }
+
+    if len(line) > 0 {
+        print(line)
+    }
+}

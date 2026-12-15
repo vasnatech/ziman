@@ -1,0 +1,21 @@
+fn validate(name: text, age: int, email: text) -> List<text> {
+    var problems: List<text> = []
+    if len(name) == 0 {
+        problems.add("name must not be empty")
+    }
+    if age < 18 || age > 120 {
+        problems.add("age must be between 18 and 120")
+    }
+    if !contains(email, "@") {
+        problems.add("email must contain @")
+    }
+    return problems
+}
+
+fn main() {
+    val problems = validate("", 15, "nope")
+    for problem in problems {
+        print(problem)
+    }
+    print("problems: ${len(problems)}")
+}

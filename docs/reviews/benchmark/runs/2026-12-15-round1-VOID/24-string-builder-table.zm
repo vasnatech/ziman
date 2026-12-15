@@ -1,0 +1,21 @@
+fn pad_right(value: text, width: int) -> text {
+    var out = value
+    while len(out) < width {
+        out = out + " "
+    }
+    return out
+}
+
+fn main() {
+    var table = ""
+    var n = 1
+    while n <= 5 {
+        var cube = n * n * n
+        if n > 1 {
+            table = table + "\n"
+        }
+        table = table + pad_right(text(n), 2) + " | " + text(cube)
+        n = n + 1
+    }
+    print(table)
+}

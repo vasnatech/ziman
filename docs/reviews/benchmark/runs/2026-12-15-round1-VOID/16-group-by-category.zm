@@ -1,0 +1,60 @@
+struct Product {
+    name: text,
+    category: text
+}
+
+fn main() {
+    val products = [
+        Product { name: "apple", category: "fruit" },
+        Product { name: "carrot", category: "veg" },
+        Product { name: "banana", category: "fruit" },
+        Product { name: "leek", category: "veg" },
+        Product { name: "cherry", category: "fruit" }
+    ]
+
+    var last = ""
+    var started = false
+
+    for _ in products {
+        var best = ""
+        var have = false
+
+        for p in products {
+            var eligible = false
+            if started == false {
+                eligible = true
+            } else {
+                if p.category > last {
+                    eligible = true
+                }
+            }
+
+            if eligible {
+                if have == false {
+                    best = p.category
+                    have = true
+                } else {
+                    if p.category < best {
+                        best = p.category
+                    }
+                }
+            }
+        }
+
+        if have {
+            var names = ""
+            for q in products {
+                if q.category == best {
+                    if names == "" {
+                        names = q.name
+                    } else {
+                        names = names + ", " + q.name
+                    }
+                }
+            }
+            print(best + ": " + names)
+            last = best
+            started = true
+        }
+    }
+}

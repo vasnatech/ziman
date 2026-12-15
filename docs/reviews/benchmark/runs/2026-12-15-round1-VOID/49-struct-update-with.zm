@@ -1,0 +1,17 @@
+struct Config {
+    host: text,
+    port: int,
+    debug: bool,
+}
+
+fn describe(config: Config) -> text {
+    "{config.host}:{config.port} {config.debug}"
+}
+
+fn main() {
+    val base = Config { host: "localhost", port: 80, debug: false }
+    val secure = base with { port: 8443, debug: true }
+
+    print(describe(base))
+    print(describe(secure))
+}

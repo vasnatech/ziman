@@ -1,0 +1,30 @@
+struct Decimal {
+    scaled: Int,
+    scale: Int,
+}
+
+fn decimal_of(whole: Int, fraction: Int) -> Decimal {
+    return Decimal { scaled: whole * 100 + fraction, scale: 2 }
+}
+
+fn add(a: Decimal, b: Decimal) -> Decimal {
+    return Decimal { scaled: a.scaled + b.scaled, scale: a.scale }
+}
+
+fn format(amount: Decimal) -> Text {
+    val whole = amount.scaled / 100
+    val fraction = amount.scaled % 100
+    var digits = to_text(fraction)
+    if len(digits) < amount.scale {
+        digits = "0" + digits
+    }
+    return to_text(whole) + "." + digits
+}
+
+fn main() {
+    val first = decimal_of(19, 99)
+    val second = decimal_of(5, 1)
+    val third = decimal_of(0, 50)
+    val total = add(add(first, second), third)
+    print(format(total))
+}

@@ -1,0 +1,111 @@
+struct Date {
+    year: Int,
+    month: Int,
+    day: Int,
+}
+
+fn is_leap(year: Int) -> Bool {
+    if year % 400 == 0 {
+        return true
+    }
+    if year % 100 == 0 {
+        return false
+    }
+    return year % 4 == 0
+}
+
+fn days_in_month(year: Int, month: Int) -> Int {
+    if month == 2 {
+        if is_leap(year) {
+            return 29
+        }
+        return 28
+    }
+    if month == 4 {
+        return 30
+    }
+    if month == 6 {
+        return 30
+    }
+    if month == 9 {
+        return 30
+    }
+    if month == 11 {
+        return 30
+    }
+    return 31
+}
+
+fn add_days(start: Date, count: Int) -> Date {
+    var year = start.year
+    var month = start.month
+    var day = start.day
+    for step in 0..count {
+        day = day + 1
+        if day > days_in_month(year, month) {
+            day = 1
+            month = month + 1
+            if month > 12 {
+                month = 1
+                year = year + 1
+            }
+        }
+    }
+    return Date { year: year, month: month, day: day }
+}
+
+fn digit_text(value: Int) -> Text {
+    if value == 0 {
+        return "0"
+    }
+    if value == 1 {
+        return "1"
+    }
+    if value == 2 {
+        return "2"
+    }
+    if value == 3 {
+        return "3"
+    }
+    if value == 4 {
+        return "4"
+    }
+    if value == 5 {
+        return "5"
+    }
+    if value == 6 {
+        return "6"
+    }
+    if value == 7 {
+        return "7"
+    }
+    if value == 8 {
+        return "8"
+    }
+    return "9"
+}
+
+fn int_text(value: Int) -> Text {
+    if value < 10 {
+        return digit_text(value)
+    }
+    return int_text(value / 10) + digit_text(value % 10)
+}
+
+fn pad2(value: Int) -> Text {
+    if value < 10 {
+        return "0" + digit_text(value)
+    }
+    return int_text(value)
+}
+
+fn format_date(date: Date) -> Text {
+    return int_text(date.year) + "-" + pad2(date.month) + "-" + pad2(date.day)
+}
+
+fn main() {
+    val start = Date { year: 2024, month: 2, day: 28 }
+    print(format_date(start))
+    print(format_date(add_days(start, 1)))
+    print(format_date(add_days(start, 30)))
+}

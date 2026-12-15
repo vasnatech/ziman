@@ -40,6 +40,29 @@ attempt for library spellings that exist nowhere but Ziman (`fs.read_text`, `map
 `collections.sort_with`, ...), deliberately **not** generic keywords like `val`, `switch` or `try`,
 which a cold model reaches for by accident. A flagged attempt means that run was not cold.
 
+**The screen checks the output, and the 2026-12-15 wave was poisoned through the input.** That run
+is VOID and the whole story is in `docs/reviews/llm-benchmark-2026-12-15.md`; what matters here is
+the rule it earned. Every agent spawned from a session working on this project receives that
+session's **auto-memory index** in a system-reminder before it reads anything -- roughly forty Ziman
+entries, stating `val`/`var`, `pub val`, that a switch arm names its variant bare, that `substring`
+is not `slice`. The agents did not break a single rule above. They never read a forbidden file; they
+were *told*, by the harness, before the task arrived. `let` went 45/50 → **0/50** and `val` to
+39/50, and the leak was selective: the index never shows a `use` line, so `use` stayed at 0/50 while
+`import` rose. The oldest file in that memory directory postdates the only clean run by four days.
+
+So, before a wave:
+
+- **A round 1 is cold only if the generating model's entire context is the task text.** An agent
+  spawned from a Ziman session fails that by construction, whatever its prompt forbids -- the
+  prompt governs what an agent *reads*, and this arrives without a read.
+- **Check the habit table before the score.** `let`, semicolons and `mut` near zero is not a result,
+  it is a contaminated wave. Those three are the canary: a model that has never seen Ziman reaches
+  for them, and only something upstream of the task can stop it.
+- **`screen.sh` passing proves nothing about the agent's context.** It greps what was written, not
+  what was known. On 2026-12-15 it flagged one file and that flag was a false positive
+  (`fs.read_text` is a guessable compound name, and the same attempt wrote `import fs` and
+  `number.to_text()`), while the real contamination went unmentioned.
+
 ## Round 2: iterate against the compiler alone
 
 Same task, a fresh agent, allowed `ziman --check` and nothing else. Four rules the pilot earned

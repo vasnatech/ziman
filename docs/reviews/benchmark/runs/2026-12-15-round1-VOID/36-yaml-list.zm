@@ -1,0 +1,18 @@
+val document = "names:\n  - Ada\n  - Alan\n  - Grace\n"
+
+fn main() {
+    var in_names = false
+    for line in document.split("\n") {
+        val trimmed = line.trim()
+        if trimmed == "" {
+            continue
+        }
+        if trimmed.starts_with("- ") {
+            if in_names {
+                print(trimmed.substring(2, len(trimmed)).trim())
+            }
+        } else {
+            in_names = trimmed == "names:"
+        }
+    }
+}

@@ -1,0 +1,21 @@
+val pi: float = 3.14159
+
+enum Shape {
+    Circle(float),
+    Square(float),
+    Point,
+}
+
+fn area(shape: Shape) -> float {
+    switch shape {
+        Circle(radius) => pi * radius * radius
+        Square(side) => side * side
+        Point => 0.0
+    }
+}
+
+fn main() {
+    print(area(Shape.Circle(2.0)))
+    print(area(Shape.Square(3.0)))
+    print(area(Shape.Point))
+}

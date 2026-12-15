@@ -1,0 +1,94 @@
+val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+val printable = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+
+fn char_at(s: text, i: int) -> text {
+    return s.substring(i, i + 1)
+}
+
+fn code_of(ch: text) -> int {
+    var j = 0
+    while j < len(printable) {
+        if char_at(printable, j) == ch {
+            return j + 32
+        }
+        j = j + 1
+    }
+    return 32
+}
+
+fn char_of(code: int) -> text {
+    return char_at(printable, code - 32)
+}
+
+fn alphabet_index(ch: text) -> int {
+    var j = 0
+    while j < len(alphabet) {
+        if char_at(alphabet, j) == ch {
+            return j
+        }
+        j = j + 1
+    }
+    return 0
+}
+
+fn base64_encode(input: text) -> text {
+    val n = len(input)
+    var out = ""
+    var i = 0
+    while i < n {
+        val rest = n - i
+        val b0 = code_of(char_at(input, i))
+        var b1 = 0
+        var b2 = 0
+        if rest > 1 {
+            b1 = code_of(char_at(input, i + 1))
+        }
+        if rest > 2 {
+            b2 = code_of(char_at(input, i + 2))
+        }
+        out = out + char_at(alphabet, b0 / 4)
+        out = out + char_at(alphabet, (b0 % 4) * 16 + b1 / 16)
+        if rest > 1 {
+            out = out + char_at(alphabet, (b1 % 16) * 4 + b2 / 64)
+        } else {
+            out = out + "="
+        }
+        if rest > 2 {
+            out = out + char_at(alphabet, b2 % 64)
+        } else {
+            out = out + "="
+        }
+        i = i + 3
+    }
+    return out
+}
+
+fn base64_decode(input: text) -> text {
+    val n = len(input)
+    var out = ""
+    var i = 0
+    while i + 4 <= n {
+        val t2 = char_at(input, i + 2)
+        val t3 = char_at(input, i + 3)
+        val c0 = alphabet_index(char_at(input, i))
+        val c1 = alphabet_index(char_at(input, i + 1))
+        out = out + char_of(c0 * 4 + c1 / 16)
+        if t2 != "=" {
+            val c2 = alphabet_index(t2)
+            out = out + char_of((c1 % 16) * 16 + c2 / 4)
+            if t3 != "=" {
+                val c3 = alphabet_index(t3)
+                out = out + char_of((c2 % 4) * 64 + c3)
+            }
+        }
+        i = i + 4
+    }
+    return out
+}
+
+fn main() {
+    val encoded = base64_encode("ziman benchmark")
+    println(encoded)
+    println(base64_decode(encoded))
+}

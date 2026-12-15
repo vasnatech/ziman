@@ -1,0 +1,34 @@
+fn digit_text(d: int) -> text {
+    val digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    return digits[d]
+}
+
+fn with_separators(value: int) -> text {
+    if value == 0 {
+        return "0"
+    }
+    var n = value
+    var negative = false
+    if n < 0 {
+        negative = true
+        n = -n
+    }
+    var out = ""
+    var count = 0
+    while n > 0 {
+        if count > 0 && count % 3 == 0 {
+            out = "," + out
+        }
+        out = digit_text(n % 10) + out
+        n = n / 10
+        count = count + 1
+    }
+    if negative {
+        out = "-" + out
+    }
+    return out
+}
+
+fn main() {
+    print(with_separators(1234567))
+}

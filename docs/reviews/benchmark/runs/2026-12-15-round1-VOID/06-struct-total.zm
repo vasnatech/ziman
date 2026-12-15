@@ -1,0 +1,20 @@
+struct Item {
+    name: String,
+    price: Int,
+}
+
+fn main() {
+    val items = [
+        Item { name: "pen", price: 150 },
+        Item { name: "notebook", price: 320 },
+        Item { name: "eraser", price: 95 },
+    ]
+
+    var total = 0
+    for item in items {
+        print(item.name + ": " + to_text(item.price))
+        total = total + item.price
+    }
+
+    print("total: " + to_text(total))
+}

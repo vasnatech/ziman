@@ -1,0 +1,18 @@
+import core.codec
+
+#[derive(Json)]
+struct User {
+    id: int,
+    name: text,
+    active: bool,
+}
+
+fn main() {
+    val ada = User { id: 7, name: "Ada", active: true }
+    val encoded = codec.json_encode(ada)
+    print(encoded)
+    val decoded = codec.json_decode<User>(encoded)
+    if Ok(user) = decoded {
+        print(user.name)
+    }
+}

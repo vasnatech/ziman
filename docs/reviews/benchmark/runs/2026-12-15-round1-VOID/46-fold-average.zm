@@ -1,0 +1,22 @@
+fn main() {
+    val values = [4.0, 8.0, 15.0, 16.0, 23.0, 42.0]
+
+    var total = 0.0
+    var count = 0.0
+    for v in values {
+        total = total + v
+        count = count + 1.0
+    }
+
+    val mean = total / count
+
+    var above = 0
+    for v in values {
+        if v > mean {
+            above = above + 1
+        }
+    }
+
+    print(mean)
+    print(above)
+}

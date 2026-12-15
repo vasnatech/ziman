@@ -1,0 +1,62 @@
+fn comes_first(words: List<Text>, counts: List<Int>, x: Int, y: Int) -> Bool {
+    if counts[x] > counts[y] {
+        return true
+    }
+    if counts[x] < counts[y] {
+        return false
+    }
+    return words[x] < words[y]
+}
+
+fn main() {
+    val sentence = "the quick brown fox jumps over the lazy dog the fox"
+
+    var words: List<Text> = []
+    var counts: List<Int> = []
+
+    for word in sentence.split(" ") {
+        var found = false
+        var i = 0
+        while i < len(words) {
+            if words[i] == word {
+                counts[i] = counts[i] + 1
+                found = true
+            }
+            i = i + 1
+        }
+        if !found {
+            words.push(word)
+            counts.push(1)
+        }
+    }
+
+    var order: List<Int> = []
+    var k = 0
+    while k < len(words) {
+        order.push(k)
+        k = k + 1
+    }
+
+    var a = 0
+    while a < len(order) {
+        var best = a
+        var b = a + 1
+        while b < len(order) {
+            if comes_first(words, counts, order[b], order[best]) {
+                best = b
+            }
+            b = b + 1
+        }
+        val held = order[a]
+        order[a] = order[best]
+        order[best] = held
+        a = a + 1
+    }
+
+    var n = 0
+    while n < len(order) {
+        val at = order[n]
+        println(words[at] + ": " + counts[at].to_text())
+        n = n + 1
+    }
+}

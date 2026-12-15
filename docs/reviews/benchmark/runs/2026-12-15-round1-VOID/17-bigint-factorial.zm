@@ -1,0 +1,45 @@
+val glyphs = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
+fn factorial_text(n: Int) -> Text {
+    var digits = [
+        1, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+    ]
+    var used = 1
+
+    var factor = 2
+    while factor <= n {
+        var carry = 0
+        var i = 0
+        while i < used {
+            val product = digits[i] * factor + carry
+            digits[i] = product % 10
+            carry = product / 10
+            i = i + 1
+        }
+        while carry > 0 {
+            digits[used] = carry % 10
+            carry = carry / 10
+            used = used + 1
+        }
+        factor = factor + 1
+    }
+
+    var out = ""
+    var place = used - 1
+    while place >= 0 {
+        out = out + glyphs[digits[place]]
+        place = place - 1
+    }
+    return out
+}
+
+fn main() {
+    print(factorial_text(25))
+}

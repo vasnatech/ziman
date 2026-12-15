@@ -1,0 +1,21 @@
+fn main() {
+    val line = "order 12 has 3 items costing 450"
+    val digits = "0123456789"
+    var current = ""
+    var i = 0
+    while i < len(line) {
+        val c = line.substring(i, i + 1)
+        if contains(digits, c) {
+            current = current + c
+        } else {
+            if len(current) > 0 {
+                print(current)
+                current = ""
+            }
+        }
+        i = i + 1
+    }
+    if len(current) > 0 {
+        print(current)
+    }
+}

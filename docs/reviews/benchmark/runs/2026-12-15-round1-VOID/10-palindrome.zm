@@ -1,0 +1,37 @@
+fn normalized(source: text) -> text {
+    var out = ""
+    val n = len(source)
+    var i = 0
+    for i < n {
+        val ch = source.substring(i, i + 1)
+        if ch != " " {
+            out = out + ch.to_lower()
+        }
+        i = i + 1
+    }
+    return out
+}
+
+fn is_palindrome(source: text) -> bool {
+    val s = normalized(source)
+    val n = len(s)
+    var i = 0
+    for i < n / 2 {
+        if s.substring(i, i + 1) != s.substring(n - 1 - i, n - i) {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn main() {
+    val samples = ["racecar", "A man a plan a canal Panama", "ziman"]
+    for sample in samples {
+        if is_palindrome(sample) {
+            print(sample + ": yes")
+        } else {
+            print(sample + ": no")
+        }
+    }
+}

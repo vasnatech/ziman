@@ -1,0 +1,29 @@
+fn main() {
+    val total = 10
+    val per_page = 3
+
+    var page = 1
+    var start = 1
+
+    while start <= total {
+        var last = start + per_page - 1
+        if last > total {
+            last = total
+        }
+
+        var line = "page " + to_text(page) + ": "
+        var i = start
+        while i <= last {
+            if i > start {
+                line = line + ", "
+            }
+            line = line + to_text(i)
+            i = i + 1
+        }
+
+        print(line)
+
+        start = start + per_page
+        page = page + 1
+    }
+}

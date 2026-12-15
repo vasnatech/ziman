@@ -1,0 +1,11 @@
+fn main() {
+    val numbers = [10, 20, 30, 40, 50]
+    var cursor = numbers.iter()
+    var taken = 0
+    while taken < 3 {
+        if Some(value) = cursor.next() {
+            print(value)
+        }
+        taken = taken + 1
+    }
+}

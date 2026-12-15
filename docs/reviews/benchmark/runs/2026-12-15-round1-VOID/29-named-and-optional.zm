@@ -1,0 +1,19 @@
+fn label(text: Text, width: Option<Int> = None) -> Text {
+    switch width {
+        Some(w) => {
+            var out = text
+            while len(out) < w {
+                out = out + "."
+            }
+            return out
+        }
+        None => {
+            return text
+        }
+    }
+}
+
+fn main() {
+    print(label(text: "ok", width: Some(6)))
+    print(label(text: "ok"))
+}

@@ -1,0 +1,42 @@
+import channel
+import thread
+
+fn sort_ascending(values: List<Int>) -> List<Int> {
+    var out = values
+    var i = 0
+    for i < len(out) {
+        var min_index = i
+        var j = i + 1
+        for j < len(out) {
+            if out[j] < out[min_index] {
+                min_index = j
+            }
+            j = j + 1
+        }
+        val smallest = out[min_index]
+        out[min_index] = out[i]
+        out[i] = smallest
+        i = i + 1
+    }
+    return out
+}
+
+fn main() {
+    val inputs = [2, 3, 4]
+    val results = channel.new<Int>()
+
+    for n in inputs {
+        thread.spawn(|| {
+            results.send(n * n)
+        })
+    }
+
+    var collected: List<Int> = []
+    for _ in inputs {
+        collected.add(results.receive())
+    }
+
+    for value in sort_ascending(collected) {
+        print(to_text(value))
+    }
+}

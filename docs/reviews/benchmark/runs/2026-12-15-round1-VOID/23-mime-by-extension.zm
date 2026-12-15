@@ -1,0 +1,52 @@
+fn media_type(ext: text) -> Option<text> {
+    if ext == "json" {
+        return Some("application/json")
+    }
+    if ext == "png" {
+        return Some("image/png")
+    }
+    if ext == "html" {
+        return Some("text/html")
+    }
+    if ext == "txt" {
+        return Some("text/plain")
+    }
+    if ext == "css" {
+        return Some("text/css")
+    }
+    if ext == "js" {
+        return Some("text/javascript")
+    }
+    if ext == "svg" {
+        return Some("image/svg+xml")
+    }
+    if ext == "jpg" {
+        return Some("image/jpeg")
+    }
+    if ext == "jpeg" {
+        return Some("image/jpeg")
+    }
+    if ext == "gif" {
+        return Some("image/gif")
+    }
+    if ext == "pdf" {
+        return Some("application/pdf")
+    }
+    if ext == "xml" {
+        return Some("application/xml")
+    }
+    if ext == "zip" {
+        return Some("application/zip")
+    }
+    return None
+}
+
+fn main() {
+    val extensions = ["json", "png", "html", "zzz"]
+    for ext in extensions {
+        switch media_type(ext) {
+            Some(kind) -> print(ext + " -> " + kind)
+            None -> print(ext + " -> unknown")
+        }
+    }
+}

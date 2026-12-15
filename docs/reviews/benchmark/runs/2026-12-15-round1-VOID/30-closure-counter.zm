@@ -1,0 +1,13 @@
+fn multiplier(factor: Int) -> fn(Int) -> Int {
+    return |x: Int| -> Int {
+        return x * factor
+    }
+}
+
+fn main() {
+    val doubler = multiplier(2)
+    val tripler = multiplier(3)
+
+    print(doubler(5))
+    print(tripler(5))
+}

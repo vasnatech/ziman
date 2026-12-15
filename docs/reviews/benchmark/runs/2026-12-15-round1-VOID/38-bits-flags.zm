@@ -1,0 +1,21 @@
+val READ: int = 1
+val WRITE: int = 2
+val EXECUTE: int = 4
+
+fn has(flags: int, flag: int) -> bool {
+    return (flags & flag) != 0
+}
+
+fn yes_no(set: bool) -> text {
+    if set {
+        return "yes"
+    }
+    return "no"
+}
+
+fn main() {
+    val flags = READ | EXECUTE
+    println("read: " + yes_no(has(flags, READ)))
+    println("write: " + yes_no(has(flags, WRITE)))
+    println("execute: " + yes_no(has(flags, EXECUTE)))
+}

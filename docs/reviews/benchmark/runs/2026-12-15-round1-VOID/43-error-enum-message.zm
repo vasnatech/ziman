@@ -1,0 +1,19 @@
+enum AppError {
+    NotFound(text),
+    Conflict(text),
+    Timeout,
+}
+
+fn message(err: AppError) -> text {
+    switch err {
+        NotFound(name) => "no such " + name
+        Conflict(name) => name + " already exists"
+        Timeout => "the request timed out"
+    }
+}
+
+fn main() {
+    print(message(AppError.NotFound("user")))
+    print(message(AppError.Conflict("email")))
+    print(message(AppError.Timeout))
+}

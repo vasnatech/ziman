@@ -1,0 +1,25 @@
+fn binary_search(values: List<int>, target: int) -> int {
+    var low = 0
+    var high = len(values) - 1
+    for low <= high {
+        val mid = low + (high - low) / 2
+        val probe = values[mid]
+        if probe == target {
+            return mid
+        }
+        if probe < target {
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return -1
+}
+
+fn main() {
+    val values = [2, 3, 5, 7, 11, 13, 17, 19, 23]
+    print(binary_search(values, 2))
+    print(binary_search(values, 11))
+    print(binary_search(values, 23))
+    print(binary_search(values, 4))
+}

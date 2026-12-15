@@ -1,0 +1,20 @@
+fn main() {
+    val matrix = [[1, 2, 3], [4, 5, 6]]
+    val rows = len(matrix)
+    val cols = len(matrix[0])
+
+    var r = 0
+    while r < cols {
+        var line = ""
+        var c = 0
+        while c < rows {
+            if c > 0 {
+                line = line + " "
+            }
+            line = line + to_text(matrix[c][r])
+            c = c + 1
+        }
+        println(line)
+        r = r + 1
+    }
+}

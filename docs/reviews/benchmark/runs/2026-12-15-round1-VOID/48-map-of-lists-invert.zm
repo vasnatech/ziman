@@ -1,0 +1,55 @@
+fn teaches(subjects: List<text>, subject: text) -> bool {
+    for s in subjects {
+        if s == subject {
+            return true
+        }
+    }
+    return false
+}
+
+fn main() {
+    val teachers: List<text> = ["Ada", "Alan"]
+    val taught: List<List<text>> = [["maths", "logic"], ["logic", "crypto"]]
+
+    var subjects: List<text> = []
+    for i in 0..len(teachers) {
+        for s in taught[i] {
+            if teaches(subjects, s) == false {
+                subjects.push(s)
+            }
+        }
+    }
+
+    var last: text = ""
+    for n in 0..len(subjects) {
+        var best: text = ""
+        var have = false
+        for s in subjects {
+            if s > last {
+                if have == false {
+                    best = s
+                    have = true
+                } else {
+                    if s < best {
+                        best = s
+                    }
+                }
+            }
+        }
+
+        var line = best + ":"
+        var first = true
+        for i in 0..len(teachers) {
+            if teaches(taught[i], best) {
+                if first {
+                    line = line + " " + teachers[i]
+                    first = false
+                } else {
+                    line = line + ", " + teachers[i]
+                }
+            }
+        }
+        print(line)
+        last = best
+    }
+}
