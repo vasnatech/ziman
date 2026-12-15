@@ -126,8 +126,8 @@ pub fn error_status(e: HttpError) -> int {
         BodyTooLarge { status_payload_too_large }
         HeadersTooLarge { status_header_fields_too_large }
         NotImplemented(_) { status_not_implemented }
-        Timeout { status_request_timeout }
-        Closed { status_internal_server_error }
+        Timeout(_) { status_request_timeout }
+        Closed(_) { status_internal_server_error }
         Io(_) { status_internal_server_error }
     }
 }
@@ -138,8 +138,12 @@ pub fn error_text(e: HttpError) -> string {
         BodyTooLarge { "request body too large" }
         HeadersTooLarge { "request headers too large" }
         NotImplemented(msg) { msg }
-        Timeout { "request timed out" }
-        Closed { "internal error" }
+        // **The status text stays generic on purpose**, even though the variant now carries the
+        // message the socket gave. This is what goes back to the client over the wire; what the
+        // layer below said belongs in the log (`http_error_message` has it), not in a response to
+        // whoever caused it.
+        Timeout(_) { "request timed out" }
+        Closed(_) { "internal error" }
         Io(_) { "internal error" }
     }
 }

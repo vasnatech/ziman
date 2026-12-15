@@ -1,0 +1,41 @@
+// **A timeout or a close lifted between error types keeps what the layer below said.** (P1-14 of
+// the 2026-12-14 language-design review, narrowed to what was measurable.)
+//
+// The review's claim was that "every cross-layer hop in the standard library flattens to a string
+// and a 500 carries no trace of the socket error under it". Reading all six `lift` functions, four
+// of them already passed the message through as text -- `HttpError.Io(net_error_message(e))`,
+// `DbError.Connection(net_error_message(e))` and so on. The loss was exactly three conversions, and
+// all three for the same reason: the target variant had no payload to put the message in, while
+// `NetError.Timeout` and `NetError.Closed` both carry one.
+//
+//   NetError.Timeout(string) -> HttpError.Timeout     (was payload-less)
+//   NetError.Closed(string)  -> HttpError.Closed      (was payload-less)
+//   NetError.Timeout(string) -> ClientError.Timeout   (was payload-less)
+//
+// **Not `#[from]`**, which the review also asked for: `lib/db/db.zm:551` already records why that
+// would be wrong here, and the argument holds. `#[from]` wraps the error *value*, so `DbError`
+// would have to carry a `net.NetError` payload -- leaking the layer the function exists to hide --
+// and would add a variant to every exhaustive `switch` over `DbError` in every program.
+//
+// The message is **passed through, not prefixed**. Every payload reaching the message function is
+// already a complete sentence, so `concat("request timed out: ", text)` produced "request timed
+// out: timed out: Resource temporarily unavailable". A message that says the same thing twice is
+// the defect this library fixed in its thread-boundary message the day before.
+use client
+use server
+
+fn main() {
+    // Each variant now carries text, and the message function hands it back unchanged.
+    print(client.client_error_message(client.ClientError.Timeout("timed out: the socket said so")))
+    print(server.http_error_message(server.HttpError.Timeout("timed out: the socket said so")))
+    print(server.http_error_message(server.HttpError.Closed("closed: the peer hung up")))
+
+    // The variants that always carried one are untouched.
+    print(client.client_error_message(client.ClientError.Network("connection refused")))
+    print(server.http_error_message(server.HttpError.Io("broken pipe")))
+
+    // And the status a client is told is still generic: what the layer below said goes in the log,
+    // not in the response to whoever caused it.
+    print(server.error_text(server.HttpError.Timeout("timed out: Resource temporarily unavailable")))
+    print(server.error_text(server.HttpError.Closed("closed: the peer hung up")))
+}

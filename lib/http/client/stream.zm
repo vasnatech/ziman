@@ -117,7 +117,7 @@ fn next_body_block(s: Socket, cell: Channel<BodyState>) -> Option<Result<[byte],
                 return body_end()
             }
             if NetError.is_Timeout(e) {
-                return body_failure(ClientError.Timeout)
+                return body_failure(ClientError.Timeout(net_error_message(e)))
             }
             return body_failure(ClientError.Network(net_error_message(e)))
         }

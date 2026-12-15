@@ -5,7 +5,7 @@ fn lift<T>(r: Result<T, NetError>) -> Result<T, ClientError> {
         Ok(v) { ok(v) }
         Err(e) {
             if NetError.is_Timeout(e) {
-                return err(ClientError.Timeout)
+                return err(ClientError.Timeout(net_error_message(e)))
             }
             return err(ClientError.Network(net_error_message(e)))
         }
@@ -169,13 +169,15 @@ fn read_to_close(sock: Socket, start: [byte]) -> Result<Body, ClientError> {
                 return ok(Body { bytes: snapshot(body), clean: false })
             }
             if NetError.is_Timeout(e) {
-                return err(ClientError.Timeout)
+                return err(ClientError.Timeout(net_error_message(e)))
             }
             return err(ClientError.Network(net_error_message(e)))
         }
         push(body, unwrap(chunk))
     }
-    return err(ClientError.Timeout)
+    // The loop ran out of attempts rather than the socket reporting anything, so the message is
+    // ours to write: there is no NetError here to quote.
+    return err(ClientError.Timeout("the response body did not arrive within the read timeout"))
 }
 
 // Reads the body the head announces.

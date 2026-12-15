@@ -63,7 +63,13 @@ val invariant: Locale = locale.root()
 pub enum ClientError {
     BadUrl(string)
     Network(string)
-    Timeout
+    // **`Timeout` carries the message the layer below gave**, added 2026-12-14. It was payload-less
+    // while `NetError.Timeout` carries one, so `read.zm`'s `lift` matched the variant, discarded
+    // the text and answered a bare `ClientError.Timeout` -- a request that timed out said only
+    // "request timed out", never which stage or what the socket reported. P1-14 of
+    // docs/reviews/language-design-review-2026-12-14.md, narrowed to the conversions that were
+    // measurably losing information rather than to the whole error-shape question.
+    Timeout(string)
     BadResponse(string)
     TooLarge
     TooManyRedirects
@@ -82,7 +88,12 @@ pub enum ClientError {
 // a cycle. The module that owns an error owns its conversion.
 pub fn io_error(e: ClientError) -> io.IoError {
     return switch e {
-        Timeout { io.IoError.Timeout }
+        // **The message stops here, and that is the next hop to fix rather than this one.**
+        // `io.IoError.Timeout` is payload-less in the same way `ClientError.Timeout` was until
+        // 2026-12-14, so a streamed body's chunk still loses the text. Giving it a payload reaches
+        // further than the three conversions this change was scoped to and touches every `io`
+        // consumer, so it is recorded here instead of done quietly.
+        Timeout(_) { io.IoError.Timeout }
         Network(why) { io.IoError.Closed(why) }
         BadResponse(why) { io.IoError.Malformed(why) }
         TooLarge { io.IoError.TooLarge("the response body is larger than the limit") }
@@ -99,7 +110,13 @@ pub fn client_error_message(e: ClientError) -> string {
     return switch e {
         BadUrl(text) { concat("bad URL: ", text) }
         Network(text) { text }
-        Timeout { "request timed out" }
+        // **Passed through, not prefixed**, the same as `Network(text)` above. Every payload that
+        // reaches here is already a complete sentence -- `net_error_message` gives "timed out:
+        // Resource temporarily unavailable" and `read.zm`'s own deadline gives "the response body
+        // did not arrive within the read timeout" -- so prefixing produced "request timed out:
+        // timed out: Resource temporarily unavailable". A message that says the same thing twice is
+        // the defect this library fixed in its thread-boundary message the day before.
+        Timeout(text) { text }
         BadResponse(text) { concat("bad response: ", text) }
         TooLarge { "response body is too large" }
         TooManyRedirects { "too many redirects" }

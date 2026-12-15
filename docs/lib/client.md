@@ -127,7 +127,13 @@ false
 pub enum ClientError {
     BadUrl(string)
     Network(string)
-    Timeout
+    // **`Timeout` carries the message the layer below gave**, added 2026-12-14. It was payload-less
+    // while `NetError.Timeout` carries one, so `read.zm`'s `lift` matched the variant, discarded
+    // the text and answered a bare `ClientError.Timeout` -- a request that timed out said only
+    // "request timed out", never which stage or what the socket reported. P1-14 of
+    // docs/reviews/language-design-review-2026-12-14.md, narrowed to the conversions that were
+    // measurably losing information rather than to the whole error-shape question.
+    Timeout(string)
     BadResponse(string)
     TooLarge
     TooManyRedirects

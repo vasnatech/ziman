@@ -122,8 +122,15 @@ pub enum HttpError {
     BodyTooLarge
     HeadersTooLarge
     NotImplemented(string)
-    Timeout
-    Closed
+    // **`Timeout` and `Closed` carry the message the layer below gave**, added 2026-12-14. They
+    // were payload-less, and `NetError.Timeout` and `NetError.Closed` both carry one -- so `lift`
+    // matched on the variant, discarded the text and answered a bare `HttpError.Timeout`. A 500
+    // then carried no trace of what the socket actually said. The other four conversions in the
+    // library already passed their message through as text, which is why these two were the whole
+    // of the loss (P1-14 of docs/reviews/language-design-review-2026-12-14.md, narrowed to what
+    // was measurable).
+    Timeout(string)
+    Closed(string)
     Io(string)
 }
 ```

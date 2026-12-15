@@ -96,7 +96,8 @@ fn read_within(sock: Socket, max: int, limit_ms: int, started: int) -> Result<[b
     if limit_ms > 0 && started >= 0 {
         val left = limit_ms - (clock.monotonic_millis() - started)
         if left <= 0 {
-            return err(HttpError.Timeout)
+            // Our own deadline rather than the socket's, so the message is ours to write.
+            return err(HttpError.Timeout("the request head took longer than the head timeout"))
         }
         try lift<unit>(net.set_timeout(sock, left))
     }

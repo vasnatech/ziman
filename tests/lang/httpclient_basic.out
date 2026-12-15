@@ -9,7 +9,7 @@ error: too many redirects
 201 [POST /echo body={"a":1} ct=true]
 201 [GET /echo body= ct=false]
 error: bad response: malformed status line: NOT HTTP
-error: request timed out
+error: timed out: Resource temporarily unavailable
 error: bad URL: only http:// and https:// URLs are supported
 error: connection refused: Connection refused
 text/plain

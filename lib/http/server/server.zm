@@ -138,8 +138,15 @@ pub enum HttpError {
     BodyTooLarge
     HeadersTooLarge
     NotImplemented(string)
-    Timeout
-    Closed
+    // **`Timeout` and `Closed` carry the message the layer below gave**, added 2026-12-14. They
+    // were payload-less, and `NetError.Timeout` and `NetError.Closed` both carry one -- so `lift`
+    // matched on the variant, discarded the text and answered a bare `HttpError.Timeout`. A 500
+    // then carried no trace of what the socket actually said. The other four conversions in the
+    // library already passed their message through as text, which is why these two were the whole
+    // of the loss (P1-14 of docs/reviews/language-design-review-2026-12-14.md, narrowed to what
+    // was measurable).
+    Timeout(string)
+    Closed(string)
     Io(string)
 }
 
@@ -160,8 +167,10 @@ pub fn http_error_message(e: HttpError) -> string {
         BodyTooLarge { "request body is larger than the limit" }
         HeadersTooLarge { "request headers are larger than the limit" }
         NotImplemented(msg) { concat("not implemented: ", msg) }
-        Timeout { "the client did not finish its request in time" }
-        Closed { "the client closed the connection" }
+        // Passed through for the reason `client_error_message` gives: both payloads are already
+        // complete sentences, from `net_error_message` or from this module's own deadline.
+        Timeout(msg) { msg }
+        Closed(msg) { msg }
         Io(msg) { concat("i/o error: ", msg) }
     }
 }
@@ -224,10 +233,10 @@ fn lift_io<T>(r: Result<T, io.IoError>) -> Result<T, HttpError> {
 fn lift<T>(r: Result<T, NetError>) -> Result<T, HttpError> {
     if Err(e) = r {
         if NetError.is_Timeout(e) {
-            return err(HttpError.Timeout)
+            return err(HttpError.Timeout(net_error_message(e)))
         }
         if NetError.is_Closed(e) {
-            return err(HttpError.Closed)
+            return err(HttpError.Closed(net_error_message(e)))
         }
         return err(HttpError.Io(net_error_message(e)))
     }
