@@ -1,9 +1,17 @@
 // Proves the type checker's generic-instantiation machinery (explicit
 // type arguments, substitution, argument-type checking) runs exactly
 // the same for a `native fn` as for an ordinary one -- this call is
-// fully well-typed and correctly reaches native dispatch, only failing
-// because no C implementation was ever registered for it (there's
-// nothing for a throwaway generic native fn declared here to run).
+// fully well-typed, only failing because no C implementation was ever
+// registered for it (there's nothing for a throwaway generic native fn
+// declared here to run).
+//
+// **The failure moved from run time to check time on 2026-12-14** (P1-10 of the language-design
+// review): a call to a native this build has no implementation for is refused by `--check` instead
+// of dying at the call. The fixture still proves what it always proved, and for a sharper reason:
+// the registration check runs *after* every argument has been checked, so reaching this message at
+// all means the explicit type argument was substituted and the argument typed against it. A
+// mismatch would say so instead -- `native_fn_generic_wrong_arg_type_rejected` is that case, and it
+// is what caught an earlier version of this check running too early and burying the type error.
 native fn identity_native<T>(x: T) -> T
 
 fn main() {

@@ -18,6 +18,13 @@ void native_register(const char *qualified_name, NativeFn fn);
  * name, or NULL if nothing was ever registered for it. */
 NativeFn native_lookup(const char *qualified_name);
 
+/* The implementation a `native fn` declaration resolves to, or NULL when this build has none.
+ * A declaration's name is its *vocabulary* and the C symbol may differ (two natives may share one
+ * declared name), so this is more than a `native_lookup` of `fn->name`: it also derives the world
+ * prefix from the first parameter's type. The interpreter calls it per declaration and caches the
+ * answer; the type checker calls it to refuse a call this build cannot serve. */
+NativeFn native_resolve_decl(const FunctionDecl *fn);
+
 /* Calls a Ziman function value (a named function or a lambda) from native code: the
  * result of `fn(args...)`. Valid once a program is running. Implemented by the interpreter. */
 Value native_call_closure(Value fn, Value *args, int argc, int line, int col);

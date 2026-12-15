@@ -1,0 +1,17 @@
+// **The second way to reach a native, refused at the reference rather than at run time.** (P1-10 of
+// the 2026-12-14 language-design review.)
+//
+// `check_call` refuses a *call* that resolves to a native this build has no implementation for.
+// That is most of the problem and not all of it: `val f = nope` resolves no call, so the call went
+// out through a function value and the program passed `--check` with exit 0 and died at run time --
+// which is the whole failure mode the item is about, surviving the fix for it. Found by trying it
+// rather than by reasoning that it was covered.
+//
+// Refusing the reference is also the more accurate complaint: it is the value that cannot work, and
+// every call made through it afterwards is a consequence.
+native fn nope(x: int) -> int
+
+fn main() {
+    val f = nope
+    print(f(1))
+}

@@ -14,6 +14,7 @@
 #include "derive.h"
 #include "error.h"
 #include "fmtstr.h"
+#include "native.h"
 #include "stack.h"
 #include "token.h"
 #include "xalloc.h"
@@ -5297,6 +5298,36 @@ ordinary_call:;
             }
         }
     }
+    /* **A call to a native this build does not have is refused here, not at the call at run time.**
+     *
+     * A `native fn` is implemented in C and registered before any Ziman code runs, so whether an
+     * implementation exists is known at check time -- and was not being asked. A program declaring
+     * `native fn nope(x: int) -> int` and calling it passed `--check` with exit 0 and died at the
+     * call with "native function 'nope' has no registered implementation".
+     *
+     * That is not a hypothetical. The wasm32 build leaves out four modules' natives, and
+     * `tests/needs/needs_sockets.zm` records that `listen` there "raises 'no registered
+     * implementation' rather than answering an Err" -- so a server compiled to wasm32 type-checked
+     * clean, started, and died at its first socket call. P1-10 of
+     * docs/reviews/language-design-review-2026-12-14.md.
+     *
+     * **Per call, not per declaration**, deliberately. The bundled library declares natives for
+     * every platform, so refusing a program because a module it imports has an absent native would
+     * refuse one that only uses that module's pure parts -- which compiles and runs correctly
+     * today. The review asked for "a program that *calls* a native this build does not have", and
+     * this is that: reached only once a call has resolved to the declaration.
+     *
+     * `native_resolve_decl` is the interpreter's own resolution, shared rather than copied, so the
+     * two can never disagree about which symbol a declaration wants. */
+    if (fn->is_native && native_resolve_decl(fn) == NULL) {
+        ziman_error("type", e->line, e->col,
+                    "native function '%s' has no implementation in this build -- a 'native fn' is "
+                    "provided by the interpreter in C, and nothing is registered under this one, so "
+                    "the call would fail the moment it ran. A build that leaves a module's natives "
+                    "out (wasm32 omits several) refuses every call into it here rather than at run "
+                    "time",
+                    name);
+    }
     return substitute_type(fn->return_type, &fn->type_params, type_args);
 }
 
@@ -5771,6 +5802,18 @@ static int resolve_function_reference(Module *module, Expr *e, Type *out) {
     if (fn->is_builtin) {
         ziman_error("type", e->line, e->col,
                     "'%s' is a builtin, not a function value -- wrap it in a function of your own to pass it around",
+                    fn->name);
+    }
+    /* **The other way to reach a native, and it has to be refused here too.** The check in
+     * `check_call` sees a call that resolved to the declaration; `val f = nope` resolves no call,
+     * so `f(1)` went through a function value and died at run time with `--check` clean. Taking the
+     * reference is the last point at which the program can still be refused, and refusing it is
+     * also the more accurate complaint: the value itself is the thing that cannot work. */
+    if (fn->is_native && native_resolve_decl(fn) == NULL) {
+        ziman_error("type", e->line, e->col,
+                    "native function '%s' has no implementation in this build, so there is no "
+                    "function value to take -- a 'native fn' is provided by the interpreter in C, "
+                    "and nothing is registered under this one",
                     fn->name);
     }
     /* An overload set has nothing to resolve from in value position: there is no argument list,
