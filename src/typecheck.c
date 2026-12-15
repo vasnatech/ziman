@@ -4013,14 +4013,32 @@ static int shadow_joins(const char *name) {
  * the name, instead of at the call: a set the program may reach has to be uniformly visible before
  * the resolver sees it, or it could pick a member and have the gate below `ordinary_call` reject
  * it -- turning a working shadow into an error about the prelude's own machinery. */
-static int shadow_joins_prelude(Module *module, const char *name) {
-    if (ziman_builtin_no_signature_reason(name) != NULL) return 0;
+/* Why a name did not join, for the message at its declaration. The order matches the order
+ * `shadow_joins_prelude` tests them in. */
+typedef enum {
+    SHADOW_JOINED,
+    SHADOW_NO_SIGNATURE,   /* BUILTIN_NO_SIGNATURE: a rule that reads more than types chooses it */
+    SHADOW_NO_DECLARATION, /* the interpreter dispatches it and the prelude declares nothing */
+    SHADOW_NOT_PUBLIC,     /* the prelude's declaration is not reachable from program code */
+    SHADOW_COMPILER_RESOLVED,
+    SHADOW_INDISTINGUISHABLE
+} ShadowReason;
+
+static ShadowReason shadow_reason(Module *module, const char *name);
+
+/* **The same test as `shadow_joins_prelude`, reporting which clause decided.** Split out for the
+ * declaration's own message (P1-11): "shadows" with no reason is barely better than silence, and the
+ * first version of that message said "no argument list separates them" for `format`, which is
+ * false -- `format` is excluded because its rule reads a template rather than types. Telling an
+ * author the wrong reason is worse than telling them none. */
+static ShadowReason shadow_reason(Module *module, const char *name) {
+    if (ziman_builtin_no_signature_reason(name) != NULL) return SHADOW_NO_SIGNATURE;
     int prelude_decls = 0;
     for (int i = 0; i < module->functions.count; i++) {
         const FunctionDecl *p = module->functions.items[i];
         if (strcmp(p->name, name) != 0 || p->source_file != NULL) continue;
-        if (p->visibility != VIS_PUBLIC) return 0;
-        if (p->compiler_resolved) return 0;
+        if (p->visibility != VIS_PUBLIC) return SHADOW_NOT_PUBLIC;
+        if (p->compiler_resolved) return SHADOW_COMPILER_RESOLVED;
         /* **Every one of the program's declarations, not merely the first.** Only the first is
          * registered as the shadow, and asking about it alone made the answer depend on the order
          * they were written in: a program declaring `first(a: int, b: int)` and `first(items:
@@ -4035,14 +4053,14 @@ static int shadow_joins_prelude(Module *module, const char *name) {
         for (int j = 0; j < module->functions.count; j++) {
             const FunctionDecl *own = module->functions.items[j];
             if (strcmp(own->name, name) != 0 || own->source_file == NULL) continue;
-            if (own->compiler_resolved) return 0;
-            if (ovl_indistinguishable_at(own, p) >= 0) return 0;
+            if (own->compiler_resolved) return SHADOW_COMPILER_RESOLVED;
+            if (ovl_indistinguishable_at(own, p) >= 0) return SHADOW_INDISTINGUISHABLE;
         }
         prelude_decls++;
     }
     /* No prelude *declaration* at all: the name is one the interpreter dispatches (F179), so there
      * is no signature to be told apart from and nothing to join. It stays a pure shadow. */
-    return prelude_decls > 0;
+    return prelude_decls > 0 ? SHADOW_JOINED : SHADOW_NO_DECLARATION;
 }
 
 /* **A positional call that is short of `Option` parameters, told how to omit them.** (P1-1 of
@@ -8159,8 +8177,67 @@ void typecheck(Module *module) {
                                                    (size_t)(g_builtin_shadow_count + 1) * sizeof(FunctionDecl *));
                 g_builtin_shadow_joins = ziman_xrealloc(g_builtin_shadow_joins,
                                                         (size_t)(g_builtin_shadow_count + 1) * sizeof(char));
-                g_builtin_shadow_joins[g_builtin_shadow_count] = (char)shadow_joins_prelude(module, fn->name);
+                ShadowReason why = shadow_reason(module, fn->name);
+                int joins = why == SHADOW_JOINED;
+                g_builtin_shadow_joins[g_builtin_shadow_count] = (char)joins;
                 g_builtin_shadows[g_builtin_shadow_count++] = fn;
+                /* **Say which of the two happened, at the declaration that caused it.** (P1-11 of
+                 * docs/reviews/language-design-review-2026-12-14.md.)
+                 *
+                 * §19 of the overloading design makes a program's declaration *join* the prelude's
+                 * set when every call can tell them apart and *shadow* it when none can -- and
+                 * nothing in the source says which. The choice turns on `ovl_indistinguishable_at`
+                 * over the two signatures, on whether the prelude declaration is `pub`, and on
+                 * `BUILTIN_NO_SIGNATURE`, which no author can see. The outcomes differ in what the
+                 * program can still reach: a joined set answers both, a shadow leaves the prelude's
+                 * reachable only as `prelude.<name>(..)`.
+                 *
+                 * **A finding under `--lint`, not a warning on every build.** Taking a prelude name
+                 * is deliberate and documented (F164), so warning on it unconditionally would fire
+                 * on every program that does the legitimate thing -- `tests/lang/builtin_shadowed_by_program`
+                 * among them. `--lint` is this repository's channel for "something about your own
+                 * code you may want to know", which is exactly what this is.
+                 *
+                 * `g_lint_active` is not usable here: this runs in the declaration pass, before any
+                 * body is checked, so it is `g_lint_on` and `source_file` that decide. */
+                if (g_lint_on && fn->source_file != NULL) {
+                    if (joins) {
+                        ziman_warning(fn->source_file, fn->line, fn->col,
+                                      "'%s' JOINS the prelude's set of that name: every call can tell "
+                                      "them apart, so this one answers the calls it declares and the "
+                                      "prelude's answers the rest",
+                                      fn->name);
+                    } else {
+                        /* **Which clause decided, because "shadows" alone is barely better than
+                         * silence.** The first version of this message said "no argument list
+                         * separates them" for every case, which is false for three of the four:
+                         * `format` is excluded by its own rule, an interpreter-dispatched name has
+                         * nothing to join with, and a non-`pub` prelude declaration was never
+                         * reachable. Telling an author the wrong reason is worse than telling them
+                         * none. */
+                        const char *because =
+                            why == SHADOW_NO_SIGNATURE
+                                ? "its rule reads more than the argument types -- a template, or "
+                                  "a lookup by type name -- so no resolver can choose between them"
+                            : why == SHADOW_NO_DECLARATION
+                                ? "the prelude declares no function of that name to join -- the "
+                                  "interpreter dispatches it, so there is no signature to be told "
+                                  "apart from"
+                            : why == SHADOW_NOT_PUBLIC
+                                ? "the prelude's is not public, so it was never callable from here "
+                                  "and cannot be part of a set this program reaches"
+                            : why == SHADOW_COMPILER_RESOLVED
+                                ? "it is #[compiler_resolved]: a rule in the checker chooses between "
+                                  "those declarations, not the resolver"
+                                : "no argument list separates them";
+                        ziman_warning(fn->source_file, fn->line, fn->col,
+                                      "'%s' SHADOWS the prelude's of that name (%s), so this one "
+                                      "answers every bare call and the prelude's is reachable only "
+                                      "as 'prelude.%s(..)'",
+                                      fn->name, because, fn->name);
+                    }
+                    g_lint_count++;
+                }
             }
         }
         /* `#[compiler_resolved]` is refused where it would mean nothing, as `#[at_least_one]` and

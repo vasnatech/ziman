@@ -1,0 +1,39 @@
+// **`--lint` says whether a declaration JOINED the prelude's set or SHADOWED it, and why.** (P1-11
+// of the 2026-12-14 language-design review.)
+//
+// §19 of docs/design/full-overloading.md makes a program's declaration join when every call can
+// tell it from the prelude's and shadow when none can. Nothing in the source says which happened,
+// and the outcomes differ in what the program can still reach: a joined set answers both, a shadow
+// leaves the prelude's reachable only as `prelude.<name>(..)`.
+//
+// **Each case gets its own reason, because "shadows" alone is barely better than silence.** The
+// first version of this message said "no argument list separates them" for every case, which is
+// false for three of the four -- and `format` below is the case that proves it: it is excluded
+// because its rule reads a template rather than argument types, which is exactly the
+// `BUILTIN_NO_SIGNATURE` invisibility the review raised.
+//
+// A finding under `--lint` rather than a warning on every build: taking a prelude name is
+// deliberate and documented (F164), so warning unconditionally would fire on every program doing
+// the legitimate thing.
+
+// Distinguishable from the prelude's `is_ok(Result<T, E>)` -- joins.
+fn is_ok(code: int) -> bool {
+    return code >= 200 && code < 300
+}
+
+// Indistinguishable from the prelude's `first<T>(items: [T])`, whose bare type variable matches
+// anything -- shadows.
+fn first(items: [int]) -> int {
+    return items[0]
+}
+
+// A name the interpreter dispatches by a rule that reads a template -- shadows, for that reason.
+fn format(t: int) -> string {
+    return str(t)
+}
+
+fn main() {
+    print(is_ok(200))
+    print(first([1, 2]))
+    print(format(7))
+}
