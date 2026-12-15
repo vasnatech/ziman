@@ -447,6 +447,29 @@ static Diag *g_diags = NULL;
 static int g_ndiags = 0;
 static const char *g_current_entry = NULL;
 
+/* **A sink that keeps nothing**, installed only for the duration of a request handler.
+ *
+ * `ziman_finish_errors` (error.c:161-167) honours a recovery point *only* when a sink is installed:
+ * `if (g_sink != NULL && g_recovery_depth > 0) jump_to_outermost();` and otherwise falls through to
+ * `exit(1)`. The server installs `diag_sink` around `run_analysis` and clears it again, so a
+ * handler that reparses -- `handle_completion` calls `build_globals`, which calls `parse` -- met a
+ * NULL sink and exited the process however deep the recovery stack was. Pushing a recovery point
+ * alone did not fix it, which is how this was found: the first attempt at P1-3 guarded the
+ * dispatcher and the server still died, and gdb put `exit` under
+ * `ziman_finish_errors <- parse <- build_globals <- handle_completion`.
+ *
+ * Diagnostics raised while answering a request are discarded rather than published: the ones the
+ * editor shows come from `run_analysis` on didOpen/didChange, and a second copy emitted from
+ * inside a completion request would duplicate them against the same document version. */
+static void discard_sink(const char *phase, const char *file, int line, int col, const char *context, const char *message) {
+    (void)phase;
+    (void)file;
+    (void)line;
+    (void)col;
+    (void)context;
+    (void)message;
+}
+
 static void diag_sink(const char *phase, const char *file, int line, int col, const char *context, const char *message) {
     (void)phase;
     g_diags = ziman_xrealloc(g_diags, (size_t)(g_ndiags + 1) * sizeof(Diag));
@@ -644,6 +667,17 @@ static void run_analysis(char *entry, const char *root) {
         ziman_recovery_pop();
     }
     ziman_set_error_sink(NULL);
+    /* **The count is reset on the way out as well as on the way in.** It is reset above so this
+     * analysis starts clean; leaving it dirty afterwards handed the *next* request a count it did
+     * not earn. `ziman_finish_errors` ends every `parse` and exits when anything has been recorded
+     * -- taking the recovery jump only while a sink is installed, which is true here and false
+     * everywhere else -- so the first request after a document with errors that happened to parse
+     * anything killed the server. `build_globals` is that request: it parses the prelude on the
+     * first unqualified completion of a session, the prelude is perfectly valid, and it died on
+     * the broken document's leftovers. P1-3 of docs/reviews/language-design-review-2026-12-14.md.
+     *
+     * The diagnostics are already in `g_diags` by now, so nothing is lost by clearing the tally. */
+    ziman_reset_errors();
     g_current_entry = NULL;
 }
 
@@ -1926,7 +1960,54 @@ static void handle_semantic_tokens(const JVal *id, const JVal *params) {
     send_result(id, b.s);
 }
 
+/* **Every request is answered, even one whose handler raises.** (P1-3 of
+ * docs/reviews/language-design-review-2026-12-14.md.)
+ *
+ * `run_analysis` installed the only `setjmp` recovery point in this file, so an error raised
+ * anywhere else -- `handle_completion` walking a tree the parser could not finish, say -- reached
+ * `ziman_abort_quietly()` with `g_recovery_depth == 0` and became `exit(1)`. The editor saw a
+ * server that stopped mid-session: no answer to the request, no answer to the `shutdown` after it,
+ * no message.
+ *
+ * It is reachable from the server's own advertised trigger. `completionProvider.triggerCharacters`
+ * is `["."]`, and typing a `.` is what *creates* the unparseable document:
+ *
+ *     use fs
+ *     fn main() {
+ *         print(fs.)
+ *     }
+ *
+ * Completion at line 3 character 14 -- one past the `.`, which is where an editor's cursor sits the
+ * instant it fires -- exited 1. At character 13 it did not, which is why this needed the exact
+ * position to reproduce and why no fixture had found it.
+ *
+ * A raising handler now answers a JSON-RPC error and the loop carries on. `-32603` is "internal
+ * error", which is what this is: the request was well formed and the server failed to serve it.
+ * A notification (no `id`) gets no reply, per the protocol, but still must not kill the server. */
+static void handle_message_guarded(const JVal *msg);
+
 static void handle_message(const JVal *msg) {
+    JVal *id = jget(msg, "id");
+    jmp_buf jb;
+    /* The sink is half of the guard, not decoration -- see `discard_sink`. Without it
+     * `ziman_finish_errors` ignores the recovery point and exits the process. */
+    ziman_set_error_sink(discard_sink);
+    ziman_recovery_push(&jb);
+    if (setjmp(jb) == 0) {
+        handle_message_guarded(msg);
+        ziman_recovery_pop();
+        ziman_set_error_sink(NULL);
+        return;
+    }
+    ziman_set_error_sink(NULL);
+    /* The handler raised. `ziman_recovery_push` has already been unwound by the longjmp. */
+    if (id != NULL) {
+        send_error(id, -32603, "the language server could not answer this request "
+                               "(the document may not parse); the session continues");
+    }
+}
+
+static void handle_message_guarded(const JVal *msg) {
     const char *method = jstr(jget(msg, "method"));
     JVal *id = jget(msg, "id");
     JVal *params = jget(msg, "params");

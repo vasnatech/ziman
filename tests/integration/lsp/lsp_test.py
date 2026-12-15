@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives `ziman --lsp` over stdio and checks diagnostics, formatting, symbols,
 definition, hover, completion and shutdown."""
-import json, os, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
 
 ZIMAN = sys.argv[1] if len(sys.argv) > 1 else "./ziman"
 cache = tempfile.mkdtemp()
@@ -393,6 +393,56 @@ check("the outer binding highlights itself and the use after the block",
       highlight_lines(1, 8) == [2, 7], str(highlight_lines(1, 8)))
 check("the shadowing binding highlights itself and the use inside it",
       highlight_lines(3, 12) == [4, 5], str(highlight_lines(3, 12)))
+
+# **A request the server cannot answer must not kill the server.** (P1-3 of the 2026-12-14
+# language-design review.)
+#
+# **This runs a SECOND server of its own, and that is the whole point.** The bug needs three things
+# at once: a document with errors, then a request that parses something, in a session where
+# `build_globals` has not run yet -- it caches on the first unqualified completion, and by this
+# point in the file that has happened many times. A case added to the session above passed with the
+# fix removed, which is a test that cannot fail; this one reproduces exit 1 and no answers.
+#
+# **It guards the pair, not each half, and that is measured rather than assumed.** There are two
+# fixes and either alone is sufficient: clearing the error count after analysis stops this path
+# raising, and guarding the dispatcher answers a JSON-RPC error if anything else ever does. Removing
+# the reset alone leaves this passing; removing both fails it, 2 checks. So no single-removal test
+# can redden here, which is a property of defence in depth and not a gap in the test.
+#
+# The mechanism: `run_analysis` reset the global error count on the way in and not on the way out,
+# so a broken document left a tally behind. `ziman_finish_errors` ends every `parse` and exits when
+# anything has been recorded -- taking the recovery jump only while an error sink is installed,
+# which is true inside analysis and false in a request handler. So the first completion after a
+# broken document parsed the (perfectly valid) prelude and died on the previous document's
+# leftovers: no answer to the completion, no answer to the `shutdown`, no message, status 1.
+#
+# Character 14 is one past the `.`, which is where an editor's cursor sits the instant the server's
+# own `.` trigger fires. Character 13 never reproduced it.
+def fresh_session_survives_a_bad_document():
+    broken = "use fs\n\nfn main() {\n    print(fs.)\n}\n"
+    msgs = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+         "params": {"processId": None, "rootUri": None, "capabilities": {}}},
+        {"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {
+            "uri": "file:///tmp/ziman_lsp_p1_3.zm", "languageId": "ziman", "version": 1,
+            "text": broken}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "textDocument/completion", "params": {
+            "textDocument": {"uri": "file:///tmp/ziman_lsp_p1_3.zm"},
+            "position": {"line": 3, "character": 14}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "shutdown", "params": {}},
+        {"jsonrpc": "2.0", "method": "exit", "params": {}},
+    ]
+    payload = b"".join(
+        b"Content-Length: " + str(len(json.dumps(m).encode())).encode() + b"\r\n\r\n"
+        + json.dumps(m).encode() for m in msgs)
+    done = subprocess.run([sys.argv[1] if len(sys.argv) > 1 else "./ziman", "--lsp"],
+                          input=payload, capture_output=True, timeout=30)
+    ids = sorted({int(x) for x in re.findall(rb'"id":(\d+)', done.stdout)})
+    return done.returncode, ids
+
+code, ids = fresh_session_survives_a_bad_document()
+check("a fresh session survives a request it cannot answer", code == 0, "exit %d" % code)
+check("it answers the completion and the shutdown after it", ids == [1, 2, 3], str(ids))
 
 r = request("shutdown", None)
 notify("exit", None)
