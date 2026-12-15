@@ -1,0 +1,18 @@
+// **A `switch` arm names one variant, not several.** docs/syntax/functions-and-types.md claims
+// this; this fixture keeps it true (P1-16).
+//
+// The refusal comes from the lexer rather than the switch parser, because `|` is not a token in
+// this language at all -- and the message it gives is the better one for a reader who tried
+// `Red | Green`: it names every spelling `|` might have been reached for.
+enum Colour {
+    Red
+    Green
+    Blue
+}
+
+fn main() {
+    switch Colour.Red {
+        Red | Green { print("warm") }
+        Blue { print("cool") }
+    }
+}

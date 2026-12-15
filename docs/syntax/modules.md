@@ -272,7 +272,8 @@ val n = switch parse_int(text) {
   loop the arm itself contains is still fine. As an operand it needs parentheses when anything
   follows on the line (`(if a { 1 } else { 2 }) + 3`), else the following tokens read as part of
   the last arm's value. At the start of a statement, `if`/`switch` are still plain statements.
-- **An arm's value is its last expression** (may be `foo()?`); a trailing `if`/`switch` is
+- **An arm's value is its last expression** (`try foo()` to propagate an error from it -- there is
+  no postfix `?`, and writing one says so); a trailing `if`/`switch` is
   itself the value, so `else if` chains and nested choices work. An arm may instead leave
   (`return`/`break`/`continue`); at least one arm must produce a value and every arm must do
   one or the other, or it's a compile error. `if` needs an `else`; `switch` stays exhaustive.

@@ -59,6 +59,7 @@ out from the declarations; this carries what the declarations cannot — advice 
 author probably meant, such as *"an immutable collection is emptied by writing an empty one"*. Any
 one member may write it and the whole set shares it, because the advice is about the name. The
 message is required: `#[when_unmatched]` with no text is a syntax error rather than a no-op.
+  <!-- proof: overload_when_unmatched_needs_text -->
 
 `#![...]`, with the `!`, attaches to the *whole file* instead of to the declaration after it (the
 same inner/outer split Rust draws), so it must appear before the first declaration -- writing one

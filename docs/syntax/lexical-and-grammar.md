@@ -48,7 +48,9 @@ Part of the [v0 syntax reference](README.md).
 
   **The `\` is required rather than inferred from adjacency**, which is what C and Python do. There
   two string literals on separate lines are one string, so a forgotten comma in a vertical list of
-  strings silently joins two of them; here that is a syntax error and stays one. A `\` that follows
+  strings silently joins two of them; here that is a syntax error and stays one.
+<!-- proof: adjacent_strings_rejected -->
+A `\` that follows
   anything but a string literal, or that is not followed by one, is refused where it is written.
 
   **Two adjacent literals in statement position are rejected too**, and were not until 2026-11-21.

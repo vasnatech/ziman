@@ -1,0 +1,19 @@
+// **A `switch` arm takes no guard.** docs/syntax/functions-and-types.md claims this, and this
+// fixture is what keeps the claim true -- a `.err` asserting the refusal is the only artifact that
+// does (P1-16 of docs/reviews/language-design-review-2026-12-14.md).
+//
+// The message is the parser's generic one rather than something that names guards. That is a
+// finding in its own right and not this fixture's job: what is pinned here is that the construct is
+// refused, so the documentation cannot quietly become false the way three of its neighbours did.
+enum Colour {
+    Red
+    Green
+}
+
+fn main() {
+    val c = Colour.Red
+    switch c {
+        Red if true { print("red") }
+        Green { print("green") }
+    }
+}

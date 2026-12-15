@@ -88,6 +88,7 @@ grammar-check:
 # supported when it's already declared -- see tools/check_not_yet.py's own header comment.
 not-yet-check:
 	python3 tools/check_not_yet.py
+	python3 tools/check_claims_have_proof.py
 
 # Fails when README.md's module table disagrees with the modules' own `#![experimental]`
 # attribute -- see tools/check_experimental.py's own header comment.

@@ -73,8 +73,17 @@ fn main() {
   `TlsVerify` (`Full`/`Chain`/`Off`) and an optional trusted-CA PEM. A handshake/verification
   failure is `NetError.Tls(message)` (OpenSSL's reason); `connect_tls` closes its socket on
   failure. A timeout still surfaces as `Timeout`, a peer close as `Closed`, over TLS.
-- **Server-side TLS**: `listen_tls(host, port, cert_file, key_file)`. Not yet: client
-  certificates, ALPN, Unix-domain sockets, UDP, a connect timeout beyond the OS default.
+- **Server-side TLS**: `listen_tls(host, port, cert_file, key_file)`, or `listen_tls_with` and a
+  `TlsServerOptions` for client certificates (`client_ca_file`, `require_client_cert`) and ALPN.
+  Unix-domain sockets are `connect_unix`/`listen_unix`, and a connect timeout is
+  `connect_timeout(host, port, timeout_ms)`. Not yet: UDP.
+  <!-- proof: none -- `lib/core/net.zm:42` records UDP as "not here, and not planned"; an absent
+       transport has no refusal to assert, and no fixture can tell "not built" from "not asked for" -->
+  **Four of the five things this line listed as missing had shipped** and it said so until
+  2026-12-15: client certificates, ALPN, Unix-domain sockets (with a passing
+  `tests/lang/net_unix_socket`) and the connect timeout. Only UDP was still true. Found by the
+  sweep behind `tools/check_claims_have_proof.py`, not by `check_not_yet.py`, whose rule is a
+  backticked `pub` name and whose blind spot this prose sits in exactly.
 
 ## HTTP
 
@@ -172,7 +181,12 @@ below (`open_session`, `read_request`, `write_response`) when `serve` doesn't fi
   match; `rest.dispatch<C>(table, ctx, req, fault)` calls the first match, 404, or 405 with
   `Allow`. Table order still decides `{param}` vs. a literal (`/items/{id}` before
   `/items/new`); `rest.route`/`path_params` remain for a hand-written router.
-- **Not yet:** HTTP/2, multipart, compression, trailers.
+- **Not yet:** HTTP/2.
+  <!-- proof: none -- an unimplemented wire protocol has no refusal to assert; `make check` cannot
+       tell "we do not speak HTTP/2" from "nobody asked us to" -->
+  Multipart, compression and trailers were on this list until 2026-12-15 and all three had shipped:
+  `lib/http/server/multipart.zm` has five `pub` functions, `respond.zm` has `compressed()`, and
+  `server.zm` documents request trailers as read and ignored.
 
 ## Transactions (`datasource.with_transaction`)
 
@@ -276,3 +290,4 @@ tunnel for `https://` targets (an `https://` proxy itself unsupported); Basic au
 cookies via `request_with_jar(jar, method, url, ...)` (returns the updated jar; `cookie_jar()`
 makes an empty one, no jar means nothing remembered); `post_form(url, Map)`/`form_encode`;
 `response_header`; public `parse_url(url)`. Not yet: HTTP/2.
+<!-- proof: none -- an unimplemented wire protocol has no refusal to assert -->

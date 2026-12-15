@@ -223,6 +223,7 @@ fn main() {
 ```
 
 - **A call is all positional or all named, never mixed** (`f(1, y: 2)` is a syntax error) —
+  <!-- proof: named_args_mixed_rejected -->
   named arguments reuse a struct literal's `name: value` shape.
 - **A label must match the declared parameter name exactly** (no separate external label), and
   may appear in **any order** — the label alone resolves it.
@@ -371,6 +372,7 @@ fn plus_one(s: string) -> Result<int, string> {
   }
   ```
   At most one variant may be `#[from]` per payload type (not supported on a generic enum); the
+  <!-- proof: error_from_generic_rejected error_from_duplicate_rejected -->
   conversion applies only to `try`, only one step. `Option<T>`'s `try` requires only that the
   enclosing function return `Option<T2>` for *any* `T2` -- `None` carries nothing to propagate.
 - **`Some(x)`/`None` may be written bare** wherever an `Option<T>` is already expected (the same
@@ -428,6 +430,7 @@ fn main() {
   pattern -- parenthesize a boolean if needed). Bound names live in the block and later parts,
   not in `else`. `else`/`else if` work as usual, running when any part failed.
   It is a statement only (`val n = if Some(x) = o {...} else {...}` is a syntax error; use
+  <!-- proof: if_binding_as_value_rejected -->
   `switch` for a value).
 - **Sugar**: the parser rewrites it to nested `if`s over `is_V`/`unwrap_V` (so `--fmt` keeps
   what you wrote). One consequence: a multi-part chain *with* an `else` isn't seen by the
@@ -593,4 +596,7 @@ fn area(s: Shape) -> float {
   calls you could write by hand, so `if Shape.is_Circle(s)` remains fine for a single-variant
   test. **A payload pattern may nest one level** (`Ok(Some(n))`, `Ok(None)`) and no further --
   deeper, bind it and `switch` again in the arm, which is what the error says. Not yet supported:
-  guards, several variants per arm, or as a value.
+  guards, or several variants per arm.
+  <!-- proof: switch_guard_rejected switch_two_variants_per_arm_rejected -->
+  (**`switch` as a value does work** and is described in modules.md's "value blocks"; this list
+  claimed otherwise until 2026-12-15.)
