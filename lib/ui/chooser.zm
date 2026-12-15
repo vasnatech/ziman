@@ -193,8 +193,9 @@ fn folded(name: string) -> string {
 // of doing it here: a chooser filtering on `pdf` that hides `SCAN.PDF` is a chooser that cannot
 // find the file somebody is looking at in their file manager.
 //
-// **The dot is not part of a suffix**, so `["pdf"]` and not `[".pdf"]`; `fs.extension` keeps the
-// dot and this takes it off, which is the one place that difference lives.
+// **The dot is not part of a suffix**, so `["pdf"]` and not `[".pdf"]` -- which is what
+// `fs.extension` answers, so the two need no reconciling. A caller may still write the dot, and
+// `bare` below takes it off: that is about this function's own input, not about `fs`.
 pub fn shown(name: string, suffixes: [string]) -> bool {
     if prelude.len(suffixes) == 0 {
         return true
@@ -220,8 +221,11 @@ pub fn shown(name: string, suffixes: [string]) -> bool {
 }
 
 // A suffix as this module holds them: lower-cased, trimmed and **without the leading dot**.
-// `fs.extension` keeps the dot and this takes it off, which is the one place that difference
-// lives.
+//
+// **This exists for the caller's spelling, not for `fs`.** It used to reconcile `fs.extension`,
+// which answered `.pdf` with the dot; since ziman's e1e86004 it answers `pdf` and there is nothing
+// to reconcile. What is left is that a caller may reasonably write either `"pdf"` or `".pdf"` in
+// the suffix list, and a public filter should accept both rather than silently showing nothing.
 fn bare(suffix: string) -> string {
     val said = trim(to_lower(suffix))
     if starts_with(said, ".") {

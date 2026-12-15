@@ -99,8 +99,9 @@ Whether a file passes the suffix filter. **Lower-cased on both sides**, which is
 of doing it here: a chooser filtering on `pdf` that hides `SCAN.PDF` is a chooser that cannot
 find the file somebody is looking at in their file manager.
 
-**The dot is not part of a suffix**, so `["pdf"]` and not `[".pdf"]`; `fs.extension` keeps the
-dot and this takes it off, which is the one place that difference lives.
+**The dot is not part of a suffix**, so `["pdf"]` and not `[".pdf"]` -- which is what
+`fs.extension` answers, so the two need no reconciling. A caller may still write the dot, and
+`bare` below takes it off: that is about this function's own input, not about `fs`.
 
 ## The path arithmetic
 
