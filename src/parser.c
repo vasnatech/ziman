@@ -1665,6 +1665,13 @@ static char *dup_text(const char *text) {
 typedef struct {
     int is_pattern;
     char *variant;
+    /* **One level of nesting, as `switch` has had since f6f8ec98**: `Ok(Some(n)) = e` sets this to
+     * "Some" and `binder` to "n", so the payload tested is the OUTER variant's and the name bound is
+     * the inner one's. NULL for the ordinary `Ok(n) = e`. P1-12 of
+     * docs/reviews/language-design-review-2026-12-14.md, which found the two forms of one feature
+     * disagreeing: `switch` took `Ok(Some(n))` and this gave "expected '{', found '='" and a
+     * cascade. */
+    char *inner_variant;
     char *binder; /* NULL when the pattern binds nothing */
     Expr *expr;   /* the boolean, or the right-hand side of the pattern */
     int line, col;
@@ -1712,8 +1719,68 @@ static int at_pattern(Parser *p) {
     if (t->type != TOK_IDENT || t->length == 0 || !(t->start[0] >= 'A' && t->start[0] <= 'Z')) return 0;
     Token *n = &p->tokens.items[p->pos + 1];
     if (n->type == TOK_EQ) return 1;
-    return n->type == TOK_LPAREN && p->tokens.items[p->pos + 2].type == TOK_IDENT && p->tokens.items[p->pos + 3].type == TOK_RPAREN &&
-           p->tokens.items[p->pos + 4].type == TOK_EQ;
+    if (n->type != TOK_LPAREN) return 0;
+    /* `Variant(name) = ` */
+    if (p->tokens.items[p->pos + 2].type == TOK_IDENT && p->tokens.items[p->pos + 3].type == TOK_RPAREN &&
+        p->tokens.items[p->pos + 4].type == TOK_EQ) {
+        return 1;
+    }
+    /* **One level deeper**: `Variant(Inner) = ` and `Variant(Inner(name)) = `. An inner variant is
+     * an upper-case identifier, which is what separates `Ok(Some)` from `Ok(value)` here -- the same
+     * test `switch`'s nested arms use. */
+    Token *in = &p->tokens.items[p->pos + 2];
+    if (in->type != TOK_IDENT || in->length == 0 || !(in->start[0] >= 'A' && in->start[0] <= 'Z')) return 0;
+    if (p->tokens.items[p->pos + 3].type == TOK_RPAREN && p->tokens.items[p->pos + 4].type == TOK_EQ) {
+        return 1; /* Variant(Inner) = */
+    }
+    return p->tokens.items[p->pos + 3].type == TOK_LPAREN && p->tokens.items[p->pos + 4].type == TOK_IDENT &&
+           p->tokens.items[p->pos + 5].type == TOK_RPAREN && p->tokens.items[p->pos + 6].type == TOK_RPAREN &&
+           p->tokens.items[p->pos + 7].type == TOK_EQ;
+}
+
+/* **The block that runs once `hidden`'s outer variant matched**, for both emitters below.
+ *
+ * For an ordinary `Ok(n) = e` that is the binder and the user's block. For a nested
+ * `Ok(Some(n)) = e` it is one more `if`: unwrap the outer into a second hidden name, test the inner
+ * variant on that, and bind inside. The two emitters had identical copies of the simple case before
+ * nesting arrived, which is the reason this is a function -- a second copy is where the next change
+ * gets forgotten. */
+static Stmt *if_pattern_body(const IfPart *part, const char *hidden, Stmt *inner, int id, int index) {
+    Stmt *body = stmt_new(STMT_BLOCK, part->line, part->col);
+    if (part->inner_variant == NULL) {
+        if (part->binder != NULL) {
+            Stmt *decl = stmt_new(STMT_VAL, part->line, part->col);
+            decl->as.decl.name = part->binder;
+            decl->as.decl.init = parse_mk_variant_call("$unwrap_variant", hidden, part->variant, part->line, part->col);
+            stmt_list_push(&body->as.block.stmts, decl);
+        }
+        stmt_list_push(&body->as.block.stmts, inner);
+        return body;
+    }
+
+    char inner_hidden[64];
+    snprintf(inner_hidden, sizeof inner_hidden, "$ifn%d_%d", id, index);
+
+    Stmt *inner_body = stmt_new(STMT_BLOCK, part->line, part->col);
+    if (part->binder != NULL) {
+        Stmt *decl = stmt_new(STMT_VAL, part->line, part->col);
+        decl->as.decl.name = part->binder;
+        decl->as.decl.init =
+            parse_mk_variant_call("$unwrap_variant", inner_hidden, part->inner_variant, part->line, part->col);
+        stmt_list_push(&inner_body->as.block.stmts, decl);
+    }
+    stmt_list_push(&inner_body->as.block.stmts, inner);
+
+    Stmt *tmp = stmt_new(STMT_VAL, part->line, part->col);
+    tmp->as.decl.name = dup_text(inner_hidden);
+    tmp->as.decl.init = parse_mk_variant_call("$unwrap_variant", hidden, part->variant, part->line, part->col);
+    Stmt *ifs = stmt_new(STMT_IF, part->line, part->col);
+    ifs->as.if_stmt.cond =
+        parse_mk_variant_call("$is_variant", inner_hidden, part->inner_variant, part->line, part->col);
+    ifs->as.if_stmt.then_block = inner_body;
+    stmt_list_push(&body->as.block.stmts, tmp);
+    stmt_list_push(&body->as.block.stmts, ifs);
+    return body;
 }
 
 static Stmt *parse_if_mode(Parser *p, int allow_binding);
@@ -1730,13 +1797,51 @@ static Stmt *parse_if_binding(Parser *p, Token *kw, int allow_binding) {
         memset(part, 0, sizeof *part);
         part->line = cur(p)->line;
         part->col = cur(p)->col;
+        /* **Two levels deep gets `switch`'s message, not a bare parse error.** `at_pattern` says no
+         * to `Ok(Some(Some(n)))`, so without this the part fell through to expression parsing and
+         * the author saw "expected '{', found '='" followed by a cascade -- while the same pattern
+         * in a `switch` arm has said "a payload pattern is one level deep ... bind it and switch
+         * again in the arm" since f6f8ec98. Two forms of one feature, one of them explaining itself
+         * and the other not: P1-12 of docs/reviews/language-design-review-2026-12-14.md.
+         *
+         * The shape is `Upper ( Upper ( Upper`: one level is `Ok(Some(n))`, whose innermost token is
+         * a binder and so lower-case. */
+        {
+            Token *t0 = cur(p);
+            if (t0->type == TOK_IDENT && t0->length > 0 && t0->start[0] >= 'A' && t0->start[0] <= 'Z' &&
+                p->tokens.items[p->pos + 1].type == TOK_LPAREN) {
+                Token *t2 = &p->tokens.items[p->pos + 2];
+                Token *t4 = &p->tokens.items[p->pos + 4];
+                if (t2->type == TOK_IDENT && t2->length > 0 && t2->start[0] >= 'A' && t2->start[0] <= 'Z' &&
+                    p->tokens.items[p->pos + 3].type == TOK_LPAREN && t4->type == TOK_IDENT && t4->length > 0 &&
+                    t4->start[0] >= 'A' && t4->start[0] <= 'Z') {
+                    ziman_error("syntax", t4->line, t4->col,
+                                "a payload pattern is one level deep, so '%.*s' cannot be matched inside "
+                                "'%.*s(%.*s(..))' -- bind it and test it with a second 'if' in the block",
+                                (int)t4->length, t4->start, (int)t0->length, t0->start,
+                                (int)t2->length, t2->start);
+                }
+            }
+        }
         if (at_pattern(p)) {
             Token *variant = advance_tok(p);
             part->is_pattern = 1;
             part->variant = dup_token_text(variant);
             if (match(p, TOK_LPAREN)) {
-                Token *binder = advance_tok(p);
-                if (!(binder->length == 1 && binder->start[0] == '_')) part->binder = dup_token_text(binder);
+                Token *first = advance_tok(p);
+                int first_is_variant = first->type == TOK_IDENT && first->length > 0 &&
+                                       first->start[0] >= 'A' && first->start[0] <= 'Z';
+                if (first_is_variant && (check(p, TOK_LPAREN) || check(p, TOK_RPAREN))) {
+                    /* `Ok(Some(n))` or `Ok(None)`: the inner variant, with its own optional binder. */
+                    part->inner_variant = dup_token_text(first);
+                    if (match(p, TOK_LPAREN)) {
+                        Token *binder = advance_tok(p);
+                        if (!(binder->length == 1 && binder->start[0] == '_')) part->binder = dup_token_text(binder);
+                        expect(p, TOK_RPAREN, "')'");
+                    }
+                } else if (!(first->length == 1 && first->start[0] == '_')) {
+                    part->binder = dup_token_text(first);
+                }
                 expect(p, TOK_RPAREN, "')'");
             }
             expect(p, TOK_EQ, "'='");
@@ -1756,20 +1861,22 @@ static Stmt *parse_if_binding(Parser *p, Token *kw, int allow_binding) {
     }
 
     int id = g_if_bind_counter++;
-    if (n == 1 && else_stmt != NULL) {
+    /* **A nested pattern never takes the fast path below.** That path hangs `else` off the one
+     * `if` it emits, which is correct while a part is a single test and wrong the moment there are
+     * two: an outer variant that matched with an inner that did not would run neither the block nor
+     * the `else`. The flag-based path further down is the one that means "any part failed", which
+     * is what a nested pattern needs. */
+    int any_nested = 0;
+    for (int i = 0; i < n; i++) {
+        if (parts[i].inner_variant != NULL) any_nested = 1;
+    }
+    if (n == 1 && else_stmt != NULL && !any_nested) {
         /* one pattern with an else: `{ val tmp = e; if is(tmp) { val x = unwrap(tmp); then } else { else } }`, plain nested
          * ifs, so the checks that every path returns see through it */
         IfPart *part = &parts[0];
         char hidden[48];
         snprintf(hidden, sizeof hidden, "$ifb%d_0", id);
-        Stmt *body = stmt_new(STMT_BLOCK, part->line, part->col);
-        if (part->binder != NULL) {
-            Stmt *decl = stmt_new(STMT_VAL, part->line, part->col);
-            decl->as.decl.name = part->binder;
-            decl->as.decl.init = parse_mk_variant_call("$unwrap_variant", hidden, part->variant, part->line, part->col);
-            stmt_list_push(&body->as.block.stmts, decl);
-        }
-        stmt_list_push(&body->as.block.stmts, then_block);
+        Stmt *body = if_pattern_body(part, hidden, then_block, id, 0);
         Stmt *tmp = stmt_new(STMT_VAL, part->line, part->col);
         tmp->as.decl.name = dup_text(hidden);
         tmp->as.decl.init = part->expr;
@@ -1811,14 +1918,7 @@ static Stmt *parse_if_binding(Parser *p, Token *kw, int allow_binding) {
         }
         char hidden[48];
         snprintf(hidden, sizeof hidden, "$ifb%d_%d", id, i);
-        Stmt *body = stmt_new(STMT_BLOCK, part->line, part->col);
-        if (part->binder != NULL) {
-            Stmt *decl = stmt_new(STMT_VAL, part->line, part->col);
-            decl->as.decl.name = part->binder;
-            decl->as.decl.init = parse_mk_variant_call("$unwrap_variant", hidden, part->variant, part->line, part->col);
-            stmt_list_push(&body->as.block.stmts, decl);
-        }
-        stmt_list_push(&body->as.block.stmts, inner);
+        Stmt *body = if_pattern_body(part, hidden, inner, id, i);
         Stmt *tmp = stmt_new(STMT_VAL, part->line, part->col);
         tmp->as.decl.name = dup_text(hidden);
         tmp->as.decl.init = part->expr;

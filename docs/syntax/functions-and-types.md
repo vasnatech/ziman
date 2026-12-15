@@ -419,6 +419,11 @@ fn main() {
 - **The variant is named bare, looked up from the right-hand side's type** (as a `switch` arm
   is) -- works for `Option`, `Result` (`Ok`/`Err`) and any declared enum. No-payload variants
   skip the parentheses (`if None = o`); `_` ignores a payload (`if Some(_) = o`).
+- **It nests one level, exactly as a `switch` arm does**: `if Ok(Some(n)) = look_up(key) { ... }`,
+  and `Ok(None)` to test the inner variant without binding. Deeper is refused with the same message
+  `switch` gives. The two forms took different depths until 2026-12-15, when this one answered a
+  bare "expected '{', found '='" for a pattern `switch` accepted. **Note what `else` means here**:
+  it runs when *any* level failed, so an `Ok` holding a `None` reaches the `else`, not the block.
 - **The condition is `&&`-joined parts**, each a boolean or a pattern (`||` can't join a
   pattern -- parenthesize a boolean if needed). Bound names live in the block and later parts,
   not in `else`. `else`/`else if` work as usual, running when any part failed.
@@ -586,4 +591,6 @@ fn area(s: Shape) -> float {
   arm satisfies the "returns on every path" rule.
 - The scrutinee is evaluated once; `switch` is checked then rewritten into the `is_X`/`unwrap_X`
   calls you could write by hand, so `if Shape.is_Circle(s)` remains fine for a single-variant
-  test. Not yet supported: nested patterns, guards, several variants per arm, or as a value.
+  test. **A payload pattern may nest one level** (`Ok(Some(n))`, `Ok(None)`) and no further --
+  deeper, bind it and `switch` again in the arm, which is what the error says. Not yet supported:
+  guards, several variants per arm, or as a value.

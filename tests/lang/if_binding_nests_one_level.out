@@ -1,0 +1,7 @@
+a -> 1
+b -> nothing
+c -> nothing
+explicitly empty
+some, payload ignored
+positive: 1
+unnested still binds: true

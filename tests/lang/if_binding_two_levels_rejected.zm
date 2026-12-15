@@ -1,0 +1,16 @@
+// **Two levels deep gets the same message a `switch` arm gets**, rather than a bare parse error.
+// (P1-12.) `switch` has said "a payload pattern is one level deep ... bind it and switch again in
+// the arm" since f6f8ec98; this form said "expected '{', found '='" and then cascaded, because the
+// pattern test simply declined the shape and let expression parsing fail on the `=`.
+//
+// The advice differs in its last clause by necessity -- there is no arm here to switch again in, so
+// it names a second `if` in the block -- and that is the only difference between the two.
+fn f() -> Result<Option<Option<int>>, string> {
+    return err("x")
+}
+
+fn main() {
+    if Ok(Some(Some(n))) = f() {
+        print(n)
+    }
+}

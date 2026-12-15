@@ -1,0 +1,54 @@
+// **`if Ok(Some(n)) = e` nests one level, as a `switch` arm has since f6f8ec98.** (P1-12 of the
+// 2026-12-14 language-design review, which found two forms of one feature with two different limits
+// and only one of them explaining itself: `switch` took the nested pattern and this answered
+// "expected '{', found '='" followed by a cascade.)
+//
+// **The `else` is the part that needed care.** The emitter has a fast path for a single pattern
+// with an `else`, which hangs the `else` off the one `if` it emits. That is right while a part is
+// one test and wrong the moment it is two: an outer variant that matched with an inner that did not
+// would run neither the block nor the `else`. `show("b")` below is exactly that case -- `Ok` holding
+// a `None` -- and it must reach the else. A nested pattern therefore takes the flag-based path,
+// which is the one that means "any part failed".
+fn look_up(key: string) -> Result<Option<int>, string> {
+    if key == "a" {
+        return ok(Option<int>.Some(1))
+    }
+    if key == "b" {
+        return ok(Option<int>.None)
+    }
+    return err("no such key")
+}
+
+fn show(key: string) {
+    if Ok(Some(n)) = look_up(key) {
+        print(concat(key, " -> ", str(n)))
+    } else {
+        print(concat(key, " -> nothing"))
+    }
+}
+
+fn main() {
+    show("a")  // outer Ok, inner Some -- the block
+    show("b")  // outer Ok, inner None -- the else, which the fast path would have skipped
+    show("c")  // outer Err -- the else
+
+    // An inner variant with no payload to bind.
+    if Ok(None) = look_up("b") {
+        print("explicitly empty")
+    }
+
+    // An inner payload deliberately ignored.
+    if Ok(Some(_)) = look_up("a") {
+        print("some, payload ignored")
+    }
+
+    // The binding is visible to the `&&` parts after it, as an unnested one always was.
+    if Ok(Some(n)) = look_up("a") && n > 0 {
+        print(concat("positive: ", str(n)))
+    }
+
+    // And the unnested form is untouched.
+    if Ok(inner) = look_up("b") {
+        print(concat("unnested still binds: ", str(Option.is_None(inner))))
+    }
+}
