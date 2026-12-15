@@ -1,0 +1,12 @@
+pub struct Patient {
+    name: string
+}
+
+pub enum Status {
+    Active
+    Closed(string)
+}
+
+pub fn describe(p: Patient) -> string {
+    return concat("model ", p.name)
+}

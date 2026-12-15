@@ -2,8 +2,20 @@
 // directories both want to be `patient`. That used to be accepted silently with the first `use` winning:
 // every `patient.x` went to model's, and the second line did nothing -- a wrong function quietly called.
 // It is an error now, which is the rule the per-name `use` form always had. Reported rather than resolved
-// by inventing a name from two path segments, because a name the author never wrote is what this module
-// system sets out to avoid, and `as` already says it explicitly.
+// by inventing a name, because a name the author never wrote is what this module system sets out to avoid,
+// and `as` already says it explicitly.
+//
+// **The suggested alias is the module's own path, dotted** (`entity.patient`), since P1-15 made a dotted
+// alias legal. It used to be `entity_patient`, glued from the parent directory and the last segment: a
+// name that means nothing outside the file that writes it, and one the reference backend took 250 times.
+// The fixture pins the suggestion and not just the refusal, because the suggestion is the whole value of
+// the message -- a reader who follows it gets a name that is identical wherever it is written.
+//
+// **Do not run `--fmt --write` over this file.** The formatter sorts runs of consecutive `use` lines, so
+// it puts `entity` above `model` -- and the collision is reported at the *second* of the pair, which
+// makes the suggested alias `model.patient` instead. The two lines are in this order on purpose and the
+// `.err` matches it; reformatting the file reddens the fixture with no visible change to the message.
+// That is exactly what happened on 2026-12-15 while this suggestion was being changed.
 use model/patient
 use entity/patient
 

@@ -1,0 +1,7 @@
+pub struct Patient {
+    id: int
+}
+
+pub fn describe(p: Patient) -> string {
+    return concat("entity #", str(p.id))
+}

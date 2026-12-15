@@ -16,6 +16,12 @@
 typedef struct {
     TokenList tokens;
     int pos;
+    /* This file's own `use` list, as far as it has been parsed. Expression parsing consults it for
+     * one thing only: whether a dotted name like `model.patient` is a module qualifier this file
+     * imported (the `use model/patient as model.patient` form). Every `use` sits above the first
+     * declaration, so the list is complete before any body is parsed. NULL in the paths that parse
+     * an expression with no module around it, where no qualifier can be declared anyway. */
+    UseList *uses;
 } Parser;
 
 static Token *cur(Parser *p) { return &p->tokens.items[p->pos]; }
@@ -27,6 +33,29 @@ static Token *advance_tok(Parser *p) {
 }
 
 static int check(Parser *p, TokenType type) { return cur(p)->type == type; }
+
+/* Does this file import a module whose qualifier is `candidate`, or begins with it and keeps
+ * going? The question a dotted qualifier makes necessary: `model.patient.Patient` has to be read
+ * as `model.patient`'s `Patient`, but `a.b.f(x)` -- a function-typed field two levels down, which
+ * L2 and P1-13 made work -- has exactly the same token shape and must keep its own reading.
+ *
+ * **The import list is what tells them apart, so nothing parses differently unless a dotted alias
+ * is actually written.** Every qualifier was a single segment before this form existed, no single
+ * segment contains a '.', so `candidate` of "a.b" matches nothing here in any program written so
+ * far and the absorbing loop below never takes a step. That is deliberate: the alternative --
+ * absorbing lowercase segments greedily and backtracking -- would have re-read `a.b.f(x)` as a
+ * call into a module named `a.b`, breaking the feature shipped the day before this one. */
+static int qualifier_reaches(Parser *p, const char *candidate) {
+    if (p->uses == NULL) return 0;
+    size_t n = strlen(candidate);
+    for (int i = 0; i < p->uses->count; i++) {
+        const char *q = p->uses->items[i].qualifier;
+        if (q == NULL) continue;
+        if (strcmp(q, candidate) == 0) return 1;
+        if (strncmp(q, candidate, n) == 0 && q[n] == '.') return 1;
+    }
+    return 0;
+}
 
 /* `ahead` tokens past the current one, without consuming anything -- the token list is always
  * TOK_EOF-terminated, so looking past the end just keeps reporting TOK_EOF rather than running off
@@ -412,11 +441,33 @@ static Type parse_type(Parser *p) {
          * so casing can't disambiguate here the way it does for a struct
          * literal; a following '.' is what marks this as qualified. */
         if (match(p, TOK_DOT)) {
+            /* The qualifier may be several segments (`model.patient.Patient`), so it is gathered
+             * the same way `parse_primary` gathers one: a further lowercase segment joins it only
+             * while this file imports a dotted qualifier that still begins with the result. A type
+             * position needs no backtracking -- unlike an expression, `a.b.C` here can only ever
+             * be a qualified type -- but it has to agree with the expression side about where the
+             * qualifier stops, and consulting the same import list is what makes that automatic. */
+            size_t qlen = (size_t)t->length;
+            char *qual = ziman_xmalloc(qlen + 1);
+            memcpy(qual, t->start, qlen);
+            qual[qlen] = '\0';
+            while (check(p, TOK_IDENT) && !starts_upper(cur(p)->start)) {
+                Token *seg = cur(p);
+                size_t cand_len = strlen(qual) + 1 + (size_t)seg->length + 1;
+                char *candidate = ziman_xmalloc(cand_len);
+                snprintf(candidate, cand_len, "%s.%.*s", qual, seg->length, seg->start);
+                if (!qualifier_reaches(p, candidate)) { free(candidate); break; }
+                advance_tok(p);                /* the segment */
+                expect(p, TOK_DOT, "'.' after a module qualifier segment");
+                free(qual);
+                qual = candidate;
+            }
             Token *type_tok = expect(p, TOK_IDENT, "a type name");
             require_upper_start(type_tok, "a type name");
-            size_t len = (size_t)t->length + 1 + (size_t)type_tok->length + 1;
+            size_t len = strlen(qual) + 1 + (size_t)type_tok->length + 1;
             char *qualified = ziman_xmalloc(len);
-            snprintf(qualified, len, "%.*s.%.*s", t->length, t->start, type_tok->length, type_tok->start);
+            snprintf(qualified, len, "%s.%.*s", qual, type_tok->length, type_tok->start);
+            free(qual);
             Type ty = type_struct(qualified);
             free(qualified);
             /* `qualifier.Name<...>` -- a generic struct/enum reference
@@ -841,6 +892,22 @@ static Expr *parse_primary(Parser *p) {
          * parse_postfix to treat as plain field access. `name` is
          * guaranteed lowercase here (an uppercase `name` followed by '.'
          * was already handled, and returned from, above). */
+        /* Grow `name` through the dotted qualifier this file imported, if it imported one, so the
+         * speculative block below sees `model.patient` + `Patient` exactly as it has always seen
+         * `patient` + `Patient`. Stops as soon as the next segment would leave every declared
+         * qualifier behind, which is why `model.patient.Patient` stops at the type and does not
+         * swallow it. */
+        while (check(p, TOK_DOT) && check_ahead(p, 1, TOK_IDENT)) {
+            Token *seg = &p->tokens.items[p->pos + 1];
+            size_t cand_len = strlen(name) + 1 + (size_t)seg->length + 1;
+            char *candidate = ziman_xmalloc(cand_len);
+            snprintf(candidate, cand_len, "%s.%.*s", name, seg->length, seg->start);
+            if (!qualifier_reaches(p, candidate)) { free(candidate); break; }
+            advance_tok(p); /* '.' */
+            advance_tok(p); /* the segment */
+            free(name);
+            name = candidate;
+        }
         if (check(p, TOK_DOT)) {
             int saved_pos = p->pos;
             advance_tok(p); /* '.' */
@@ -3009,9 +3076,40 @@ static UseDecl parse_use_decl(Parser *p) {
     }
 
     if (match(p, TOK_AS)) {
+        /* **The alias may be dotted** (`use model/patient as model.patient`), which is P1-15 of
+         * docs/reviews/language-design-review-2026-12-14.md. Two modules whose paths end in the
+         * same segment collide on that segment, and the only way out was a name invented for the
+         * file it appeared in -- the reference backend writes 890 of these, 458 forced by a real
+         * collision, with `patient_entity` and `vital_model` naming nothing that exists anywhere
+         * else. A dotted alias is spelled from the module's own path instead, so the name is
+         * derived rather than made up and `grep model.patient` finds every use of it.
+         *
+         * Deliberately an `as`, not the default. Binding the full path automatically would have
+         * made 3,194 reference sites longer in that one repo (+38,000 characters measured) to fix
+         * 458 lines, and would have been a breaking change to every `use` in every repo. The
+         * author still writes the name they get, which is the rule this module system is built on
+         * ("never a bare name that silently resolves to an import"). */
         Token *alias = expect(p, TOK_IDENT, "a module alias");
         require_lower_start(alias, "a module alias");
-        u.qualifier = dup_token_text(alias);
+        size_t qcap = 64, qlen = (size_t)alias->length;
+        char *qual = ziman_xmalloc(qcap > qlen + 1 ? qcap : qlen + 1);
+        memcpy(qual, alias->start, qlen);
+        qual[qlen] = '\0';
+        Token *last_alias_seg = alias;
+        while (match(p, TOK_DOT)) {
+            Token *seg = expect(p, TOK_IDENT, "a module alias segment");
+            require_lower_start(seg, "a module alias segment");
+            size_t slen = (size_t)seg->length, needed = qlen + 1 + slen + 1;
+            if (needed > qcap) { qcap = needed; }
+            qual = ziman_xrealloc(qual, qcap);
+            qual[qlen] = '.';
+            memcpy(qual + qlen + 1, seg->start, slen);
+            qlen += 1 + slen;
+            qual[qlen] = '\0';
+            last_alias_seg = seg;
+        }
+        (void)last_alias_seg;
+        u.qualifier = qual;
         u.has_alias = 1;
         u.alias_line = alias->line;
         u.alias_col = alias->col;
@@ -3402,8 +3500,8 @@ static void parse_module_attributes(Parser *p, Module *module) {
 }
 
 Module *parse(TokenList tokens) {
-    Parser p = {tokens, 0};
     Module *module = ziman_xcalloc(1, sizeof(Module));
+    Parser p = {tokens, 0, &module->uses};
 
     skip_newlines(&p);
     parse_module_attributes(&p, module);

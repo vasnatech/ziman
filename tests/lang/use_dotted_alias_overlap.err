@@ -1,0 +1,1 @@
+is imported as 'model.patient', which starts with 'model' -- the name 'model' imported from 'model/model' -- so a reference like 'model.patient.x' would name both; alias one of them differently

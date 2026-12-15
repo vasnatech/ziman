@@ -1,0 +1,34 @@
+// Two modules whose paths end in the same segment, both reached without inventing a name for
+// either. `model/patient` and `entity/patient` collide on `patient`; before a `use` could bind a
+// dotted alias the only way out was a name like `patient_entity`, which names nothing that exists
+// anywhere else and differs from file to file (the reference backend had both `patient_entity`
+// and `entity_patient` for one module). The alias here is the module's own path, so it is the
+// same everywhere it is written and `grep model.patient` finds all of it. P1-15.
+use entity/patient as entity.patient
+use model/patient as model.patient
+
+// A dotted qualifier reaches a type, which is the position that needs the parser and the type
+// parser to agree about where the qualifier stops and the type name starts.
+fn both(m: model.patient.Patient, e: entity.patient.Patient) -> string {
+    return concat(model.patient.describe(m), concat(" / ", entity.patient.describe(e)))
+}
+
+fn label(s: model.patient.Status) -> string {
+    return switch s {
+        Active { "active" }
+        Closed(why) { concat("closed: ", why) }
+    }
+}
+
+fn main() {
+    val m = model.patient.Patient { name: "ada" }
+    val e = entity.patient.Patient { id: 7 }
+    print(both(m, e))
+    // An enum variant through a dotted qualifier.
+    print(label(model.patient.Status.Active))
+    print(label(model.patient.Status.Closed("merged")))
+    // The qualified function as a *value*, which resolves through a different path in the loader
+    // (a field-access chain rather than a flat dotted callee).
+    val f = entity.patient.describe
+    print(f(e))
+}

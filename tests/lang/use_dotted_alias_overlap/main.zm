@@ -1,0 +1,11 @@
+// One qualifier being a segment prefix of another's is refused, because `model.patient.x` could
+// be `model/patient`'s `x` or `model/model`'s `patient.x` and the source cannot say which. This
+// is the same rule as the plain collision one file over -- two imports must not fight over a
+// name -- extended to the nesting a dotted alias makes possible. It is what lets the resolver
+// take the longest matching qualifier without that choice ever deciding a program's meaning.
+use model
+use model/patient as model.patient
+
+fn main() {
+    print(model.tag())
+}

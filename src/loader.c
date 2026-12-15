@@ -883,6 +883,67 @@ static void split_qualified(const char *dotted, char **qualifier_out, char **res
     *rest_out = ziman_xstrdup(dot + 1);
 }
 
+/* The dotted name a chain of field accesses spells, or NULL if the chain is not all plain
+ * identifiers. `model.patient` arrives here as field_access(ident "model", "patient") rather than
+ * as one string -- a *call* keeps its callee dotted and flat, but a field access is a tree -- so a
+ * dotted qualifier can only be recognised by putting the tree back together. One segment (a bare
+ * `EXPR_IDENT`) is a chain too, which is what keeps the single-segment qualifiers that were the
+ * only kind before this working through the same path. Caller frees. */
+static char *dotted_ident_chain(const Expr *e) {
+    if (e->kind == EXPR_IDENT) return ziman_xstrdup(e->as.ident_name);
+    if (e->kind != EXPR_FIELD_ACCESS) return NULL;
+    char *base = dotted_ident_chain(e->as.field_access.base);
+    if (base == NULL) return NULL;
+    size_t bl = strlen(base), fl = strlen(e->as.field_access.field_name);
+    char *out = ziman_xmalloc(bl + 1 + fl + 1);
+    memcpy(out, base, bl);
+    out[bl] = '.';
+    memcpy(out + bl + 1, e->as.field_access.field_name, fl + 1);
+    free(base);
+    return out;
+}
+
+/* Is `prefix` a whole-segment prefix of `s`? "model" is one of "model.patient.X" and not one of
+ * "models.X" -- the '.' is what stops a qualifier matching a longer name that merely starts the
+ * same way, and leaving it out is how `model` would have swallowed `modelling.X`. */
+static int segment_prefix(const char *prefix, const char *s) {
+    size_t n = strlen(prefix);
+    return strncmp(s, prefix, n) == 0 && s[n] == '.';
+}
+
+/* The import a dotted reference names, and what follows its qualifier.
+ *
+ * **The split is not on the first '.'**, because a qualifier may itself be dotted since the
+ * `use model/patient as model.patient` form landed: `model.patient.Patient` is the `Patient` of
+ * the import bound as `model.patient` where that import exists, and module `model`'s
+ * `patient.Patient` where instead *that* one does. The longest qualifier wins.
+ *
+ * That tie-break is a formality rather than a rule anyone has to hold in their head, because
+ * `refuse_overlapping_qualifiers` below rejects the only arrangement in which two imports could
+ * both match -- one qualifier being a segment prefix of another's. At most one import matches
+ * here; taking the longest simply keeps the function total if that check is ever relaxed.
+ *
+ * Returns NULL when nothing matches, having still filled the two out-parameters with the
+ * first-dot split, which is the qualifier every diagnostic on this path names. */
+static UseDecl *find_use_split(Module *mod, const char *dotted, char **qualifier_out, char **rest_out) {
+    UseDecl *best = NULL;
+    size_t best_len = 0;
+    for (int i = 0; i < mod->uses.count; i++) {
+        UseDecl *u = &mod->uses.items[i];
+        if (u->qualifier == NULL) continue;
+        if (!segment_prefix(u->qualifier, dotted)) continue;
+        size_t n = strlen(u->qualifier);
+        if (best == NULL || n > best_len) { best = u; best_len = n; }
+    }
+    if (best != NULL) {
+        *qualifier_out = ziman_xstrdup(best->qualifier);
+        *rest_out = ziman_xstrdup(dotted + best_len + 1);
+        return best;
+    }
+    split_qualified(dotted, qualifier_out, rest_out);
+    return NULL;
+}
+
 /* `p.to_string()` parses as a call into a module named `p`. The most common
  * reason there is no such module is that `p` is a value and the author
  * reached for a method, which Ziman doesn't have -- so say that first, with
@@ -1053,8 +1114,7 @@ static const char *visibility_violation_reason(Visibility v) {
 
 static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line, int col) {
     char *qualifier, *rest;
-    split_qualified(dotted, &qualifier, &rest);
-    UseDecl *u = find_use(ctx->mod, qualifier);
+    UseDecl *u = find_use_split(ctx->mod, dotted, &qualifier, &rest);
     if (u == NULL) {
         ziman_report_unknown_module_call(qualifier, rest, line, col);
     }
@@ -1158,8 +1218,7 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
 
 static char *resolve_type_ref(CrossRefCtx *ctx, const char *dotted, int line, int col) {
     char *qualifier, *rest;
-    split_qualified(dotted, &qualifier, &rest);
-    UseDecl *u = find_use(ctx->mod, qualifier);
+    UseDecl *u = find_use_split(ctx->mod, dotted, &qualifier, &rest);
     if (u == NULL) {
         ziman_error("module", line, col, "no module imported under the name '%s' (add 'use %s')", qualifier, qualifier);
     }
@@ -1191,8 +1250,7 @@ static char *resolve_type_ref(CrossRefCtx *ctx, const char *dotted, int line, in
  * flat, fully-qualified Module every module gets merged into. */
 static char *resolve_enum_ref(CrossRefCtx *ctx, const char *dotted, int line, int col) {
     char *qualifier, *rest;
-    split_qualified(dotted, &qualifier, &rest);
-    UseDecl *u = find_use(ctx->mod, qualifier);
+    UseDecl *u = find_use_split(ctx->mod, dotted, &qualifier, &rest);
     if (u == NULL) {
         ziman_error("module", line, col, "no module imported under the name '%s' (add 'use %s')", qualifier, qualifier);
     }
@@ -1224,8 +1282,7 @@ static char *resolve_enum_ref(CrossRefCtx *ctx, const char *dotted, int line, in
  * if that's what it turned out to be) instead of returning a name. */
 static void resolve_type_or_enum_ref(Type *t, CrossRefCtx *ctx, int line, int col) {
     char *qualifier, *rest;
-    split_qualified(t->struct_name, &qualifier, &rest);
-    UseDecl *u = find_use(ctx->mod, qualifier);
+    UseDecl *u = find_use_split(ctx->mod, t->struct_name, &qualifier, &rest);
     if (u == NULL) {
         ziman_error("module", line, col, "no module imported under the name '%s' (add 'use %s')", qualifier, qualifier);
     }
@@ -1361,8 +1418,8 @@ static void resolve_expr_refs(Expr *e, CrossRefCtx *ctx) {
                  * field or calls ziman_report_unknown_module_call itself, so the diagnostic is as good
                  * as it was before this became possible. */
                 char *q, *rest;
-                split_qualified(e->as.call.callee, &q, &rest);
-                if (strcmp(q, "prelude") == 0 && find_use(ctx->mod, q) == NULL) {
+                UseDecl *qu = find_use_split(ctx->mod, e->as.call.callee, &q, &rest);
+                if (strcmp(q, "prelude") == 0 && qu == NULL) {
                     /* `prelude.format(...)` -- the one qualifier that names no module. It reaches
                      * the implicit namespace past a declaration of the author's own that has taken
                      * the bare name, which is otherwise unreachable: `self_qualify_module` has
@@ -1377,7 +1434,7 @@ static void resolve_expr_refs(Expr *e, CrossRefCtx *ctx) {
                     e->as.call.callee = rest;
                     e->as.call.prelude_qualified = 1;
                     rest = NULL; /* now owned by the node */
-                } else if (find_use(ctx->mod, q) == NULL) {
+                } else if (qu == NULL) {
                     e->as.call.unresolved_qualifier = 1;
                 } else {
                     e->as.call.callee = resolve_function_ref(ctx, e->as.call.callee, e->line, e->col);
@@ -1412,8 +1469,13 @@ static void resolve_expr_refs(Expr *e, CrossRefCtx *ctx) {
              * imported module used as a value. Only a candidate -- a local
              * variable named like the qualifier wins in the type checker, and
              * a name that isn't a function is left as ordinary field access. */
-            if (e->as.field_access.base->kind == EXPR_IDENT) {
-                UseDecl *u = find_use(ctx->mod, e->as.field_access.base->as.ident_name);
+            {
+                /* The whole base must be the qualifier, so this is an exact lookup and not the
+                 * longest-prefix one `find_use_split` does: in `model.patient.helper` the base is
+                 * `model.patient` and the field is the name being reached. */
+                char *base_dotted = dotted_ident_chain(e->as.field_access.base);
+                UseDecl *u = base_dotted != NULL ? find_use(ctx->mod, base_dotted) : NULL;
+                free(base_dotted);
                 if (u != NULL) {
                     Module *target = find_loaded(ctx->ldr, u->path);
                     char *qualified = qualify_name(u->path, e->as.field_access.field_name);
@@ -1623,7 +1685,8 @@ static NamedImport *resolve_named_imports(Loader *ldr, Module *mod, const char *
      * `use model/patient` then `use entity/patient` left every `patient.x` going to model's, with the second
      * line doing nothing at all. A module is referenced by its path's last segment (or its `as` alias), so
      * two files of the same name in different directories collide -- which is common enough that the
-     * reference backend writes 351 aliases, and those aliases are load-bearing rather than noise.
+     * reference backend writes 890 whole-module aliases (351 when this was written; re-measured
+     * 2026-12-15), and 458 of them are forced by a real collision rather than chosen.
      *
      * Reported rather than resolved by inventing a name from two path segments, which was the other option
      * on the table: a name the author never wrote is exactly what this module system sets out to avoid
@@ -1633,7 +1696,8 @@ static NamedImport *resolve_named_imports(Loader *ldr, Module *mod, const char *
     /* --lint: an `as` that binds the name the import would bind anyway. `use controller/admin as admin`
      * and `use json.Json as Json` are lines that do nothing -- a whole-module import's qualifier
      * is already the path's last segment, and a per-name import already binds the imported name. There
-     * were 16 of the first kind in the reference backend. This lives here rather than with the other
+     * were 16 of the first kind in the reference backend when this rule was written; `--lint` over its
+     * two entry points reported 53 on 2026-12-15, so the noise this retires grows on its own. This lives here rather than with the other
      * lint rules in typecheck.c because a module's `use` list is the loader's: it is already gone from
      * the merged Module the type checker is handed, which cost a first attempt at this rule. Reported at
      * the alias, since that is the word to delete. */
@@ -1692,25 +1756,55 @@ static NamedImport *resolve_named_imports(Loader *ldr, Module *mod, const char *
             if (strcmp(a->path, b->path) == 0) {
                 ziman_error("module", a->line, a->col, "module '%s' is imported twice", a->path);
             }
-            /* Suggest the name the author would most likely pick: the parent directory joined to the
-             * last segment, so `entity/patient` suggests `entity_patient`. Falls back to a suffix when
-             * the path has no parent segment to borrow. */
-            const char *last_slash = strrchr(a->path, '/');
-            char suggestion[128];
-            if (last_slash != NULL) {
-                const char *parent_start = a->path;
-                for (const char *q = a->path; q < last_slash; q++) {
-                    if (*q == '/') parent_start = q + 1;
-                }
-                snprintf(suggestion, sizeof suggestion, "%.*s_%s",
-                         (int)(last_slash - parent_start), parent_start, a->qualifier);
-            } else {
-                snprintf(suggestion, sizeof suggestion, "%s_alt", a->qualifier);
+            /* **Suggest the module's own path, dotted** -- `entity/patient` suggests
+             * `entity.patient`, so the alias is read off the thing being imported rather than
+             * invented for this file. Until the dotted form existed the advice here was
+             * `entity_patient`, glued from the parent directory and the last segment, and the
+             * reference backend took it 250 times; those names mean nothing outside the file that
+             * writes them, and `patient_entity` and `entity_patient` are both in that repo for the
+             * same module. The dotted suggestion is greppable across the program and identical
+             * wherever it is written.
+             *
+             * Both halves of the collision get the same treatment, so the fix is symmetric: the
+             * author aliases whichever one reads better, or both. */
+            char suggestion[256];
+            size_t sn = 0;
+            for (const char *q = a->path; *q != '\0' && sn + 1 < sizeof suggestion; q++) {
+                suggestion[sn++] = (*q == '/') ? '.' : *q;
             }
+            suggestion[sn] = '\0';
             ziman_error("module", a->line, a->col,
                         "'%s' and '%s' would both be referenced as '%s' -- give one an alias, "
                         "e.g. 'use %s as %s'",
                         b->path, a->path, a->qualifier, a->path, suggestion);
+        }
+    }
+
+    /* **One qualifier being a segment prefix of another's is refused**, which is what lets
+     * `find_use_split` take the longest match without that choice ever being load-bearing.
+     *
+     * `use model` beside `use model/patient as model.patient` is the shape: `model.patient.X`
+     * could be the second import's `X` or the first's `patient.X`, and both readings are
+     * reasonable from the source alone. The existing rule one line up refuses two imports that
+     * bind the *same* name; this is the same rule for two that bind *nested* names, and it exists
+     * for the same reason -- the alternative is a reference that silently means one of two things
+     * depending on an import order nobody is looking at.
+     *
+     * Reported at the longer qualifier, since that is the line that introduced the nesting, and
+     * naming both so the author does not have to find the other one. */
+    for (int i = 0; i < mod->uses.count; i++) {
+        UseDecl *a = &mod->uses.items[i];
+        if (a->imported_name != NULL || a->qualifier == NULL) continue;
+        for (int j = 0; j < mod->uses.count; j++) {
+            if (i == j) continue;
+            UseDecl *b = &mod->uses.items[j];
+            if (b->imported_name != NULL || b->qualifier == NULL) continue;
+            if (!segment_prefix(b->qualifier, a->qualifier)) continue;
+            ziman_error("module", a->line, a->col,
+                        "'%s' is imported as '%s', which starts with '%s' -- the name '%s' imported "
+                        "from '%s' -- so a reference like '%s.x' would name both; alias one of them "
+                        "differently",
+                        a->path, a->qualifier, b->qualifier, b->qualifier, b->path, a->qualifier);
         }
     }
 

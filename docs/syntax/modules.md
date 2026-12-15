@@ -42,9 +42,31 @@ fn main() {
   path never shares a token with `.field` access. The referenced name is the path's last
   segment, or the `as` alias — either way casing-enforced lowercase. Two `use` lines that would be
   referenced by the same name are a compile error naming both paths and suggesting an alias (`use
-  entity/patient as entity_patient`), as is importing one module twice; before that check existed the
+  entity/patient as entity.patient`), as is importing one module twice; before that check existed the
   first `use` silently won and the second did nothing. Nothing is auto-renamed: a name you did not
   write is what the rule below about bare names exists to prevent.
+- **An alias may be dotted**, which is how two modules whose paths end in the same segment are both
+  reached without inventing a name for either:
+
+  ```ziman ignore: the two modules are the reader's own; the point is the shape of the two `use` lines
+  use model/patient as model.patient
+  use entity/patient as entity.patient
+
+  val p = model.patient.Patient { name: "ada" }
+  val e = entity.patient.from(p)
+  ```
+
+  The alias is spelled from the module's own path, so it is the same in every file that writes it
+  and `grep model.patient` finds all of them — where `patient_entity`, the shape this replaces,
+  names nothing that exists anywhere else, and the reference backend contains both `patient_entity`
+  and `entity_patient` for one module. It stays an `as` rather than becoming what a `use` binds by
+  default: the full path was measured at 3,194 longer reference sites in that one repository against
+  458 alias lines it would retire, and the author writing the name they get is the rule the whole
+  module system rests on.
+
+  **One qualifier may not be a segment prefix of another's.** `use model` beside `use model/patient
+  as model.patient` is a compile error naming both, because `model.patient.x` could be read as
+  either import's. <!-- proof: tests/lang/use_dotted_alias_overlap -->
 - **`use path/to/mod.Name [as alias]`** imports one function/struct/enum, bound to a bare
   local name (`use uuid.Uuid` then just `Uuid`) — one name per import, no `{A, B, C}` list.
   That last part is a decision, not an omission, and the reasons are worth having here because the
