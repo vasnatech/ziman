@@ -172,4 +172,25 @@ pub fn provisioning_uri(issuer: string, account: string, secret: string) -> stri
 ```
 
 The `otpauth://` address an authenticator app takes as a QR code to add the account: `issuer` (the name of your service) and
-`account` (the user's email) label it, `secret` is the base32 secret.
+`account` (the user's email) label it, `secret` is the base32 secret. Six digits, like the
+matching `totp`.
+
+```
+pub fn provisioning_uri(issuer: string, account: string, secret: string, digits: int) -> string
+```
+
+**The same with `digits` chosen**, 6 to 9, matching the `totp` whose codes this account's app
+will produce.
+
+It wrote `digits=6` unconditionally until 2026-12-14 while `hotp`, `totp` and
+`totp_matching_step` had all taken a `digits` argument since 2026-10-24. An eight-digit
+deployment therefore provisioned every authenticator app with the wrong digit count, the app
+produced six-digit codes, and the server -- correctly checking eight -- rejected every one of
+them. Nothing failed near the mistake: the URI was well-formed, the QR code scanned, and the
+first symptom was a user who could never log in. Found as P1-6 of
+docs/reviews/language-design-review-2026-12-14.md.
+
+**`algorithm` and `period` stay fixed, and that is not the same oversight.** `hotp` is built on
+`crypto.hmac_sha1` and `totp` divides by a literal 30, so SHA1 and 30 are what this library
+actually implements; announcing anything else would be the inverse bug. `digits` was the only
+one of the three the code had made configurable.

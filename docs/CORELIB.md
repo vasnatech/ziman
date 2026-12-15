@@ -5693,6 +5693,8 @@ pub fn totp_valid(key: [byte], code: string, unix_seconds: int, window: int, dig
 
 pub fn provisioning_uri(issuer: string, account: string, secret: string) -> string
 
+pub fn provisioning_uri(issuer: string, account: string, secret: string, digits: int) -> string
+
 ```
 
 ## `paging`
@@ -6440,6 +6442,8 @@ pub enum HttpError {
     Closed
     Io(string)
 }
+
+pub fn http_error_message(e: HttpError) -> string
 
 pub struct Session {
     sock: Socket

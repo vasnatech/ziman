@@ -133,6 +133,24 @@ Why reading a request failed: malformed (`BadRequest`), too large (`BodyTooLarge
 went away (`Closed`) or a socket error (`Io`). `serve` answers each with the matching status
 where the peer is still there.
 
+### `http_error_message`
+
+```
+pub fn http_error_message(e: HttpError) -> string
+```
+
+The error as one line of text, for logging or showing to a user: `bad request: ...`.
+
+**The seventh of seven, added 2026-12-14.** `ClientError`, `DbError`, `FsError`, `IoError`,
+`JwtError` and `NetError` all had one; this did not, and it is the server's primary public error.
+`error_message(e)` dispatches by looking up `<type>_message`, so a handler that wanted one line
+out of an `HttpError` could not have it -- while the same call worked for every error the same
+handler might also catch. Found as P1-5 of
+docs/reviews/language-design-review-2026-12-14.md.
+
+The three payload-less variants carry the whole message in the variant name, which is why they
+read as complete sentences rather than a prefix with nothing after it.
+
 ### `Session`
 
 ```

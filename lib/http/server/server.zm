@@ -143,6 +143,29 @@ pub enum HttpError {
     Io(string)
 }
 
+// The error as one line of text, for logging or showing to a user: `bad request: ...`.
+//
+// **The seventh of seven, added 2026-12-14.** `ClientError`, `DbError`, `FsError`, `IoError`,
+// `JwtError` and `NetError` all had one; this did not, and it is the server's primary public error.
+// `error_message(e)` dispatches by looking up `<type>_message`, so a handler that wanted one line
+// out of an `HttpError` could not have it -- while the same call worked for every error the same
+// handler might also catch. Found as P1-5 of
+// docs/reviews/language-design-review-2026-12-14.md.
+//
+// The three payload-less variants carry the whole message in the variant name, which is why they
+// read as complete sentences rather than a prefix with nothing after it.
+pub fn http_error_message(e: HttpError) -> string {
+    return switch e {
+        BadRequest(msg) { concat("bad request: ", msg) }
+        BodyTooLarge { "request body is larger than the limit" }
+        HeadersTooLarge { "request headers are larger than the limit" }
+        NotImplemented(msg) { concat("not implemented: ", msg) }
+        Timeout { "the client did not finish its request in time" }
+        Closed { "the client closed the connection" }
+        Io(msg) { concat("i/o error: ", msg) }
+    }
+}
+
 // One client connection's read state: the socket, plus any bytes already
 // read past the end of the last request (the start of the next, when a
 // client pipelines). Values are immutable, so `read_request` returns the

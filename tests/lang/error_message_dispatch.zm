@@ -1,6 +1,6 @@
 // error_message(e) dispatches to whichever <snake_type>_message function the enum's own module
 // declares (net_error_message, db_error_message, jwt_error_message, client_error_message,
-// io_error_message), the same naming-convention dispatch Ord's compare already uses for
+// io_error_message, http_error_message, fs_error_message), the same naming-convention dispatch Ord's compare already uses for
 // <snake_type>_compare.
 //
 // **`io.IoError` joined the set in 2026-11-02 without a line of C**, which is the point of a
@@ -9,7 +9,9 @@
 // errors a program is most likely to hand this function.
 use client
 use datasource
+use fs
 use io
+use server
 use jwt
 use net
 use sqlite
@@ -40,6 +42,20 @@ fn main() {
     // A stream's own error, which a file's lines and a streamed response body both carry now.
     val over = io.drain(io.limited(io.of_bytes(to_bytes("too much")), 2), -1)
     if Err(e) = over {
+        print(error_message(e))
+    }
+
+    // **`HttpError` was the seventh of seven and the only one this could not dispatch on**, which
+    // is the one a request handler is most likely to be holding: it is the server's primary public
+    // error. `http_error_message` was added 2026-12-14 (P1-5 of the language-design review); these
+    // two are constructed rather than provoked because reaching `BodyTooLarge` from here would mean
+    // standing a server up for one line of text.
+    print(error_message(server.HttpError.BodyTooLarge))
+    print(error_message(server.HttpError.BadRequest("no method")))
+
+    // And `FsError`, whose own message function predates all of this.
+    val missing = fs.read_text("/nonexistent_dir/does_not_exist")
+    if Err(e) = missing {
         print(error_message(e))
     }
 }
