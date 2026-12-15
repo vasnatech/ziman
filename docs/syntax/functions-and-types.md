@@ -137,6 +137,24 @@ fn main() {
   taking a `Point` can never mutate the caller's copy. `with` produces a *new* struct with named
   fields replaced, everything else copied from the base (`val p2 = with p { x: 99 }`) -- unlike
   construction, unmentioned fields are kept, not required.
+- **A struct that holds a builder handle is a handle, not a value, and the sentence above does not
+  reach it.** `MutableArray<T>`, `MutableString`, `MutableMap<K, V>`, `MutableSet<T>` and
+  `Mutable<T>` are *handles to* mutable storage; copying a struct copies the handle, not the
+  storage behind it. So for
+
+  ```
+  struct Box { tag: int, items: MutableArray<int> }
+  ```
+
+  `with b { tag: 2 }`, `val c = b` and passing `b` to a function all give something whose `items`
+  is **the same array** -- `push(c.items, 7)` is visible through `b.items` -- while `tag` behaves
+  exactly as this section describes. The copy is shallow by one level, and that level is the
+  handle.
+  This is deliberate and `lib/graphics` is built on it (`raster.Target`, `image.Canvas`): a canvas
+  you draw on would be useless if `with` copied the pixels. But it is an **exception to value
+  semantics, not an instance of them**, and it was undocumented until 2026-12-14. If you want an
+  independent copy, copy the contents (`snapshot` the handle and build a new one); there is no
+  deep-copy form that will do it for you.
   **Functions operate on structs, not methods** (`distance_squared(a, b)`, not
   `a.distance_squared(b)`) -- no `impl` blocks, no inheritance (see docs/design/journal/'s
   classes-vs-traits discussion). A field that *holds* a function value is the one exception to the
@@ -262,9 +280,18 @@ fn main() {
   out, however the call is written (`mixed()` on `fn mixed(a: int, b: Option<int> = 2)` is
   "missing required argument 'a'"). Two call shapes may omit one: a **named** call, leaving out any
   subset, and a call with **no arguments at all**, which leaves out every parameter at once
-  (`mutable_array_new<int>()`) and so needs every parameter to be omittable. A positional call that
-  passes *at least one* argument must supply every fixed parameter — `mutable_array_new<int>(100)`
-  is refused, and `mutable_array_new<int>(capacity: 100)` is how to set one and leave the rest.
+  (`mutable_array_new<int>()`) and so needs every parameter to be omittable. **A positional call
+  that passes *at least one* argument must supply every parameter except a variadic tail** —
+  including every `Option<T>` one, and including one with a declared default. `f(1)` on
+  `fn f(a: int, b: Option<int>)` is refused ("expects 2 argument(s), found 1"), and so is
+  `fn f(a: int, b: Option<int> = 7)`; `mutable_array_new<int>(100)` is refused for the same
+  reason, and `mutable_array_new<int>(capacity: 100)` is how to set one and leave the rest.
+  So **any API of one required parameter plus options can only be called with named arguments**
+  once you want to pass the required one: `log.logger(Level.Info)` does not compile (it has eight
+  parameters, seven of them optional) and `log.logger(level: Level.Info)` is the call.
+  This bullet said "every *fixed* parameter" until 2026-12-14, which reads as though the optional
+  ones may be dropped positionally. They may not; there is no fixed/optional distinction in a
+  positional call at all.
   Nothing can bind to the wrong parameter when no argument is passed at all, which is why that
   shape is not the exception it looks like.
 - **A variadic tail is not an omission**, so it is always allowed to be empty: `reqvar(1)` is a

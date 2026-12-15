@@ -30,7 +30,9 @@ Part of the [v0 syntax reference](README.md).
   shared reference. See "Arrays".
 - A `struct` name — a named, nominal aggregate. Same name required for two structs to be the
   same type, even with identical fields (`Point{x,y}` and `Vector{x,y}` don't unify). Value
-  semantics. See "Structs".
+  semantics — **except for a field holding a builder handle** (`MutableArray<T>`, `MutableString`,
+  `MutableMap`, `MutableSet`, `Mutable<T>`), which is copied as a handle, so two "copies" of the
+  struct share that storage. See "Structs" for what that means in practice.
 - `Result<T, E>` — a success carrying `T` or a failure carrying `E`; a hardcoded parametric
   type like `[T]` (not general user-definable generics), so `T`/`E` can be any Ziman type but
   you can't declare your own `Result`-shaped type. `<>` not `[]`, since `[]` stays scoped to

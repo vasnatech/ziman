@@ -1,0 +1,36 @@
+// **A positional call that passes at least one argument must supply every parameter except a
+// variadic tail** -- including every `Option<T>` one, and including one with a declared default.
+// (P0-4 of the 2026-12-14 language-design review.)
+//
+// docs/syntax/functions-and-types.md said "must supply every *fixed* parameter" until 2026-12-14,
+// which reads as though the optional ones may be dropped positionally. They may not, and there is
+// no fixed/optional distinction in a positional call at all. The consequence is not a wrong belief
+// but a wrong program: every library API of one required parameter plus options -- `log.logger`
+// has eight parameters, seven optional -- can only be called with named arguments.
+fn one_opt(a: int, b: Option<int>) -> int {
+    return a
+}
+
+fn with_default(a: int, b: Option<int> = 7) -> int {
+    return a
+}
+
+fn reqvar(a: int, rest: variadic int) -> int {
+    return a
+}
+
+fn opt_then_var(a: int, b: Option<int>, rest: variadic int) -> int {
+    return a
+}
+
+fn main() {
+    // What IS allowed, so the error below is about omission and not about these.
+    print(one_opt(1, Option<int>.Some(2))) // every parameter, positionally
+    print(one_opt(a: 1))                   // named, omitting the Option
+    print(with_default(a: 1))              // named, falling back to the default
+    print(reqvar(1))                       // a variadic TAIL is not an omission
+    print(opt_then_var(a: 1))              // named, omitting an Option before the tail
+
+    // And what is not: an Option omitted from a positional call that passed something.
+    print(one_opt(1))
+}
