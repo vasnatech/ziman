@@ -273,7 +273,25 @@ pub fn write(l: Logger, level: Level, message: string) {
     if l.timestamps {
         line = prelude.format("{} ", now_iso())
     }
-    line = prelude.format("{}{} {}{}\n", line, padded_name(level), l.prefix, single_line(message))
+    // **The request id belongs on the text line too, and did not reach it until 2026-12-14.**
+    // `json_line` wrote it and this did not, so `with_request_id` was silently a no-op for every
+    // logger left in the default text mode -- the call succeeded, the field was carried on the
+    // Logger, and nothing ever printed it. Found as P1-7 of
+    // docs/reviews/language-design-review-2026-12-14.md.
+    //
+    // **Only when it is set**, which is what keeps this from rewriting every existing log line:
+    // an empty id contributes nothing and the format is byte-for-byte what it was. That mirrors
+    // `json_line`, which leaves the field out of the object rather than writing null.
+    //
+    // Bracketed and placed before `prefix` so the two stay distinguishable: a prefix names the
+    // component and is chosen by whoever built the logger, while the id names one request and
+    // changes per call site. `single_line` is applied to it for the same reason it is applied to
+    // the message -- an id that arrived from a header must not be able to forge a log line.
+    if byte_len(l.request_id) > 0 {
+        line = prelude.format("{}{} [{}] {}{}\n", line, padded_name(level), single_line(l.request_id), l.prefix, single_line(message))
+    } else {
+        line = prelude.format("{}{} {}{}\n", line, padded_name(level), l.prefix, single_line(message))
+    }
     write_line(l, line)
 }
 

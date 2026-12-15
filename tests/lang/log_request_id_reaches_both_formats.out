@@ -1,0 +1,7 @@
+INFO  app: no id
+INFO  [req-42] app: with id
+INFO  app: id cleared
+INFO  [a\nINFO  FORGED] app: escaped
+
+{"level":"info","request_id":"req-7","message":"json keeps it"}
+

@@ -1,0 +1,46 @@
+// **`with_request_id` has to reach the text line, not only the JSON one.** (P1-7 of the 2026-12-14
+// language-design review.)
+//
+// `json_line` wrote the field and the text path never read it, so for every logger left in the
+// default text mode the call succeeded, the id was carried on the `Logger`, and nothing ever
+// printed it. A no-op that returns a correctly-modified value is the hardest kind to notice: there
+// is no error, and the only symptom is a log you cannot correlate.
+//
+// The id appears **only when it is set**, which is what keeps every existing log line byte-for-byte
+// what it was -- the same rule `json_line` already followed by leaving the field out of the object
+// rather than writing null. The fixtures beside this one are the proof: all five were unchanged by
+// the fix.
+use fs
+use log
+
+fn main() {
+    // Through a file, as the other log fixtures do: the logger's default sink is stderr and the
+    // runner compares stdout.
+    val path = "/tmp/ziman_fixture_log_request_id.log"
+    val _ = fs.remove(path)
+    val base = log.logger(level: log.Level.Info, file: path, timestamps: false, prefix: "app: ")
+
+    // No id: exactly the format every other log fixture pins.
+    log.info(base, "no id")
+
+    // With one, in text mode -- this is the line that did not exist before.
+    val req = log.with_request_id(base, "req-42")
+    log.info(req, "with id")
+
+    // Cleared again, as the doc comment promises an empty id does.
+    log.info(log.with_request_id(req, ""), "id cleared")
+
+    // And a hostile id cannot forge a line, the same way a message cannot.
+    log.info(log.with_request_id(base, "a\nINFO  FORGED"), "escaped")
+
+    print(unwrap(fs.read_text(path)))
+    val _ = fs.remove(path)
+
+    // The JSON path, which always carried it, still does.
+    val jpath = "/tmp/ziman_fixture_log_request_id_json.log"
+    val _ = fs.remove(jpath)
+    val j = log.logger(level: log.Level.Info, file: jpath, timestamps: false, json: true)
+    log.info(log.with_request_id(j, "req-7"), "json keeps it")
+    print(unwrap(fs.read_text(jpath)))
+    val _ = fs.remove(jpath)
+}

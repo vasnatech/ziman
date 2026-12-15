@@ -151,13 +151,43 @@ fn uri_encode(text: string) -> string {
 }
 
 // The `otpauth://` address an authenticator app takes as a QR code to add the account: `issuer` (the name of your service) and
-// `account` (the user's email) label it, `secret` is the base32 secret.
+// `account` (the user's email) label it, `secret` is the base32 secret. Six digits, like the
+// matching `totp`.
 pub fn provisioning_uri(issuer: string, account: string, secret: string) -> string {
+    return provisioning_uri(issuer, account, secret, 6)
+}
+
+// **The same with `digits` chosen**, 6 to 9, matching the `totp` whose codes this account's app
+// will produce.
+//
+// It wrote `digits=6` unconditionally until 2026-12-14 while `hotp`, `totp` and
+// `totp_matching_step` had all taken a `digits` argument since 2026-10-24. An eight-digit
+// deployment therefore provisioned every authenticator app with the wrong digit count, the app
+// produced six-digit codes, and the server -- correctly checking eight -- rejected every one of
+// them. Nothing failed near the mistake: the URI was well-formed, the QR code scanned, and the
+// first symptom was a user who could never log in. Found as P1-6 of
+// docs/reviews/language-design-review-2026-12-14.md.
+//
+// **`algorithm` and `period` stay fixed, and that is not the same oversight.** `hotp` is built on
+// `crypto.hmac_sha1` and `totp` divides by a literal 30, so SHA1 and 30 are what this library
+// actually implements; announcing anything else would be the inverse bug. `digits` was the only
+// one of the three the code had made configurable.
+pub fn provisioning_uri(issuer: string, account: string, secret: string, digits: int) -> string {
+    // Refused here rather than left to the app, for the reason above: a URI that announces a digit
+    // count no `hotp` will ever generate is a login nobody can complete, discovered by a user.
+    if digits < 6 || digits > 9 {
+        val bad: Result<unit, string> = err(prelude.format(
+            "provisioning_uri: digits must be 6 to 9, found {} (it has to match the 'totp' that will check the codes, and that accepts 6 to 9)",
+            digits
+        ))
+        val _ = unwrap(bad)
+    }
     return format(
-        "otpauth://totp/{}:{}?secret={}&issuer={}&algorithm=SHA1&digits=6&period=30",
+        "otpauth://totp/{}:{}?secret={}&issuer={}&algorithm=SHA1&digits={}&period=30",
         uri_encode(issuer),
         uri_encode(account),
         secret,
-        uri_encode(issuer)
+        uri_encode(issuer),
+        digits
     )
 }
