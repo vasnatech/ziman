@@ -29,36 +29,76 @@ val invariant: Locale = locale.root()
 // string (which Ziman strings cannot hold).
 
 use charset
+// One hex digit as 0-15, or -1 for anything else. **By byte, deliberately**: `byte_from_hex`
+// takes a two-character string, and cutting one out of the input with `substring` is the very
+// thing that made this loop quadratic.
+fn hex_nibble(b: byte) -> int {
+    val c = b as int
+    if c >= 48 && c <= 57 {
+        return c - 48 // '0'-'9'
+    }
+    if c >= 97 && c <= 102 {
+        return c - 87 // 'a'-'f'
+    }
+    if c >= 65 && c <= 70 {
+        return c - 55 // 'A'-'F'
+    }
+    return -1
+}
+
 pub fn percent_decode(s: string, plus_is_space: bool) -> Result<string, string> {
+    // **Byte indices, not character indices, and that is the whole of this function's history.**
+    //
+    // `len`, `is_char_at` and `substring` all count *characters*. `lib/prelude/string.zm` records
+    // what that costs: a string carries a known-ASCII bit so they are O(1) on ASCII, and "text
+    // with real multi-byte characters still scans". This loop was `while i < len(s)` with
+    // `is_char_at(s, i, ..)` inside it, so on such text every iteration rescanned from the start
+    // and the whole thing was O(n^2) -- 4k/8k/16k of `e`-acute measured at 11/41/114 ms against
+    // 2 ms for ASCII of the same byte length.
+    //
+    // That is reachable from outside: `rest.query_param` runs this over the raw query string, and
+    // a query string may legally carry unescaped UTF-8, so the input is attacker-sized and
+    // attacker-shaped. The 2026-12-14 language-design review found it (P0-1).
+    //
+    // `to_bytes` is one O(n) copy and every index into the result is O(1). Runs are still copied
+    // whole rather than byte at a time -- `append_byte` is variadic and a variadic parameter
+    // accepts an array -- so the ASCII path keeps doing one append per escape, as before.
+    val src = to_bytes(s)
+    val n = prelude.len(src)
     val out = mutable_string_new()
     var run = 0
     var i = 0
     var escaped = false
-    while i < len(s) {
-        if is_char_at(s, i, "%") {
-            append(out, substring(s, run, i))
-            if i + 3 > len(s) {
+    while i < n {
+        val c = src[i]
+        if c == 37b {
+            // A run copied out of the input cannot contain a NUL, since a Ziman string cannot;
+            // only an escape can name one, which is why the check below is on that path alone.
+            val _ = append_byte(out, prelude.slice(src, run, i))
+            if i + 3 > n {
                 return err("truncated %-escape")
             }
-            val b = byte_from_hex(substring(s, i + 1, i + 3))
-            if Err(_) = b {
+            val hi = hex_nibble(src[i + 1])
+            val lo = hex_nibble(src[i + 2])
+            if hi < 0 || lo < 0 {
                 return err("bad %-escape")
             }
-            if !append_byte(out, unwrap(b)) {
+            if !append_byte(out, ((hi * 16) + lo) as byte) {
                 return err("decodes to text containing a NUL byte")
             }
             escaped = true
             i = i + 3
             run = i
-        } else if plus_is_space && is_char_at(s, i, "+") {
-            append(out, substring(s, run, i), " ")
+        } else if plus_is_space && c == 43b {
+            val _ = append_byte(out, prelude.slice(src, run, i))
+            append(out, " ")
             i = i + 1
             run = i
         } else {
             i = i + 1
         }
     }
-    append(out, substring(s, run, len(s)))
+    val _ = append_byte(out, prelude.slice(src, run, n))
     val decoded = snapshot(out)
     // **An escape can name any byte, and not every sequence of bytes is text.** `%FF` decodes to
     // a byte no character can begin with, and a string holding one is a string that *raises* --

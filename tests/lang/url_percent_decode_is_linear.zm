@@ -1,0 +1,64 @@
+// **`url.percent_decode` must stay linear in its input.** (P0-1 of the 2026-12-14
+// language-design review.)
+//
+// It used to index by *character*: `while i < len(s)` with `is_char_at(s, i, "%")` inside. A
+// string carries a known-ASCII bit so those are O(1) on ASCII, but `lib/prelude/string.zm` says
+// plainly that "text with real multi-byte characters still scans" -- so on such text every
+// iteration rescanned from the start and the function was O(n^2). Measured before the fix:
+// 4k/8k/16k of e-acute at 11/41/114 ms against 2 ms for ASCII of the same byte length, and 1 MB
+// would have taken about eight minutes.
+//
+// That is reachable from outside the process: `rest.query_param` runs this over the raw query
+// string, and a query string may legally carry unescaped UTF-8, so the input is attacker-sized.
+//
+// **The assertion is a ratio, not a time.** Four times the input must not cost sixteen times the
+// work, and a ratio is the invariant that holds on a slow machine, a loaded machine, wasm and
+// macOS alike -- this repository has twice been bitten by a fixture asserting an absolute
+// duration. The bound is deliberately loose: linear is ~4x, quadratic is >=16x, and 8x sits
+// between them with room for noise on either side.
+use url
+use clock
+
+// Built with a builder, not `concat` in a loop: accumulating a megabyte with `s = concat(s, u)`
+// is itself quadratic and would dominate what this fixture is trying to measure.
+fn grow(unit_text: string, times: int) -> string {
+    val b = mutable_string_new()
+    var i = 0
+    while i < times {
+        append(b, unit_text)
+        i = i + 1
+    }
+    return snapshot(b)
+}
+
+fn decode_millis(s: string) -> int {
+    val t0 = clock.monotonic_millis()
+    val out = unwrap(url.percent_decode(s, false))
+    val t1 = clock.monotonic_millis()
+    // Use the result, so nothing is free to optimise the call away.
+    if byte_len(out) != byte_len(s) {
+        print("unexpected: decoding text with no escapes changed its length")
+    }
+    return t1 - t0
+}
+
+fn main() {
+    // **The sizes are chosen so that a REGRESSION fails in tens of seconds, not minutes.** The
+    // first draft of this fixture used 256 KB and 1 MB: linear that is 22 ms and 76 ms, but the
+    // quadratic version it guards against takes about eight minutes on the megabyte, and a guard
+    // that hangs is worse than one that fails. At these sizes a regression costs about half a
+    // minute and says so.
+    val small = grow("é", 32000)  // 64 KB
+    val large = grow("é", 128000) // 256 KB, four times the input
+
+    val small_ms = decode_millis(small)
+    val large_ms = decode_millis(large)
+
+    // The floor keeps a very fast machine from dividing by zero; at 64 KB linear work is a few
+    // milliseconds, which is enough of a denominator for an 8x bound to mean something.
+    val base = if small_ms < 1 { 1 } else { small_ms }
+    print(large_ms < base * 8)
+
+    // And the decoding itself is still correct at that size.
+    print(byte_len(unwrap(url.percent_decode(large, false))) == 256000)
+}
