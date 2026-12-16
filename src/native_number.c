@@ -14,11 +14,26 @@
 /* The `number` core module's natives: the little-endian IEEE-754 floats MySQL's binary
  * protocol carries, and hex text for byte arrays. See lib/core/number.zm. */
 
+/* **The range guards below subtract rather than add, and that is the whole of it.** Each was
+ * `off + width > arr->count`, and `off` is an unconstrained Ziman `int`: at `INT64_MAX` the
+ * addition wrapped to a large negative, the guard passed, `(int)(off + i)` truncated to an index
+ * near -1, and `array_get` (value.c) bounds-checks nothing by design because every other caller has
+ * already checked. `u32_from_bytes(b, 9223372036854775807)` on a four-byte array answered 66051
+ * instead of refusing -- a read of live heap, before the buffer, returned as an ordinary `int`.
+ *
+ * `arr->count` is non-negative and `width` is at most 8, so `count - width` cannot overflow and the
+ * comparison is exact. P0 of docs/reviews/c-implementation-review-2026-12-15.md.
+ *
+ * This is not about `-fwrapv`: that flag makes the old overflow defined-but-wrong rather than
+ * undefined, and the review reproduced the same out-of-bounds read at -O2 without it and at -O3.
+ * **Any future native taking a Ziman `int` as an offset has this shape**, because the argument is
+ * whatever the program said and the check is the only thing between it and `array_get`. */
+
 static Value native_f64_from_bytes(Value *args, int argc, int line, int col) {
     (void)argc;
     ArrayObj *arr = args[0].as.arr;
     int64_t off = args[1].as.i;
-    if (off < 0 || off + 8 > arr->count) ziman_error("runtime", line, col, "f64_from_bytes: offset %lld out of range", (long long)off);
+    if (off < 0 || off > (int64_t)arr->count - 8) ziman_error("runtime", line, col, "f64_from_bytes: offset %lld out of range", (long long)off);
     uint64_t bits = 0;
     for (int i = 7; i >= 0; i--) bits = (bits << 8) | array_get(arr, (int)(off + i)).as.by;
     double d;
@@ -30,7 +45,7 @@ static Value native_f32_from_bytes(Value *args, int argc, int line, int col) {
     (void)argc;
     ArrayObj *arr = args[0].as.arr;
     int64_t off = args[1].as.i;
-    if (off < 0 || off + 4 > arr->count) ziman_error("runtime", line, col, "f32_from_bytes: offset %lld out of range", (long long)off);
+    if (off < 0 || off > (int64_t)arr->count - 4) ziman_error("runtime", line, col, "f32_from_bytes: offset %lld out of range", (long long)off);
     uint32_t bits = 0;
     for (int i = 3; i >= 0; i--) bits = (bits << 8) | array_get(arr, (int)(off + i)).as.by;
     float f;
@@ -174,7 +189,7 @@ static Value be_to_bytes(Value n, int width, const char *name, int line, int col
 static Value be_from_bytes(Value *args, int width, const char *name, int line, int col) {
     ArrayObj *arr = args[0].as.arr;
     int64_t off = args[1].as.i;
-    if (off < 0 || off + width > arr->count) ziman_error("runtime", line, col, "%s: offset %lld out of range for an array of length %d", name, (long long)off, arr->count);
+    if (off < 0 || off > (int64_t)arr->count - width) ziman_error("runtime", line, col, "%s: offset %lld out of range for an array of length %d", name, (long long)off, arr->count);
     int64_t v = 0;
     for (int i = 0; i < width; i++) v = (v << 8) | array_get(arr, (int)(off + i)).as.by;
     return value_int(v);
@@ -183,7 +198,7 @@ static Value be_from_bytes(Value *args, int width, const char *name, int line, i
 static Value be_signed_from_bytes(Value *args, int width, const char *name, int line, int col) {
     ArrayObj *arr = args[0].as.arr;
     int64_t off = args[1].as.i;
-    if (off < 0 || off + width > arr->count) ziman_error("runtime", line, col, "%s: offset %lld out of range for an array of length %d", name, (long long)off, arr->count);
+    if (off < 0 || off > (int64_t)arr->count - width) ziman_error("runtime", line, col, "%s: offset %lld out of range for an array of length %d", name, (long long)off, arr->count);
     uint64_t v = 0;
     for (int i = 0; i < width; i++) v = (v << 8) | array_get(arr, (int)(off + i)).as.by;
     if (width == 4) return value_int((int32_t)(uint32_t)v);

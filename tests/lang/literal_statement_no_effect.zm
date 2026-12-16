@@ -1,0 +1,13 @@
+// A bare literal as a statement. Every one of these **segfaulted the compiler** until 2026-12-15:
+// `stmt_has_no_effect` listed the seven literal kinds in the same switch arm as `EXPR_IDENT` and
+// then read `e->as.ident_name`, which for a literal is the payload bits reinterpreted as a
+// pointer -- `fn main(){1}` handed `(char *)0x1` to `strcmp`. The crashing mode was `--check`,
+// which `--lsp` runs on every keystroke, and the address was the program's to choose.
+//
+// `false` was the one that did not crash, because a `bool_val` of 0 made the `== NULL` guard fire;
+// it is here beside `true` so the pair is pinned rather than the symptom.
+//
+// P0 of docs/reviews/c-implementation-review-2026-12-15.md, found by fuzzing.
+fn main() {
+    1
+}

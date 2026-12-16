@@ -1,0 +1,21 @@
+// An offset at `INT64_MAX`. Until 2026-12-15 this answered a number instead of refusing: the guard
+// was `off + width > arr->count`, the addition wrapped to a large negative, `(int)(off + i)`
+// truncated to an index near -1, and `array_get` bounds-checks nothing by design because every
+// other caller has already checked. ASan called it a heap-buffer-overflow READ before the region --
+// live heap, handed back as an ordinary Ziman value. The guards now subtract (`off > count - width`),
+// which cannot overflow: `count` is non-negative and `width` is at most 8.
+//
+// **This file pins `be_from_bytes` and nothing else.** A runtime error stops the program, so one fixture
+// can only ever reach one guard -- and the fix touched four separate ones (f64, f32, be_from_bytes, be_signed_from_bytes). The siblings
+// are number_from_bytes_*; a single fixture here would have left three guards unwatched, which is
+// the shape of a guard in two places being a guard in neither.
+//
+// P0 of docs/reviews/c-implementation-review-2026-12-15.md.
+use number
+
+fn main() {
+    val b: [byte] = [1b, 2b, 3b, 4b]
+    // The ordinary path first, so a guard that refuses everything fails this too.
+    print(str(number.u16_from_bytes(b, 0)))
+    print(str(number.u16_from_bytes(b, 9223372036854775807)))
+}

@@ -1,0 +1,12 @@
+// The same union confusion at the other end: it did not crash here, it **lost a diagnostic**.
+//
+// A discarded string literal gets its own message. But `stmt_has_no_effect` reached the
+// `strcmp(e->as.ident_name, "unit")` written for the `unit` identifier, and a string literal's
+// payload really is a `char *` -- so the one string spelled "unit" compared equal, was treated as
+// the language's own do-nothing, and was silently exempted while every other string was reported.
+//
+// Not in the review; found while fixing its P0, because splitting the arms fixes both and the
+// question "what else did that strcmp decide?" has exactly one other answer.
+fn main() {
+    "unit"
+}

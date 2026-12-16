@@ -6340,8 +6340,22 @@ static void check_defer(Module *module, Env *env, Stmt *s) {
 static int stmt_has_no_effect(const Expr *e) {
     if (e == NULL) return 0;
     switch (e->kind) {
+        /* **A literal computes nothing and discards it, always.** These used to share the
+         * `EXPR_IDENT` arm below and so reached `strcmp(e->as.ident_name, ...)` -- but `as` is a
+         * union (ast.h), so for a literal that read the *payload bits as a pointer*: `fn main(){1}`
+         * passed `(char *)0x1` to `strcmp` and segfaulted the compiler, in `--check`, which is what
+         * `--lsp` runs on every keystroke. The address was the program's to choose
+         * (`fn main(){140737488355328}`), and `fn main(){false}` was the tell -- it survived only
+         * because a `bool_val` of 0 made the `== NULL` guard fire. P0 of
+         * docs/reviews/c-implementation-review-2026-12-15.md, found by fuzzing.
+         *
+         * The same confusion silently *lost* a diagnostic at the other end: `fn main(){"unit"}` is
+         * a discarded string like any other, but its payload really is a `char *`, so the `strcmp`
+         * matched and exempted it. Every other string statement got the message. Splitting the arms
+         * fixes the crash and that hole together, which is why one fixture here covers both. */
         case EXPR_INT: case EXPR_FLOAT: case EXPR_STRING: case EXPR_BOOL:
         case EXPR_BIGINT: case EXPR_DECIMAL: case EXPR_BYTE:
+            return 1;
         case EXPR_IDENT:
             /* `unit` is the language's own "do nothing", and the idiom for an arm that has no
              * work -- `None { unit }`. Fifteen in lib/ alone. */

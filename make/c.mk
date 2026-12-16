@@ -320,7 +320,13 @@ valgrind: ziman-vg test-gc-scan test-gc-lookup test-arena test-gc-object test-gc
 # `make check`: it takes minutes per configuration, where every other check here takes seconds.
 analyze:
 	$(CC) -std=c11 -O1 -fwrapv -pthread -I$(BUILD) -fanalyzer -fsyntax-only $(GC_FLAGS) $(SRC)
-	$(CC) -std=c11 -O1 -fwrapv -pthread -fanalyzer -fsyntax-only $(SRC)
+	# **`-I$(BUILD)` on this line too.** It was missing, so the plain configuration could not find
+	# `meta_source.h` -- the generated corelib headers moved into `build/` and this second
+	# invocation was not moved with them. The target has been failing at `corelib.c:11` ever since,
+	# which is to say this gate stopped gating and nothing said so, because nothing runs it: it is
+	# deliberately outside `make check` (minutes per configuration). P1 of
+	# docs/reviews/c-implementation-review-2026-12-15.md, which found it by trying to use it.
+	$(CC) -std=c11 -O1 -fwrapv -pthread -I$(BUILD) -fanalyzer -fsyntax-only $(SRC)
 	@echo "analyze: -fanalyzer clean on both configurations"
 
 # A module listed in CORELIB_MODULES with no source on the vpath asks make for a file that does not
