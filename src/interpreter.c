@@ -45,14 +45,6 @@ typedef struct {
     Value value;
 } ExecResult;
 
-/* `float as int`: truncates toward zero and saturates to INT64_MIN / INT64_MAX (the same "clamp, don't wrap" rule as `bigint as int`); NaN is 0. */
-static int64_t float_to_int_saturating(double f) {
-    if (isnan(f)) return 0;
-    if (f >= 9223372036854775808.0) return INT64_MAX;
-    if (f <= -9223372036854775808.0) return INT64_MIN;
-    return (int64_t)f;
-}
-
 static FunctionDecl *find_function(Module *module, const char *name) {
     for (int i = 0; i < module->functions.count; i++) {
         if (strcmp(module->functions.items[i]->name, name) == 0) return module->functions.items[i];

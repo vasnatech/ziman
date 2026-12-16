@@ -1,0 +1,35 @@
+// One language, one conversion, one answer.
+//
+// `float as int` has saturated since it was written -- clamp, don't wrap, NaN is 0 -- while
+// `math.floor`, `ceil` and `round` narrowed with a bare `(int64_t)` cast, which is undefined
+// outside the target's range (C11 6.3.1.4) and which UBSan reported. The visible half of that was
+// worse than the UB: the two disagreed on the same number, `1e300 as int` answering INT64_MAX while
+// `math.floor(1e300)` answered INT64_MIN.
+//
+// `float_to_int_saturating` now lives in value.h and both sides call it, along with six sites in
+// the raster backend that had the same shape. **This fixture compares the two paths rather than
+// pinning a constant**, so it fails if either moves, which is the property that was broken --
+// a test that only checked `math.floor(1e300) == 9223372036854775807` would stay green if `as int`
+// started wrapping. P1 of docs/reviews/c-implementation-review-2026-12-15.md.
+use math
+
+fn main() {
+    val huge = 1e300
+    val small = -1e300
+
+    // The agreement, which is the actual assertion.
+    print(concat("floor agrees with cast: ", str(math.floor(huge) == (huge as int))))
+    print(concat("ceil  agrees with cast: ", str(math.ceil(huge) == (huge as int))))
+    print(concat("round agrees with cast: ", str(math.round(huge) == (huge as int))))
+    print(concat("negative agrees:        ", str(math.floor(small) == (small as int))))
+
+    // And that saturation is what they agree on, rather than both wrapping.
+    print(concat("saturates high: ", str(math.floor(huge))))
+    print(concat("saturates low:  ", str(math.floor(small))))
+
+    // Ordinary values are untouched -- the rounding still happens before the clamp.
+    print(concat("floor 3.7:  ", str(math.floor(3.7))))
+    print(concat("ceil 3.2:   ", str(math.ceil(3.2))))
+    print(concat("round 3.5:  ", str(math.round(3.5))))
+    print(concat("floor -3.7: ", str(math.floor(-3.7))))
+}

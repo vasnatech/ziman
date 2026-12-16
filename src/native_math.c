@@ -194,20 +194,31 @@ static Value native_math_round_float(Value *args, int argc, int line, int col) {
 }
 
 /* The int-returning roundings and `decimal`'s directional roundings and integer power. They lived in
- * the prelude (bare, no `use`) before this module; see docs/design/journal/. */
+ * the prelude (bare, no `use`) before this module; see docs/design/journal/.
+ *
+ * **`float_to_int_saturating` rather than a bare cast** (value.h). These three narrowed with
+ * `(int64_t)` on a value the program chose, which is undefined outside the target's range (C11
+ * 6.3.1.4) and which UBSan reported. The louder problem was that `as int` already saturated, so
+ * `1e300 as int` answered INT64_MAX while `math.floor(1e300)` answered INT64_MIN -- one language,
+ * one conversion, two answers, and the undefined one was the one with no helper behind it.
+ *
+ * `floor`, `ceil` and `round` still run first: the saturation applies to the *result* of the
+ * rounding, so a value already inside the range is unaffected and the answers for ordinary numbers
+ * do not move. The graphics library reaches these with user coordinates, which is how a drawing
+ * call could touch the only UB site on that path. */
 static Value native_math_floor(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    return value_int((int64_t)floor(args[0].as.f));
+    return value_int(float_to_int_saturating(floor(args[0].as.f)));
 }
 
 static Value native_math_ceil(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    return value_int((int64_t)ceil(args[0].as.f));
+    return value_int(float_to_int_saturating(ceil(args[0].as.f)));
 }
 
 static Value native_math_round(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    return value_int((int64_t)round(args[0].as.f));
+    return value_int(float_to_int_saturating(round(args[0].as.f)));
 }
 
 /* ---- the decimal roundings, two arities each -------------------------------------------------

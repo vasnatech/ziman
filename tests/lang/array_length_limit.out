@@ -1,0 +1,3 @@
+a 64 KiB block compresses to 96
+roundtrip: 65536
+no-limit roundtrip: 65536

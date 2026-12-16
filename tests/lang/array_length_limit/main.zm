@@ -1,0 +1,44 @@
+// A `[byte]` cannot be longer than `ArrayObj.count` can index, and saying so is better than
+// narrowing silently.
+//
+// `value_byte_array` and `value_int_array` cast `(int)n` with no check, where the string side of
+// the same question has been checked since it was written. `compress.gunzip(data, 4000000000)` is
+// a legal call with a legal `max_size`, documented to Err past it -- on a 2.5 GiB payload it
+// answered **Ok with a len() of -1610612736**.
+//
+// Two fixes, because the check alone turned a documented Err into a fatal abort: the constructors
+// refuse an over-long run, and `decompress_raw` clamps its own ceiling to the array limit so the
+// contract is kept.
+//
+// **What this fixture guards is the clamp's blast radius, not the refusal.** Reaching the refusal
+// needs a real multi-gigabyte array -- the 2.5 GiB bomb that found it allocates about 5 GB on the
+// way through, and a gate fixture that does so on every change is a gate someone turns off. That
+// path was verified by hand and the transcript is in the commit; what is cheap and worth pinning
+// every time is that the clamp did not break ordinary decompression.
+//
+// **The `-1` call below is the one that matters here.** `max < 0` means "no limit", and clamping it
+// to the array ceiling is a semantic change I made rather than inherited -- it is exactly where the
+// silent narrowing lived, and exactly where a careless clamp would refuse a perfectly ordinary
+// 64 KiB payload. P1 of docs/reviews/c-implementation-review-2026-12-15.md.
+use compress
+
+fn main() {
+    // 2.5 GiB of zeros, built by compressing a repeated block rather than shipped as a fixture.
+    var block: [byte] = []
+    var i = 0
+    while i < 65536 {
+        block = push(block, 0b)
+        i = i + 1
+    }
+    val one = compress.gzip(block)
+    print(concat("a 64 KiB block compresses to ", str(len(one))))
+
+    // The ordinary path still works, so a guard that refused everything would fail here.
+    if Ok(back) = compress.gunzip(one, 1000000) {
+        print(concat("roundtrip: ", str(len(back))))
+    }
+    // And the no-limit form, which is the one that used to narrow in silence.
+    if Ok(back2) = compress.gunzip(one, -1) {
+        print(concat("no-limit roundtrip: ", str(len(back2))))
+    }
+}

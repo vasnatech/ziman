@@ -331,13 +331,38 @@ ArrayObj *array_swapped(const ArrayObj *old, int i, int j) {
     return array_obj_new(items, n);
 }
 
+/* **`ArrayObj.count` is an `int`, so a longer run than that has to be refused rather than cast.**
+ * Both of these narrowed with `(int)n` and no check, where `value_string_flags` four hundred lines
+ * above has asked the same question of a string since it was written -- which is what makes this an
+ * omission and not a decision.
+ *
+ * `compress.gunzip(data, 4000000000)` is a legal call with a legal `max_size`, documented to Err if
+ * the data decompresses past it. On a 2.5 GiB payload it answered **Ok with `len()` of
+ * -1610612736**. Nothing downstream was corrupted -- a negative count is refused by every bounds
+ * check, and `array_copy_bytes` turns it into an allocation `ziman_xcheck` reports and exits on --
+ * so the old consequence was a wrong answer and a loud abort rather than memory damage.
+ *
+ * **The dangerous size is not the one that reproduces most easily.** Just over 2 GiB narrows to a
+ * *negative* count, which everything rejects. Just over 4 GiB narrows to a small *positive* one: a
+ * silently truncated view with no error anywhere. The check below covers both because it refuses
+ * the length rather than inspecting the result.
+ *
+ * P1 of docs/reviews/c-implementation-review-2026-12-15.md. */
+#define ARRAY_MAX_ELEMENTS ((size_t)2147483647)
+
 Value value_int_array(const int64_t *buf, size_t n) {
+    if (n > ARRAY_MAX_ELEMENTS) {
+        ziman_error("runtime", 0, 0, "array too long: %zu elements (the limit is 2147483647)", n);
+    }
     int64_t *ints = zalloc_atomic(n > 0 ? n * sizeof(int64_t) : 1);
     if (n > 0) memcpy(ints, buf, n * sizeof(int64_t));
     return value_array(type_scalar_array_ref(TY_INT), array_obj_new_packed(PK_INT, ints, (int)n));
 }
 
 Value value_byte_array(const uint8_t *buf, size_t n) {
+    if (n > ARRAY_MAX_ELEMENTS) {
+        ziman_error("runtime", 0, 0, "byte array too long: %zu bytes (the limit is 2147483647)", n);
+    }
     uint8_t *bytes = zalloc_atomic(n > 0 ? n : 1);
     if (n > 0) memcpy(bytes, buf, n);
     return value_array(type_scalar_array_ref(TY_BYTE), array_obj_new_bytes(bytes, (int)n));

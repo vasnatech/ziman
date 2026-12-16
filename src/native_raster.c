@@ -348,8 +348,15 @@ static Value native_raster_add_span(Value *args, int argc, int line, int col) {
     if (xb > (double)width) xb = (double)width;
     if (xb <= xa) return value_unit();
 
-    int64_t ia = (int64_t)floor(xa);
-    int64_t ib = (int64_t)floor(xb);
+    /* **Saturating, like every other float-to-int in this language** (value.h). These six sites
+     * narrowed with a bare `(int64_t)` on coordinates derived from a Ziman `[float]`, which is
+     * undefined outside the range (C11 6.3.1.4). The C review marked them *latent*: it could not
+     * make them fire, because its huge-coordinate probe tripped `native_math.c` first and the
+     * library clamped before anything here saw the value. Fixed anyway -- they are the same shape
+     * as the two sites that did fire, the helper is now one call away, and "unreachable today"
+     * is a property of the callers rather than of this code. */
+    int64_t ia = float_to_int_saturating(floor(xa));
+    int64_t ib = float_to_int_saturating(floor(xb));
     if (ia < 0) ia = 0;
     if (ia > width - 1) ia = width - 1;
     if (ib < 0) ib = 0;
@@ -574,8 +581,8 @@ static Value native_raster_composite_row_image(Value *args, int argc, int line, 
             v = ly / (double)ih;
         }
 
-        int64_t sx = (int64_t)floor(u * (double)iw);
-        int64_t sy = (int64_t)floor(v * (double)ih);
+        int64_t sx = float_to_int_saturating(floor(u * (double)iw));
+        int64_t sy = float_to_int_saturating(floor(v * (double)ih));
         if (sx < 0) sx = 0;
         if (sx > iw - 1) sx = iw - 1;
         if (sy < 0) sy = 0;
@@ -728,8 +735,8 @@ static Value native_raster_row_coverage_raw(Value *args, int argc, int line, int
                 if (xa < 0.0) xa = 0.0;
                 if (xb > (double)width) xb = (double)width;
                 if (xb <= xa) continue;
-                int64_t ia = (int64_t)floor(xa);
-                int64_t ib = (int64_t)floor(xb);
+                int64_t ia = float_to_int_saturating(floor(xa));
+                int64_t ib = float_to_int_saturating(floor(xb));
                 if (ia < 0) ia = 0;
                 if (ia > width - 1) ia = width - 1;
                 if (ib < 0) ib = 0;

@@ -56,6 +56,18 @@ static Value native_decompress_raw(Value *args, int argc, int line, int col) {
     int n = 0;
     uint8_t *in = array_copy_bytes(args[0].as.arr, &n);
     int64_t max = args[1].as.i;
+    /* **A `[byte]` cannot be longer than `ArrayObj.count` can index, whatever the caller asked
+     * for.** `value_byte_array` refuses a longer run outright now, which is correct and fatal --
+     * and this function's documented contract is an `Err`, not a stopped program. Clamping the
+     * ceiling here is what keeps that promise: `gunzip(data, 4000000000)` on a 2.5 GiB payload is a
+     * legal call that used to answer `Ok` with a `len()` of -1610612736, and now answers the Err it
+     * always said it would.
+     *
+     * **`max < 0` means "no limit" and is clamped too**, because the array is the limit even when
+     * the caller declines to name one -- that case is exactly where the silent narrowing lived. */
+    const int64_t array_ceiling = 2147483647;
+    int caller_asked_for_more = (max < 0 || max > array_ceiling);
+    if (caller_asked_for_more) max = array_ceiling;
     int format = (int)args[2].as.i;
     int window = format == 0 ? 15 + 16 : (format == 2 ? -15 : (format == 1 ? 15 : 15 + 32));
     z_stream zs;
@@ -79,7 +91,11 @@ static Value native_decompress_raw(Value *args, int argc, int line, int col) {
             inflateEnd(&zs);
             free(in);
             free(out);
-            return err_of(bytes_type, "decompressed data is too large");
+            /* Which ceiling was hit, because "too large" against a limit the caller did not set
+             * reads as a bug in their own number. */
+            return err_of(bytes_type, caller_asked_for_more
+                              ? "decompressed data is too large (over 2147483647 bytes, the most a [byte] can hold)"
+                              : "decompressed data is too large");
         }
     } while (rc == Z_OK);
     inflateEnd(&zs);

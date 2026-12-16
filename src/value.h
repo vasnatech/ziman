@@ -6,6 +6,9 @@
  * cheaper to mark and immune to a stray text byte pattern looking like an
  * address. Without the collector it is plain malloc. */
 #include "xalloc.h"
+/* `float_to_int_saturating` at the foot of this header needs `isnan` and the integer bounds. */
+#include <math.h>
+#include <stdint.h>
 #ifdef ZIMAN_GC
 #include <gc.h>
 /* Checked like every other allocation here (src/xalloc.h): a packed array's buffer is sized by the
@@ -428,5 +431,26 @@ char *value_display_nested(Value v);
  * own ".0" on top when it wants a float to always look like one. Returns a
  * heap-allocated, NUL-terminated string owned by the caller. */
 char *float_shortest_text(double d);
+
+/* **The one way this language turns a `float` into an `int`.** Truncates toward zero and saturates
+ * to INT64_MIN / INT64_MAX -- the same "clamp, don't wrap" rule as `bigint as int` -- and answers 0
+ * for NaN.
+ *
+ * It lived as a `static` in interpreter.c, used only by `EXPR_CAST`, while `math.floor`, `ceil` and
+ * `round` reached for a bare `(int64_t)` on the same values. Converting a double outside the
+ * target's range is undefined (C11 6.3.1.4) and UBSan said so; worse than the UB, the two
+ * disagreed, in the same language on the same number:
+ *
+ *     1e300 as int      ->  9223372036854775807
+ *     math.floor(1e300) -> -9223372036854775808
+ *
+ * Shared here so there is one answer and no second copy to forget. P1 of
+ * docs/reviews/c-implementation-review-2026-12-15.md. */
+static inline int64_t float_to_int_saturating(double f) {
+    if (isnan(f)) return 0;
+    if (f >= 9223372036854775808.0) return INT64_MAX;
+    if (f <= -9223372036854775808.0) return INT64_MIN;
+    return (int64_t)f;
+}
 
 #endif

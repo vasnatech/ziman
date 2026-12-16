@@ -1,0 +1,10 @@
+floor agrees with cast: true
+ceil  agrees with cast: true
+round agrees with cast: true
+negative agrees:        true
+saturates high: 9223372036854775807
+saturates low:  -9223372036854775808
+floor 3.7:  3
+ceil 3.2:   4
+round 3.5:  4
+floor -3.7: -4

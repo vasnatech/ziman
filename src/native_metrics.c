@@ -401,7 +401,14 @@ static void buf_appendf(Buf *b, const char *fmt, ...) {
 static void append_value(Buf *b, double v) {
     if (isinf(v)) { buf_appendf(b, "%s", v > 0 ? "+Inf" : "-Inf"); return; }
     if (isnan(v)) { buf_appendf(b, "NaN"); return; }
-    if (v == (double)(long long)v && v < 1e15 && v > -1e15) {
+    /* **The range test comes first, and that ordering is the fix.** `&&` is sequenced left to
+     * right, so with the conversion leading, a finite-but-huge gauge was narrowed *before* anything
+     * checked whether it could be -- undefined per C11 6.3.1.4, and UBSan reported it on
+     * `metrics.set("g", 1e300)`. On x86-64 the answer still came out right by luck (the cast gives
+     * INT64_MIN, the comparison fails, control falls through to the `%.*g` loop below), which is
+     * exactly why it survived: this is a server's `/metrics` scrape path and nothing looked wrong.
+     * P1 of docs/reviews/c-implementation-review-2026-12-15.md. */
+    if (v < 1e15 && v > -1e15 && v == (double)(long long)v) {
         buf_appendf(b, "%lld", (long long)v);
         return;
     }
