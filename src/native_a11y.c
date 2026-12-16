@@ -129,17 +129,60 @@ static const gchar *ziman_node_description(AtkObject *o) {
 }
 
 static void ziman_node_init(ZimanNode *n) {
-    n->kids = g_ptr_array_new();
+    /* **The array owns its children now.** It was `g_ptr_array_new()`, which refs nothing, and the
+     * teardown in `publish` leant on a premise that is simply false: a comment there said each node
+     * holds a reference to its children, so dropping the root's list releases them. Measured against
+     * ATK 2.58.9, `g_ptr_array_add` refs nothing and `atk_object_set_parent` refs the **parent**,
+     * not the child -- so nothing below the root's own list was ever released, a node that was
+     * itself a parent carried an extra reference per child and never reached zero, and `g_root`
+     * gained one permanent reference per top-level node per publish. The gallery republishes inside
+     * its render loop, so that was once per repaint.
+     *
+     * With a free func the array releases what it holds, and `finalize` below makes that cascade. */
+    n->kids = g_ptr_array_new_with_free_func(g_object_unref);
     n->description = NULL;
     n->value = NULL;
     n->states = 0;
 }
 
+/* **There was no finalize at all**, so even a node that did reach zero leaked its `GPtrArray` and
+ * both `g_strdup`s. That part needed no refcount argument: it was unconditional. Freeing the kids
+ * array here is also what makes a release cascade -- the array's free func unrefs each child, which
+ * finalizes it, which frees *its* array. */
+static void ziman_node_finalize(GObject *o) {
+    ZimanNode *n = (ZimanNode *)o;
+    if (n->kids != NULL) {
+        g_ptr_array_free(n->kids, TRUE);
+        n->kids = NULL;
+    }
+    g_free(n->description);
+    n->description = NULL;
+    g_free(n->value);
+    n->value = NULL;
+    G_OBJECT_CLASS(ziman_node_parent_class)->finalize(o);
+}
+
 static void ziman_node_class_init(ZimanNodeClass *k) {
+    G_OBJECT_CLASS(k)->finalize = ziman_node_finalize;
     ATK_OBJECT_CLASS(k)->get_n_children = ziman_node_n_children;
     ATK_OBJECT_CLASS(k)->ref_child = ziman_node_ref_child;
     ATK_OBJECT_CLASS(k)->get_description = ziman_node_description;
     ATK_OBJECT_CLASS(k)->ref_state_set = ziman_node_state_set;
+}
+
+/* Clears the parent reference on `node` and everything beneath it, depth-first.
+ *
+ * Children first, so a node is still linked to its own subtree while that subtree is being walked.
+ * Nothing is unreferenced here -- this only breaks the child-to-parent half of the cycle, and the
+ * array above does the releasing. */
+static void detach_subtree(AtkObject *node) {
+    ZimanNode *n = (ZimanNode *)node;
+    if (n->kids != NULL) {
+        for (guint i = 0; i < n->kids->len; i++) {
+            detach_subtree((AtkObject *)g_ptr_array_index(n->kids, i));
+        }
+    }
+    atk_object_set_parent(node, NULL);
 }
 
 /* The value as a counted string. **Characters, not bytes**: AT-SPI offsets are character offsets,
@@ -317,11 +360,21 @@ static Value native_a11y_publish_raw(Value *args, int argc, int line, int col) {
     }
     atk_object_set_name(g_root, app == NULL ? "ziman" : app);
 
-    /* The previous tree goes before the new one is built: each node holds a reference to its
-     * children, so dropping the root's list is what releases them. */
+    /* The previous tree goes before the new one is built.
+     *
+     * **Every node is detached from its parent first, and that order is the whole fix.** A parent's
+     * `kids` array owns its children and each child holds a reference on its parent, taken by
+     * `atk_object_set_parent` -- a reference cycle, which no `finalize` can break, because
+     * `finalize` only runs once the count already reached zero. `set_parent(NULL)` releases that
+     * reference, measured against ATK 2.58.9: a parent at 2 goes back to 1.
+     *
+     * So: walk the tree depth-first clearing parents, which leaves each node held only by the array
+     * above it and returns `g_root` to its own baseline; then clear the root's array, whose free
+     * func unrefs each top-level node, which finalizes it, which frees its array and unrefs its
+     * children, all the way down. */
     ZimanNode *root = (ZimanNode *)g_root;
     for (guint i = 0; i < root->kids->len; i++) {
-        g_object_unref(g_ptr_array_index(root->kids, i));
+        detach_subtree((AtkObject *)g_ptr_array_index(root->kids, i));
     }
     g_ptr_array_set_size(root->kids, 0);
 

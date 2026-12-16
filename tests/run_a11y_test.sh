@@ -212,4 +212,34 @@ if [ -f "$SPEAKER" ]; then
     fi
 fi
 
+# **Does republishing the tree leak?** It did, in GLib's allocator, which `zgc.h` covers in neither
+# build -- so nothing inside the language could see it and only the process's own footprint can.
+# 2,000 publishes of a 200-node tree reached 183 MB before the fix and stay at 52 MB after, flat
+# from 250 publishes to 4,000.
+#
+# **The assertion is on growth between two sizes, not on an absolute number.** A peak-RSS ceiling
+# would encode this machine's heap and break on the next one; the difference between 250 and 2,500
+# publishes is ~0 when the tree is released and ~145 MB when it is not, so a 25 MB bound separates
+# them with a wide margin and no dependence on the baseline. /usr/bin/time is coreutils' or
+# busybox's, so the format string is checked rather than assumed.
+if [ -r /usr/bin/time ] && /usr/bin/time -f "%M" true >/dev/null 2>&1; then
+    small=$(ZIMAN_A11Y_PUBLISHES=250 /usr/bin/time -f "%M" "$BIN" \
+            tests/integration/a11y/republish_leak.zm 2>&1 >/dev/null | tail -1)
+    large=$(ZIMAN_A11Y_PUBLISHES=2500 /usr/bin/time -f "%M" "$BIN" \
+            tests/integration/a11y/republish_leak.zm 2>&1 >/dev/null | tail -1)
+    if [ -n "$small" ] && [ -n "$large" ] 2>/dev/null && [ "$large" -gt 0 ] 2>/dev/null; then
+        growth=$(( large - small ))
+        if [ "$growth" -lt 25000 ]; then
+            echo "PASS a11y_republish_does_not_leak (${small} KB at 250, ${large} KB at 2500)"
+        else
+            echo "FAIL a11y_republish_does_not_leak (grew ${growth} KB: ${small} -> ${large})"
+            fail=1
+        fi
+    else
+        echo "SKIP a11y_republish_does_not_leak (could not measure RSS)"
+    fi
+else
+    echo "SKIP a11y_republish_does_not_leak (no /usr/bin/time with -f)"
+fi
+
 exit "$fail"

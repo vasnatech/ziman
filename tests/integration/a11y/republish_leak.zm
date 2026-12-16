@@ -1,0 +1,67 @@
+// Republishes an accessibility tree many times, so the harness can weigh the process.
+//
+// **The leak this guards was in GLib's allocator, which `zgc.h` covers in neither build**, so no
+// Ziman-level or collector-level check could see it -- only the process's own footprint can. Until
+// 2026-12-15 `atspi.publish` tore the previous tree down with a loop that unref'd the root's direct
+// children and nothing else, on the stated premise that "each node holds a reference to its
+// children". Measured against ATK 2.58.9 that premise is false: `g_ptr_array_add` refs nothing and
+// `atk_object_set_parent` refs the **parent**. So grandchildren were never released, a node that
+// was itself a parent carried one extra reference per child and never reached zero, `g_root` gained
+// a permanent reference per top-level node per publish, and -- with no `finalize` vfunc at all --
+// even a node that did reach zero leaked its array and both strings.
+//
+// 2,000 publishes of a 200-node tree grew the process to 183 MB; it now stays at 52 MB, flat from
+// 250 publishes to 4,000. The gallery republishes inside its render loop, so this was once per
+// repaint. P1 of docs/reviews/c-implementation-review-2026-12-15.md.
+//
+// ZIMAN_A11Y_PUBLISHES sets the count so the harness can weigh two sizes and compare.
+use a11y
+use atspi
+use geom
+use os
+use widget
+
+fn make_tree(n: int, generation: int) -> a11y.Tree {
+    var nodes: [a11y.Node] = []
+    var i = 0
+    while i < n {
+        // Every third node parents the two after it, so the tree has depth. A flat list would
+        // not exercise the grandchild case, which is the half nothing released at all.
+        var kids: [string] = []
+        if i % 3 == 0 && i + 2 < n {
+            kids = [concat("node-", str(i + 1)), concat("node-", str(i + 2))]
+        }
+        nodes = push(nodes, a11y.Node {
+            key: concat("node-", str(i)),
+            role: widget.Role.Button,
+            name: concat("node ", str(i)),
+            description: concat("description for node ", str(i)),
+            value: concat("value ", str(generation)),
+            state: widget.no_state(),
+            focused: false,
+            focusable: true,
+            bounds: geom.Rect { x: 0.0, y: 0.0, width: 10.0, height: 10.0 },
+            children: kids
+        })
+        i = i + 1
+    }
+    return a11y.Tree { nodes: nodes, root: "node-0", focus: Option<string>.None }
+}
+
+fn main() {
+    var rounds = 500
+    if Some(text) = os.get_env("ZIMAN_A11Y_PUBLISHES") {
+        if Ok(v) = parse_int(text) {
+            rounds = v
+        }
+    }
+    var g = 0
+    while g < rounds {
+        if Err(e) = atspi.publish(make_tree(200, g), "ziman a11y leak probe") {
+            print(concat("publish failed: ", e))
+            return
+        }
+        g = g + 1
+    }
+    print(concat("published ", str(rounds)))
+}
