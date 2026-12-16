@@ -663,4 +663,25 @@ else
     fail=1
 fi
 
+# **A hostile size must come back as an `Err`, not as a dead process.** Until 2026-12-15 Xlib's
+# default error handler was in force -- print to stderr, `exit(1)` -- so a protocol error walked
+# past every `Result` this API returns. Two routes from the public API reached one: a size door
+# that checked positivity but no upper bound, and `pack_region`'s clip overflowing. Both are now
+# refused or clipped, and the handler records anything else for the next `poll` to return.
+#
+# This is last because it is the only check here needing neither the injector nor a screenshot --
+# just a display and a process that is still alive afterwards.
+hostile_out="$work/hostile.txt"
+if "$BIN" tests/integration/window/hostile_sizes.zm > "$hostile_out" 2>&1; then
+    if grep -q "^refused oversize$" "$hostile_out" && grep -q "^alive at the end$" "$hostile_out"; then
+        echo "PASS window_hostile_sizes"
+    else
+        echo "FAIL window_hostile_sizes (ran, but said: $(tr '\n' ' ' < "$hostile_out"))"
+        fail=1
+    fi
+else
+    echo "FAIL window_hostile_sizes (exited non-zero -- a protocol error killed it: $(tail -2 "$hostile_out" | tr '\n' ' '))"
+    fail=1
+fi
+
 exit "$fail"

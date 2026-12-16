@@ -1,0 +1,49 @@
+// Sizes and regions no caller should pass, and what must happen when one does: an `Err` through the
+// `Result` this API already returns, and a process that is still alive to receive it.
+//
+// Until 2026-12-15 **no X error handler existed anywhere in src/**. Xlib's default prints to stderr
+// and calls `exit(1)`, so any protocol error walked past every `Result<_, string>`, past
+// `with_window`'s cleanup and past every `defer`. Two routes reached one from the public API:
+//
+//   * a size door that checked positivity but not an upper bound, so `width = 2^62` made
+//     `width * height * 4` wrap a size_t to 0, an empty buffer satisfied the check, and
+//     `(int)width` reached XCreatePixmap as 0 -- BadValue, process dead;
+//   * `pack_region`'s clip, which tested `rx + rw > width` and overflowed, so an INT64_MAX region
+//     width skipped the clip and reached put_image as `(int)INT64_MAX == -1`, truncated by Xlib
+//     into the protocol's CARD16 as 0xffff -- BadValue on X_ShmPutImage, process dead.
+//
+// Both are now refused or clipped before the server sees them, and anything that still slips
+// through is recorded by the handler and surfaced by the next `poll` instead of ending the process.
+// P1 of docs/reviews/c-implementation-review-2026-12-15.md.
+use window
+use window.Window
+
+fn main() {
+    val r = window.with_window("hostile", 64, 64, fn(w: Window) -> Result<unit, string> {
+        val empty: [byte] = []
+        if Err(e) = window.present_bytes(w, empty, 4611686018427387904, 4) {
+            print("refused oversize")
+        } else {
+            print("ACCEPTED oversize -- the bound is gone")
+        }
+
+        val px = mutable_array_filled<float>(64 * 64 * 4, 0.0)
+        // A region whose width overflows when added to its x. Clipped, so nothing reaches the
+        // server; the assertion is that we are still running to print the next line.
+        if Err(e) = window.present_region(w, px, 64, 64,
+                                          window.Region { x: 1, y: 1, width: 9223372036854775807, height: 4 }) {
+            print(concat("region err: ", e))
+        } else {
+            print("region survived")
+        }
+
+        // The door a recorded protocol error comes out of.
+        val events = try window.poll(w)
+        print(concat("polled ", str(len(events))))
+        return ok(unit)
+    })
+    if Err(e) = r {
+        print(concat("outer err: ", e))
+    }
+    print("alive at the end")
+}

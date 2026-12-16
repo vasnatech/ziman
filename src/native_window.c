@@ -196,6 +196,48 @@ static int shift_of(unsigned long mask) {
     return shift;
 }
 
+/* **The largest width or height any door here accepts.** `open_raw` has clamped to this since it
+ * was written; every other size door checked only for positivity, which is what let `width = 2^62`
+ * make `width * height * 4` wrap to 0, be satisfied by an empty buffer, and reach Xlib as
+ * `(int)2^62 == 0`. The X protocol carries these as CARD16 anyway, so nothing above 65535 could
+ * ever have worked -- 16384 is the conservative number already in use and the one the error
+ * messages name. */
+#define WINDOW_MAX_DIMENSION 16384
+
+/* The last X protocol error, kept instead of taken as fatal.
+ *
+ * **Xlib's default handler prints to stderr and calls `exit(1)`.** With no handler installed, any
+ * protocol error ended the process -- walking past every `Result<_, string>` this file returns,
+ * past `with_window`'s cleanup and past every `defer`. The realistic way to meet that was not an
+ * overflow but an ordinary one: an application that asked for the clipboard and then quit leaves a
+ * `BadWindow` on the `XSendEvent` in `answer_selection_request`, and the ziman process died.
+ *
+ * Recording instead of exiting is what makes the rest of this file's error handling true. The
+ * handler runs on Xlib's thread at an arbitrary point, so it does the least it can: format the
+ * message into a fixed buffer and set a flag. P1 of
+ * docs/reviews/c-implementation-review-2026-12-15.md. */
+static char g_x_error[256];
+static int g_x_error_seen;
+
+static int ziman_x_error_handler(Display *display, XErrorEvent *event) {
+    char text[128];
+    text[0] = '\0';
+    XGetErrorText(display, event->error_code, text, (int)sizeof text);
+    snprintf(g_x_error, sizeof g_x_error, "X protocol error: %s (request %u.%u, resource 0x%lx)",
+             text[0] != '\0' ? text : "unknown", (unsigned)event->request_code,
+             (unsigned)event->minor_code, (unsigned long)event->resourceid);
+    g_x_error_seen = 1;
+    return 0;
+}
+
+/* The recorded error, cleared as it is read, or NULL if none has happened since the last look.
+ * A caller that has just flushed the protocol with `XSync` can turn one into an ordinary `Err`. */
+static const char *x_error_taken(void) {
+    if (!g_x_error_seen) return NULL;
+    g_x_error_seen = 0;
+    return g_x_error;
+}
+
 static const char *ensure_display(void) {
     if (g_display != NULL) return NULL;
     g_display = XOpenDisplay(NULL);
@@ -203,6 +245,9 @@ static const char *ensure_display(void) {
         return "cannot open a display (is DISPLAY or WAYLAND_DISPLAY set, and an X server or "
                "XWayland running?)";
     }
+    /* Installed before anything is asked of the server. The SHM probe still swaps in its own
+     * handler and restores what it found, which is now this one rather than Xlib's exit(1). */
+    XSetErrorHandler(ziman_x_error_handler);
     g_wm_delete = XInternAtom(g_display, "WM_DELETE_WINDOW", False);
     Visual *visual = DefaultVisual(g_display, DefaultScreen(g_display));
     g_red_shift = shift_of(visual->red_mask);
@@ -1019,7 +1064,7 @@ static Value native_window_open_raw(Value *args, int argc, int line, int col) {
 
     int64_t width = args[2].as.i;
     int64_t height = args[3].as.i;
-    if (width < 1 || height < 1 || width > 16384 || height > 16384) {
+    if (width < 1 || height < 1 || width > WINDOW_MAX_DIMENSION || height > WINDOW_MAX_DIMENSION) {
         return window_err(ok, "a window's width and height must each be between 1 and 16384");
     }
 
@@ -1100,7 +1145,16 @@ static Value native_window_present_raw(Value *args, int argc, int line, int col)
     if (s == NULL) return window_err(ok, "no such window (already closed?)");
     int64_t width = args[2].as.i;
     int64_t height = args[3].as.i;
-    if (width < 1 || height < 1) return window_err(ok, "the pixel buffer's width and height must be positive");
+    /* **The upper bound is what stops the size check being satisfiable by nothing.** This door
+     * tested positivity alone: with `width = 2^62` and `height = 4`, `width * height * 4` wraps a
+     * `size_t` to 0, an *empty* byte array passes `n != needed`, and `(int)width` reaches
+     * `ensure_image` as 0. `XCreatePixmap` then answered BadValue, which with no error handler
+     * installed ended the process. The handler now records that instead, and this bound means the
+     * request is never made. Four doors shared the shape; the two premul ones below tested
+     * `n < needed`, where a wrapped 0 is satisfied by *any* buffer. */
+    if (width < 1 || height < 1 || width > WINDOW_MAX_DIMENSION || height > WINDOW_MAX_DIMENSION) {
+        return window_err(ok, "the pixel buffer's width and height must each be between 1 and 16384");
+    }
 
     int n = 0;
     uint8_t *rgba = array_copy_bytes(args[1].as.arr, &n);
@@ -1149,6 +1203,18 @@ static Value native_window_poll_raw(Value *args, int argc, int line, int col) {
 #else
     Slot *s = slot_of(args[0].as.i);
     if (s == NULL) return window_err(ok, "no such window (already closed?)");
+
+    /* **Where a recorded protocol error surfaces.** `ziman_x_error_handler` runs on whatever
+     * request tripped it and only sets a flag; this is the door that reads it, because every UI
+     * loop calls `poll` each frame, so an error raised by a `present` or a clipboard reply is an
+     * `Err` within one frame of happening rather than an `exit(1)` at the point it happened.
+     *
+     * **Deliberately no `XSync` here.** Forcing a round trip per frame to learn about an error that
+     * has usually already arrived would cost every frame to serve the rare one; Xlib delivers the
+     * error while reading the event queue in the ordinary way, and one frame late is soon enough
+     * for something that used to kill the process. */
+    const char *protocol_error = x_error_taken();
+    if (protocol_error != NULL) return window_err(ok, protocol_error);
 
     int64_t *out = NULL;
     int count = 0;
@@ -1442,7 +1508,9 @@ static Value native_window_set_icon_raw(Value *args, int argc, int line, int col
     if (s == NULL) return window_err(ok, "no such window (already closed?)");
     int64_t width = args[2].as.i;
     int64_t height = args[3].as.i;
-    if (width < 1 || height < 1) return window_err(ok, "an icon's width and height must be positive");
+    if (width < 1 || height < 1 || width > WINDOW_MAX_DIMENSION || height > WINDOW_MAX_DIMENSION) {
+        return window_err(ok, "an icon's width and height must each be between 1 and 16384");
+    }
 
     int n = 0;
     uint8_t *rgba = array_copy_bytes(args[1].as.arr, &n);
@@ -1776,8 +1844,20 @@ static int pack_region(Slot *s, const double *px, int64_t width, int64_t height,
     if (rx < 0) { rw += rx; rx = 0; }
     if (ry < 0) { rh += ry; ry = 0; }
     if (rx >= width || ry >= height) return 0;
-    if (rx + rw > width) rw = width - rx;
-    if (ry + rh > height) rh = height - ry;
+    /* **Clipped by subtraction, because `rx + rw` is the caller's number and can wrap.** A region
+     * is a damage rectangle a window manager reported, so `width` here is the *caller's* idea of
+     * the frame and `rw` is unvalidated: with `rx = 1` and `rw = INT64_MAX` the old `rx + rw > width`
+     * overflowed to negative, the test was false, the clip was skipped, and `rw` stayed INT64_MAX.
+     * The packing loop below then ran zero times -- `cx < rx + rw` is immediately false on the same
+     * overflow -- yet the function still answered 1, so the caller passed `(int)INT64_MAX == -1` to
+     * `put_image` and Xlib truncated it into the protocol's CARD16 as 0xffff. That was a BadValue
+     * on X_ShmPutImage, which with no error handler installed killed the process.
+     *
+     * `width - rx` is safe where `rx + rw` is not: `rx` is non-negative and below `width` by the
+     * line above, so the difference is a positive number no larger than `width`. P1 of
+     * docs/reviews/c-implementation-review-2026-12-15.md. */
+    if (rw > width - rx) rw = width - rx;
+    if (rh > height - ry) rh = height - ry;
     if (rw < 1 || rh < 1) return 0;
 
     uint32_t *out = (uint32_t *)s->pixels;
@@ -1819,7 +1899,9 @@ static Value native_window_present_premul_raw(Value *args, int argc, int line, i
     if (s == NULL) return window_err(ok, "no such window (already closed?)");
     int64_t width = args[2].as.i;
     int64_t height = args[3].as.i;
-    if (width < 1 || height < 1) return window_err(ok, "the pixel buffer's width and height must be positive");
+    if (width < 1 || height < 1 || width > WINDOW_MAX_DIMENSION || height > WINDOW_MAX_DIMENSION) {
+        return window_err(ok, "the pixel buffer's width and height must each be between 1 and 16384");
+    }
 
     /* The rectangle to convert and push. A full frame passes the whole buffer; a repaint that knows
      * what changed passes that, and **the pack loop below shrinks with it** -- pushing a
@@ -1901,7 +1983,9 @@ static Value native_window_present_premul_regions_raw(Value *args, int argc, int
     if (s == NULL) return window_err(ok, "no such window (already closed?)");
     int64_t width = args[2].as.i;
     int64_t height = args[3].as.i;
-    if (width < 1 || height < 1) return window_err(ok, "the pixel buffer's width and height must be positive");
+    if (width < 1 || height < 1 || width > WINDOW_MAX_DIMENSION || height > WINDOW_MAX_DIMENSION) {
+        return window_err(ok, "the pixel buffer's width and height must each be between 1 and 16384");
+    }
 
     size_t n = 0;
     const double *px = ziman_mutable_array_float_data(args[1], &n);
