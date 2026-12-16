@@ -426,6 +426,19 @@ static int wrap_once(Items *items, const ItemPos *pos, const Buf *out, int width
         if (last_code >= 0 && (int)char_count(out->s, ls, pos[last_code].end) > width && !pos[idx].in_attr) {
             int best = -1, best_depth = 1 << 30;
             int first = -1;
+            /* **The width of each candidate is carried forward, not recounted.**
+             * `char_count` walks bytes from `ls`, and this loop used to call it with the same `ls`
+             * once per candidate comma: for a line with M commas that is sum(i) = O(M^2), and it
+             * was the only thing the C review's fuzzer found that actually *hung* -- 20,000
+             * elements on one line took 5.08 s to format, 40,000 took 27.5 s, a clean x4 per
+             * doubling. `--fmt` is `make fmt-check` and runs in the language server, so a generated
+             * table in a source file stalls an editor.
+             *
+             * Items on a line are visited in source order and `pos[i].end` rises with them, so one
+             * cursor over the line answers every candidate: the loop below counts each byte once.
+             * The rewind is defensive -- if that ordering ever stops holding, this recounts from
+             * the line start and stays correct rather than silently under-counting. */
+            size_t cc_at = ls, cc_n = 0;
             for (int i = idx; i + 1 < end; i++) {
                 const Item *c = &items->v[i];
                 if (!is(c, ",") || pos[i].depth < 1 || pos[i].innermost == 0 || pos[i].angle_open || pos[i].after_fn) continue;
@@ -433,7 +446,13 @@ static int wrap_once(Items *items, const ItemPos *pos, const Buf *out, int width
                 if (pos[i].depth < best_depth) { best_depth = pos[i].depth; best = -1; first = -1; }
                 if (pos[i].depth == best_depth) {
                     if (first < 0) first = i;
-                    if ((int)char_count(out->s, ls, pos[i].end) <= width) best = i;
+                    size_t upto = pos[i].end;
+                    if (upto < cc_at) { cc_at = ls; cc_n = 0; }
+                    while (cc_at < upto) {
+                        if (((unsigned char)out->s[cc_at] & 0xC0) != 0x80) cc_n++;
+                        cc_at++;
+                    }
+                    if ((int)cc_n <= width) best = i;
                 }
             }
             int at = best >= 0 ? best : first;

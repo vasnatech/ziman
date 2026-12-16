@@ -861,17 +861,6 @@ typedef struct {
     Module *mod; /* whose `use` list gives meaning to a qualifier */
 } CrossRefCtx;
 
-static UseDecl *find_use(Module *mod, const char *qualifier) {
-    for (int i = 0; i < mod->uses.count; i++) {
-        /* A per-name `use path.Name` has qualifier == NULL -- it was
-         * never meant to be usable as a `qualifier.thing` prefix, so it
-         * can never match here. */
-        if (mod->uses.items[i].qualifier == NULL) continue;
-        if (strcmp(mod->uses.items[i].qualifier, qualifier) == 0) return &mod->uses.items[i];
-    }
-    return NULL;
-}
-
 /* Splits "qualifier.rest" on the first '.' into two freshly-allocated
  * strings; caller frees both. */
 static void split_qualified(const char *dotted, char **qualifier_out, char **rest_out) {
@@ -883,24 +872,47 @@ static void split_qualified(const char *dotted, char **qualifier_out, char **res
     *rest_out = ziman_xstrdup(dot + 1);
 }
 
-/* The dotted name a chain of field accesses spells, or NULL if the chain is not all plain
- * identifiers. `model.patient` arrives here as field_access(ident "model", "patient") rather than
- * as one string -- a *call* keeps its callee dotted and flat, but a field access is a tree -- so a
- * dotted qualifier can only be recognised by putting the tree back together. One segment (a bare
- * `EXPR_IDENT`) is a chain too, which is what keeps the single-segment qualifiers that were the
- * only kind before this working through the same path. Caller frees. */
-static char *dotted_ident_chain(const Expr *e) {
-    if (e->kind == EXPR_IDENT) return ziman_xstrdup(e->as.ident_name);
-    if (e->kind != EXPR_FIELD_ACCESS) return NULL;
-    char *base = dotted_ident_chain(e->as.field_access.base);
-    if (base == NULL) return NULL;
-    size_t bl = strlen(base), fl = strlen(e->as.field_access.field_name);
-    char *out = ziman_xmalloc(bl + 1 + fl + 1);
-    memcpy(out, base, bl);
-    out[bl] = '.';
-    memcpy(out + bl + 1, e->as.field_access.field_name, fl + 1);
-    free(base);
-    return out;
+/* Does this chain of field accesses spell exactly the dotted name `q`?
+ *
+ * `model.patient` arrives as field_access(ident "model", "patient") rather than as one string -- a
+ * *call* keeps its callee dotted and flat, but a field access is a tree -- so recognising a dotted
+ * qualifier means walking the tree against the name.
+ *
+ * **It walks the name, not the tree, and that is the whole point.** The first version of this built
+ * the chain's string and handed it to `find_use`, which re-materialised the entire prefix at every
+ * recursion level: one call on a depth-k chain copied O(k^2) bytes, and the caller below invokes it
+ * once per node, so `a.b.b.b...` cost O(N^3). Measured on 2026-12-15: an 8 KB file of one such chain
+ * took **6.43 s** under `--check`, against 0.00 s the day before -- a regression this function's own
+ * first draft introduced, found by the C review's fuzzer two commits later. Comparing against a
+ * qualifier instead is bounded by the qualifier's length, which is a handful of segments, so the
+ * cost no longer depends on the chain's depth at all.
+ *
+ * The last segment is compared first, so a node that matches nothing -- almost every node --
+ * fails on one `strcmp` and stops. */
+static int chain_spells(const Expr *e, const char *q, size_t qlen) {
+    if (e->kind == EXPR_IDENT) {
+        size_t n = strlen(e->as.ident_name);
+        return n == qlen && memcmp(e->as.ident_name, q, qlen) == 0;
+    }
+    if (e->kind != EXPR_FIELD_ACCESS) return 0;
+    size_t cut = qlen;
+    while (cut > 0 && q[cut - 1] != '.') cut--;
+    if (cut == 0) return 0;                       /* no dot left: the name is shorter than the chain */
+    const char *field = e->as.field_access.field_name;
+    size_t flen = qlen - cut;
+    if (strlen(field) != flen || memcmp(field, q + cut, flen) != 0) return 0;
+    return chain_spells(e->as.field_access.base, q, cut - 1);
+}
+
+/* The import whose qualifier this whole chain spells, or NULL. The exact-match counterpart of
+ * `find_use_split`, for the one place where the base *is* the qualifier. */
+static UseDecl *find_use_for_chain(Module *mod, const Expr *base) {
+    for (int i = 0; i < mod->uses.count; i++) {
+        UseDecl *u = &mod->uses.items[i];
+        if (u->qualifier == NULL) continue;
+        if (chain_spells(base, u->qualifier, strlen(u->qualifier))) return u;
+    }
+    return NULL;
 }
 
 /* Is `prefix` a whole-segment prefix of `s`? "model" is one of "model.patient.X" and not one of
@@ -930,6 +942,8 @@ static UseDecl *find_use_split(Module *mod, const char *dotted, char **qualifier
     size_t best_len = 0;
     for (int i = 0; i < mod->uses.count; i++) {
         UseDecl *u = &mod->uses.items[i];
+        /* A per-name `use path.Name` has qualifier == NULL -- it was never meant to be usable as a
+         * `qualifier.thing` prefix, so it can never match here. */
         if (u->qualifier == NULL) continue;
         if (!segment_prefix(u->qualifier, dotted)) continue;
         size_t n = strlen(u->qualifier);
@@ -1470,12 +1484,11 @@ static void resolve_expr_refs(Expr *e, CrossRefCtx *ctx) {
              * variable named like the qualifier wins in the type checker, and
              * a name that isn't a function is left as ordinary field access. */
             {
-                /* The whole base must be the qualifier, so this is an exact lookup and not the
+                /* The whole base must be the qualifier, so this is an exact match and not the
                  * longest-prefix one `find_use_split` does: in `model.patient.helper` the base is
-                 * `model.patient` and the field is the name being reached. */
-                char *base_dotted = dotted_ident_chain(e->as.field_access.base);
-                UseDecl *u = base_dotted != NULL ? find_use(ctx->mod, base_dotted) : NULL;
-                free(base_dotted);
+                 * `model.patient` and the field is the name being reached. Nothing is allocated
+                 * here -- see `chain_spells` for why that matters. */
+                UseDecl *u = find_use_for_chain(ctx->mod, e->as.field_access.base);
                 if (u != NULL) {
                     Module *target = find_loaded(ctx->ldr, u->path);
                     char *qualified = qualify_name(u->path, e->as.field_access.field_name);

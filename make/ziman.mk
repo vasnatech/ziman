@@ -122,6 +122,13 @@ module-path-check: $(BIN)
 private-file-check: $(BIN)
 	@./tests/run_private_file_test.sh ./$(BIN)
 
+# Two compile-time blowups that `make check` would otherwise never notice, because every fixture it
+# runs is small: the loader was cubic in a dotted chain and the formatter quadratic in commas on one
+# line, and both were found by a fuzzer rather than by the suite. The bounds are 100x the healthy
+# time, so this separates linear from not, rather than fast from slow.
+perf-guards: $(BIN)
+	@./tests/run_perf_guards.sh ./$(BIN)
+
 # The shadow gate stood here from F176 to F180. It ran the new resolver beside the hand-written
 # dispatch arms and failed if they ever chose differently -- 1372 files, 661 calls, zero
 # disagreements, falling to 393 and then to none as the arms were deleted one group at a time. It
