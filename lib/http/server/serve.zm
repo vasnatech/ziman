@@ -446,8 +446,6 @@ fn park_loop(
         }
     }
 }
-// Serves `listener` until a shutdown is requested, answering each request with `handler`; see
-// `ServeOptions` for the limits and the description above for how connections and shutdown behave.
 // `ServeOptions` with defaults a small server can take as they are, to be narrowed with `with`:
 //
 //     server.serve(listener, handler, with server.serve_options() { log_requests: true })
@@ -483,6 +481,23 @@ pub fn serve_options() -> ServeOptions {
     }
 }
 
+// Serves `listener` until a shutdown is requested, answering each request with `handler`; see
+// `ServeOptions` for the limits and the description at the top of this file for how connections and
+// shutdown behave.
+//
+// **What `handler` captures is copied once per connection.** A connection is served on a thread of
+// its own, and a value crossing to another thread is deep-copied rather than shared (docs/MEMORY.md,
+// "one heap per thread"), so everything reachable from the handler's captured environment is copied
+// when the connection is admitted -- whether or not the handler ever reads it. The copy is cheap:
+// since the 2026-12-16 review's P0, a packed `[byte]`/`[int]`/`[bool]`/`[float]` crosses as one
+// memcpy of its buffer (~0.3 ns per byte) instead of being unpacked into a 24-byte Value per
+// element (~22 ns per byte, which cost a handler holding a 410,712-byte font 97% of its throughput
+// on connection-per-request load). Cheap is not free, though, and the cost is still proportional to
+// the captured bytes: capturing a megabyte adds about a third of a millisecond to every *new*
+// connection, and nothing to a request on a connection already open. Behind a load balancer that
+// reuses connections this does not matter; in front of one that does not, hold a large blob behind
+// something the handler asks for when it needs it -- a `Channel`, which crosses by identity and is
+// never copied, or a read from `fs` -- rather than in the capture.
 pub fn serve(listener: Listener, handler: fn(Request) -> Response, options: ServeOptions) {
     // Here rather than at interpreter start-up, so only a program that actually serves adopts it: this
     // is a policy for thread-per-connection code that hashes passwords, not for every Ziman program.

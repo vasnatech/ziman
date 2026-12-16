@@ -1,0 +1,82 @@
+// A packed array ([byte], [bool], [int], [float] -- ArrayObj's four raw buffers) crossing a thread
+// both ways: as a spawn argument, as a closure's capture, and over a Channel. The crossing copies
+// the raw buffer rather than unpacking it into one 24-byte Value per element (src/value_copy.c);
+// that is invisible to any program, which is the point, so this fixture asserts the invisibility.
+//
+// The cases that are not just "an array arrived": a SLICE of a packed array, whose storage pointer
+// is offset into another array's buffer, so copying from the wrong base silently shifts every
+// element; an EMPTY packed array, which has no buffer to carry its kind and so crosses boxed; and
+// each kind nested where the recursion has to find it (a struct field, an Option payload, a Map
+// value, a capture). Expected output was written out by hand before it was ever run.
+struct Blob {
+    tag: int
+    data: [byte]
+}
+
+fn worker(out: Channel<int>, bs: [byte], bits: [bool], ns: [int], fs: [float], part: [byte], empty: [byte], held: Blob, maybe: Option<[int]>, m: Map<string, [float]>) {
+    print(bytes_to_string(bs))
+    print(bits)
+    print(ns)
+    print(fs)
+    print(bytes_to_string(part))
+    print(len(empty))
+    print(held.tag)
+    print(bytes_to_string(held.data))
+    print(maybe)
+    print(get(m, "rates"))
+    send(out, 1)
+}
+
+fn main() {
+    val bs = to_bytes("packed")
+    val bits = [true, false, true, true]
+    val ns = [10, 20, 30, 40, 50]
+    val fs = [1.5, 2.25, 3.125]
+    // a view into bs's own buffer, starting at element 2
+    val part = slice(bs, 2, 6)
+    val empty = slice(bs, 0, 0)
+    val held = Blob { tag: 7, data: to_bytes("held") }
+    val maybe: Option<[int]> = Some([7, 8, 9])
+    val m = Map<string, [float]> { "rates": [0.5, 0.25] }
+
+    val out: Channel<int> = channel_new()
+    spawn worker(out, bs, bits, ns, fs, part, empty, held, maybe, m)
+    receive(out)
+
+    // the same values over a Channel, received on this thread
+    val ch: Channel<Blob> = channel_new()
+    send(ch, held)
+    val back = receive(ch)
+    print(bytes_to_string(back.data))
+    print(back == held)
+
+    val chv: Channel<[byte]> = channel_new()
+    send(chv, part)
+    print(bytes_to_string(receive(chv)))
+
+    val chb: Channel<[bool]> = channel_new()
+    send(chb, bits)
+    print(receive(chb) == bits)
+
+    val chf: Channel<[float]> = channel_new()
+    send(chf, fs)
+    print(receive(chf) == fs)
+
+    val che: Channel<[byte]> = channel_new()
+    send(che, empty)
+    print(len(receive(che)))
+
+    // a packed array reached through a closure's captured environment, which is how
+    // server.serve's handler carries one to a connection's thread
+    val answer: Channel<string> = channel_new()
+    spawn call_it(answer, fn() -> [byte] { held.data }) on_error fn(msg: string) {
+        send(answer, msg)
+    }
+    print(receive(answer))
+}
+
+fn call_it(answer: Channel<string>, f: fn() -> [byte]) {
+    if Ok(text) = bytes_to_string(f()) {
+        send(answer, text)
+    }
+}

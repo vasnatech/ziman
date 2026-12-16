@@ -2,14 +2,16 @@
 
 An HTTP/1.1 *server* toolkit, written in Ziman on top of
 `net`: parse a request off a socket, route it, write a response.
-Two ways to use it. `serve(listener, ctx, handler, options)` runs the accept
+Two ways to use it. `serve(listener, handler, options)` runs the accept
 loop and the per-connection loop for you and calls your handler -- a
-function value -- for each request (see "serve" at the end of this file).
+function value -- for each request (see `serve`, in serve.zm, below).
 Or write your own accept loop and connection loop and call the pieces:
 `read_request`, `write_response`, the response builders, and route matching
-that extracts path parameters (`route`, `param`). A handler cannot capture
-(function values are references to named functions or lambdas), so what it needs
-besides the request travels as an explicit context value.
+that extracts path parameters (`route`, `param`). A handler is an ordinary
+lambda and may capture what it needs besides the request -- a context struct,
+a datasource, a configuration value -- or take it as an argument through a
+wrapper, whichever reads better; `serve` has no context parameter of its own.
+What a capture costs is in `serve`'s own entry below, and it is not nothing.
 
 What it speaks: HTTP/1.1 and 1.0 requests with a request line, headers
 and an optional body (`Content-Length`, or `Transfer-Encoding: chunked`, decoded); keep-alive
@@ -842,8 +844,6 @@ pub struct ServeOptions {
 pub fn serve_options() -> ServeOptions
 ```
 
-Serves `listener` until a shutdown is requested, answering each request with `handler`; see
-`ServeOptions` for the limits and the description above for how connections and shutdown behave.
 `ServeOptions` with defaults a small server can take as they are, to be narrowed with `with`:
 
 
@@ -872,3 +872,21 @@ the proxy's address.
 ```
 pub fn serve(listener: Listener, handler: fn(Request) -> Response, options: ServeOptions)
 ```
+
+Serves `listener` until a shutdown is requested, answering each request with `handler`; see
+`ServeOptions` for the limits and the description at the top of this file for how connections and
+shutdown behave.
+
+**What `handler` captures is copied once per connection.** A connection is served on a thread of
+its own, and a value crossing to another thread is deep-copied rather than shared (docs/MEMORY.md,
+"one heap per thread"), so everything reachable from the handler's captured environment is copied
+when the connection is admitted -- whether or not the handler ever reads it. The copy is cheap:
+since the 2026-12-16 review's P0, a packed `[byte]`/`[int]`/`[bool]`/`[float]` crosses as one
+memcpy of its buffer (~0.3 ns per byte) instead of being unpacked into a 24-byte Value per
+element (~22 ns per byte, which cost a handler holding a 410,712-byte font 97% of its throughput
+on connection-per-request load). Cheap is not free, though, and the cost is still proportional to
+the captured bytes: capturing a megabyte adds about a third of a millisecond to every *new*
+connection, and nothing to a request on a connection already open. Behind a load balancer that
+reuses connections this does not matter; in front of one that does not, hold a large blob behind
+something the handler asks for when it needs it -- a `Channel`, which crosses by identity and is
+never copied, or a read from `fs` -- rather than in the capture.

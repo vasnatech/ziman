@@ -62,27 +62,84 @@ static Value crossing_decimal(Decimal d) {
 
 static Value value_deep_copy_crossing(Value v);
 
+/* `a`'s packed elements, whichever of the four buffers holds them. `k` must be `a`'s own pack kind
+ * (array_pack_kind), so this never returns NULL for a non-empty packed array. */
+static const void *packed_buffer(const ArrayObj *a, PackKind k) {
+    switch (k) {
+        case PK_BYTE: return a->bytes;
+        case PK_BOOL: return a->bools;
+        case PK_INT: return a->ints;
+        case PK_FLOAT: return a->floats;
+        default: return NULL;
+    }
+}
+
+/* A fresh copy of `a`'s `count` packed elements. `zalloc_atomic` is GC_MALLOC_ATOMIC: Boehm's own
+ * shared heap, which meets the send side's requirement -- see value_copy.h -- of not living in a
+ * heap the sending thread may destroy, and pointer-free, which is what a buffer of raw
+ * bytes/bools/int64s/doubles is. Both directions allocate the same way; only what they wrap it in
+ * differs. */
+static void *packed_buffer_copy(const ArrayObj *a, PackKind k) {
+    size_t bytes = pack_elem_size(k) * (size_t)a->count;
+    void *buf = zalloc_atomic(bytes);
+    memcpy(buf, packed_buffer(a, k), bytes);
+    return buf;
+}
+
+/* Which of the four buffer fields `buf` belongs in; the other three go NULL. PK_NONE sets all four
+ * to NULL, which is what a boxed array wants. */
+static void crossing_pack_fields(ArrayObj *copy, PackKind k, void *buf) {
+    copy->bytes = k == PK_BYTE ? buf : NULL;
+    copy->bools = k == PK_BOOL ? buf : NULL;
+    copy->ints = k == PK_INT ? buf : NULL;
+    copy->floats = k == PK_FLOAT ? buf : NULL;
+}
+
 static Value crossing_array_copy(ArrayObj *a, const Type *array_type) {
-    /* Copied element by element into a plain boxed array regardless of whether `a` was packed --
-     * packed-vs-boxed is purely an internal storage optimisation, invisible to any program (see
-     * docs/syntax/'s Builtins section), so a value that crosses a thread coming back boxed is not
-     * a correctness change, only a missed optimisation for the rare (thread-crossing) case. `store`
-     * (the spare capacity `push` shares between snapshots of the same growing array) is deliberately
-     * dropped: it is tied to one thread's own compare-and-swap sequence of pushes, and a copy on
-     * another thread sharing it would mean two independently-managed heaps racing a CAS over memory
-     * only one of them will end up owning. */
+    /* `store` (the spare capacity `push` shares between snapshots of the same growing array) is
+     * deliberately dropped in both branches: it is tied to one thread's own compare-and-swap
+     * sequence of pushes, and a copy on another thread sharing it would mean two independently-
+     * managed heaps racing a CAS over memory only one of them will end up owning. */
+    ArrayObj *copy = ziman_xmalloc(sizeof(ArrayObj));
+    copy->count = a->count;
+    copy->store = NULL;
+
+    /* A packed array crosses packed, by one memcpy of its raw buffer.
+     *
+     * This used to unpack element by element into a boxed array either way, on the reasoning that
+     * packed-vs-boxed is invisible to any program (true -- see docs/syntax/'s Builtins section) and
+     * so costs only "a missed optimisation for the rare thread-crossing case". That second half was
+     * wrong, and it was the 2026-12-16 review's P0 (B1): `server.serve` hands the handler closure to
+     * a new thread per connection, so for a server every captured value crosses on *every
+     * connection*, twice (once each direction). Unpacking turns one captured byte into a 24-byte
+     * Value, so a handler holding a 410,712-byte font paid ~9.9 MB of allocation and element writes
+     * per direction -- measured at ~22 ns per captured byte, which cost the reference backend 97% of
+     * its throughput on connection-per-request load from one configuration line. Copying the buffer
+     * instead costs 0.30 ns per captured byte over the same A/B (both directions together, measured
+     * as a server's time to first byte on a fresh connection: 800 KB captured went 17.74 ms -> 0.38
+     * ms, with the 0-byte control identical at 0.14 ms either way). */
+    PackKind k = array_pack_kind(a);
+    if (k != PK_NONE) {
+        void *buf = a->count > 0 ? packed_buffer_copy(a, k) : NULL;
+        /* A zero-length packed array keeps its kind through a NULL buffer only if something records
+         * the kind, and nothing does: array_pack_kind reads the pointers. So an empty one crosses as
+         * an empty boxed array, exactly as before, which is why `buf` may stay NULL here and the
+         * fields below then all go NULL together. Indistinguishable to a program either way: there
+         * is no element to read. */
+        crossing_pack_fields(copy, buf != NULL ? k : PK_NONE, buf);
+        copy->boxed_items = NULL;
+        Value v;
+        v.type = array_type;
+        v.as.arr = copy;
+        return v;
+    }
+
     Value *items = a->count > 0 ? ziman_xmalloc((size_t)a->count * sizeof(Value)) : NULL;
     for (int i = 0; i < a->count; i++) {
         items[i] = value_deep_copy_crossing(array_get(a, i));
     }
-    ArrayObj *copy = ziman_xmalloc(sizeof(ArrayObj));
     copy->boxed_items = items;
-    copy->bytes = NULL;
-    copy->bools = NULL;
-    copy->ints = NULL;
-    copy->floats = NULL;
-    copy->count = a->count;
-    copy->store = NULL;
+    crossing_pack_fields(copy, PK_NONE, NULL);
     Value v;
     v.type = array_type;
     v.as.arr = copy;
@@ -225,6 +282,18 @@ static BigNum ordinary_bignum_copy(BigNum n) {
 }
 
 static Value ordinary_array_copy(ArrayObj *a, const Type *array_type) {
+    /* Packed stays packed, for the reason in crossing_array_copy -- this is the second of the two
+     * copies a crossing value pays, so leaving only the send side packed would have halved the fix.
+     * `array_obj_new_packed` is the same constructor every ordinary packed array in the interpreter
+     * is built by, which is exactly what this direction is for: a received value indistinguishable
+     * from one this thread built itself. */
+    PackKind k = array_pack_kind(a);
+    if (k != PK_NONE && a->count > 0) {
+        Value v;
+        v.type = array_type;
+        v.as.arr = array_obj_new_packed(k, packed_buffer_copy(a, k), a->count);
+        return v;
+    }
     Value *items = a->count > 0 ? ziman_xmalloc((size_t)a->count * sizeof(Value)) : NULL;
     for (int i = 0; i < a->count; i++) {
         items[i] = value_copy_ordinary_into(array_get(a, i));
