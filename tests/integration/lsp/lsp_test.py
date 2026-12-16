@@ -444,6 +444,56 @@ code, ids = fresh_session_survives_a_bad_document()
 check("a fresh session survives a request it cannot answer", code == 0, "exit %d" % code)
 check("it answers the completion and the shutdown after it", ids == [1, 2, 3], str(ids))
 
+# An oversized `Content-Length` used to end the server: it was `atol`'d, checked only for being
+# negative, and handed straight to the allocator, so one header line from an untrusted client was a
+# clean denial of service --
+#
+#     printf 'Content-Length: 999999999999\r\n\r\n{}' | ./ziman --lsp
+#     ziman: out of memory: an allocation of 1000000000000 bytes failed
+#
+# The frame is bounded now, and an over-long one is *drained* rather than refused, so a client that
+# honestly sends one oversized document keeps its session. This asserts that second half, which is
+# the part a bound alone would not give: the request AFTER the bad frame must still be answered.
+# P1 of docs/reviews/c-implementation-review-2026-12-15.md.
+def survives_an_oversized_frame():
+    big = b'{"x":"' + b"a" * (40 * 1024 * 1024) + b'"}'
+    msgs = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+         "params": {"processId": None, "rootUri": None, "capabilities": {}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "shutdown", "params": {}},
+        {"jsonrpc": "2.0", "method": "exit", "params": {}},
+    ]
+    payload = b"Content-Length: " + str(len(big)).encode() + b"\r\n\r\n" + big
+    payload += b"".join(
+        b"Content-Length: " + str(len(json.dumps(m).encode())).encode() + b"\r\n\r\n"
+        + json.dumps(m).encode() for m in msgs)
+    done = subprocess.run([sys.argv[1] if len(sys.argv) > 1 else "./ziman", "--lsp"],
+                          input=payload, capture_output=True, timeout=120)
+    ids = sorted({int(x) for x in re.findall(rb'"id":(\d+)', done.stdout)})
+    return done.returncode, ids, done.stderr
+
+# **The length that lies, which is the actual denial of service.** The 40 MB frame above exercises
+# the drain, but it does NOT guard the bound: 40 MB allocates perfectly well, so that test passes
+# with or without the fix -- it was written first and found to be unfalsifiable exactly that way.
+# The bound is only load-bearing against a length no one could send the body for, which is what the
+# review reported and what this sends.
+def a_lying_length_does_not_exhaust_memory():
+    payload = b"Content-Length: 999999999999\r\n\r\n{}"
+    done = subprocess.run([sys.argv[1] if len(sys.argv) > 1 else "./ziman", "--lsp"],
+                          input=payload, capture_output=True, timeout=60)
+    return done.stderr
+
+err_lying = a_lying_length_does_not_exhaust_memory()
+check("a lying Content-Length does not exhaust memory", b"out of memory" not in err_lying,
+      err_lying[-160:])
+check("and does not warn about an impossible heap", b"Failed to expand heap" not in err_lying,
+      err_lying[-160:])
+
+code, ids, err = survives_an_oversized_frame()
+check("an oversized frame does not exhaust memory", b"out of memory" not in err, err[-120:])
+check("the session answers the request after an oversized frame", ids == [1, 2], str(ids))
+check("and still exits 0 through shutdown", code == 0, "exit %d" % code)
+
 r = request("shutdown", None)
 notify("exit", None)
 check("exit code 0 after shutdown", proc.wait(timeout=10) == 0)

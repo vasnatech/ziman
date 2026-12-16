@@ -269,8 +269,28 @@ static void send_notification(const char *method, const char *params_json) {
     send_message(b.s);
 }
 
+/* **The largest frame this server will allocate for.** `Content-Length` arrives from the client
+ * and used to be trusted: `atol` it, check only `< 0`, then `ziman_xmalloc(content_length + 1)`.
+ * One header line ended the language server --
+ *
+ *     printf 'Content-Length: 999999999999\r\n\r\n{}' | ./ziman --lsp
+ *     ziman: out of memory: an allocation of 1000000000000 bytes failed at src/lsp.c
+ *
+ * -- which is a clean denial of service rather than memory corruption (the `(size_t)x + 1` wrap
+ * needs `content_length == -1`, which the `< 0` guard rejects, and glibc's `atol` saturates at
+ * LONG_MAX). P1 of docs/reviews/c-implementation-review-2026-12-15.md.
+ *
+ * **Eight times `LSP_MAX_DOCUMENT`**, which is defined further down with its own reasoning. A frame
+ * carries a document inside a JSON string, and escaping inflates: a pathological file of control
+ * bytes becomes `\uXXXX` six bytes at a time, so a 4 MB document can legitimately need 24 MB of
+ * frame. 32 MB clears that with room for the request around it, and is still four orders of
+ * magnitude below the allocation that killed it. The two numbers have to move together, which is
+ * why this says so rather than naming 32 on its own. */
+#define LSP_MAX_FRAME (32u * 1024u * 1024u)
+
 /* Reads one message; NULL at end of input. */
 static char *read_message(size_t *len) {
+  for (;;) {
     long content_length = -1;
     char line[512];
     for (;;) {
@@ -279,11 +299,29 @@ static char *read_message(size_t *len) {
         if (strncasecmp(line, "Content-Length:", 15) == 0) content_length = atol(line + 15);
     }
     if (content_length < 0) return NULL;
+    if ((unsigned long)content_length > LSP_MAX_FRAME) {
+        /* **Drained rather than refused, so the session survives a bad frame.** Returning NULL here
+         * would be read as end-of-input and shut the server down -- which is a tidier death than
+         * the out-of-memory one, but still the denial of service this is meant to close. Consuming
+         * the body in a fixed buffer leaves the stream positioned at the next header, so an honest
+         * client that sent one oversized document keeps working. A client that lied about the
+         * length simply reaches EOF below, and that ends the loop as it always did. */
+        char sink[8192];
+        unsigned long remaining = (unsigned long)content_length;
+        while (remaining > 0) {
+            size_t want = remaining < sizeof sink ? (size_t)remaining : sizeof sink;
+            size_t got = fread(sink, 1, want, stdin);
+            if (got == 0) return NULL;   /* the length was a lie; EOF ends the loop as it always did */
+            remaining -= got;
+        }
+        continue;                        /* on to the next header block */
+    }
     char *body = ziman_xmalloc((size_t)content_length + 1);
     size_t got = fread(body, 1, (size_t)content_length, stdin);
     body[got] = '\0';
     *len = got;
     return got == (size_t)content_length ? body : NULL;
+  }
 }
 
 /* -------------------------------------------------------------- documents */
