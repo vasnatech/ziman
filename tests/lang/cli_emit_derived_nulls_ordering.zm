@@ -1,0 +1,50 @@
+// The EQL a NULLs-aware ordering generates, asserted rather than only run -- the companion to
+// `derived_query_nulls_ordering`, which runs it. What a reader has to trust is the one string each
+// of these becomes, and above all that the *default* still becomes a bare term: adding a NULLs
+// choice to the grammar must not quietly change the ordering of every derived query already
+// written against it.
+#![derive(Repository(Note))]
+
+use datasource
+use db.DbError
+use memdb
+
+#[derive(Row, Entity("notes"))]
+struct Note {
+    #[pk]
+    id: int
+    owner: int
+    due: Option<string>
+}
+
+// The default: no guard, whatever the engine does with NULLs. Unchanged by this feature.
+#[derive(Repository)]
+fn find_by_owner_order_by_due_desc(conn: datasource.Connection, owner: int) -> Result<[Note], DbError>
+
+// `(e.due IS NULL)` ascending puts the values first, so the NULLs land last whichever way `due`
+// itself goes. The guard never carries DESC.
+#[derive(Repository)]
+fn find_by_owner_order_by_due_desc_nulls_last(conn: datasource.Connection, owner: int) -> Result<[Note], DbError>
+
+#[derive(Repository)]
+fn find_by_owner_order_by_due_asc_nulls_last(conn: datasource.Connection, owner: int) -> Result<[Note], DbError>
+
+// `IS NOT NULL` flips it.
+#[derive(Repository)]
+fn find_by_owner_order_by_due_desc_nulls_first(conn: datasource.Connection, owner: int) -> Result<[Note], DbError>
+
+// With no direction word at all, which is ascending.
+#[derive(Repository)]
+fn find_by_owner_order_by_due_nulls_last(conn: datasource.Connection, owner: int) -> Result<[Note], DbError>
+
+// And a second ordering column after one that carries a guard, to show the guard belongs to its own
+// column and the comma still separates the terms.
+#[derive(Repository)]
+fn find_by_owner_order_by_due_desc_nulls_last_and_id_desc(
+    conn: datasource.Connection,
+    owner: int
+) -> Result<[Note], DbError>
+
+fn main() {
+    print(1)
+}

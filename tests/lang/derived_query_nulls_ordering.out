@@ -1,0 +1,5 @@
+SELECT e.id AS id, e.start_date AS start_date, e.note AS note FROM events AS e ORDER BY e.start_date IS NULL, e.start_date DESC
+231
+321
+123
+132

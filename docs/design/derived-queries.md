@@ -62,9 +62,22 @@ verb       := "find" | "count" | "exists" | "delete"
 predicate  := term { "_and_" term }
 term       := column [ "_" op ]
 op         := "between" | "in" | "not" | "is_null" | "is_not_null" | "ignore_case"
-ordering   := column [ "_" dir ] { "_and_" column [ "_" dir ] }
+ordering   := column [ "_" dir ] [ "_nulls_" end ] { "_and_" column [ "_" dir ] [ "_nulls_" end ] }
 dir        := "asc" | "desc"
+end        := "first" | "last"
 ```
+
+**`_nulls_first` / `_nulls_last`, because the engines disagree.** With a bare `ORDER BY d DESC` over
+one NULL and two dates, PostgreSQL answers `Undated, Beta, Alpha` and SQLite answers
+`Beta, Alpha, Undated`: PostgreSQL treats NULL as the largest value, SQLite and MySQL as the
+smallest. An ordering on a nullable column is therefore engine-dependent unless it says where the
+NULLs go, and a list endpoint developed on one engine and deployed on another comes back in a
+different order -- which is exactly what happened to three of the reference backend's list queries.
+Saying it is opt-in: a name with no `_nulls_` part keeps whatever the engine does, because changing
+that would silently re-order every derived query already written. `find_by_patient_id_order_by_performed_date_desc_nulls_last` emits `ORDER BY (e.performed_date IS NULL), e.performed_date DESC`,
+which means the same thing on all four engines -- `NULLS LAST` itself is not portable (MySQL has no
+such keyword and SQLite only gained it in 3.30), while `(col IS NULL)` is 0 for a value and 1 for a
+NULL everywhere. The guard term is always ascending, whichever way the column itself goes.
 
 **There is no `_all`.** Cardinality comes from the return type and nothing else, which is how
 Spring Data reads it too -- `findBy` and `findAllBy` are synonyms there. So `find_by_patient_id`

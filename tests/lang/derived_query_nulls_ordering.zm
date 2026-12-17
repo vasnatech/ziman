@@ -1,0 +1,77 @@
+// A derived ordering that says where the NULLs go, and gets the same answer on every engine.
+//
+// **The defect this guards.** `ORDER BY e.due DESC` over one NULL and two dates answers
+// `Undated, Beta, Alpha` on PostgreSQL and `Beta, Alpha, Undated` on SQLite -- PostgreSQL treats
+// NULL as the largest value, SQLite and MySQL as the smallest. Both were measured before this was
+// written. A list endpoint ordered on a nullable column therefore came back in one order in every
+// test and the other order in production, which is the 2026-12-14/16 reviews' S3/B4.
+//
+// **Why a leading term and not `NULLS LAST`.** The keyword is PostgreSQL's; MySQL has none and
+// SQLite only gained it in 3.30. `(e.col IS NULL)` is 0 for a value and 1 for a NULL everywhere, so
+// ordering that ascending puts the values first. The guard is always ascending whichever way the
+// column itself goes -- `DESC` on the guard too would put the NULLs back at the front.
+//
+// **The column is deliberately renamed.** `eql` has to map the field inside the guard as well as
+// outside it, or the generated SQL would name a column that does not exist; `start` -> `start_date`
+// in the printed SQL is what says it does.
+//
+// **What is NOT asserted here: the order the default gives.** An ordering with no NULLs choice is
+// whatever the engine does, which is the whole point -- pinning memdb's answer would pin one
+// engine's choice and read as though it were the rule. `cli_emit_derived_nulls_ordering` asserts
+// the default emits no guard, which is the part that is actually a promise.
+#![derive(Repository(Event))]
+
+use datasource
+use db.DbError
+use eql
+use memdb
+
+#[derive(Row, Entity("events"))]
+struct Event {
+    #[pk]
+    id: int
+    #[column(name: "start_date")]
+    start: Option<string>
+    note: string
+}
+
+#[derive(Repository)]
+fn find_by_note_order_by_start_desc_nulls_last(conn: datasource.Connection, note: string) -> Result<[Event], DbError>
+
+#[derive(Repository)]
+fn find_by_note_order_by_start_nulls_last(conn: datasource.Connection, note: string) -> Result<[Event], DbError>
+
+#[derive(Repository)]
+fn find_by_note_order_by_start_desc_nulls_first(conn: datasource.Connection, note: string) -> Result<[Event], DbError>
+
+#[derive(Repository)]
+fn find_by_note_order_by_start_nulls_first(conn: datasource.Connection, note: string) -> Result<[Event], DbError>
+
+fn ids(rows: [Event]) -> string {
+    var out = ""
+    for row in rows {
+        out = concat(out, str(row.id))
+    }
+    return out
+}
+
+fn main() {
+    val reg = eql.registry([event_meta])
+    print(unwrap(eql.translate(reg, "SELECT e FROM Event e ORDER BY (e.start IS NULL), e.start DESC")).sql)
+
+    val drivers = datasource.registry([memdb.driver()])
+    val conn = unwrap(datasource.open(drivers, "memdb:"))
+    unwrap(datasource.execute(
+        conn,
+        "CREATE TABLE events (id INTEGER PRIMARY KEY, start_date TEXT, note TEXT NOT NULL)"
+    ))
+    // 1 is undated, 2 is the later date, 3 the earlier one.
+    unwrap(insert(conn, Event { id: 1, start: Option<string>.None, note: "x" }))
+    unwrap(insert(conn, Event { id: 2, start: Option<string>.Some("2024-01-01"), note: "x" }))
+    unwrap(insert(conn, Event { id: 3, start: Option<string>.Some("2020-01-01"), note: "x" }))
+
+    print(ids(unwrap(find_by_note_order_by_start_desc_nulls_last(conn, "x"))))
+    print(ids(unwrap(find_by_note_order_by_start_nulls_last(conn, "x"))))
+    print(ids(unwrap(find_by_note_order_by_start_desc_nulls_first(conn, "x"))))
+    print(ids(unwrap(find_by_note_order_by_start_nulls_first(conn, "x"))))
+}

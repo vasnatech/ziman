@@ -329,15 +329,47 @@ val term_ops = [
     OpSuffix { suffix: "", op: Op.Eq }
 ]
 
+// Where the NULLs of a nullable ordering column go. **This has to be said, because the engines do
+// not agree.** With a bare `ORDER BY d DESC` over one NULL and two dates, measured:
+//
+//     postgres: Undated, Beta, Alpha      sqlite: Beta, Alpha, Undated
+//
+// PostgreSQL treats NULL as the largest value (so `DESC` puts it first, `ASC` last); SQLite and
+// MySQL treat it as the smallest (the other way round). A list endpoint ordered on a nullable
+// column therefore answers in a different order on the engine it is developed against and the
+// engine it is deployed on -- which is the 2026-12-14/16 reviews' S3/B4, found as three list
+// queries whose undated row came first in production and last in every test.
+//
+// `Default` keeps whatever the engine does, because changing it would silently re-order every
+// derived query already written against this. The two explicit forms are portable.
+enum Nulls {
+    Default
+    First
+    Last
+}
+
 struct OrderDir {
     suffix: string
     descending: bool
+    nulls: Nulls
 }
 
+// **Longest first, and every combination spelled out.** A reading that matches a short suffix and
+// leaves `_nulls_last` behind is refused anyway by `read_orders`' own `_and_` check, so the order
+// here is for the reader rather than for correctness -- but a name is read by trying all of these,
+// so a column actually called `nulls_last` makes a name ambiguous rather than wrong, and the
+// ambiguity is reported with both readings spelled out (`render_shape` says which NULLs each
+// reading meant).
 val order_dirs = [
-    OrderDir { suffix: "_desc", descending: true },
-    OrderDir { suffix: "_asc", descending: false },
-    OrderDir { suffix: "", descending: false }
+    OrderDir { suffix: "_desc_nulls_first", descending: true, nulls: Nulls.First },
+    OrderDir { suffix: "_desc_nulls_last", descending: true, nulls: Nulls.Last },
+    OrderDir { suffix: "_asc_nulls_first", descending: false, nulls: Nulls.First },
+    OrderDir { suffix: "_asc_nulls_last", descending: false, nulls: Nulls.Last },
+    OrderDir { suffix: "_nulls_first", descending: false, nulls: Nulls.First },
+    OrderDir { suffix: "_nulls_last", descending: false, nulls: Nulls.Last },
+    OrderDir { suffix: "_desc", descending: true, nulls: Nulls.Default },
+    OrderDir { suffix: "_asc", descending: false, nulls: Nulls.Default },
+    OrderDir { suffix: "", descending: false, nulls: Nulls.Default }
 ]
 
 struct Term {
@@ -348,6 +380,7 @@ struct Term {
 struct Order {
     column: string
     descending: bool
+    nulls: Nulls
 }
 
 // One reading of a name: the predicate's terms in order, then the ordering's columns in order.
@@ -400,7 +433,7 @@ fn read_orders(fields: [meta.Field], text: string, terms: [Term], orders: [Order
             if tail != "" && !starts_with(tail, and_sep) {
                 continue
             }
-            val grown = push(orders, Order { column: f.name, descending: d.descending })
+            val grown = push(orders, Order { column: f.name, descending: d.descending, nulls: d.nulls })
             if tail == "" {
                 push(out, Shape { terms: terms, orders: grown })
             } else {
@@ -562,7 +595,12 @@ fn render_shape(s: Shape) -> string {
             "'",
             o.column,
             "'",
-            if o.descending { " descending" } else { "" }
+            if o.descending { " descending" } else { "" },
+            switch o.nulls {
+                Default { "" }
+                Last { " with nulls last" }
+                First { " with nulls first" }
+            }
         ))
     }
     return concat(pieces: snapshot(out))
@@ -855,8 +893,26 @@ fn build_sql(entity: string, verb: Verb, shape: Shape) -> string {
     }
     for i in 0..prelude.len(shape.orders) {
         val o = shape.orders[i]
+        // **An explicit NULLs choice becomes a leading term, not `NULLS LAST`.** The SQL keyword is
+        // PostgreSQL's and MySQL has no equivalent (SQLite only gained it in 3.30), and this one
+        // string has to mean the same thing on memdb, SQLite, PostgreSQL and MySQL -- the same
+        // reason `IgnoreCase` above is `upper()` on both sides rather than a collation. `(e.col IS
+        // NULL)` is 0 for a value and 1 for a NULL on every one of them, so ordering *that*
+        // ascending puts the values first; `IS NOT NULL` flips it.
+        //
+        // **The guard is always ascending, whichever way the column goes.** `(e.d IS NULL), e.d
+        // DESC` is "values, newest first, then the undated ones" -- putting DESC on the guard too
+        // would move the NULLs back to the front and undo the whole thing. Verified on both engines
+        // before this was written: bare DESC gives `Undated, Beta, Alpha` on PostgreSQL and `Beta,
+        // Alpha, Undated` on SQLite, and the guarded form gives `Beta, Alpha, Undated` on both.
+        val guard = switch o.nulls {
+            Default { "" }
+            Last { concat("(e.", o.column, " IS NULL), ") }
+            First { concat("(e.", o.column, " IS NOT NULL), ") }
+        }
         push(out, concat(
             if i == 0 { " ORDER BY " } else { ", " },
+            guard,
             "e.",
             o.column,
             if o.descending { " DESC" } else { "" }
