@@ -227,26 +227,37 @@ static __thread int t_defer_env_capacity = 0;
 static void defer_envs_grow(int capacity) {
 #ifdef ZIMAN_GC
     Env **fresh = ziman_xcheck(GC_MALLOC_UNCOLLECTABLE(sizeof(Env *) * (size_t)capacity));
-    if (t_defer_envs != NULL) {
-        memcpy(fresh, t_defer_envs, sizeof(Env *) * (size_t)t_defer_env_count);
-        GC_FREE(t_defer_envs);
-    }
+    Env **old = t_defer_envs;
+    if (old != NULL) memcpy(fresh, old, sizeof(Env *) * (size_t)t_defer_env_count);
+    /* Published before the old block is freed, not after -- the ordering error.c was
+     * given twice (A23 in frames_grow, F128 in ziman_call_stack_release) and states
+     * in full at error.c:347. ziman_interp_root_ranges hands the collector this
+     * pointer and t_defer_env_count together, from whichever thread is collecting,
+     * so freeing first leaves a window in which the pointer is on Boehm's free list
+     * while the count still says how many entries to walk. Unlike the three releases,
+     * this runs on the ordinary execution path -- every time the array doubles. */
+    t_defer_envs = fresh;
+    if (old != NULL) GC_FREE(old);
 #else
     Env **fresh = ziman_xrealloc(t_defer_envs, sizeof(Env *) * (size_t)capacity);
-#endif
     t_defer_envs = fresh;
+#endif
     t_defer_env_capacity = capacity;
 }
 
 static void defer_envs_release(void) {
-#ifdef ZIMAN_GC
-    if (t_defer_envs != NULL) GC_FREE(t_defer_envs);
-#else
-    free(t_defer_envs);
-#endif
+    /* Cleared before the free, never after -- error.c:347 again, which the
+     * ziman_call_stack_release beside it does exactly this way. Teardown-only,
+     * but the collector's root scan is the same reader. */
+    Env **old = t_defer_envs;
     t_defer_envs = NULL;
     t_defer_env_count = 0;
     t_defer_env_capacity = 0;
+#ifdef ZIMAN_GC
+    if (old != NULL) GC_FREE(old);
+#else
+    free(old);
+#endif
 }
 
 static void defer_env_track(Env *env) {
@@ -296,26 +307,37 @@ static __thread int t_active_iter_capacity = 0;
 static void active_iters_grow(int capacity) {
 #ifdef ZIMAN_GC
     Value *fresh = ziman_xcheck(GC_MALLOC_UNCOLLECTABLE(sizeof(Value) * (size_t)capacity));
-    if (t_active_iters != NULL) {
-        memcpy(fresh, t_active_iters, sizeof(Value) * (size_t)t_active_iter_count);
-        GC_FREE(t_active_iters);
-    }
+    Value *old = t_active_iters;
+    if (old != NULL) memcpy(fresh, old, sizeof(Value) * (size_t)t_active_iter_count);
+    /* Published before the old block is freed, not after -- the ordering error.c was
+     * given twice (A23 in frames_grow, F128 in ziman_call_stack_release) and states
+     * in full at error.c:347. ziman_interp_root_ranges hands the collector this
+     * pointer and t_active_iter_count together, from whichever thread is collecting,
+     * so freeing first leaves a window in which the pointer is on Boehm's free list
+     * while the count still says how many entries to walk. Unlike the three releases,
+     * this runs on the ordinary execution path -- every time the array doubles. */
+    t_active_iters = fresh;
+    if (old != NULL) GC_FREE(old);
 #else
     Value *fresh = ziman_xrealloc(t_active_iters, sizeof(Value) * (size_t)capacity);
-#endif
     t_active_iters = fresh;
+#endif
     t_active_iter_capacity = capacity;
 }
 
 static void active_iters_release(void) {
-#ifdef ZIMAN_GC
-    if (t_active_iters != NULL) GC_FREE(t_active_iters);
-#else
-    free(t_active_iters);
-#endif
+    /* Cleared before the free, never after -- error.c:347 again, which the
+     * ziman_call_stack_release beside it does exactly this way. Teardown-only,
+     * but the collector's root scan is the same reader. */
+    Value *old = t_active_iters;
     t_active_iters = NULL;
     t_active_iter_count = 0;
     t_active_iter_capacity = 0;
+#ifdef ZIMAN_GC
+    if (old != NULL) GC_FREE(old);
+#else
+    free(old);
+#endif
 }
 
 static void active_iter_push(Value v) {
@@ -354,14 +376,21 @@ static __thread int t_has_pending_handler = 0;
 static void env_pool_grow(int capacity) {
 #ifdef ZIMAN_GC
     Env **fresh = ziman_xcheck(GC_MALLOC_UNCOLLECTABLE(sizeof(Env *) * (size_t)capacity));
-    if (t_env_pool != NULL) {
-        memcpy(fresh, t_env_pool, sizeof(Env *) * (size_t)t_env_pool_count);
-        GC_FREE(t_env_pool);
-    }
+    Env **old = t_env_pool;
+    if (old != NULL) memcpy(fresh, old, sizeof(Env *) * (size_t)t_env_pool_count);
+    /* Published before the old block is freed, not after -- the ordering error.c was
+     * given twice (A23 in frames_grow, F128 in ziman_call_stack_release) and states
+     * in full at error.c:347. ziman_interp_root_ranges hands the collector this
+     * pointer and t_env_pool_count together, from whichever thread is collecting,
+     * so freeing first leaves a window in which the pointer is on Boehm's free list
+     * while the count still says how many entries to walk. Unlike the three releases,
+     * this runs on the ordinary execution path -- every time the array doubles. */
+    t_env_pool = fresh;
+    if (old != NULL) GC_FREE(old);
 #else
     Env **fresh = ziman_xrealloc(t_env_pool, sizeof(Env *) * (size_t)capacity);
-#endif
     t_env_pool = fresh;
+#endif
     t_env_pool_capacity = capacity;
 }
 
@@ -373,14 +402,18 @@ static void env_pool_grow(int capacity) {
  * long-running program spawning many short-lived threads doesn't accumulate one abandoned
  * uncollectable array per thread that ever ran. */
 static void env_pool_release_all(void) {
-#ifdef ZIMAN_GC
-    if (t_env_pool != NULL) GC_FREE(t_env_pool);
-#else
-    free(t_env_pool);
-#endif
+    /* Cleared before the free, never after -- error.c:347 again, which the
+     * ziman_call_stack_release beside it does exactly this way. Teardown-only,
+     * but the collector's root scan is the same reader. */
+    Env **old = t_env_pool;
     t_env_pool = NULL;
     t_env_pool_count = 0;
     t_env_pool_capacity = 0;
+#ifdef ZIMAN_GC
+    if (old != NULL) GC_FREE(old);
+#else
+    free(old);
+#endif
 }
 
 /* call_function's replacement for a bare env_new(parent): reuses a pooled Env (reset, then
@@ -2809,16 +2842,27 @@ int ziman_call_in_module(Module *module, const char *name, Value *args, int argc
         return 0;
     }
     ThreadBoundary boundary;
+    /* **Saved before the setjmp, and volatile, so the failure path can put them back.** Both were
+     * taken after it and were not restored when a generator failed at run time: a non-volatile
+     * local assigned after `setjmp` has an indeterminate value on a `longjmp` return (C11
+     * 7.13.2.1p3), so that path could not have restored them even if it had tried. The window is
+     * "between a failed generator and the next time either global is set", and no reader in the
+     * tree lands there today -- `value_compare` and the two closure helpers are reached only from
+     * interpretation, and the next `ziman_call_in_module` or `interpret` re-sets both. It is fixed
+     * because the swap below exists for a bug that cost a release to find, and leaving one exit
+     * that silently does not undo it is how that bug comes back. */
+    Module *volatile saved = g_program;
+    Env *volatile saved_env = g_global_env;
     ziman_thread_boundary_enter(&boundary);
     if (setjmp(boundary.jb) != 0) {
+        g_program = saved;
+        g_global_env = saved_env;
         *out_error = boundary.raw != NULL ? boundary.raw : boundary.message;
         return 0;
     }
     /* **The env as well as the program** (F247). `module->globals` is what this module's own
      * initialisation built; without swapping it in, a call into the generator program resolves its
      * globals -- including every parameter default -- in whichever program's env ran last. */
-    Module *saved = g_program;
-    Env *saved_env = g_global_env;
     g_program = module;
     if (module->globals != NULL) g_global_env = module->globals;
     /* One read of the volatile `fn`: it is volatile so it survives the longjmp to the setjmp

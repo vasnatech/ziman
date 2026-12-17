@@ -52,6 +52,10 @@ size_t ziman_stack_remaining(void);
  * which raises the overflow again from inside its own report. */
 int ziman_stack_reporting_overflow(void);
 
+/* Clears that flag. Called by error.c wherever an error report ends by unwinding rather than by
+ * the process exiting; nothing else should touch it. */
+void ziman_stack_clear_reporting_overflow(void);
+
 /* The calling thread's own real stack region -- `*out_low` the lowest address it may use,
  * `*out_high` one past the highest (stacks grow down on every platform this runs on, so a scan
  * looking for live roots runs from near the current stack pointer up toward `*out_high`, never

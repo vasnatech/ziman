@@ -92,6 +92,14 @@ static __thread int t_reporting_overflow = 0;
 
 int ziman_stack_reporting_overflow(void) { return t_reporting_overflow; }
 
+/* Cleared by error.c at each point an error report leaves by longjmp. It used to be cleared after
+ * the ziman_error call above, which has been unreachable since that function became _Noreturn (the
+ * 2026-10-14 review's 2.7) -- so after one *recovered* stack overflow the flag stayed 1 for the
+ * life of the thread and --locals was silently suppressed for every later error on it. The
+ * recovered case is real rather than theoretical: a generator that overflows unwinds to
+ * ziman_call_in_module's thread boundary, which answers 0 and lets the compiler carry on. */
+void ziman_stack_clear_reporting_overflow(void) { t_reporting_overflow = 0; }
+
 void ziman_stack_slow(void) {
     if (ziman_stack_limit == NULL) {
         measure_this_thread();
@@ -99,8 +107,10 @@ void ziman_stack_slow(void) {
         char probe;
         if (&probe >= ziman_stack_limit) return;
     }
-    /* Past the limit. Lower it for the error itself (it needs some stack) -- the program is ending, or the error is being recovered from by unwinding. */
-    char *saved = ziman_stack_limit;
+    /* Past the limit. Lower it for the error itself (it needs some stack) -- the program is ending, or the error is being recovered from by unwinding.
+     * Nothing restores it here: ziman_error is _Noreturn, so there is no "after". It needs no
+     * restoring either, because the next ziman_stack_slow on this thread finds it NULL and
+     * re-derives it through measure_this_thread. */
     ziman_stack_limit = NULL;
     /* Set while the overflow is being reported, so the error path can tell that it is running on a
      * stack that has already run out and skip anything stack-hungry. error.c's --locals renderer
@@ -128,8 +138,6 @@ void ziman_stack_slow(void) {
                 t_is_main ? "main" : "spawned", mb,
                 t_is_main ? "--stack-mb=N / ZIMAN_STACK_MB" : "--thread-stack-mb=N / ZIMAN_THREAD_STACK_MB");
 #endif
-    t_reporting_overflow = 0;
-    ziman_stack_limit = saved; /* only reached when the error was recovered from */
 }
 
 /* ---------------------------------------------------------------- sizing */

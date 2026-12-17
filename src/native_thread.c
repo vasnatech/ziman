@@ -43,7 +43,14 @@ static ThreadInfo *make_info(int64_t id, const char *name) {
     t->name = ziman_xstrdup(name);
     pthread_mutex_lock(&g_lock);
     t->next = g_threads;
-    g_threads = t;
+    /* Release, for a reader that takes no lock and is not ours: Boehm scans the data segment
+     * conservatively, reaches these `ziman_xcalloc`'d records through this very variable and
+     * follows `next` itself (see ziman_thread_mark_slots' comment below), which is what keeps each
+     * thread's slot values alive. A head visible ahead of its own `next` would truncate that chain
+     * and strand the records behind it. Unlike g_roots in gc_boehm_roots.c there is no acquire to
+     * pair with here -- ziman_thread_end's walk is the only one in this file and holds the lock --
+     * so this is the half that has a reader to protect. */
+    __atomic_store_n(&g_threads, t, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&g_lock);
     return t;
 }
@@ -60,7 +67,7 @@ void ziman_thread_end(void) {
     if (t == NULL) return;
     pthread_mutex_lock(&g_lock);
     for (ThreadInfo **p = &g_threads; *p != NULL; p = &(*p)->next) {
-        if (*p == t) { *p = t->next; break; }
+        if (*p == t) { __atomic_store_n(p, t->next, __ATOMIC_RELEASE); break; }
     }
     pthread_mutex_unlock(&g_lock);
     t_info = NULL;

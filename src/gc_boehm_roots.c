@@ -34,7 +34,17 @@ static GC_push_other_roots_proc g_previous_push_other_roots = NULL;
 
 /* GC_set_push_other_roots' own callback: runs on whichever thread is doing the collecting, with
  * every other thread already stopped, so g_roots cannot change underneath this walk and no lock is
- * needed here (only register/unregister, below, ever touch the lock). */
+ * needed here (only register/unregister, below, ever touch the lock).
+ *
+ * **Stopped answers the mutation question, not the visibility one.** The registering thread's
+ * release is its mutex unlock; this walk takes no lock, so formally these were racing accesses
+ * (C11 5.1.2.4) and on a weakly-ordered target the head could be visible with the node's own
+ * `next`/`frames` still stale -- which would silently truncate the list and leave a running
+ * thread's frames unscanned. aarch64 is a release target (.github/workflows/release.yml), and
+ * x86-64's TSO hides this completely. bdwgc's signal-based suspension almost certainly supplies
+ * the barrier in practice, but the acquire below costs one load and does not depend on the
+ * internals of a vendored library. arena.c:215 and :243 do exactly this, with the reasoning
+ * written down -- this file is the sibling that was left plain. */
 static void push_other_roots(void) {
     if (g_previous_push_other_roots != NULL) g_previous_push_other_roots();
 
@@ -49,7 +59,8 @@ static void push_other_roots(void) {
     void **global_env = ziman_global_env_addr();
     if (*global_env != NULL) GC_push_all(global_env, global_env + 1);
 
-    for (ThreadRootInfo *t = g_roots; t != NULL; t = t->next) {
+    for (ThreadRootInfo *t = __atomic_load_n(&g_roots, __ATOMIC_ACQUIRE); t != NULL;
+         t = t->next) {
         ZimanMemRange frame_ranges[1];
         int nf = ziman_frames_root_ranges(t->frames, frame_ranges, 1);
         for (int i = 0; i < nf; i++) GC_push_all(frame_ranges[i].start, frame_ranges[i].end);
@@ -75,7 +86,9 @@ void ziman_gc_register_thread_roots(void) {
     t->interp = ziman_interp_root_addrs();
     pthread_mutex_lock(&g_lock);
     t->next = g_roots;
-    g_roots = t;
+    /* Release: pairs with the acquire in push_other_roots, so a collector that sees this head
+     * also sees the node's `next`, `frames` and `interp` written above. */
+    __atomic_store_n(&g_roots, t, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&g_lock);
     t_info = t;
 #endif
@@ -87,7 +100,9 @@ void ziman_gc_unregister_thread_roots(void) {
     if (t == NULL) return;
     pthread_mutex_lock(&g_lock);
     for (ThreadRootInfo **p = &g_roots; *p != NULL; p = &(*p)->next) {
-        if (*p == t) { *p = t->next; break; }
+        /* Release for the same reason the link does: the unlinked head must not become
+         * visible before the `next` that repairs the chain around it. */
+        if (*p == t) { __atomic_store_n(p, t->next, __ATOMIC_RELEASE); break; }
     }
     pthread_mutex_unlock(&g_lock);
     t_info = NULL;

@@ -141,6 +141,10 @@ void ziman_recovery_pop(void) {
 /* Only points that fit in the table are real; a deeper push is ignored, so an
  * error there jumps to the deepest real one. */
 static void jump_to_recovery(void) {
+    /* The report is over: whatever it was, this thread is no longer reporting a stack overflow.
+     * See ziman_stack_clear_reporting_overflow -- before this call the flag was never cleared on
+     * any recovered path, because the clear sat after a _Noreturn call. */
+    ziman_stack_clear_reporting_overflow();
     int depth = g_recovery_depth > MAX_RECOVERY_DEPTH ? MAX_RECOVERY_DEPTH : g_recovery_depth;
     g_recovery_depth = depth - 1;
     if (g_unwind_restore != NULL) g_unwind_restore(g_recovery_mark[depth - 1]);
@@ -153,6 +157,7 @@ _Noreturn void ziman_abort_quietly(void) {
 }
 
 static void jump_to_outermost(void) {
+    ziman_stack_clear_reporting_overflow();
     if (g_recovery_depth > MAX_RECOVERY_DEPTH) g_recovery_depth = MAX_RECOVERY_DEPTH;
     g_recovery_depth = 0;
     if (g_unwind_restore != NULL) g_unwind_restore(g_recovery_mark[0]);
@@ -514,6 +519,9 @@ _Noreturn void ziman_error(const char *phase, int line, int col, const char *fmt
         b->message = text;
         b->raw = message;   /* the same text without the location; freed by neither, like `text` */
         if (g_unwind_restore != NULL) g_unwind_restore(b->pending_mark);
+        /* The live recovered path: a generator failing inside ziman_call_in_module lands here and
+         * the compiler keeps going on this same thread. */
+        ziman_stack_clear_reporting_overflow();
         longjmp(b->jb, 1);
     }
     if (g_sink != NULL) {

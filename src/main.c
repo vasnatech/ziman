@@ -429,7 +429,7 @@ static void print_doc_comment(int decl_line) {
              * Until 2026-12-17 this walk stopped at the first non-comment line, so 46 declarations
              * in 11 files under lib/ -- `math.min`, `concat`, `push`, `snapshot`, `ThreadLocal<T>`
              * and `server.open_session_with_timeout` among them -- had a description in
-             * `docs/lib/*.md` and none here. `--api` is the surface a model reads, which is why the
+             * the generated `docs/lib` pages and none here. `--api` is the surface a model reads, which is why the
              * asymmetry mattered more than the count. */
             int is_attr = 0;
             for (int i = 0; i < attr_count; i++) {

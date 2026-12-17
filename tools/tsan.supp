@@ -28,4 +28,10 @@
 # calls would also be hidden. The stop-the-world invariant covers all of it, which is what makes
 # the suppression principled rather than convenient -- but it is the reason to keep this entry
 # narrow and to not add more.
+#
+# Not what this entry covers, so that the two are not confused if it is ever revisited: the walk's
+# own `g_roots` head is read with `__ATOMIC_ACQUIRE` as of 2026-12-17 and paired with a release in
+# `ziman_gc_register_thread_roots`, so that one access no longer depends on the invariant above.
+# What is still suppressed here is the *contents* read -- a thread's frame stack and interpreter
+# ranges -- which the stop-the-world invariant is still the whole argument for.
 race:push_other_roots
