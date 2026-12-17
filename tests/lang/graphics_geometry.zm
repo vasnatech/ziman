@@ -76,6 +76,41 @@ fn main() {
         str(geom.rect_contains(geom.rect_of(0.0, 0.0, 4.0, 4.0), geom.point_of(5.0, 2.0)))
     ))
 
+    // **`rect_contains` and `rect_hits` are two rules, and these lines are why there are two.**
+    // Containment includes the boundary, so a point on the far edge is in both of the boxes that
+    // share it; a hit test must not do that, or a click between two list rows would belong to both.
+    // The four differing answers below are the whole distinction -- they disagreed with nothing
+    // written down to say which was which until 2026-12-17 (the review's item 13), and a later
+    // tidy-up that decided the two functions were the same thing would redden exactly here.
+    val box = geom.rect_of(0.0, 0.0, 4.0, 4.0)
+    print(concat(
+        "far edge:            contains=",
+        str(geom.rect_contains(box, geom.point_of(4.0, 2.0))),
+        " hits=",
+        str(geom.rect_hits(box, geom.point_of(4.0, 2.0)))
+    ))
+    print(concat(
+        "far corner:          contains=",
+        str(geom.rect_contains(box, geom.point_of(4.0, 4.0))),
+        " hits=",
+        str(geom.rect_hits(box, geom.point_of(4.0, 4.0)))
+    ))
+    // A negative extent is a box to `rect_contains` and a mistake to `rect_hits`.
+    val backwards = geom.rect_of(10.0, 10.0, 0.0 - 5.0, 0.0 - 5.0)
+    print(concat(
+        "negative extent:     contains=",
+        str(geom.rect_contains(backwards, geom.point_of(7.0, 7.0))),
+        " hits=",
+        str(geom.rect_hits(backwards, geom.point_of(7.0, 7.0)))
+    ))
+    // And where they agree, which is everywhere that is plainly inside or plainly outside.
+    print(concat(
+        "plainly inside:      contains=",
+        str(geom.rect_contains(box, geom.point_of(2.0, 2.0))),
+        " hits=",
+        str(geom.rect_hits(box, geom.point_of(2.0, 2.0)))
+    ))
+
     // ---- paths
     val r = shape.rect_path(geom.rect_of(1.0, 2.0, 10.0, 5.0))
     print(concat("rect path segments:  ", str(len(r.segments))))

@@ -3635,6 +3635,8 @@ pub fn is_empty(r: Rect) -> bool
 
 pub fn rect_contains(r: Rect, p: Point) -> bool
 
+pub fn rect_hits(r: Rect, p: Point) -> bool
+
 pub fn rect_union(a: Rect, b: Rect) -> Rect
 
 pub fn empty_rect() -> Rect

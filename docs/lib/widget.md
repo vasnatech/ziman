@@ -2450,6 +2450,12 @@ pub fn contains(r: Rect, p: Point) -> bool
 point on it -- a click on the boundary between two list rows must select one of them, and which
 one it is should not depend on which was searched first.
 
+**The body moved to `geom.rect_hits` on 2026-12-17** and this is now that call. It was a second
+copy of a rule `geom` also had, under a name one letter from `geom.rect_contains` and differing
+from it on the far edge and on negative extents, with nothing written down to say so (the
+2026-12-16 review, item 13). The name stays here because sixty-odd sites say `widget.contains`
+and this is the layer they work in; what is gone is the second implementation.
+
 ### `role_of`
 
 ```

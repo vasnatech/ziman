@@ -14,6 +14,10 @@ union with empty:    (3.0000, 1.0000 1.0000x5.0000)
 negative normalized: (6.0000, 4.0000 4.0000x6.0000)
 contains inside:     true
 contains outside:    false
+far edge:            contains=true hits=false
+far corner:          contains=true hits=false
+negative extent:     contains=true hits=false
+plainly inside:      contains=true hits=true
 rect path segments:  5
 rect path bounds:    (1.0000, 2.0000 10.0000x5.0000)
 ellipse segments:    6

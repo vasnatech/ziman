@@ -150,6 +150,37 @@ pub fn is_empty(r: Rect) -> bool
 pub fn rect_contains(r: Rect, p: Point) -> bool
 ```
 
+Whether `p` lies in the region `r` covers, **boundary included**, with a negative width or height
+read as the box it describes (`normalized`).
+
+**This is the region test, not the hit test, and the two are different on purpose.** A point on
+the far edge is in *both* of two boxes that share that edge, which is what containment means and
+exactly what a pointer must not do -- a click between two list rows has to pick one. `rect_hits`
+below is that one, and it is what `widget.contains` is.
+
+They disagreed silently until 2026-12-17, with no comment here to say which was which: on a
+10x10 box at the origin this answered true for (10,5), (5,10) and (10,10) where the hit test
+answered false, and true for a point inside a negative-extent box where the hit test answered
+false again (the 2026-12-16 review, item 13). Both answers were right for their own question;
+nothing said there were two questions.
+
+### `rect_hits`
+
+```
+pub fn rect_hits(r: Rect, p: Point) -> bool
+```
+
+Whether `p` hits `r`: **half-open on the right and bottom**, so two boxes that share an edge do
+not both take the point on it -- a click on the boundary between two list rows must select one of
+them, and which one should not depend on which was searched first.
+
+**Not normalised**, because a negative extent is a mistake in a layout rather than a box to be
+interpreted: a hit test that quietly accepted one would hide it. `rect_contains` above does
+interpret it, which is the other half of why these are two functions.
+
+This is the whole UI's hit test -- `widget.contains` is this function, and 60-odd call sites
+reach it through that name.
+
 ### `rect_union`
 
 ```
