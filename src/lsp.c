@@ -1943,6 +1943,33 @@ static void handle_semantic_tokens(const JVal *id, const JVal *params) {
 
             int type = -1, mods = 0;
             size_t abs_start = (size_t)(p - d->text) + (size_t)i;
+            /* **The two things that are not the binding they are spelled like**, which
+             * `handle_document_highlight` skips a hundred lines above (`:1843-1844`) and this did
+             * not. On `struct P { step: int }` beside a local `val step`, the field access `p.step`
+             * and the struct-literal label in `P { step: 2 }` were both emitted as
+             * `variable readonly` -- the same answer as the local itself, so an editor coloured a
+             * field as though it were the variable that happens to share its name, and the two
+             * features disagreed about one document.
+             *
+             * Skipped rather than given a type, which leaves them to the TextMate layer. The open
+             * question the style report asks -- whether Ziman should emit a `property` token so the
+             * field gets its own answer instead of none -- is a change to the advertised legend
+             * that clients cache from `initialize`, and is the maintainer's to make. This is the
+             * half that is simply a defect: two features, one document, two answers.
+             *
+             * **Neither test can simply be applied up front, and both near-misses are recorded
+             * because each looked right.** Skipping anything after a dot outright took the token
+             * off `net.listen` as well -- a module-qualified call is also a name after a dot, and
+             * `tests/integration/lsp/lsp_test.py`'s `defaultLibrary` check caught it. So the dot
+             * gates only the *local* branch below: a name after a dot is not the local it spells,
+             * and a qualified one goes on to `lookup`, which is where it was always answered.
+             * `looks_like_label` cannot be applied up front either -- it asks whether the name sits
+             * after a `{`, `,` or `(` and before a `:`, which is exactly what a *parameter
+             * declaration* looks like (`fn f(a: int)`), and applying it here took
+             * `parameter declaration readonly` off every parameter in the file. It waits until
+             * after resolution, where "did this resolve to its own position" tells a declaration
+             * from a label that merely spells a local's name. */
+            int after_dot_here = char_before(d->text, abs_start) == '.';
             int dline = -1, dcol = -1;
             /* **A declaration is its own declaration**, which `find_local` cannot say: it asks
              * `line_declares` for a name *before* the cursor, so the `v` of `var v` is never
@@ -1953,13 +1980,23 @@ static void handle_semantic_tokens(const JVal *id, const JVal *params) {
              * answers both. */
             int self_declares = declares_here(d->text, abs_start);
             if (self_declares) { dline = line; dcol = i; }
-            if (self_declares || find_local(d, line, i, word, &dline, &dcol)) {
+            if (!after_dot_here && (self_declares || find_local(d, line, i, word, &dline, &dcol))) {
                 /* A local: its own declaration says whether it may be reassigned, and that answer
                  * belongs on every use, not only where the keyword is. */
                 size_t decl_at = abs_start;
                 if (dline >= 0) {
                     const char *dl_ptr = line_ptr(d->text, dline);
                     if (dl_ptr != NULL) decl_at = (size_t)(dl_ptr - d->text) + (size_t)dcol;
+                }
+                /* A label that is not this name's own declaration: `P { step: 2 }` or
+                 * `f(step: 2)` beside a local `step`. Resolution has just answered with the
+                 * *local's* position, somewhere else in the file, so emitting it would colour the
+                 * label as that variable. A parameter declaration reaches this line too and
+                 * resolves to itself, which is what tells the two apart. */
+                int here = self_declares || (dline == line && dcol == i);
+                if (!here && looks_like_label(d->text, abs_start, abs_start + (size_t)wl)) {
+                    i = j - 1;
+                    continue;
                 }
                 char kw = declaring_keyword(d->text, decl_at);
                 type = kw == 0 ? TOK_PARAMETER : TOK_VARIABLE;

@@ -394,6 +394,60 @@ check("the outer binding highlights itself and the use after the block",
 check("the shadowing binding highlights itself and the use inside it",
       highlight_lines(3, 12) == [4, 5], str(highlight_lines(3, 12)))
 
+# **A label and a field access are not the local whose name they borrow.** The token path resolved
+# both through `find_local`, so `P { step: 2 }` and `p.step` beside a local `val step` were emitted
+# as `variable readonly` -- the same answer as the local itself, and the opposite of what
+# `documentHighlight` says about the same document (the 2026-12-17 style report's finding 2).
+#
+# **A parameter declaration is kept, which is what makes this fix narrow.** `looks_like_label` asks
+# whether the name sits after a `{`, `,` or `(` and before a `:`, and `fn g(step: int)` looks exactly
+# like that -- applying it before resolution took `declaration` off every parameter in the file. So
+# the two cases here are tested together: the labels go, the parameters stay.
+label_src = ("struct P {\n"
+             "    step: int\n"
+             "}\n"
+             "\n"
+             "fn g(step: int, size: int) -> int {\n"
+             "    return step + size\n"
+             "}\n"
+             "\n"
+             "fn main() {\n"
+             "    val step = 7\n"
+             "    var size = 2\n"
+             "    val p = P { step: 2 }\n"
+             "    print(g(step: step, size: size) + p.step)\n"
+             "}\n")
+label_path = os.path.join(tmp, "labels.zm")
+open(label_path, "w").write(label_src)
+label_uri = "file://" + label_path
+notify("textDocument/didOpen", {"textDocument": {"uri": label_uri, "languageId": "ziman",
+                                                 "version": 1, "text": label_src}})
+
+r = request("textDocument/semanticTokens/full", {"textDocument": {"uri": label_uri}})
+data = r["result"]["data"]
+emitted = set()
+lline = lchar = 0
+for k in range(0, len(data), 5):
+    dl, dc, ln, ty, mo = data[k:k + 5]
+    lline += dl
+    lchar = dc if dl else lchar + dc
+    emitted.add((lline + 1, lchar, label_src.splitlines()[lline][lchar:lchar + ln],
+                 legend["tokenTypes"][ty]))
+
+at = {(line, col): (word, kind) for line, col, word, kind in emitted}
+check("a struct-literal label is not emitted as the local it spells",
+      (12, 16) not in at, str(at.get((12, 16))))
+check("a field access is not emitted as the local it spells",
+      (13, 39) not in at, str(at.get((13, 39))))
+check("a named-argument label is not emitted either",
+      (13, 12) not in at, str(at.get((13, 12))))
+check("but the argument's value is, and carries the local's mutability",
+      at.get((13, 18)) == ("step", "variable") and at.get((13, 30)) == ("size", "variable"),
+      str((at.get((13, 18)), at.get((13, 30)))))
+check("and a parameter declaration keeps its token",
+      at.get((5, 5)) == ("step", "parameter") and at.get((5, 16)) == ("size", "parameter"),
+      str((at.get((5, 5)), at.get((5, 16)))))
+
 # **A request the server cannot answer must not kill the server.** (P1-3 of the 2026-12-14
 # language-design review.)
 #
