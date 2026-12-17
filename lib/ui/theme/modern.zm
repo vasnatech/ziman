@@ -11,8 +11,8 @@
 // this project's own.
 //
 // **What it does not do is a gradient**, and that is a choice rather than a limit: since F295 a
-// `Fill` can name two ramp steps and `Surface` takes a paint, so a gradient face costs a look one
-// line. Flat surfaces with elevation and a state layer is what every current system does, and a
+// `Surface` takes a paint, so a gradient face costs a look one line. Flat surfaces with elevation
+// and a state layer is what every current system does, and a
 // gradient on a control face is the one thing that would date this on sight.
 //
 // **Since F295 the colours are two seeds** (D8), and what is left below is the measurement D8 asks

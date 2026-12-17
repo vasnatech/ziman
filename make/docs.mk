@@ -34,6 +34,16 @@ lib-manual-check: $(BIN)
 	python3 tools/gen_lib_deps.py
 	git diff --exit-code --stat -- docs/lib
 
+# Fails when a lib/ comment says a shipped feature does not exist.
+#
+# `docs/reviews/tasks/` records what shipped; `tools/gen_lib_manual.py` republishes lib/ comments
+# verbatim into docs/lib/ and `ziman --api` prints them. So a comment saying F277 does not exist is
+# not a private note going stale -- it is the library's own manual telling a reader that what they
+# are using has not been written. Narrow on purpose: see the script's header for why `until F54` is
+# correct history and must not be flagged, and for the one exemption this has.
+feature-claims-check:
+	python3 tools/check_feature_claims.py
+
 # Fails when `tools/gen_lib_map.py` cannot run.
 #
 # **It is here because nothing ran it.** The script raised `KeyError: 5` for an unknown length of
@@ -243,4 +253,4 @@ skip-names-check:
 og-image-check:
 	@python3 tools/check_og_image.py
 
-docs-check: format-cap-check lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check og-image-check skip-names-check needs-check
+docs-check: feature-claims-check format-cap-check lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check og-image-check skip-names-check needs-check

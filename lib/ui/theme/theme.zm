@@ -170,49 +170,6 @@ pub val step_border = 7
 pub val step_solid = 9
 pub val step_ink = 12
 
-// A face, as a look writes it: a span of this look's own ramp.
-//
-// **Steps, not colours** (D10). A look that wanted a gradient would otherwise have to state two
-// colours that the ramp already contains, and the gate would have to go looking for them; naming
-// steps keeps the promise that **every stop in a built style is provably a ramp step**, so the
-// ramp can be checked once instead of the stops being extracted per look.
-//
-// **`from == to` is a flat fill**, which is why there is no `Option` here and no second field:
-// solid and gradient are one form, and every shipped look happens to write the flat one.
-pub struct Fill {
-    from: int
-    to: int
-    // Degrees clockwise from the top, which is CSS's convention and the one a designer will say
-    // out loud. Ignored when `from == to`.
-    angle: float
-}
-
-// A flat fill of one step: what both shipped looks write.
-pub fn flat(step: int) -> Fill {
-    return Fill { from: step, to: step, angle: 0.0 }
-}
-
-// The paint a `Fill` names, against a ramp.
-//
-// **Endpoints as fractions of the box**, resolved later by `widget.paint_in` against the control
-// actually being painted -- a widget tree is built before anything knows how big a control is, so
-// a gradient cannot carry absolute points. See `widget.radius_in`, the precedent this follows.
-pub fn paint_of(f: Fill, steps: [Color]) -> Paint {
-    val from = steps[f.from - 1]
-    val to = steps[f.to - 1]
-    if f.from == f.to {
-        return Paint.Solid(from)
-    }
-    val radians = (f.angle - 90.0) * 3.14159265358979 / 180.0
-    val dx = math.cos(radians) * 0.5
-    val dy = math.sin(radians) * 0.5
-    return paint.linear(
-        geom.point_of(0.5 - dx, 0.5 - dy),
-        geom.point_of(0.5 + dx, 0.5 + dy),
-        [paint.Stop { offset: 0.0, color: from }, paint.Stop { offset: 1.0, color: to }]
-    )
-}
-
 // The two colours a look is grown from, and which way its surfaces go.
 //
 // **Two seeds, not twenty colours** (D8). What a look used to state -- a face, a pressed face, a

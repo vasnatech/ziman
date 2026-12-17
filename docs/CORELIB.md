@@ -2571,10 +2571,10 @@ pub fn rounded(style: Style) -> Style
 pub fn frame_of(style: Style, m: widget.Metrics) -> Frame
 
 pub struct Parts {
-    // **A paint, not a colour** (D10): a look can name a span of its own ramp as a face, and
-    // `from == to` is a flat fill -- so solid and gradient are one form with no `Option` and no
-    // second field. What a look *writes* is `theme.Fill`, two step numbers and an angle; this is
-    // what `derive` builds from it and what a control draws.
+    // **A paint, not a colour** (D10): a look may write a gradient as well as a solid, so the
+    // two are one form with no `Option` and no second field. What `derive` builds and what a
+    // control draws. (This used to say a look writes a `theme.Fill` of two step numbers and an
+    // angle. Nothing ever wrote one; see widget.zm's `fill` for the whole story.)
     face: Paint
     ink: Color
     border: Option<widget.Border>
@@ -7337,18 +7337,6 @@ pub val step_solid = 9
 
 pub val step_ink = 12
 
-pub struct Fill {
-    from: int
-    to: int
-    // Degrees clockwise from the top, which is CSS's convention and the one a designer will say
-    // out loud. Ignored when `from == to`.
-    angle: float
-}
-
-pub fn flat(step: int) -> Fill
-
-pub fn paint_of(f: Fill, steps: [Color]) -> Paint
-
 pub struct Seeds {
     neutral: Color
     accent: Color
@@ -8164,9 +8152,12 @@ pub struct Surface {
     // Painted behind the children, before them. `None` draws nothing, which is what most
     // containers want -- a stack per level each painting a fill is how a UI ends up with twenty
     // overdraws per pixel.
-    // **A paint, not a colour, since F295.** A look can name a span of its own ramp as a face
-    // (`theme.Fill`), and `from == to` is a flat fill -- so solid and gradient are one form with no
-    // `Option` and no second field. A gradient's endpoints are *not* carried here: they are
+    // **A paint, not a colour, since F295.** A look may write a gradient here directly, so solid
+    // and gradient are one form with no `Option` and no second field. (Until 2026-12-17 this said
+    // a look names a span of its own ramp as a `theme.Fill`. That type existed and nothing ever
+    // built one -- it, `theme.flat` and `theme.paint_of` formed a closed island that only these
+    // comments reached, so the island is gone and the reason it was built for is what is left.)
+    // A gradient's endpoints are *not* carried here: they are
     // resolved against the box in `paint_surface`, the way `Radius` is, because the tree is built
     // before anything knows how big a control turned out to be.
     fill: Option<Paint>

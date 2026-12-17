@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compiles the Ziman examples in docs/syntax/, so one cannot quietly stop being valid Ziman.
+"""Compiles the Ziman examples in the hand-written docs, so one cannot quietly stop being valid Ziman.
 
 The syntax reference is hand-written and nothing ever compiled it. When this was added, 2 of its 45
 code blocks did not compile as shown, in the two ways that matter most:
@@ -37,6 +37,14 @@ what its comments claim, and the `ignore:` blocks (a BNF grammar, a `{ ... }` pl
 signature with no body, a two-file example) are unverifiable this way by construction. Those
 still need a human, the way F5's audit was.
 
+**docs/TUTORIAL.md joined this in 2026-12-17** and is the reason to read the paragraph above
+about info strings. It is the first document a newcomer finishes and was the only hand-written one
+whose examples nothing checked; all seven of its Ziman blocks compiled already, so this locks in a
+property rather than reporting a break. Its fences were bare ``` before, which this checker reads
+as "not Ziman at all" -- so listing the file without tagging them would have added a document that
+could never fail. Its shell transcript and its one block of program output stay untagged, which is
+what that means. It declares no `use` at all, so the import-order rule does not reach it.
+
 Run directly, or via `make syntax-check`. Exits 1 and names every block that disagrees with its
 tag, by its file and line.
 """
@@ -51,7 +59,8 @@ import tempfile
 # rather than naming it: a chapter added later is compiled without touching this list. README.md
 # carries the front matter and the chapter list and has no examples of its own, but it costs nothing
 # to read, so it is left in rather than special-cased.
-DOCS = sorted(glob.glob("docs/syntax/*.md")) + ["docs/CHEATSHEET.md"]
+DOCS = sorted(glob.glob("docs/syntax/*.md")) + ["docs/CHEATSHEET.md",
+                                                "docs/TUTORIAL.md"]
 ZIMAN = os.environ.get("ZIMAN", "./ziman")
 
 

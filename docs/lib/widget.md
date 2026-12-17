@@ -654,9 +654,12 @@ pub struct Surface {
     // Painted behind the children, before them. `None` draws nothing, which is what most
     // containers want -- a stack per level each painting a fill is how a UI ends up with twenty
     // overdraws per pixel.
-    // **A paint, not a colour, since F295.** A look can name a span of its own ramp as a face
-    // (`theme.Fill`), and `from == to` is a flat fill -- so solid and gradient are one form with no
-    // `Option` and no second field. A gradient's endpoints are *not* carried here: they are
+    // **A paint, not a colour, since F295.** A look may write a gradient here directly, so solid
+    // and gradient are one form with no `Option` and no second field. (Until 2026-12-17 this said
+    // a look names a span of its own ramp as a `theme.Fill`. That type existed and nothing ever
+    // built one -- it, `theme.flat` and `theme.paint_of` formed a closed island that only these
+    // comments reached, so the island is gone and the reason it was built for is what is left.)
+    // A gradient's endpoints are *not* carried here: they are
     // resolved against the box in `paint_surface`, the way `Radius` is, because the tree is built
     // before anything knows how big a control turned out to be.
     fill: Option<Paint>
@@ -1412,7 +1415,8 @@ Save" and not "Save", because a user who cannot see it needs to know what pressi
 
 **The vocabulary lives here, on the widget, rather than in `lib/ui/a11y`**, and that is the whole
 of what F275 means by accessibility in the first widget rather than the fiftieth. A role declared
-where a widget is built is a field that F277's every widget must fill in; a role computed
+where a widget is built is a field every control fills in -- `controls.zm:545` is the first of
+them, `role: widget.Role.Button` beside the `Focusable` it wraps; a role computed
 afterwards by an accessibility layer is a guess about a tree that was not designed to be guessed
 about, which is the retrofit this ordering exists to avoid. `a11y` is a projection of what is
 declared here, and owns no vocabulary of its own.
@@ -1420,8 +1424,10 @@ declared here, and owns no vocabulary of its own.
 The list is the roles that have a counterpart in **both** of the platform APIs this has to reach
 one day -- AT-SPI on Unix and UI Automation on Windows -- because a role only one of them knows
 becomes a lie on the other platform. `Unknown` is deliberate and is what `focusable_of` produces:
-while F277 does not exist, a control whose kind nothing has declared should say so rather than
-claim to be a button.
+a control whose kind nothing has declared should say so rather than claim to be a button. (This
+said "while F277 does not exist" until 2026-12-17. F277 shipped: `lib/ui/controls.zm` declares a
+role on every control it builds, so `Unknown` is now the answer for a widget that is not one of
+them rather than for a world with no controls in it.)
 What the pointer should look like over a given point.
 
 **Vocabulary, not a platform call** -- the same split `Role` makes. A widget set knows that the
@@ -1638,10 +1644,13 @@ pub struct Focusable {
 
 A subtree that can take keyboard focus, under a name.
 
-**Focus is a property of the tree, not of a widget kind.** There are no controls yet -- F277 adds
-buttons and entries -- and when there are, a button will *be* a `Focusable` wrapping a group with
-a label in it rather than a new kind that happens to be focusable. Marking it here means focus,
-hit testing and accessibility all agree on what a control is, from one declaration.
+**Focus is a property of the tree, not of a widget kind.** A button *is* a `Focusable` wrapping
+a group with a label in it, not a new kind that happens to be focusable -- see `controls.zm:543`,
+which is `Widget.Control(Focusable { .. })` and is the shape every control in that file takes.
+Marking it here means focus, hit testing and accessibility all agree on what a control is, from
+one declaration. (Until 2026-12-17 this said "there are no controls yet -- F277 adds buttons and
+entries -- and when there are, a button will *be* a `Focusable`". F277 shipped and the prediction
+held; the sentence outlived the wait.)
 
 The name is required rather than optional: an unnamed focusable cannot be focused, since focus is
 held by name so that inserting a sibling above a control does not move it.

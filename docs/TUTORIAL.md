@@ -21,7 +21,7 @@ this is the whole program.
 
 ## Values, types, and no implicit coercion
 
-```
+```ziman
 fn main() {
     val name = "Ada"        // val: never reassigned
     var count = 0            // var: may be reassigned
@@ -40,7 +40,7 @@ placeholders the string literal has.
 
 ## Functions
 
-```
+```ziman
 fn shout(text: string) -> string {
     return concat(to_upper(text), "!")
 }
@@ -58,7 +58,7 @@ value it works on as an ordinary argument instead.
 
 ## Arrays
 
-```
+```ziman
 fn total(nums: [int]) -> int {
     var sum = 0
     for n in nums {
@@ -87,7 +87,7 @@ or a human can't silently write an index loop that means an element loop.
 
 ## Structs, and `with` instead of field assignment
 
-```
+```ziman
 struct Expense {
     label: string
     cents: int
@@ -114,7 +114,7 @@ can be given a new one.
 Ziman has no `try`/`catch` and nothing ever throws. A function that can fail
 says so in its return type:
 
-```
+```ziman
 fn parse_expense(label: string, text: string) -> Result<int, string> {
     val cents = try parse_int(text)
     if cents < 0 {
@@ -140,7 +140,7 @@ expression.
 
 ## Enums and exhaustive `switch`
 
-```
+```ziman
 enum Category {
     Food
     Transport
@@ -169,7 +169,7 @@ not a bug found in production.
 
 ## Putting it together
 
-```
+```ziman
 enum Category {
     Food
     Transport

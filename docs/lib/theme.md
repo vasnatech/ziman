@@ -159,48 +159,6 @@ pub val step_solid = 9
 pub val step_ink = 12
 ```
 
-### `Fill`
-
-```
-pub struct Fill {
-    from: int
-    to: int
-    // Degrees clockwise from the top, which is CSS's convention and the one a designer will say
-    // out loud. Ignored when `from == to`.
-    angle: float
-}
-```
-
-A face, as a look writes it: a span of this look's own ramp.
-
-**Steps, not colours** (D10). A look that wanted a gradient would otherwise have to state two
-colours that the ramp already contains, and the gate would have to go looking for them; naming
-steps keeps the promise that **every stop in a built style is provably a ramp step**, so the
-ramp can be checked once instead of the stops being extracted per look.
-
-**`from == to` is a flat fill**, which is why there is no `Option` here and no second field:
-solid and gradient are one form, and every shipped look happens to write the flat one.
-
-### `flat`
-
-```
-pub fn flat(step: int) -> Fill
-```
-
-A flat fill of one step: what both shipped looks write.
-
-### `paint_of`
-
-```
-pub fn paint_of(f: Fill, steps: [Color]) -> Paint
-```
-
-The paint a `Fill` names, against a ramp.
-
-**Endpoints as fractions of the box**, resolved later by `widget.paint_in` against the control
-actually being painted -- a widget tree is built before anything knows how big a control is, so
-a gradient cannot carry absolute points. See `widget.radius_in`, the precedent this follows.
-
 ### `Seeds`
 
 ```
