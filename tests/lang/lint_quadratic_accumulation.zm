@@ -1,8 +1,25 @@
 // `x = f(x, ..)` inside a loop, where f copies all of x, is quadratic. Reported for `concat`,
-// `concat` and `set`; deliberately not for `push`, because appending to an array nothing else
-// holds extends it in place (ArrayStore's `used` counter in value.c), so the shape that looks worst
-// costs least -- measured at 3/4/7ms for n of 8,000/16,000/32,000 against 82/225/904ms for the same
-// loop written with `set`.
+// `set`, `insert` and `remove`; deliberately not for `push`, because appending to an array nothing
+// else holds extends it in place (ArrayStore's `used` counter in value.c), so the shape that looks
+// worst costs least -- measured at 3/4/7ms for n of 8,000/16,000/32,000 against 82/225/904ms for
+// the same loop written with `set`.
+//
+// **Every one of these was measured before it was added**, which is the same standard `push`'s
+// exclusion was held to. Doubling n from 10,000 to 20,000: `insert` 175 -> 707 ms, `remove`
+// 69 -> 244 ms, `concat([i], a)` 1286 -> 5662 ms. Four times the work for twice the input is what
+// quadratic means; `push` over the same range is 3 ms flat.
+//
+// **An array `concat` counts the accumulator in any argument; a string one, and the rest, only in
+// the first.** `concat` is variadic over its parts and copies every one, so `a = concat([i], a)` --
+// prepending -- is the same bug written backwards, and keying on argument 1 missed it (the
+// 2026-12-16 review's B8). `set`/`insert`/`remove` take the collection first and an index and a
+// value after it, so only the first argument is the thing being copied there.
+//
+// **Strings are excluded from the widening on evidence.** Reporting a string prepended in any
+// position flagged five loops in lib/ that are not this bug: `pad_left` in time.zm, `pad10` in
+// pdfobj.zm, the four-hex-digit loop in font.zm and two more, each one `s = concat("0", s)` under a
+// bound of four to ten. Width squared where width is ten is nothing, and a rule that fires on
+// `pad_left` is one people learn to scroll past. No array had that shape anywhere in the corpus.
 //
 // The `push` line sits between two reported ones on purpose: the expectation below is contiguous, so
 // if `push` were ever reported the extra line would break the match. That is how a `.err` fixture,
@@ -12,14 +29,23 @@ fn main() {
     var a: [int] = []
     var pushed: [int] = []
     var fixed = [0, 0, 0]
+    var prepended: [int] = []
+    var inserted: [int] = []
+    var draining = [1, 2, 3, 4]
     for i in 0..3 {
         s = concat(s, "x")
         pushed = push(pushed, i)
         a = concat(a, [i])
+        prepended = concat([i], prepended)
         fixed = set(fixed, i, i)
+        inserted = insert(inserted, 0, i)
+        draining = remove(draining, 0)
     }
     print(s)
     print(a)
     print(pushed)
     print(fixed)
+    print(prepended)
+    print(inserted)
+    print(draining)
 }

@@ -770,26 +770,69 @@ static void lint_quadratic_accumulation(const Stmt *s) {
         const char *callee = v->as.call.callee;
         const char *dot = strrchr(callee, '.');
         if (dot != NULL) callee = dot + 1;
-        const Expr *first = v->as.call.args.items[0];
-        if (first->kind != EXPR_IDENT || strcmp(first->as.ident_name, name) != 0) return;
+        /* **Which argument may hold the accumulator, which is not always the first.** `concat` is
+         * variadic over its parts (builtins: `concat<T>(parts: variadic [T])`) and copies every one
+         * of them, so the accumulator counts wherever it appears: `a = concat([i], a)` is the
+         * *prepend* shape, it is quadratic -- 1286 ms at n=10,000 and 5662 ms at 20,000, which is
+         * the 4x-per-doubling that defines it -- and keying on argument 1 missed it entirely.
+         * `set`/`insert`/`remove` take the collection as argument 1 and an index and a value after
+         * it, so for those only argument 1 is the thing being copied: `a = insert(other, 0, a)`
+         * puts `a` *inside* something else and is a different statement, not this bug. */
+        /* **Any position for an array `concat`, argument 1 only for a string one.** Not a guess:
+         * widening both flagged five loops in lib/ that are not this bug at all -- `pad_left` in
+         * time.zm, `pad10` in pdfobj.zm, the four-hex-digit loop in font.zm and two more, every one
+         * of them `s = concat("0", s)` under a `while len(s) < width` with a bound of 4 to 10. The
+         * cost of those is width squared where width is ten, which is nothing, and a rule that fires
+         * on `pad_left` is a rule people learn to scroll past. Prepending to an *array* in a loop
+         * had no such case anywhere in the corpus and is where the measurement is (5662 ms at
+         * n=20,000), so that is where the widening applies. `push`'s exclusion above was settled the
+         * same way, on what the numbers said rather than on what the shape looked like. */
+        int variadic = strcmp(callee, "concat") == 0 && v->resolved_type.kind != TY_STRING;
+        int limit = variadic ? v->as.call.args.count : 1;
+        int at = -1;
+        for (int i = 0; i < limit; i++) {
+            const Expr *arg = v->as.call.args.items[i];
+            if (arg->kind == EXPR_IDENT && strcmp(arg->as.ident_name, name) == 0) { at = i; break; }
+        }
+        if (at < 0) return;
         if (strcmp(callee, "concat") == 0) {
             /* One `concat` covers strings and arrays since 2026-10-18, so the advice has to come
              * from the *type* rather than the name. Keyed on the name, the two branches here were
              * the same test, the second one dead, and `a = concat(a, [i])` on an array was told to
              * collect into a MutableString. */
-            fix = v->resolved_type.kind == TY_STRING
-                      ? "a MutableString (mutable_string_new, append, snapshot)"
-                      : "a MutableArray (mutable_array_new, push, snapshot), which concat appends to in place";
+            if (v->resolved_type.kind == TY_STRING) {
+                /* `at` is always 0 here: a string `concat` is not treated as variadic above, for the
+                 * zero-pad reason given there, so there is no second position to report. */
+                fix = "collect the pieces in a MutableString (mutable_string_new, append, snapshot)";
+            } else {
+                fix = at == 0
+                          ? "collect the pieces in a MutableArray (mutable_array_new, push, snapshot), which concat "
+                            "appends to in place"
+                          : "collect the pieces in a MutableArray (mutable_array_new, push, snapshot) and `reverse` "
+                            "once at the end, which is one pass instead of a copy per element (3 ms against "
+                            "5662 ms at n=20,000)";
+            }
+        } else if (strcmp(callee, "insert") == 0 && v->as.call.args.count == 3) {
+            /* Measured like `set` below, not assumed: 175 ms at n=10,000 and 707 ms at 20,000.
+             * Inserting anywhere copies the array; inserting at 0 is the prepend loop, which is why
+             * the reverse is named. */
+            fix = "collect the pieces in a MutableArray (mutable_array_new, push, snapshot), with one `reverse` at "
+                  "the end if the loop inserts at the front";
+        } else if (strcmp(callee, "remove") == 0 && v->as.call.args.count == 2) {
+            /* 69 ms at n=10,000 and 244 ms at 20,000. This one is draining rather than filling, so
+             * the advice is not a builder: the copy is avoided by not removing at all. */
+            fix = "walk an index forward over the array instead of removing from the front, or take from the end of "
+                  "a MutableArray, which does not move the rest";
         } else if (strcmp(callee, "set") == 0 && v->as.call.args.count == 3) {
             /* No builder has random-access assignment, so the advice depends on what the loop is doing;
              * both halves are given rather than guessing which one applies. */
-            fix = "a MutableArray (mutable_array_new, push, snapshot) if the loop fills it in order, or a "
-                  "MutableMap keyed by index if it does not";
+            fix = "collect the pieces in a MutableArray (mutable_array_new, push, snapshot) if the loop fills it in "
+                  "order, or a MutableMap keyed by index if it does not";
         }
     }
     if (fix == NULL) return;
     ziman_warning(g_lint_file, s->line, s->col,
-                  "'%s' is rebuilt from a copy of itself on every pass of this loop (quadratic); collect the pieces in %s", name, fix);
+                  "'%s' is rebuilt from a copy of itself on every pass of this loop (quadratic); %s", name, fix);
     g_lint_count++;
 }
 
