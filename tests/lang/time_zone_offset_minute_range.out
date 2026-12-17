@@ -8,3 +8,11 @@ Z -> Z
 +05:60 -> invalid zone offset '+05:60': minutes must be 00-59
 +05:99 -> invalid zone offset '+05:99': minutes must be 00-59
 +19:00 -> invalid zone offset '+19:00': hours must be 00-18
+
+(5,30) -> +05:30
+(-5,-30) -> -05:30
+(0,59) -> +00:59
+(5,99) -> zone offset minutes out of range: 99 (must be -59 to 59)
+(0,600) -> zone offset minutes out of range: 600 (must be -59 to 59)
+(0,-90) -> zone offset minutes out of range: -90 (must be -59 to 59)
+(18,30) -> zone offset out of range: 66600 seconds (must be -64800 to 64800)

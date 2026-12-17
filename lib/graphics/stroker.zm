@@ -20,6 +20,7 @@
 // outline anyone could stroke *again*. Neither is needed by either backend.
 use geom.Point
 use geom.point_of
+use math.abs
 use math.sqrt
 use paint.Stroke
 use shape
@@ -122,7 +123,7 @@ fn join_at(segs: MutableArray<Segment>, prev: Point, v: Point, next: Point, how:
     val cross = d0.x * d1.y - d0.y * d1.x
     val along = d0.x * d1.x + d0.y * d1.y
     // Straight through: the two rectangles already meet flush and a join would add nothing.
-    if abs_of(cross) < point_epsilon && along > 0.0 {
+    if abs(cross) < point_epsilon && along > 0.0 {
         return
     }
     switch how.join {
@@ -166,7 +167,7 @@ fn miter(
 ) {
     // A straight reversal. The two offset lines are parallel, so there is no intersection to find
     // and the miter is infinite by definition -- which is past every finite limit.
-    if abs_of(cross) < point_epsilon {
+    if abs(cross) < point_epsilon {
         bevel(segs, v, d0, d1, cross, h)
         return
     }
@@ -299,14 +300,7 @@ fn deduped(pts: [Point], closed: bool) -> [Point] {
 }
 
 fn same_point(a: Point, b: Point) -> bool {
-    return abs_of(a.x - b.x) < point_epsilon && abs_of(a.y - b.y) < point_epsilon
-}
-
-fn abs_of(v: float) -> float {
-    if v < 0.0 {
-        return 0.0 - v
-    }
-    return v
+    return abs(a.x - b.x) < point_epsilon && abs(a.y - b.y) < point_epsilon
 }
 
 // ---- dashes

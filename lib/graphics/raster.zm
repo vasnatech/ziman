@@ -2887,21 +2887,12 @@ fn push_edge(xy: MutableArray<float>, x0: float, y0: float, x1: float, y1: float
 // canvas whatever was drawn, so at 600x800 it is 480,000 iterations: a `to_byte` call per channel
 // is 1.4 million interpreted calls, and re-deciding the format inside the loop is 480,000 branches
 // on a value that cannot change. Measured at 12.5% of a page before this, with `to_byte` another
-// 7.8% on top.
+// 7.8% on top. That `to_byte` is gone rather than merely unused: it sat here unreferenced after
+// the native took over, a byte-identical twin of the one in `image.zm` that is still called (the
+// 2026-12-16 developer-experience review, item 23).
 fn finish(t: Target, format: image.Pixels) -> Result<image.Image, string> {
     val bytes = try to_bytes_premul(t.data, image.channels_of(format), t.width * t.height)
     return image.image_of(t.width, t.height, format, bytes)
-}
-
-fn to_byte(v: float) -> byte {
-    var x = v * 255.0 + 0.5
-    if x < 0.0 {
-        x = 0.0
-    }
-    if x > 255.0 {
-        x = 255.0
-    }
-    return (x as int) as byte
 }
 
 fn clamp_int(v: int, low: int, high: int) -> int {

@@ -767,7 +767,8 @@ pub fn zoneoffset_of_hours_minutes(hours: int, minutes: int) -> Result<ZoneOffse
 ```
 
 The offset of `hours` and `minutes` from UTC, both negative for a west offset (`-5, -30`). An Err
-when they disagree in sign or the total exceeds 18 hours.
+when they disagree in sign, when `minutes` is not a minutes field, or when the total exceeds 18
+hours.
 
 ### `zoneoffset_compare`
 

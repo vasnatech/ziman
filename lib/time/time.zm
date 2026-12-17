@@ -1603,10 +1603,20 @@ pub fn zoneoffset_of_seconds(total_seconds: int) -> Result<ZoneOffset, string> {
 }
 
 // The offset of `hours` and `minutes` from UTC, both negative for a west offset (`-5, -30`). An Err
-// when they disagree in sign or the total exceeds 18 hours.
+// when they disagree in sign, when `minutes` is not a minutes field, or when the total exceeds 18
+// hours.
 pub fn zoneoffset_of_hours_minutes(hours: int, minutes: int) -> Result<ZoneOffset, string> {
     if (hours < 0 && minutes > 0) || (hours > 0 && minutes < 0) {
         return err("hours and minutes must have the same sign")
+    }
+    // The same door D19 closed on `parse_offset`, which this function is the numeric twin of: a
+    // minutes field is a field, not a count to be carried. `(5, 99)` was inside the +-18h total and
+    // so was accepted, and came back out of `format` as `+06:39` -- an offset the caller never
+    // asked for, with nothing reporting it. `parse_offset` rejected `+05:99` and then handed its
+    // own already-checked numbers to this function, so the text door was shut and the numeric one
+    // was not. `hours` needs no check of its own: anything past 18 fails the total below.
+    if minutes < -59 || minutes > 59 {
+        return err(prelude.format("zone offset minutes out of range: {} (must be -59 to 59)", minutes))
     }
     return zoneoffset_of_seconds(hours * seconds_per_hour + minutes * 60)
 }

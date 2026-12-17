@@ -427,9 +427,9 @@ fn unfilter(raw: [byte], width: int, height: int, format: Pixels) -> Result<Imag
 // The Paeth predictor: whichever of left, above and above-left is closest to their linear estimate.
 fn paeth(a: int, b: int, c: int) -> int {
     val p = a + b - c
-    val pa = abs_of(p - a)
-    val pb = abs_of(p - b)
-    val pc = abs_of(p - c)
+    val pa = math.abs(p - a)
+    val pb = math.abs(p - b)
+    val pc = math.abs(p - c)
     if pa <= pb && pa <= pc {
         return a
     }
@@ -437,10 +437,6 @@ fn paeth(a: int, b: int, c: int) -> int {
         return b
     }
     return c
-}
-
-fn abs_of(v: int) -> int {
-    return if v < 0 { -v } else { v }
 }
 
 fn wrap_byte(v: int) -> byte {

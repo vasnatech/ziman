@@ -15,6 +15,7 @@ use geom.rect_of
 use geom.rect_union
 use geom.right
 use geom.transform_point
+use math.abs
 use math.sqrt
 
 // A path is a sequence of these. Nothing else is ever needed, and nothing more is ever accepted.
@@ -765,15 +766,8 @@ fn cubic_is_flat(p0: Point, c1: Point, c2: Point, p1: Point, tol: float) -> bool
         val b = (c2.x - p0.x) * (c2.x - p0.x) + (c2.y - p0.y) * (c2.y - p0.y)
         return (if a > b { a } else { b }) <= tol * tol
     }
-    val d1 = abs_of((c1.x - p0.x) * dy - (c1.y - p0.y) * dx)
-    val d2 = abs_of((c2.x - p0.x) * dy - (c2.y - p0.y) * dx)
+    val d1 = abs((c1.x - p0.x) * dy - (c1.y - p0.y) * dx)
+    val d2 = abs((c2.x - p0.x) * dy - (c2.y - p0.y) * dx)
     val sum = d1 + d2
     return sum * sum <= tol * tol * chord
-}
-
-fn abs_of(v: float) -> float {
-    if v < 0.0 {
-        return 0.0 - v
-    }
-    return v
 }

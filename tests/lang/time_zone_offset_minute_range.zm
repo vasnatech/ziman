@@ -2,6 +2,11 @@
 // looks at, so it was accepted -- and came back out of `format` as `+06:39`. A
 // timestamp was stored at a different instant from the one the client wrote, with nothing reporting
 // it. The minutes field is a field, not a count to be carried (D19).
+//
+// The second half of this fixture is the numeric twin, `zoneoffset_of_hours_minutes`, which still
+// carried `(5, 99)` into `+06:39` after D19 shut the text door -- `parse_offset` checked its own
+// numbers and then handed them over, so the check lived on one side of a function that both doors
+// go through (the 2026-12-16 developer-experience review, item 22 / B7).
 use time
 
 fn off(s: string) -> string {
@@ -11,8 +16,24 @@ fn off(s: string) -> string {
     }
 }
 
+fn num(h: int, m: int) -> string {
+    return switch time.zoneoffset_of_hours_minutes(h, m) {
+        Ok(o) { time.format(o) }
+        Err(e) { e }
+    }
+}
+
 fn main() {
     for s in ["Z", "+00:00", "+05:30", "-05:30", "+18:00", "-18:00", "+05:59", "+05:60", "+05:99", "+19:00"] {
         print(format("{} -> {}", s, off(s)))
     }
+    print("")
+    // Valid, then the three shapes the total check cannot see, then one it can.
+    print(format("(5,30) -> {}", num(5, 30)))
+    print(format("(-5,-30) -> {}", num(-5, -30)))
+    print(format("(0,59) -> {}", num(0, 59)))
+    print(format("(5,99) -> {}", num(5, 99)))
+    print(format("(0,600) -> {}", num(0, 600)))
+    print(format("(0,-90) -> {}", num(0, -90)))
+    print(format("(18,30) -> {}", num(18, 30)))
 }
