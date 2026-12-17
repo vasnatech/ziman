@@ -91,6 +91,18 @@ CASES = [
     ("    val big = 1_000_000", "1_000_000", "constant.numeric.integer"),
     ("    val b = true", "true", "constant.language.boolean"),
     ("    val s: string = \"hi\"", "string", "support.type"),
+    # **The two generated rules, which nothing checked fired.** `gen_vscode_grammar.py` writes
+    # `builtin-types` and `builtin-functions` from the interpreter's own lists, and until 2026-11-18
+    # both were written with one backslash too many (`\\\\b` in the file, which JSON hands the regex
+    # engine as an escaped backslash and a `b`), so no builtin had ever been highlighted -- the
+    # defect `fee1bb2e` fixed. Neither gate could see it: this table had no case for either scope,
+    # and `vscode-grammar-check` regenerates the grammar before diffing it, so it compares the
+    # generator with itself and a hand-edit is silently repaired rather than reported. The list being
+    # *current* was checked; the list *firing* was not. Reintroducing that regression now fails here.
+    ("    val m = mutable_array_new<int>()", "mutable_array_new", "support.function.builtin"),
+    ("    print(x)", "print", "support.function.builtin"),
+    ("fn f(m: Map<string, int>) {", "Map", "support.type.builtin"),
+    ("fn g() -> Result<int, string> {", "Result", "support.type.builtin"),
     ("// a comment", "// a comment", "comment"),
 ]
 

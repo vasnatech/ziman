@@ -105,10 +105,38 @@ def marked(source):
             out.append(span("grn", source[i:end]))
             i = end
             continue
-        # An attribute: `#[derive(Json)]`, up to its closing bracket.
-        if c == "#" and source.startswith("#[", i):
-            end = source.find("]", i)
-            end = n if end < 0 else end + 1
+        # An attribute: `#[derive(Json)]` or the module form `#![experimental]`, to its closing
+        # bracket.
+        #
+        # **The `!` is optional**, which it was not until 2026-12-17: `startswith("#[", i)` did not
+        # match the module form at all, so `#![experimental]` came out as a bare `#`, a logical-not
+        # and an unscoped word. That is F75 exactly -- the same defect the TextMate grammar fixed by
+        # relaxing its own pattern to `#!?\[`, recorded in that rule's comment -- reaching the third
+        # colourer, which is the argument for holding all three to one corpus of edge cases rather
+        # than only to a shared keyword list.
+        #
+        # **And the closing bracket is found past any string**, because an attribute may contain one
+        # with a `]` in it: `clear`'s own `#[when_unmatched("... an empty one ('[]', ...) ...")]` in
+        # lib/prelude. `find("]", i)` stopped inside `'[]'`, the rest of the line came out as code,
+        # and its closing quote opened a string span that ran to the end of the file -- which is the
+        # grammar's 2026-10-22 lesson, in the same words, in the other tool. Neither page this gates
+        # has such a block today, so both of these were latent rather than live; the fix is here so
+        # that adding one is not how they are discovered.
+        if c == "#" and (source.startswith("#[", i) or source.startswith("#![", i)):
+            end, quote = i, ""
+            while end < n:
+                ch = source[end]
+                if quote != "":
+                    if ch == "\\":
+                        end += 1
+                    elif ch == quote:
+                        quote = ""
+                elif ch == '"' or ch == "'":
+                    quote = ch
+                elif ch == "]":
+                    break
+                end += 1
+            end = n if end >= n else end + 1
             out.append(span("dim", source[i:end]))
             i = end
             continue
