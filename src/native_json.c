@@ -296,6 +296,24 @@ static Value parse_number(Parser *ps) {
     char *end;
     double d = strtod(text, &end);
     if (*end != '\0') { fail(ps, "invalid number '%s' at position %zu", text, pos); free(text); return value_int(0); }
+    /* **A literal that overflows the double is refused, not rounded to infinity.** `errno = 0`
+     * above was set and never read until 2026-12-17; `strtod` answers +/-HUGE_VAL with ERANGE for
+     * `1e400`, and that infinity was handed back as a `Float`. The writer then prints a non-finite
+     * float as `null` -- which is deliberate and documented -- so `{"a":1e400}` parsed, formatted
+     * to `{"a":null}`, and no longer parsed back into the shape it came from: a document this
+     * module could write and not read, against a comment promising a lossless text round trip (the
+     * 2026-12-16 review's B6).
+     *
+     * Checked with `isfinite` rather than `errno == ERANGE`, which also fires for *underflow* --
+     * `1e-400` becomes zero, which is lossy but finite and still writes and reads as a number, so
+     * refusing it would reject input every other JSON reader accepts. What makes infinity different
+     * is that nothing can represent it on the way out. `NaN` as a literal was already refused by
+     * the scanner (it is not JSON), and this closes the asymmetry with it. */
+    if (!isfinite(d)) {
+        fail(ps, "number '%s' is out of range at position %zu", text, pos);
+        free(text);
+        return value_int(0);
+    }
     free(text);
     return make_number(ps, "Float", value_float(d));
 }

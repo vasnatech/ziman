@@ -233,8 +233,13 @@ with the fewest digits that read back as the same number (`0.1`, `1e+20`) and al
 an exponent, so a whole one stays recognisably a float (`1.0`, not `1`) -- JSON itself does not separate
 integers from floats, but every reader built on it does, and `1` would arrive as an integer where the
 value is a number with a fraction. It also keeps a text round trip through this module lossless:
-`Number.Float(1.0)` comes back as a `Float`, not an `Int`. NaN and infinity,
-which JSON cannot represent, are written as `null`. A bigint is written as its digits and a
+`Number.Float(1.0)` comes back as a `Float`, not an `Int`. **Lossless for anything that came from
+JSON text**, which is the whole claim and is now true in both directions: `parse` refuses a
+literal that overflows a double (`1e400`) rather than reading it as an infinity, so a parsed
+document cannot hold a value this cannot write. NaN and infinity, which JSON cannot represent,
+are still written as `null` -- so a float a *program* computed can still be unwritable, and
+`math.log(0.0)` is the one to know about, since it is `-inf` rather than the NaN the maths manual
+claimed until 2026-12-17. Guard a computed float with `math.is_finite` before formatting it. A bigint is written as its digits and a
 decimal as its digits at its own scale (`19.90`). Control characters in strings are
 escaped (`\b \f \n \r \t`, else `\u00XX`); valid non-ASCII is written as is. A byte sequence that
 is not valid UTF-8 -- which only `append_byte` can produce now that the read family counts

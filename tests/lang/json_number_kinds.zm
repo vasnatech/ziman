@@ -72,6 +72,24 @@ fn main() {
     show("-0.5")
     show("0e0")
 
+    // **A literal that overflows a double is refused, not read as an infinity.** `strtod` answers
+    // +/-HUGE_VAL with ERANGE here and the scanner handed that back as a `Float` until 2026-12-17;
+    // the writer prints a non-finite float as `null`, so `1e400` parsed and then formatted to a
+    // document this module could not read back -- against the lossless round trip its own comment
+    // promises (the 2026-12-16 review's B6). `NaN` as a literal was already refused for not being
+    // JSON at all, which is the asymmetry this closes.
+    show("1e400")
+    show("-1e400")
+    show("1e309")
+    // The edge that must still be accepted: the largest double there is, and one under it.
+    show("1.7976931348623157e308")
+    show("1e308")
+    // **Underflow is accepted on purpose.** `1e-400` becomes zero -- lossy, but finite, and it
+    // still writes and reads as a number, so refusing it would turn away input every other JSON
+    // reader takes. What makes an overflow different is that nothing can represent it on the way
+    // out. (`errno` is ERANGE for both, which is why the check is `isfinite` and not `errno`.)
+    show("1e-400")
+
     // what a big integer writes back as: its digits, not a float
     print(json.format(unwrap(json.parse("[12345678901234567890, 1.5, 3]"))))
 

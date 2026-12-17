@@ -82,9 +82,14 @@ fn main() {
 }
 ```
 
-- **A domain error is NaN, not a `Result`** (`sqrt` of a negative, `log` of zero/negative --
-  like C/Java/JS). `compare<T: Ord>` already gives NaN a total order, so check it with
-  `math.is_nan(x)` (`x != x`) rather than unwrapping. Unlike `1.0 / 0.0`, which is a runtime
+- **A domain error is not a `Result`** -- it is NaN or an infinity, like C/Java/JS, and *which*
+  one depends on the error. `sqrt` of a negative and `log` of a *negative* are NaN; `log(0.0)` and
+  `log10(0.0)` are **`-inf`**, not NaN. This list said "`log` of zero/negative" was NaN until
+  2026-12-17, which made `math.is_nan` look like the guard for both: `is_nan(-inf)` is false, so a
+  `log(0.0)` guarded that way sails through, and `json.format` writes a non-finite float as `null`
+  (the 2026-12-16 review's B6). **`math.is_finite(x)` is the check that covers both**;
+  `math.is_nan(x)` (`x != x`) answers only the narrower question, and `compare<T: Ord>` already
+  gives NaN a total order so neither needs unwrapping. Unlike `1.0 / 0.0`, which is a runtime
   error in Ziman (not infinity) -- `math` never produces a value your own arithmetic couldn't.
 - **`math.is_finite(x)`/`is_infinite(x)`** join `is_nan`: finite means neither NaN nor an
   infinity. `x - x` is what separates them (`0.0` for any finite `x`, NaN for an infinity, NaN
