@@ -1740,11 +1740,27 @@ static int declares_here(const char *text, size_t word_start) {
 static char declaring_keyword(const char *text, size_t word_start) {
     size_t j = word_start;
     while (j > 0 && (text[j - 1] == ' ' || text[j - 1] == '\t')) j--;
+    /* **A `switch` arm's payload binder is deliberately NOT answered here.** `Some(got)` binds an
+     * immutable local and reports `parameter`, which is the other half of the report's finding 3 --
+     * but the cheap test for it does not work. Keying on "the name sits inside a capitalised head"
+     * was tried and measured: it also fires on an enum *construction* (`Shape.Circle(r)` and
+     * `Some(r)` reported the use of `r` as its own declaration) and on an enum declaration's
+     * payload *type* (`Circle(float)` reported `float` as a variable declaration). Telling an arm
+     * pattern from a construction needs to know the enclosing `switch`, which this textual walk
+     * cannot see -- so the report's question "is the cheapest test the enclosing construct, or the
+     * parameter list" has a third answer for this half: neither, from here. */
     if (j < 3) return 0;
     int boundary = (j == 3) || !isalnum((unsigned char)text[j - 4]);
     if (!boundary) return 0;
     if (strncmp(text + j - 3, "val", 3) == 0) return 'l';
     if (strncmp(text + j - 3, "var", 3) == 0) return 'r';
+    if (strncmp(text + j - 3, "for", 3) == 0) return 'f';
+    /* **A `for` binder, which is three characters like the other two.** `for i in 0..n` binds an
+     * immutable local; it reported `parameter` because this function answered 0 for anything that
+     * is not `val` or `var` and the token path reads 0 as "a parameter" (the 2026-12-17 style
+     * report's finding 3). The report asks which test is cheapest -- the enclosing construct, or
+     * whether the declaration sits in a parameter list -- and the enclosing construct wins here
+     * precisely because `for` is the same shape as the keywords already being compared. */
     return 0;
 }
 
@@ -1998,6 +2014,10 @@ static void handle_semantic_tokens(const JVal *id, const JVal *params) {
                     i = j - 1;
                     continue;
                 }
+                /* `0` is the only answer that means "a parameter": `val`/`var` and the loop and
+                 * pattern binders are all locals, and only `var` may be reassigned. A lambda's
+                 * parameter still answers 0 -- `fn(x: int)` has a lowercase head -- which is the
+                 * one case the report agrees is already right. */
                 char kw = declaring_keyword(d->text, decl_at);
                 type = kw == 0 ? TOK_PARAMETER : TOK_VARIABLE;
                 mods |= kw == 'r' ? MOD_MUTABLE : MOD_READONLY;

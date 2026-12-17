@@ -91,6 +91,11 @@ CASES = [
     ("    val big = 1_000_000", "1_000_000", "constant.numeric.integer"),
     ("    val b = true", "true", "constant.language.boolean"),
     ("    val s: string = \"hi\"", "string", "support.type"),
+    # **A generic call.** `function-calls` matched only `name(`, so `render<int>(5)` got no scope at
+    # all while the generated `builtin-functions` rule -- one lookahead apart -- did catch
+    # `mutable_array_new<int>()` (the 2026-12-17 style report's finding 8).
+    ("    val n = render<int>(5)", "render", "entity.name.function"),
+    ("    val n = render(5)", "render", "entity.name.function"),
     # **The two generated rules, which nothing checked fired.** `gen_vscode_grammar.py` writes
     # `builtin-types` and `builtin-functions` from the interpreter's own lists, and until 2026-11-18
     # both were written with one backslash too many (`\\\\b` in the file, which JSON hands the regex
@@ -104,6 +109,20 @@ CASES = [
     ("fn f(m: Map<string, int>) {", "Map", "support.type.builtin"),
     ("fn g() -> Result<int, string> {", "Result", "support.type.builtin"),
     ("// a comment", "// a comment", "comment"),
+]
+
+
+# **What must NOT be a call**, which `CASES` cannot say: it asks whether a scope covers a token, and
+# the answer wanted here is "not this one".
+#
+# Widening `function-calls` to the obvious `(?=\\s*[(<])` -- which the style report asked about and
+# warned against -- makes every one of these a function call. Requiring a closed `<...>` and then a
+# `(` is what separates a type argument list from a comparison, and this table is the half of that
+# distinction a positive case cannot express.
+NOT_CASES = [
+    ("    if a < b {", "a", "entity.name.function"),
+    ("    val c = a < b && c > d", "a", "entity.name.function"),
+    ("    while count < limit {", "count", "entity.name.function"),
 ]
 
 
@@ -332,10 +351,19 @@ def main():
         elif not hit[2].startswith(want):
             problems.append(f"{token!r} in {line.strip()!r}: wanted {want}, got {hit[2]}")
 
+    for line, token, unwanted in NOT_CASES:
+        spans = scopes_of(line, rules, repo)
+        start = line.index(token)
+        hit = next((s for s in spans if s[0] <= start and s[1] >= start + len(token)
+                    and s[2].startswith(unwanted)), None)
+        if hit is not None:
+            problems.append(f"{token!r} in {line.strip()!r}: must not be {unwanted}, got {hit[2]}")
+
     swept, scanned, with_bracket = sweep_corpus(rules, repo)
     problems += swept
 
-    print(f"grammar: {len(rules)} rules, {len(CASES)} scope cases checked, "
+    print(f"grammar: {len(rules)} rules, {len(CASES)} scope cases and {len(NOT_CASES)} "
+          f"must-not cases checked, "
           f"{scanned} corpus attributes scanned to their end "
           f"({with_bracket} with a ']' inside the message)")
     if not problems:

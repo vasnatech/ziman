@@ -448,6 +448,56 @@ check("and a parameter declaration keeps its token",
       at.get((5, 5)) == ("step", "parameter") and at.get((5, 16)) == ("size", "parameter"),
       str((at.get((5, 5)), at.get((5, 16)))))
 
+# **A `for` binder is an immutable local, not a parameter.** `declaring_keyword` answered 0 for
+# anything not introduced by `val`/`var`, and the token path reads 0 as "a parameter", so
+# `for i in 0..n` emitted `i` as `parameter readonly` (the 2026-12-17 style report's finding 3).
+# `for` is three characters like the two keywords already compared, so the enclosing construct is
+# the cheap test here.
+#
+# **A `switch` arm's payload binder is still a `parameter`, and that is on purpose.** The cheap test
+# for it -- "the name sits inside a capitalised head" -- was tried and measured wrong: it also fires
+# on `Shape.Circle(r)` and `Some(r)`, reporting a *use* of `r` as its own declaration, and on an enum
+# declaration's payload type, reporting `float` in `Circle(float)` as a variable declaration. Telling
+# an arm pattern from a construction needs the enclosing `switch`, which the textual walk cannot see.
+# The two `parameter` expectations below record that, so a later fix changes them deliberately.
+binder_src = ("fn f(p: int) -> int {\n"
+              "    var total = 0\n"
+              "    for i in 0..p {\n"
+              "        total = total + i\n"
+              "    }\n"
+              "    val add = fn(lam: int) -> int { lam + 1 }\n"
+              "    switch Some(total) {\n"
+              "        Some(got) { total = got }\n"
+              "        None { total = 0 }\n"
+              "    }\n"
+              "    return add(total)\n"
+              "}\n")
+binder_path = os.path.join(tmp, "binders.zm")
+open(binder_path, "w").write(binder_src)
+binder_uri = "file://" + binder_path
+notify("textDocument/didOpen", {"textDocument": {"uri": binder_uri, "languageId": "ziman",
+                                                 "version": 1, "text": binder_src}})
+
+r = request("textDocument/semanticTokens/full", {"textDocument": {"uri": binder_uri}})
+data = r["result"]["data"]
+kinds = {}
+bline = bchar = 0
+for k in range(0, len(data), 5):
+    dl, dc, ln, ty, mo = data[k:k + 5]
+    bline += dl
+    bchar = dc if dl else bchar + dc
+    word = binder_src.splitlines()[bline][bchar:bchar + ln]
+    kinds.setdefault(word, set()).add(legend["tokenTypes"][ty])
+
+check("a `for` binder is a variable, not a parameter",
+      kinds.get("i") == {"variable"}, str(kinds.get("i")))
+check("a function parameter is still a parameter",
+      kinds.get("p") == {"parameter"}, str(kinds.get("p")))
+check("a lambda parameter is still a parameter",
+      kinds.get("lam") == {"parameter"}, str(kinds.get("lam")))
+check("a switch payload binder is still a parameter -- the half left unfixed, on purpose",
+      kinds.get("got") == {"parameter"}, str(kinds.get("got")))
+
 # **A request the server cannot answer must not kill the server.** (P1-3 of the 2026-12-14
 # language-design review.)
 #

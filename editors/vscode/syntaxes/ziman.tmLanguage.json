@@ -171,8 +171,8 @@
       ]
     },
     "function-calls": {
-      "comment": "A lowercase identifier immediately before '(' -- reliable in Ziman since call syntax is always IDENT(...) or qualifier.IDENT(...), never an arbitrary expression.",
-      "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*\\()",
+      "comment": "A lowercase identifier immediately before '(' -- reliable in Ziman since call syntax is always IDENT(...) or qualifier.IDENT(...), never an arbitrary expression. **Or before a closed type argument list and then '(':** `render<int>(5)` is a call too, and got no scope at all until 2026-12-17 while the generated `builtin-functions` rule, one lookahead apart, did catch `mutable_array_new<int>()` (the 2026-12-17 style report's finding 8). **The widening is not the obvious `(?=` plus `\\s*[(<])`**, which that report asked about and warned against: measured through check_grammar's own engine it colours the `a` in `a < b` as a call. Requiring the '>' and the '(' after it is what separates a type argument list from a comparison -- `a < b` has neither. Known limit: `[^<>()]*` cannot nest, so `render<Map<string, int>>(x)` still gets nothing; it got nothing before this too, so the rule is wider than it was and no narrower anywhere.",
+      "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*(?:\\(|<[^<>()]*>\\s*\\())",
       "name": "entity.name.function.ziman"
     },
     "type-names": {
