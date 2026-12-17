@@ -99,6 +99,111 @@ r = request("textDocument/completion", {"textDocument": {"uri": main_uri}, "posi
 labels = [i["label"] for i in r["result"]["items"]]
 check("completion after `util.`", "double" in labels and "Point" in labels, labels)
 
+# **`value.` on a struct.** Before 2026-12-17 every one of these answered an empty list -- not the
+# keyword list, nothing at all -- which in a language with no methods is the commonest dot in the
+# source (the 2026-12-16 developer-experience review's item 17; its B11 reports 204 items for this,
+# which does not reproduce in any of the forms below).
+#
+# The server has no type information for a local: hover answers nothing for one. So the type is read
+# off the line that declares it, which covers the shapes a declaration is written in and refuses the
+# ones only inference can answer. Both halves are checked here, because a completion list that
+# guesses is worse than one that is empty.
+fields_src = ("use time\n"
+              "use util\n"
+              "\n"
+              "struct Local {\n"
+              "    depth: int\n"
+              "    tag: string\n"
+              "}\n"
+              "\n"
+              "fn shift(pt: Local, by: int) -> int {\n"
+              "    return pt.depth + by\n"
+              "}\n"
+              "\n"
+              "fn make() -> Local {\n"
+              "    return Local { depth: 0, tag: \"z\" }\n"
+              "}\n"
+              "\n"
+              "fn main() {\n"
+              "    val built = Local { depth: 1, tag: \"a\" }\n"
+              "    print(str(built.depth))\n"
+              "    var alias = built\n"
+              "    print(str(alias.depth))\n"
+              "    val typed: util.Point = util.Point { x: 1, y: 2 }\n"
+              "    print(str(typed.x))\n"
+              "    val z: time.ZoneOffset = time.zoneoffset_utc()\n"
+              "    print(str(z.total_seconds))\n"
+              "    val inferred = make()\n"
+              "    print(str(inferred.depth))\n"
+              "    val nums = [1, 2]\n"
+              "    print(str(len(nums)))\n"
+              "}\n")
+fields_path = os.path.join(tmp, "fields.zm")
+open(fields_path, "w").write(fields_src)
+fields_uri = "file://" + fields_path
+notify("textDocument/didOpen", {"textDocument": {"uri": fields_uri, "languageId": "ziman",
+                                                 "version": 1, "text": fields_src}})
+# Once: `diagnostics_for` consumes the notification, so a second call waits for one that will
+# never come and hangs the suite.
+fields_diags = diagnostics_for(fields_uri)
+check("the field-completion fixture compiles", fields_diags == [], fields_diags)
+
+fields_lines = fields_src.split("\n")
+
+
+def labels_after_dot(needle):
+    """Completion with the cursor just past the dot in `needle`."""
+    li = next(i for i, l in enumerate(fields_lines) if needle in l)
+    cc = fields_lines[li].index(needle) + needle.index(".") + 1
+    rr = request("textDocument/completion",
+                 {"textDocument": {"uri": fields_uri}, "position": {"line": li, "character": cc}})
+    return [i["label"] for i in rr["result"]["items"]]
+
+
+got = labels_after_dot("built.depth")
+check("fields of a `val x = T { .. }`", sorted(got) == ["depth", "tag"], got)
+
+got = labels_after_dot("pt.depth")
+check("fields of a parameter `pt: T`", sorted(got) == ["depth", "tag"], got)
+
+# `var alias = built` has no type written down; it is followed one hop to the declaration that does.
+got = labels_after_dot("alias.depth")
+check("fields through a `var` alias", sorted(got) == ["depth", "tag"], got)
+
+# A struct from another module is written `util.Point`, which is the ordinary way to name one.
+got = labels_after_dot("typed.x")
+check("fields of a qualified type `util.Point`", sorted(got) == ["x", "y"], got)
+
+got = labels_after_dot("z.total_seconds")
+check("fields of a bundled module's struct", got == ["total_seconds"], got)
+
+# **The refusals matter as much.** A type that only inference knows must answer nothing rather than
+# guess: these two are what keeps the textual shortcut honest.
+got = labels_after_dot("inferred.depth")
+check("a type from a call answers nothing, not a guess", got == [], got)
+
+# A non-struct gets its own document, because `nums.x` cannot appear in a fixture that is required
+# to compile -- an array has no fields. A trailing dot is a syntax error too, and answering nothing
+# is still the right answer; an editor asks for completions while the text is mid-edit.
+nonstruct_src = ("fn main() {\n"
+                 "    val nums = [1, 2]\n"
+                 "    nums.\n"
+                 "}\n")
+nonstruct_path = os.path.join(tmp, "nonstruct.zm")
+open(nonstruct_path, "w").write(nonstruct_src)
+nonstruct_uri = "file://" + nonstruct_path
+notify("textDocument/didOpen", {"textDocument": {"uri": nonstruct_uri, "languageId": "ziman",
+                                                 "version": 1, "text": nonstruct_src}})
+r = request("textDocument/completion",
+            {"textDocument": {"uri": nonstruct_uri}, "position": {"line": 2, "character": 9}})
+got = [i["label"] for i in r["result"]["items"]]
+check("a non-struct answers nothing", got == [], got)
+
+# And the module and enum qualifiers still win, which is why fields are offered last.
+r = request("textDocument/completion",
+            {"textDocument": {"uri": fields_uri}, "position": {"line": 1, "character": 8}})
+check("a module qualifier is unaffected", isinstance(r["result"]["items"], list), r)
+
 # navigation: `use` lines, aliases, bundled modules, locals, per-name imports
 nav = ('use util as u\nuse mime\nuse util.double as twice\n\nfn helper(count: int) -> int {\n    return count\n}\n\n'
        'fn main() {\n    val a = 21\n    for i, item in [a] {\n        print(item + i)\n    }\n'

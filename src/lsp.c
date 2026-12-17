@@ -1583,6 +1583,146 @@ static void add_completion(SB *b, int *first, const char *label, int kind, const
     sb_puts(b, "}");
 }
 
+/* ---------------------------------------------------------------- struct field completion */
+
+typedef int (*StructVisitor)(StructDecl *sd, void *ctx);
+
+/* The cached graphs' structs, the way for_each_cached_enum walks their enums. */
+static void for_each_cached_struct(StructVisitor visit, void *ctx) {
+    for (int gi = 0; gi < g_n_graphs; gi++) {
+        Module *m = g_graphs[gi].module;
+        if (m == NULL) continue;
+        for (int i = 0; i < m->structs.count; i++) if (visit(m->structs.items[i], ctx)) return;
+    }
+}
+
+/* **The declared type of `name`, read off the line that declares it.**
+ *
+ * The LSP has no type information for a local at all: hover answers nothing for one, and this
+ * server works from declaration names, module segments and cached enums. Running the checker to
+ * get a real type map is the honest fix and is not small; what this does instead is read the two
+ * shapes a declaration is actually written in, which is the same textual approach `find_local`
+ * and `declaring_keyword` already take.
+ *
+ *     val p: Point = ..   /  var p: Point  /  p: Point        -> the name after the colon
+ *     val p = Point { .. } /  var p = Point { .. }            -> the constructor before the brace
+ *
+ * What it deliberately does not resolve, because text cannot: `val p = make_point()`, a field of
+ * a field (`b.where.`), an element (`xs[0].`), or anything whose type comes from inference rather
+ * than from being written down. Those answer nothing, exactly as everything did before.
+ *
+ * Answers 0 unless it found a plain identifier. A generic (`Box<Point>`) or an `Option<Point>` is
+ * refused rather than half-resolved: the fields of the thing inside are not the fields of the
+ * thing itself, and offering them would be a wrong answer where there is currently no answer. */
+static int declared_type_name(const char *line, int len, const char *name, int col,
+                              char *out, size_t cap, int *is_alias) {
+    if (is_alias != NULL) *is_alias = 0;
+    size_t nl = strlen(name);
+    if (col < 0 || (size_t)col + nl > (size_t)len) return 0;
+    if (strncmp(line + col, name, nl) != 0) return 0;
+    int i = col + (int)nl;
+    while (i < len && (line[i] == ' ' || line[i] == '\t')) i++;
+    if (i >= len) return 0;
+    if (line[i] != ':' && line[i] != '=') return 0;
+    int want_ctor = line[i] == '=';
+    i++;
+    while (i < len && (line[i] == ' ' || line[i] == '\t')) i++;
+    int start = i;
+    while (i < len && (isalnum((unsigned char)line[i]) || line[i] == '_')) i++;
+    if (i == start) return 0;
+    /* **A qualified type keeps its last segment**: a struct from another module is written
+     * `time.ZoneOffset`, which is the ordinary way to name one and was refused at first. Only the
+     * segment matters, because the field lookup matches on `bare_name(sd->name)`. One dot only --
+     * `a.b.c` is a field access, not a type. For the `= X.Y {` form the brace check below still
+     * decides, so `val q = p.x` (no brace) is not mistaken for a construction. */
+    if (i < len && line[i] == '.') {
+        int seg = i + 1;
+        int j = seg;
+        while (j < len && (isalnum((unsigned char)line[j]) || line[j] == '_')) j++;
+        if (j == seg) return 0;
+        if (j < len && line[j] == '.') return 0;
+        start = seg;
+        i = j;
+    }
+    /* A type argument list is not a plain struct name; see the comment above. */
+    if (i < len && line[i] == '<') return 0;
+    if (want_ctor) {
+        /* `= Point {` is a construction. `= other_variable` is an alias, reported as one so the
+         * caller can follow it; `= f(..)` or anything else is not a type at all. */
+        int j = i;
+        while (j < len && (line[j] == ' ' || line[j] == '\t')) j++;
+        if (j < len && line[j] == '{') {
+            /* a construction: `out` is the type */
+        } else if (j >= len || line[j] == '\n') {
+            if (is_alias == NULL) return 0;
+            *is_alias = 1;
+        } else {
+            return 0;
+        }
+    }
+    if ((size_t)(i - start) + 1 > cap) return 0;
+    memcpy(out, line + start, (size_t)(i - start));
+    out[i - start] = '\0';
+    return 1;
+}
+
+typedef struct { const char *type_name; SB *b; int *first; int found; } FieldCompletionCtx;
+
+static int visit_complete_fields(StructDecl *sd, void *ctx) {
+    FieldCompletionCtx *fc = ctx;
+    if (strcmp(bare_name(sd->name), fc->type_name) != 0) return 0;
+    for (int i = 0; i < sd->fields.count; i++) {
+        /* CompletionItemKind 5 is Field, which is what an editor groups and icons as one. */
+        add_completion(fc->b, fc->first, sd->fields.items[i].name, 5,
+                       type_text(sd->fields.items[i].type));
+    }
+    fc->found = 1;
+    return 1;
+}
+
+/* Adds `qualifier`'s struct fields, when `qualifier` is a local or parameter whose type is written
+ * down. Answers 0 when it is not, which leaves the reply exactly as it was. */
+static int complete_struct_fields(const Doc *d, const Cursor *c, int line0, SB *b, int *first) {
+    /* **`c->start_byte` is an offset within the line, not the document** -- `cursor_at` builds it
+     * from `line_ptr(d->text, line0)`, having already converted the request's UTF-16 character to
+     * bytes. Treating it as a document offset put the search on line 2 of this file for a use on
+     * line 14, and `find_local` then answered no for every variable. So the request's own line
+     * goes in, and the byte column is what `cursor_at` already worked out. */
+    char name[128];
+    if (strlen(c->qualifier) + 1 > sizeof name) return 0;
+    snprintf(name, sizeof name, "%s", c->qualifier);
+    int line = line0, col = c->start_byte;
+    char type_name[128];
+    /* **`var q = p` is an alias and is followed, up to a few hops.** Its type is written down one
+     * declaration away, and answering for `p` while answering nothing for `q` is the kind of
+     * inconsistency an editor makes obvious immediately. Bounded rather than recursive: a chain
+     * this long is already pathological, and a cycle (which a malformed document can present)
+     * must not hang the server. Anything else inference-typed -- `= f()`, `= xs[0]` -- still
+     * answers nothing, because text cannot say what those are. */
+    for (int hop = 0; ; hop++) {
+        int dline, dcol;
+        if (!find_local(d, line, col, name, &dline, &dcol)) return 0;
+        const char *ln = line_ptr(d->text, dline);
+        if (ln == NULL) return 0;
+        const char *nl = strchr(ln, '\n');
+        int len = nl != NULL ? (int)(nl - ln) : (int)strlen(ln);
+        int is_alias = 0;
+        if (!declared_type_name(ln, len, name, dcol, type_name, sizeof type_name, &is_alias)) return 0;
+        if (!is_alias) break;
+        if (hop >= 4) return 0;
+        /* Continue from the alias's own declaration, so `q = p` looks for `p` above that line.
+         * `type_name` holds the aliased *variable* here, not a type, which is what `is_alias`
+         * means -- forgetting to carry it over left this searching for `q` again, forever up to
+         * the hop limit, and answering nothing. */
+        snprintf(name, sizeof name, "%s", type_name);
+        line = dline;
+        col = dcol;
+    }
+    FieldCompletionCtx fc = {type_name, b, first, 0};
+    for_each_cached_struct(visit_complete_fields, &fc);
+    return fc.found;
+}
+
 static void handle_completion(const JVal *id, const JVal *params) {
     const char *uri = jstr(jget(jget(params, "textDocument"), "uri"));
     JVal *pos = jget(params, "position");
@@ -1606,6 +1746,13 @@ static void handle_completion(const JVal *id, const JVal *params) {
                 EnumVariantCompletionCtx ec = {c.qualifier, &b, &first};
                 for_each_cached_enum(visit_complete_variants, &ec);
             }
+            /* **`value.` on a struct, which answered nothing at all.** In a language with no
+             * methods `value.field` is the commonest dot there is, and every one of the forms
+             * measured -- `p.x` mid-expression, a trailing `p.`, a `var` -- returned an empty
+             * list, not the keyword list (the 2026-12-16 developer-experience review's item 17;
+             * its B11 says 204 items, which does not reproduce -- the draft it corrected was
+             * right). Last, so a module or an enum of the same name still wins. */
+            complete_struct_fields(d, &c, jint(jget(pos, "line"), 0), &b, &first);
         } else {
             for (size_t i = 0; i < sizeof KEYWORDS / sizeof KEYWORDS[0]; i++) add_completion(&b, &first, KEYWORDS[i], 14, NULL);
             build_globals();
