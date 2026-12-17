@@ -29,7 +29,7 @@ throws. See [syntax/README.md](../syntax/README.md) for `?`, `Result` and `Optio
 | [`ini`](ini.md) | The freedesktop desktop-entry format. |
 | [`markdown`](markdown.md) | Markdown as a document tree: a reader over a declared subset, a writer, and the escaping that makes generated documents safe. |
 | [`properties`](properties.md) | Spring-Boot-style configuration. |
-| [`number`](number.md) | . |
+| [`number`](number.md) | Numbers as text and as bytes: formatting and parsing with separators, hex, shortest-text floats, and the fixed-width big-endian integers binary protocols use. |
 | [`math`](math.md) | Floating-point math beyond the four basic operators, the rounding functions. |
 | [`bits`](bits.md) | Bitwise and/or/xor/not/shift on `byte`, `int` and `bigint`, and the two scalar-backed sets they back, `BitSet`. |
 | [`encoding`](encoding.md) | Base 2, 8, 16, 32 and 64 over `[byte]`, one door per base, each an `_encode` answering text and a `_decode` answering `Result<[byte], string>`. |
@@ -175,7 +175,7 @@ throws. See [syntax/README.md](../syntax/README.md) for `?`, `Result` and `Optio
 | [`controls`](controls.md) | The widget set: what an input does to a control, and what a control looks like. |
 | [`navigate`](navigate.md) | Where an application is, and what changing that owes the user. |
 | [`icons`](icons.md) | The desktop's own icons, by name. |
-| [`chooser`](chooser.md) | . |
+| [`chooser`](chooser.md) | A file chooser: a directory, what is in it, and the one path the user settles on. |
 | [`theme`](theme.md) | The looks the control set ships with, and the register of them. |
 
 ## User interface: desktop

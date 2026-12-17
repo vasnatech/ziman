@@ -226,6 +226,25 @@ def parse_one(path, decl, fixed_section):
     lines = read_lines(path)
     i = 0
     header = []
+    # **`use` lines above the module's own comment are stepped over.** This loop began at line 0, so
+    # a module whose imports come first had no header found at all: `lib/core/number.zm` and
+    # `lib/ui/chooser.zm` are the only two of 120 that are written that way, and both pages shipped
+    # with no introduction and `.` for their README description -- while docs/CORELIB.md, generated
+    # from the same sources by a different reader, carried both in full. `chooser` lost a twenty-line
+    # architectural intro that way (the 2026-12-16 review's B9).
+    #
+    # Skipping the imports fixes the shape rather than those two files. It cannot disturb the other
+    # 118: their first non-blank line is already a comment, so this loop stops immediately and the
+    # header is read exactly where it was.
+    #
+    # **What it does extend is an existing hazard**, measured while testing the guard below: with the
+    # imports skipped, a module whose intro is *deleted* gets the next comment run promoted -- a
+    # declaration's comment becomes the page's introduction, quietly, instead of leaving the summary
+    # empty for `require_summary` to catch. That was already true at line 0 for a module whose first
+    # line was a declaration comment; this moves the same trapdoor past the imports. The page reads
+    # visibly wrong when it happens, which is the only thing standing in for a rule here.
+    while i < len(lines) and (not lines[i].strip() or lines[i].startswith("use ")):
+        i += 1
     while i < len(lines) and lines[i].startswith("//"):
         header.append(lines[i])
         i += 1
@@ -307,6 +326,19 @@ def summary_of(text):
     if m and m.start() >= 30:
         s = s[: m.start()]
     return s.rstrip(",;: ").rstrip(".") + "."
+
+
+def require_summary(name, summary):
+    """Stops the build when a module's one-line description is empty or a bare full stop.
+
+    That is what an absent module comment produces: `summary_of` is handed nothing, strips it and
+    adds the full stop it always adds. The two cases are the same bug and both read as a module
+    nobody described.
+    """
+    if summary.strip() in ("", "."):
+        sys.exit("gen_lib_manual.py: module '%s' has no summary -- its page would ship with no "
+                 "introduction and '.' for its description in README.md. Put a `//` comment at the "
+                 "top of the module (above or below its `use` lines, either is read)." % name)
 
 
 def example_block(folder, name, heading):
@@ -447,12 +479,20 @@ def main():
                              % (folder, name))
                 text, summary = page(name, found, folder)
                 seen.add(found)
+            # **A module with no summary fails the build.** `number` and `chooser` shipped with `.`
+            # here and an empty page for an unknown length of time, and `lib-manual-check` was happy
+            # throughout because it regenerates the manual and diffs it against HEAD -- so output
+            # that is *consistently* wrong reads as correct. A diff cannot notice a missing
+            # introduction; only a rule about what the output must contain can (the 2026-12-16
+            # review's B9, which asked for exactly this guard beside the fix).
+            require_summary(name, summary)
             with open(os.path.join(OUT, name + ".md"), "w") as f:
                 f.write(text)
             index.append("| [`%s`](%s.md) | %s |" % (name, name, summary.replace("|", "\\|")))
         index.append("")
     path = prelude_parts()
     text, summary = page("prelude", path, "")
+    require_summary("prelude", summary)
     with open(os.path.join(OUT, "prelude.md"), "w") as f:
         f.write(text)
     index += ["## Always available", "", "| Module | What it is |", "|---|---|",

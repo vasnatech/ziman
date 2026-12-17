@@ -1,5 +1,39 @@
 # `chooser`
 
+A file chooser: a directory, what is in it, and the one path the user settles on.
+
+**The first control here that touches the filesystem, which is why it is not in `controls`.**
+`lib/ui/controls.zm` is a pure function from state to widgets and takes no I/O at all -- that is
+what makes every control in it testable without a machine, and dragging `fs` into it to serve
+one control would cost that for all of them. `lib/ui/icons.zm` reads the disk and sits out here
+for the same reason.
+
+**Built out of the controls rather than beside them**: a list, an entry and three buttons, which
+is what every desktop's chooser is once the decoration is taken off. Nothing here draws a widget
+of its own.
+
+## What it gets wrong, and where each of those is held
+
+Never the `list_dir` call. The four that matter are the **filtering** (a suffix matched
+case-sensitively, so `SCAN.PDF` vanishes from a chooser asking for `pdf`), the **path
+arithmetic** (a `parent_of` that walks past the root, or one that answers `""` for `/x`), what a
+**name typed by hand** means, and the **ordering** -- a folder below a file, or `list_dir`'s own
+order, which is whatever the directory happens to hold.
+
+The first three are pure and are held without a directory: `shown`, `parent_of` and `meant` are
+public for that reason and not because an application needs them. The ordering is not pure --
+`entries_of` asks whether each name is a directory and how big it is -- so it is held against a
+tree the test builds in `fs.temp_dir()`, which is the honest way round: the thing being checked
+is what a real directory turns into.
+
+## What it does not do
+
+**No "places" sidebar, no bookmarks, no recent list, no thumbnails and no multiple selection.**
+Each is a feature of a chooser and none is a property of choosing a file; the first application
+to want one can say so. **No overwrite warning either** -- `Purpose.Save` answers a path and the
+caller writes it, so the caller is the only thing that knows whether writing over something is
+a problem. A chooser that asked would be asking on behalf of a decision it cannot see.
+
 `use chooser` -- or `use chooser.Name` to bring one item in bare.
 
 ### `Purpose`

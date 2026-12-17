@@ -1,5 +1,12 @@
 # `number`
 
+Numbers as text and as bytes: formatting and parsing with separators, hex,
+shortest-text floats, and the fixed-width big-endian integers binary protocols use.
+
+Five parts below: limits, float text, hex, formatting and parsing with separators, and bytes.
+The hex, byte and float-text functions are native; the formatting engine and `bigint` hex are
+Ziman.
+
 `use number` -- or `use number.Name` to bring one item in bare.
 
 ## Example
