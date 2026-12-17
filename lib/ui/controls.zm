@@ -9741,6 +9741,20 @@ pub struct Table {
     // `locale.default()` could not be tested against two locales, and a thousands separator is
     // exactly the thing that differs.
     locale: Locale
+    // **The row order this table is displaying, held rather than recomputed.** `sorted_order` used
+    // to sort on every call and three callers asked it per keystroke -- `display_at` built it and
+    // scanned it linearly, `row_shown_at` built it again to read one element, `table_widget` built
+    // it a third time. Measured on a sorted table, 20 Down presses, input handling only: 610 ms at
+    // 1,000 rows and **3291 ms at 4,000** against 19 ms unsorted. 165 ms per keystroke is not a
+    // table anyone can arrow through (the 2026-12-16 review, §5.2's sorted-table bullet, item 12).
+    //
+    // `sorted_on` already returns a new `Table`, so the order is a thing a `Table` can simply have.
+    // The three functions that can change it -- both `table_of`s and `sorted_on` -- fill it, and
+    // `sorted_order` recomputes only when `len(order)` has stopped matching `len(rows)`, which is
+    // what a caller replacing `rows` through `with` would leave behind. Replacing `rows` with a
+    // *different* set of the same length through `with` would go unnoticed; nothing in lib/, the
+    // gallery or the two applications does that, and `table_of` is the door that exists for it.
+    order: [int]
     // The selected row, or -1 for none -- a real state, as `List.selected` explains at length.
     selected: int
     // Whether the strip of column titles is drawn at all.
@@ -9795,6 +9809,8 @@ pub fn table_of(
         locale: l,
         sorted_by: 0 - 1,
         ascending: true,
+        // Unsorted at birth, so the order is the rows' own.
+        order: identity_order(len(rows)),
         selected: if len(rows) == 0 { 0 - 1 } else { 0 },
         headers: true,
         offset: 0.0,
@@ -9924,7 +9940,29 @@ fn toggle_rank(t: Toggle) -> int {
 // not smaller than every number and larger than none of them; it is absent, and the end is where
 // every spreadsheet puts it. Flipping it with the rest would make reversing a column move the
 // holes from the top to the bottom, which reads as data moving.
+fn identity_order(n: int) -> [int] {
+    val order = mutable_array_new<int>()
+    var i = 0
+    while i < n {
+        push(order, i)
+        i = i + 1
+    }
+    return snapshot(order)
+}
+
+// The order this table displays its rows in: the field, unless the rows have been replaced
+// underneath it. See `Table.order`.
 pub fn sorted_order(t: Table) -> [int] {
+    if len(t.order) == len(t.rows) {
+        return t.order
+    }
+    return order_of(t)
+}
+
+// The order a table's current sort implies, computed from scratch. Called when the table is built,
+// when `sorted_on` changes the sort, and by `sorted_order` when the cached one no longer fits the
+// rows.
+fn order_of(t: Table) -> [int] {
     val order = mutable_array_new<int>()
     var i = 0
     while i < len(t.rows) {
@@ -9993,12 +10031,19 @@ pub fn sorted_on(t: Table, column: int) -> Table {
         return t
     }
     if t.sorted_by != column {
-        return with t { sorted_by: column, ascending: true }
+        return reordered(with t { sorted_by: column, ascending: true })
     }
     if t.ascending {
-        return with t { ascending: false }
+        return reordered(with t { ascending: false })
     }
-    return with t { sorted_by: 0 - 1, ascending: true }
+    return reordered(with t { sorted_by: 0 - 1, ascending: true })
+}
+
+// `t` with its `order` recomputed for whatever sort it now carries. The one place the sort changes
+// is `sorted_on` above, which is why this is not public: a `Table` that reached the outside with a
+// stale order would be a `Table` that draws its rows in the wrong places.
+fn reordered(t: Table) -> Table {
+    return with t { order: order_of(t) }
 }
 
 // A row as a reader hears it: its cells in order, comma separated.

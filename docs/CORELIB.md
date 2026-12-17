@@ -2166,6 +2166,20 @@ pub struct Table {
     // `locale.default()` could not be tested against two locales, and a thousands separator is
     // exactly the thing that differs.
     locale: Locale
+    // **The row order this table is displaying, held rather than recomputed.** `sorted_order` used
+    // to sort on every call and three callers asked it per keystroke -- `display_at` built it and
+    // scanned it linearly, `row_shown_at` built it again to read one element, `table_widget` built
+    // it a third time. Measured on a sorted table, 20 Down presses, input handling only: 610 ms at
+    // 1,000 rows and **3291 ms at 4,000** against 19 ms unsorted. 165 ms per keystroke is not a
+    // table anyone can arrow through (the 2026-12-16 review, §5.2's sorted-table bullet, item 12).
+    //
+    // `sorted_on` already returns a new `Table`, so the order is a thing a `Table` can simply have.
+    // The three functions that can change it -- both `table_of`s and `sorted_on` -- fill it, and
+    // `sorted_order` recomputes only when `len(order)` has stopped matching `len(rows)`, which is
+    // what a caller replacing `rows` through `with` would leave behind. Replacing `rows` with a
+    // *different* set of the same length through `with` would go unnoticed; nothing in lib/, the
+    // gallery or the two applications does that, and `table_of` is the door that exists for it.
+    order: [int]
     // The selected row, or -1 for none -- a real state, as `List.selected` explains at length.
     selected: int
     // Whether the strip of column titles is drawn at all.
