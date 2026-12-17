@@ -226,9 +226,16 @@ static int need_space(const Item *p, const Item *c, const Item *pp, int in_use_l
  * (docs/reviews/tasks/ A27, correcting A18). This is the axis that matters, checked as the output
  * is produced rather than afterwards.
  *
- * 16 MB is about 180x the largest file in this project or the reference backend (`lib/http/server.zm`,
- * 89 KB, which formats to exactly its own size) and leaves a formatted document larger than any
- * editor will happily open. */
+ * 16 MB leaves a formatted document larger than any editor will happily open, and the margin over
+ * real files is checked rather than quoted: `make format-cap-check` divides the cap by the largest
+ * `.zm` in the tree and fails if the ratio falls under 10x.
+ *
+ * **The number used to be written here and went stale twice.** It said "about 180x the largest file
+ * in this project or the reference backend (`lib/http/server.zm`, 89 KB)"; that path no longer
+ * exists -- the module is eight files under `lib/http/server/` -- the 2026-11-16 review re-measured
+ * it at 90.3x, and by 2026-12-17 the largest file was `lib/ui/controls.zm` and the real figure
+ * 31.1x (the style report's finding 4). A ratio to a named file is a ratio to a file that can be
+ * split or outgrown, so this one is computed. */
 #define FORMAT_MAX_OUTPUT (16u * 1024u * 1024u)
 
 typedef struct { char *s; size_t n, cap; int over; } Buf;

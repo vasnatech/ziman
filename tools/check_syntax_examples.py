@@ -77,13 +77,18 @@ def blocks(text):
 def use_order(body, tmp):
     """Whether a block's `use` lines are in the order `--fmt` puts them.
 
-    Narrow on purpose. A blanket `--fmt --check` over every block was measured and rejected: it
-    disagrees with 40 of the 46 `ziman` blocks, and almost every one of those is a column of
-    hand-aligned trailing comments, which is a readability device in a hand-written reference and
-    not an error (the formatter normalises a lone trailing comment to two spaces and aligns a run
-    to its own longest line, so a document aligned by eye will differ from it almost everywhere).
-    Adopting that check would mean reformatting the reference to the formatter's columns -- a real
-    choice, but a 40-block one, and not this guard's to make.
+    Narrow on purpose. A blanket `--fmt --check` over every block was measured and rejected: almost
+    every disagreement is a column of hand-aligned trailing comments, which is a readability device
+    in a hand-written reference and not an error (the formatter normalises a lone trailing comment to
+    two spaces and aligns a run to its own longest line, so a document aligned by eye will differ
+    from it almost everywhere). Adopting that check would mean reformatting the reference to the
+    formatter's columns -- a real choice, and not this guard's to make.
+
+    **How many blocks it would disagree with is counted by this run and printed in the summary**,
+    not written here. The figure read "40 of the 46" until 2026-12-17 and was by then 33 of 38: the
+    docs split moved both halves and the sentence went stale, which is the argument for deriving it
+    (the 2026-12-17 style report's finding 9). The number is the size of the choice, so it is worth
+    knowing -- it is not worth hand-maintaining.
 
     `use` order is the opposite case: the formatter sorts these lines, so a block showing another
     order teaches an import list that changes under `--fmt`, with nothing about alignment or taste
@@ -155,7 +160,7 @@ def check(body, mode, tmp):
 def check_doc(doc, tmp):
     """(counts, problems) for one document. `problems` entries are (doc, line, why)."""
     text = open(doc).read()
-    counts = {"module": 0, "fragment": 0, "fails": 0, "ignore": 0, "untagged": 0}
+    counts = {"module": 0, "fragment": 0, "fails": 0, "ignore": 0, "untagged": 0, "unformatted": 0}
     problems = []
     untagged_ziman = []
     for line, info, body in blocks(text):
@@ -168,6 +173,15 @@ def check_doc(doc, tmp):
                 untagged_ziman.append(line)
             continue
         rest = info[len("ziman"):].strip()
+        if not rest.startswith("ignore"):
+            # Counted, never enforced -- see `use_order`'s own note on why a blanket check is
+            # refused. This is the figure that note used to quote by hand.
+            fpath = os.path.join(tmp, "fmtcount.zm")
+            with open(fpath, "w") as f:
+                f.write(body if body.endswith("\n") else body + "\n")
+            fr = subprocess.run([ZIMAN, "--fmt", fpath], capture_output=True, text=True)
+            if fr.returncode == 0 and fr.stdout != (body if body.endswith("\n") else body + "\n"):
+                counts["unformatted"] += 1
         if rest.startswith("ignore"):
             counts["ignore"] += 1
             if ":" not in rest or not rest.split(":", 1)[1].strip():
@@ -200,7 +214,8 @@ def main():
             problems.extend(found)
             print(
                 "{doc} examples: {module} compiled, {fragment} fragments, {fails} expected to "
-                "fail, {ignore} ignored, {untagged} not Ziman".format(doc=doc, **counts)
+                "fail, {ignore} ignored, {untagged} not Ziman; {unformatted} would be reformatted "
+                "by --fmt (counted, not enforced)".format(doc=doc, **counts)
             )
 
     if not problems:

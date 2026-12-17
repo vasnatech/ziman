@@ -83,6 +83,30 @@ const CommentLine *lex_comments(int *count) {
     return g_comments;
 }
 
+/* The lines an attribute starts on, recorded for the same reason and reset by the same lex().
+ *
+ * `--api` walks back from a declaration over contiguous comment lines, and an attribute is not a
+ * comment, so the walk stopped at one and the declaration printed with no description at all --
+ * 46 declarations in 11 files under lib/ are written "doc comment, attribute, declaration". The
+ * manual generator carries its pending comment across a `#[` line deliberately and says why
+ * (`tools/gen_lib_manual.py:283-290`); this is the fact `--api` needed to do the same. */
+static int *g_attr_lines = NULL;
+static int g_attr_count = 0, g_attr_cap = 0;
+
+const int *lex_attribute_lines(int *count) {
+    *count = g_attr_count;
+    return g_attr_lines;
+}
+
+static void record_attribute_line(int line) {
+    if (g_attr_count > 0 && g_attr_lines[g_attr_count - 1] == line) return;
+    if (g_attr_count == g_attr_cap) {
+        g_attr_cap = g_attr_cap ? g_attr_cap * 2 : 64;
+        g_attr_lines = ziman_xrealloc(g_attr_lines, (size_t)g_attr_cap * sizeof *g_attr_lines);
+    }
+    g_attr_lines[g_attr_count++] = line;
+}
+
 static void record_comment(int line, const char *text, int length) {
     if (g_comment_count == g_comment_cap) {
         g_comment_cap = g_comment_cap ? g_comment_cap * 2 : 64;
@@ -512,6 +536,7 @@ static void lex_ident(Lexer *lx) {
 
 TokenList lex(const char *source) {
     g_comment_count = 0;
+    g_attr_count = 0;
     Lexer lx = {0};
     lx.src = source;
     lx.pos = 0;
@@ -595,7 +620,7 @@ TokenList lex(const char *source) {
                 emit(&lx, TOK_COLON, start, 1, line, col);
                 continue;
             case '?': advance(&lx); emit(&lx, TOK_QUESTION, start, 1, line, col); continue;
-            case '#': advance(&lx); emit(&lx, TOK_HASH, start, 1, line, col); continue;
+            case '#': record_attribute_line(line); advance(&lx); emit(&lx, TOK_HASH, start, 1, line, col); continue;
             case '.':
                 advance(&lx);
                 if (peek(&lx) == '.') {

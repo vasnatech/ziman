@@ -31,4 +31,10 @@ typedef struct {
 
 const CommentLine *lex_comments(int *count);
 
+/* The lines an attribute (`#[..]` or `#![..]`) starts on, for the same consumer: `--api` walks back
+ * from a declaration over its comment lines, and an attribute between the two is not a comment, so
+ * without this the walk stops there and the declaration prints with no description. Valid until the
+ * next lex(), as above. */
+const int *lex_attribute_lines(int *count);
+
 #endif

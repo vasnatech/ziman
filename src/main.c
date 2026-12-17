@@ -413,13 +413,31 @@ static void print_type_params(const TypeParamList *tp) {
 static void print_doc_comment(int decl_line) {
     int count = 0;
     const CommentLine *all = lex_comments(&count);
+    int attr_count = 0;
+    const int *attr_lines = lex_attribute_lines(&attr_count);
     int first = -1;
     for (int want = decl_line - 1; ; want--) {
         int found = -1;
         for (int i = 0; i < count; i++) {
             if (all[i].line == want) { found = i; break; }
         }
-        if (found < 0) break;
+        if (found < 0) {
+            /* **An attribute between a comment and its declaration is stepped over, not stopped
+             * at.** An attribute belongs to the declaration after it, so it does not end the
+             * comment that describes that declaration -- which is the rule
+             * `tools/gen_lib_manual.py:283-290` already states, in those words, for the manual.
+             * Until 2026-12-17 this walk stopped at the first non-comment line, so 46 declarations
+             * in 11 files under lib/ -- `math.min`, `concat`, `push`, `snapshot`, `ThreadLocal<T>`
+             * and `server.open_session_with_timeout` among them -- had a description in
+             * `docs/lib/*.md` and none here. `--api` is the surface a model reads, which is why the
+             * asymmetry mattered more than the count. */
+            int is_attr = 0;
+            for (int i = 0; i < attr_count; i++) {
+                if (attr_lines[i] == want) { is_attr = 1; break; }
+            }
+            if (is_attr) continue;
+            break;
+        }
         first = found;
     }
     if (first < 0) return;

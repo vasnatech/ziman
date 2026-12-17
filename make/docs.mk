@@ -172,6 +172,22 @@ showcase-check: $(BIN)
 # unused vals in `showcase.zm`, the file the extension's README sends a reader to as exemplary.
 # `showcase-check` already argues that such a file should be formatted the way the formatter
 # formats it; passing the linter is the same argument.
+# Fails when the formatter's 16 MB output cap stops being comfortably larger than the largest
+# real file, which is the claim `src/format.c`'s own comment makes about it. That claim was a
+# number written by hand and it went stale twice as lib/ grew and lib/http/server.zm was split
+# into eight parts -- 180x, then 90.3x, then 31.1x -- so the margin is computed here instead.
+#
+# **The floor is 10x rather than today's figure.** This guards against the cap becoming tight,
+# not against lib/ui growing, and a gate that fails the day a file grows is a gate somebody
+# deletes.
+format-cap-check:
+	@biggest=$$(find lib gallery -name '*.zm' -printf '%s\n' | sort -n | tail -1); \
+	ratio=$$((16777216 / $$biggest)); \
+	if [ "$$ratio" -lt 10 ]; then \
+		echo "format-cap-check: the 16 MB output cap is only $${ratio}x the largest .zm ($$biggest bytes) -- raise the cap or split the file" >&2; \
+		exit 1; \
+	fi; \
+	echo "format-cap-check: 16 MB is $${ratio}x the largest .zm ($$biggest bytes)"
 lint-check: $(BIN)
 	@set -e; for f in docs/lib/examples/*/*_example.zm editors/vscode/showcase.zm; do \
 		./$(BIN) --lint "$$f" || { echo "lint-check: $$f has findings" >&2; exit 1; }; \
@@ -227,4 +243,4 @@ skip-names-check:
 og-image-check:
 	@python3 tools/check_og_image.py
 
-docs-check: lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check og-image-check skip-names-check needs-check
+docs-check: format-cap-check lint-check lib-manual-check corelib-reference-check charsets-check not-yet-check experimental-check doc-module-check syntax-check design-index-check design-status-check vscode-grammar-check showcase-check lib-map-check highlight-check site-check template-example-check agents-check release-link-check site-claims-check og-image-check skip-names-check needs-check
