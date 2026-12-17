@@ -1,0 +1,168 @@
+// `lib/graphics/pdfobj`: the PDF object model, the writer, and the structural check over its output.
+//
+// **This file exists because the module had no ungated test at all.** Its only coverage was
+// `tests/lang/graphics_image.zm` and `graphics_pdf.zm`, and both carry `.needs: compress` -- so on
+// a build without zlib, 525 lines of byte-offset and length bookkeeping went untested and the
+// suite still reported a pass (the 2026-12-16 developer-experience review, item 20).
+//
+// Nothing here touches `flate_stream`. `stream` is the uncompressed sibling, which is what makes
+// these tests runnable on every build, and the invariants `check` verifies -- that each xref offset
+// lands on the object header it claims, that every declared `/Length` matches the bytes actually
+// between `stream` and `endstream`, that `/Root` names a real `/Catalog` -- are the same ones
+// whether the payload was deflated or not. `lib/graphics/pdf` itself cannot be reached this way:
+// it deflates every page's content stream (`pdf.zm:129`), so a document from it always needs zlib.
+use pdfobj
+use pdfobj.Entry
+use pdfobj.Obj
+use pdfobj.entry
+use test
+
+// A minimal one-page document: catalog -> pages -> page -> an uncompressed content stream.
+// `reserve`/`put` is used for the page tree because the page names its parent and the parent lists
+// the page, which is the forward reference the module exists to make possible.
+fn one_page(content: string) -> Result<[byte], string> {
+    val w = pdfobj.writer()
+    val pages = pdfobj.reserve(w)
+    val contents = pdfobj.add(w, pdfobj.stream([], to_bytes(content)))
+    val page = pdfobj.add(w, Obj.Dict([
+        entry("Type", Obj.Name("Page")),
+        entry("Parent", Obj.Ref(pages)),
+        entry("MediaBox", Obj.Array([Obj.Int(0), Obj.Int(0), Obj.Int(200), Obj.Int(100)])),
+        entry("Contents", Obj.Ref(contents))
+    ]))
+    try pdfobj.put(w, pages, Obj.Dict([
+        entry("Type", Obj.Name("Pages")),
+        entry("Kids", Obj.Array([Obj.Ref(page)])),
+        entry("Count", Obj.Int(1))
+    ]))
+    val root = pdfobj.add(w, Obj.Dict([
+        entry("Type", Obj.Name("Catalog")),
+        entry("Pages", Obj.Ref(pages))
+    ]))
+    return pdfobj.finish(w, root, [])
+}
+
+// **The document is not text and must not be read as text.** `finish` writes PDF's conventional
+// binary comment on the second line, so `bytes_to_string` on a whole document fails at byte 10 --
+// which is correct output, not a defect. These tests therefore search the bytes.
+fn has(haystack: [byte], needle: string) -> bool {
+    val n = to_bytes(needle)
+    if len(n) == 0 {
+        return true
+    }
+    for i in 0..(len(haystack) - len(n) + 1) {
+        var same = true
+        for j in 0..len(n) {
+            if haystack[i + j] != n[j] {
+                same = false
+            }
+        }
+        if same {
+            return true
+        }
+    }
+    return false
+}
+
+fn bytes_of(r: Result<[byte], string>) -> [byte] {
+    return switch r {
+        Ok(b) { b }
+        Err(e) {
+            test.fail(concat("expected a document, got Err: ", e))
+            []
+        }
+    }
+}
+
+#[test]
+fn a_one_page_document_passes_its_own_check() {
+    val doc = bytes_of(one_page("BT /F1 12 Tf 10 50 Td (hi) Tj ET"))
+    test.assert(len(doc) > 0)
+    switch pdfobj.check(doc) {
+        Ok(_) { }
+        Err(e) { test.fail(concat("check refused this writer's own output: ", e)) }
+    }
+}
+
+// The header and the trailer are what a reader looks for first, and `check` is the only thing that
+// asserts they are where they are claimed to be.
+#[test]
+fn a_document_has_a_header_and_a_startxref() {
+    val doc = bytes_of(one_page("0 0 m 10 10 l S"))
+    test.assert(has(slice(doc, 0, 8), "%PDF-"))
+    test.assert(has(doc, "startxref"))
+    test.assert(has(doc, "/Catalog"))
+    test.assert(has(slice(doc, len(doc) - 8, len(doc)), "%%EOF"))
+}
+
+// An uncompressed stream must carry the byte count of what is actually between the keywords. This
+// is the invariant that decides whether one reader opens a file and another rejects it.
+#[test]
+fn an_uncompressed_stream_declares_its_real_length() {
+    val body = "q 1 0 0 1 0 0 cm Q"
+    val doc = bytes_of(one_page(body))
+    test.assert(has(doc, concat("/Length ", str(byte_len(body)))))
+    // And no compression was claimed, which is the difference from `flate_stream`.
+    test.assert_false(has(doc, "/FlateDecode"))
+}
+
+// `put` into a number nothing reserved is the error the forward-reference scheme can produce, and
+// it is a Result rather than a crash.
+#[test]
+fn put_refuses_a_number_that_was_never_reserved() {
+    val w = pdfobj.writer()
+    val n = pdfobj.add(w, Obj.Int(1))
+    switch pdfobj.put(w, n + 99, Obj.Null) {
+        Ok(_) { test.fail("put accepted an object number that was never reserved") }
+        Err(e) { test.assert(len(e) > 0) }
+    }
+}
+
+// `finish` with an unfilled reservation must not produce a file whose xref points at nothing.
+#[test]
+fn finish_refuses_an_unfilled_reservation() {
+    val w = pdfobj.writer()
+    val dangling = pdfobj.reserve(w)
+    val root = pdfobj.add(w, Obj.Dict([entry("Type", Obj.Name("Catalog"))]))
+    switch pdfobj.finish(w, root, []) {
+        Ok(d) {
+            // If it is allowed, the check must still be able to speak for the result.
+            switch pdfobj.check(d) {
+                Ok(_) { test.fail("a document with an unfilled reservation passed check") }
+                Err(e) { test.assert(len(e) > 0) }
+            }
+        }
+        Err(e) { test.assert(len(e) > 0) }
+    }
+}
+
+// PDF has no exponent notation -- `1e-05` is a syntax error in a content stream -- so this is a
+// correctness rule, not a formatting preference.
+#[test]
+fn real_text_never_uses_an_exponent() {
+    for v in [0.00001, 0.1 + 0.2, 1234567.5, 0.0, 0.0 - 0.5] {
+        val s = pdfobj.real_text(v)
+        test.assert_false(contains(s, "e"))
+        test.assert_false(contains(s, "E"))
+    }
+    test.assert_eq("0", pdfobj.real_text(0.0))
+    test.assert_eq("-0.5", pdfobj.real_text(0.0 - 0.5))
+}
+
+// Uppercase, which is what PDF's hex strings use; checked because it is a wire format, not taste.
+#[test]
+fn hex_of_writes_two_digits_per_byte() {
+    test.assert_eq("", pdfobj.hex_of([]))
+    test.assert_eq("00FF10", pdfobj.hex_of([0 as byte, 255 as byte, 16 as byte]))
+}
+
+// A truncated file must be refused rather than read past its end.
+#[test]
+fn check_refuses_a_truncated_document() {
+    val doc = bytes_of(one_page("0 0 m 1 1 l S"))
+    val cut = slice(doc, 0, len(doc) / 2)
+    switch pdfobj.check(cut) {
+        Ok(_) { test.fail("check accepted a document cut in half") }
+        Err(e) { test.assert(len(e) > 0) }
+    }
+}
