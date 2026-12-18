@@ -1,0 +1,9 @@
+a;b;c / ; -> [a][b][c]
+a,b,c / , -> [a][b][c]
+a\;b;c / ; -> [a;b][c]
+ / ; -> 
+one / ; -> [one]
+a;;b / ; -> [a][][b]
+héllo;wörld / ; -> [héllo][wörld]
+a<=>b<=>c / <=> -> [a][b][c]
+ünïcödé / ; -> [ünïcödé]

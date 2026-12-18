@@ -1,0 +1,52 @@
+// **`ini.list_of` scans bytes, so a non-ASCII list costs what an ASCII one costs.**
+//
+// It was `while i < len(text)` with `char_at(text, i)` inside, and both of those count code points:
+// `lib/prelude/string.zm:105` says `len` is a field read only while the known-ASCII bit is set and
+// that "text with real multi-byte characters still scans -- which made every scanner in the library
+// quadratic". Measured on this function, 4,000 / 8,000 / 16,000 characters of `e`-acute:
+//
+//     original            54 / 106 / 407 ms    3.8x per doubling
+//     bound hoisted       36 /  79 / 259 ms    3.3x per doubling -- still quadratic
+//     byte cursor          2 /   5 /  10 ms    linear
+//
+// The middle row is why this fixture exists rather than a hoisted `val n = len(text)`: hoisting the
+// bound removes one of the two scans and leaves the complexity, which reads like a fix and is not.
+// `url.percent_decode` took the same route for the same reason (the 2026-12-14 language-design
+// review's P0-1, and this is one of the scanners its P2-8 lists).
+//
+// What this pins is the behaviour, not the timing: escapes, empty pieces, a multi-byte payload and
+// a multi-character separator all survived the rewrite, and those are what a byte scanner is most
+// likely to get wrong.
+use ini
+
+fn show(text: string, sep: string) {
+    val parts = ini.list_of(text, sep)
+    val b = mutable_string_new()
+    for p in parts {
+        append(b, "[")
+        append(b, p)
+        append(b, "]")
+    }
+    print(format("{} / {} -> {}", text, sep, snapshot(b)))
+}
+
+fn main() {
+    show("a;b;c", ";")
+    show("a,b,c", ",")
+    // An escaped separator stays in the piece.
+    show(concat("a", concat("\\", ";b;c")), ";")
+    show("", ";")
+    show("one", ";")
+    // An empty piece between two separators is a piece.
+    show("a;;b", ";")
+    // Multi-byte text, which is the case the rewrite is for.
+    show("héllo;wörld", ";")
+    // **A separator longer than one character, which never worked before.** The old scan compared
+    // `char_at(text, i) == separator` -- one character against the whole separator -- so `<=>` could
+    // not match anything and this line returned `[a<=>b<=>c]`, a single piece. The byte scan
+    // compares the separator's bytes in order, so it splits. A latent bug the rewrite fixed rather
+    // than a behaviour it had to preserve: every caller in the tree passes `;` or `,`, which is why
+    // nothing noticed, and `separator: string` always promised more than one character.
+    show("a<=>b<=>c", "<=>")
+    show("ünïcödé", ";")
+}
