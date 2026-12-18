@@ -267,6 +267,19 @@ fn lookup4(f: Face, at: int, cp: int) -> Result<Option<int>, string> {
     val starts = ends + seg_x2 + 2
     val deltas = starts + seg_x2
     val ranges = deltas + seg_x2
+    // **The scan is linear and a binary search was measured to be worse.** The format sorts
+    // `endCode` and ships `searchRange`/`entrySelector` so a reader can bisect it, and the
+    // 2026-12-16 developer-experience review's item 19 asks for that on the grounds that non-Latin
+    // text takes "a linear scan over cmap segments". It does, and the scan is not the cost:
+    // Caladea has 53 segments and **code point 305 is in segment 1**, because Latin-adjacent
+    // ranges come first. Bisecting does about six `u16_at` reads to reach what one iteration
+    // finds, and 13,000 Turkish advances went from 36 ms to 65 ms when it was tried.
+    //
+    // What the 4x between Latin and Turkish actually measures (9 ms against 36 for the same 13,000
+    // advances) is `latin_advance` answering below 256 from a table and everything above it doing
+    // the whole lookup -- cmap *and* `hmtx`. A cache is the fix if one is wanted, and the comment
+    // on `latin_advance` says why it stops at 256; a font whose scripts live in late segments is
+    // the case where bisecting would pay, and none of the faces here is one.
     var i = 0
     while i < segs {
         val end = try u16_at(f.data, ends + i * 2)

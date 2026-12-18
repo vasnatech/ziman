@@ -3115,13 +3115,29 @@ fn place_stack(s: Stack, w: Widget, within: Rect, m: Metrics, index: int, name: 
     // is left in proportion to their weights. A negative remainder is simply not shared -- an
     // over-full container is reported by its children overflowing, not by a spacer of negative
     // width.
+    // **Measured once per child, where this measured each of them two or three times.** The sum
+    // below needed every fixed child's size, the placement loop needed it again for the extent, and
+    // a non-`Stretch` alignment needed it a third time for the span across -- the same call, with
+    // the same arguments, on a tree that cannot have changed between them (the 2026-12-16
+    // developer-experience review, item 19).
+    //
+    // Measuring every child rather than only the fixed ones is not extra work: the placement loop
+    // asks for a flexible child's size too whenever the alignment across is not `Stretch`, so this
+    // is at worst the same count and usually fewer. `Stretch` is the default and asks for nothing
+    // across, which is why a plain column pays exactly one measure per child now.
+    val sizes = mutable_array_new<Measured>()
+    for child in s.children {
+        push(sizes, measured_in(child, m, child_within))
+    }
     var fixed_total = 0.0
     var weight_total = 0.0
+    var which = 0
     for child in s.children {
         switch flex_weight(child) {
             Some(weight) { weight_total = weight_total + weight }
-            None { fixed_total = fixed_total + along_of(measured_in(child, m, child_within).size, s.direction) }
+            None { fixed_total = fixed_total + along_of(sizes[which].size, s.direction) }
         }
+        which = which + 1
     }
     val spare = if room - fixed_total > 0.0 { room - fixed_total } else { 0.0 }
 
@@ -3148,16 +3164,16 @@ fn place_stack(s: Stack, w: Widget, within: Rect, m: Metrics, index: int, name: 
     for child in s.children {
         val extent = switch flex_weight(child) {
             Some(weight) { if weight_total > 0.0 { spare * weight / weight_total } else { 0.0 } }
-            None { along_of(measured_in(child, m, child_within).size, s.direction) }
+            None { along_of(sizes[at].size, s.direction) }
         }
-        // **`Stretch` measures nothing**, which is what keeps the default free: every other option
-        // needs the child's natural size across the direction, and that is a `measure` this layer
-        // did not use to do. A stack that does not ask pays exactly what it paid before.
+        // **`Stretch` asks for nothing across**, which is what keeps the default free: every other
+        // option needs the child's natural size across the direction. It is now a read of a
+        // measurement already taken rather than a fresh one.
         val natural = switch s.align.across {
             Stretch { room_across }
-            Start { across_of(measured_in(child, m, child_within).size, s.direction) }
-            Centre { across_of(measured_in(child, m, child_within).size, s.direction) }
-            End { across_of(measured_in(child, m, child_within).size, s.direction) }
+            Start { across_of(sizes[at].size, s.direction) }
+            Centre { across_of(sizes[at].size, s.direction) }
+            End { across_of(sizes[at].size, s.direction) }
         }
         // Clamped, because a child wider than its room is not pushed off the far side: an
         // over-full container overflows at its end, which is where `place_stack` already leaves it.
