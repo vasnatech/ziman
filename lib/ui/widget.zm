@@ -1134,13 +1134,7 @@ pub fn layered_over(laid: Laid, extra: [Layer], within: Rect, m: Metrics) -> Lai
         push(placed, place(extra[i].content, box, m, prelude.len(placed), ""))
         i = i + 1
     }
-    return Laid {
-        bounds: within,
-        index: 0 - 1,
-        name: "",
-        widget: layered_of(snapshot(layers)),
-        children: snapshot(placed)
-    }
+    return laid_of(within, 0 - 1, "", layered_of(snapshot(layers)), snapshot(placed))
 }
 
 // Which of a node's children the **keyboard** may reach: every child, except at a layered node
@@ -2662,13 +2656,7 @@ fn place_grid(g: Grid, w: Widget, within: Rect, m: Metrics, index: int, name: st
         push(kids, place(p.cell.child, cell_rect(p, area, line, m), m, i, name))
         i = i + 1
     }
-    return Laid {
-        bounds: within,
-        index: index,
-        name: name,
-        widget: w,
-        children: snapshot(kids)
-    }
+    return laid_of(within, index, name, w, snapshot(kids))
 }
 
 // ------------------------------------------------------------------- the flow
@@ -2871,13 +2859,7 @@ fn place_flow(f: Flowed, w: Widget, within: Rect, m: Metrics, index: int, name: 
         line_at = line_at + tall + f.line_gap
         from = from + count
     }
-    return Laid {
-        bounds: within,
-        index: index,
-        name: name,
-        widget: w,
-        children: snapshot(kids)
-    }
+    return laid_of(within, index, name, w, snapshot(kids))
 }
 
 // --------------------------------------------------------------- the border
@@ -2974,6 +2956,16 @@ pub struct Laid {
     // exactly -- every walk it does descends through real children, so the indices it meets are
     // the ones layout assigned.
     index: int
+    // **The box this node and everything under it can draw in**, which is `bounds` unioned with
+    // every descendant's. Recorded here because `collect` needs an O(1) answer to "can this
+    // subtree put a mark inside the viewport" -- computing the union on demand would walk the
+    // subtree per decision and turn a cull into the thing it was meant to avoid.
+    //
+    // **Not the same as `bounds`, and that is the whole reason it exists.** A child may sit
+    // outside its parent: a `Stack` lays its children at their natural extent, so three 100-point
+    // tabs in a 200-point box put the third outside it -- see the `Sized` case in `collect`, which
+    // was added for exactly that. Culling on `bounds` would have dropped it.
+    paint_bounds: Rect
     // The widget's own `name`, or the **nearest named ancestor's**, or "".
     //
     // Inherited rather than per node, and that is what makes a click on a button's *label* report
@@ -3014,6 +3006,25 @@ fn largest_layer(it: Stacked, m: Metrics) -> Size {
     return size_of(width, height)
 }
 
+// Every `Laid` in this file is built here, so `paint_bounds` cannot be forgotten at a new
+// construction site. That matters more than the brevity: `collect`'s own comment warns that the
+// next `Widget` case added there will have the same hole its `Scroll` case had, and a layout node
+// built without its paint extent would cull wrongly rather than fail to compile.
+fn laid_of(bounds: Rect, index: int, name: string, widget: Widget, children: [Laid]) -> Laid {
+    var box = bounds
+    for kid in children {
+        box = geom.rect_union(box, kid.paint_bounds)
+    }
+    return Laid {
+        bounds: bounds,
+        index: index,
+        name: name,
+        widget: widget,
+        children: children,
+        paint_bounds: box
+    }
+}
+
 fn place(w: Widget, within: Rect, m: Metrics, index: int, parent_name: string) -> Laid {
     val own_name = name_of(w)
     val name = if own_name == "" { parent_name } else { own_name }
@@ -3025,34 +3036,16 @@ fn place(w: Widget, within: Rect, m: Metrics, index: int, parent_name: string) -
         Picture(_) { leaf(w, within, index, name) }
         Group(it) { place_stack(it, w, within, m, index, name) }
         Sized(it) {
-            Laid {
-                bounds: within,
-                index: index,
-                name: name,
-                widget: w,
-                children: [place(it.child, within, m, 0, name)]
-            }
+            laid_of(within, index, name, w, [place(it.child, within, m, 0, name)])
         }
         Expand(it) {
-            Laid {
-                bounds: within,
-                index: index,
-                name: name,
-                widget: w,
-                children: [place(it.child, within, m, 0, name)]
-            }
+            laid_of(within, index, name, w, [place(it.child, within, m, 0, name)])
         }
         Control(it) {
-            Laid {
-                bounds: within,
-                index: index,
-                name: name,
-                widget: w,
-                // **The name is passed down**, so a label inside a button answers the button's
-                // name and a hit on either reports the same control. Without it, clicking the text
-                // of a button and clicking its padding would be two different events.
-                children: [place(it.child, within, m, 0, name)]
-            }
+            // **The name is passed down**, so a label inside a button answers the button's name
+            // and a hit on either reports the same control. Without it, clicking the text of a
+            // button and clicking its padding would be two different events.
+            laid_of(within, index, name, w, [place(it.child, within, m, 0, name)])
         }
         Scroll(it) {
             // **The content is laid out larger than the viewport and shifted by the offset**, so
@@ -3071,13 +3064,7 @@ fn place(w: Widget, within: Rect, m: Metrics, index: int, parent_name: string) -
                 if natural.width > room { natural.width } else { room },
                 if natural.height > within.height { natural.height } else { within.height }
             )
-            Laid {
-                bounds: within,
-                index: index,
-                name: name,
-                widget: w,
-                children: [place(it.child, content, m, 0, name)]
-            }
+            laid_of(within, index, name, w, [place(it.child, content, m, 0, name)])
         }
         Layered(it) {
             val placed = mutable_array_new<Laid>()
@@ -3090,7 +3077,7 @@ fn place(w: Widget, within: Rect, m: Metrics, index: int, parent_name: string) -
                 push(placed, place(it.layers[i].content, box, m, i, name))
                 i = i + 1
             }
-            Laid { bounds: within, index: index, name: name, widget: w, children: snapshot(placed) }
+            laid_of(within, index, name, w, snapshot(placed))
         }
         Nothing { leaf(w, within, index, name) }
         Text(_) { leaf(w, within, index, name) }
@@ -3099,7 +3086,7 @@ fn place(w: Widget, within: Rect, m: Metrics, index: int, parent_name: string) -
 }
 
 fn leaf(w: Widget, within: Rect, index: int, name: string) -> Laid {
-    return Laid { bounds: within, index: index, name: name, widget: w, children: [] }
+    return laid_of(within, index, name, w, [])
 }
 
 fn place_stack(s: Stack, w: Widget, within: Rect, m: Metrics, index: int, name: string) -> Laid {
@@ -3189,13 +3176,7 @@ fn place_stack(s: Stack, w: Widget, within: Rect, m: Metrics, index: int, name: 
         offset = offset + extent + s.spacing
         at = at + 1
     }
-    return Laid {
-        bounds: within,
-        index: index,
-        name: name,
-        widget: w,
-        children: snapshot(placed)
-    }
+    return laid_of(within, index, name, w, snapshot(placed))
 }
 
 // A widget's flex weight, or `None` for a widget that is not flexible.
@@ -3594,7 +3575,7 @@ pub val caret_name = "caret"
 // one frame with the focus on a tree.
 pub fn paint(l: Laid, m: Metrics) -> scene.Scene {
     val ops = mutable_array_new<Op>()
-    collect(l, m, ops, "", false, no_ring(), no_ornament)
+    collect(l, m, ops, "", false, no_ring(), no_ornament, Option<Rect>.None)
     return scene.with_ops(
         scene.scene_of(l.bounds.x + l.bounds.width, l.bounds.y + l.bounds.height),
         snapshot(ops)
@@ -3636,7 +3617,7 @@ pub fn paint_adorned(
         name: ringed_name(l, focused),
         colour: ring,
         width: width
-    }, over)
+    }, over, Option<Rect>.None)
     return scene.with_ops(
         scene.scene_of(l.bounds.x + l.bounds.width, l.bounds.y + l.bounds.height),
         snapshot(ops)
@@ -3752,7 +3733,7 @@ fn focus_node(l: Laid, name: string) -> Option<Laid> {
 // The ops alone, for a caller composing a scene of its own. **No focus, so no caret**, as `paint`.
 pub fn paint_ops(l: Laid, m: Metrics) -> [Op] {
     val ops = mutable_array_new<Op>()
-    collect(l, m, ops, "", false, no_ring(), no_ornament)
+    collect(l, m, ops, "", false, no_ring(), no_ornament, Option<Rect>.None)
     return snapshot(ops)
 }
 
@@ -3917,6 +3898,23 @@ fn no_ring() -> Ringing {
     return Ringing { name: "", colour: paint.rgb(0.0, 0.0, 0.0), width: 0.0 }
 }
 
+// How far beyond the viewport a subtree is still collected. See `collect`'s cull.
+//
+// **Zero, because this toolkit strokes inside bounds.** A border is "stroked inside the container's
+// own bounds, which is the bargain `paint_focused`'s focus ring already makes" -- `Group.border`
+// says so and gives the reason, that ink outside a box lands on the neighbouring control in a dense
+// form. So a node entirely outside the viewport has no ink inside it and nothing needs a margin.
+//
+// It was 24.0 first, on the assumption that a ring is drawn around the outside. That pulled one
+// extra row into a 60-point list box whose rows are 15 points, and two `controls_test` checks that
+// count painted rows said so.
+val cull_margin = 0.0
+
+// `r` grown by `by` on every side.
+fn grown(r: Rect, by: float) -> Rect {
+    return geom.rect_of(r.x - by, r.y - by, r.width + by * 2.0, r.height + by * 2.0)
+}
+
 fn collect(
     l: Laid,
     m: Metrics,
@@ -3924,10 +3922,31 @@ fn collect(
     caret_for: string,
     mine: bool,
     ring: Ringing,
-    over: fn(Laid) -> [Op]
+    over: fn(Laid) -> [Op],
+    clip: Option<Rect>
 ) {
     if l.name == caret_name && !mine {
         return
+    }
+    // **A subtree that cannot put a mark inside the viewport is not walked.** Everything under a
+    // `Scroll` used to be collected and then clipped away, so a list showing eight rows built the
+    // ops for all of them: `tests/bench/widget_tree.zm` measured two paint leaves per row at every
+    // row count, 1,600 of them for 800 rows (the 2026-12-16 developer-experience review, item 18).
+    //
+    // **On `paint_bounds`, never on `bounds`.** A child may sit outside its parent -- the `Sized`
+    // case below exists because a `Stack` does exactly that -- so testing `bounds` would drop a
+    // visible node. `paint_bounds` is the subtree's own extent, recorded by `laid_of`.
+    //
+    // **Grown by a margin**, because several things are drawn outside the node they belong to: a
+    // focus ring is stroked around the outside of its control's bounds, and `over` puts a scroll
+    // bar and a drag shadow beyond theirs. A row just past the edge can therefore still own ink
+    // inside the viewport, and the margin is what keeps the cull from eating it. It is deliberately
+    // larger than any ring this toolkit draws rather than exactly one ring wide: being wrong here
+    // means something invisible, and the cost of being generous is a handful of extra rows.
+    if Some(box) = clip {
+        if !geom.rect_overlaps(l.paint_bounds, grown(box, cull_margin)) {
+            return
+        }
     }
     var inside = mine
     if Control(it) = l.widget {
@@ -4003,7 +4022,10 @@ fn collect(
     if Scroll(_) = l.widget {
         val inner = mutable_array_new<Op>()
         for child in l.children {
-            collect(child, m, inner, caret_for, inside, ring, over)
+            // The viewport, which is what makes the cull above possible. Not intersected with an
+            // outer clip: a missed cull costs time and a wrong one costs a missing control, so
+            // this errs the safe way and lets the outer level reject what it already rejected.
+            collect(child, m, inner, caret_for, inside, ring, over, Option<Rect>.Some(l.bounds))
         }
         push(ops, scene.clipped(shape.rect_path(l.bounds), snapshot(inner)))
         // **Outside the clip**, because a bar is drawn over its viewport rather than scrolled with
@@ -4027,7 +4049,7 @@ fn collect(
         val inner = mutable_array_new<Op>()
         var out = false
         for child in l.children {
-            collect(child, m, inner, caret_for, inside, ring, over)
+            collect(child, m, inner, caret_for, inside, ring, over, clip)
             if escapes(child, l.bounds) {
                 out = true
             }
@@ -4046,7 +4068,7 @@ fn collect(
         return
     }
     for child in l.children {
-        collect(child, m, ops, caret_for, inside, ring, over)
+        collect(child, m, ops, caret_for, inside, ring, over, clip)
     }
     // **After this control's own subtree and before anything painted later**, which is what puts
     // a popup over the ring of the control it was opened from. A `Control` is never a `Scroll` or

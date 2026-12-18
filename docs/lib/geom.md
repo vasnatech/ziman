@@ -181,6 +181,20 @@ interpret it, which is the other half of why these are two functions.
 This is the whole UI's hit test -- `widget.contains` is this function, and 60-odd call sites
 reach it through that name.
 
+### `rect_overlaps`
+
+```
+pub fn rect_overlaps(a: Rect, b: Rect) -> bool
+```
+
+Whether `a` and `b` share any area: **half-open and unnormalised, exactly as `rect_hits` is**,
+so two boxes that merely touch along an edge do not overlap. The sibling of that function for a
+box rather than a point, and it is the test a culling pass needs -- `widget.collect` asks it
+whether a subtree can produce a mark inside the viewport before walking into it.
+
+An empty box overlaps nothing, including itself, which falls out of the half-open comparison and
+is what a caller wants: a zero-extent node has no area to draw in.
+
 ### `rect_union`
 
 ```

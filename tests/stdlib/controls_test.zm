@@ -2303,6 +2303,16 @@ fn list_box() -> geom.Rect {
     return geom.rect_of(0.0, 0.0, 120.0, 60.0)
 }
 
+// A box tall enough to show **all five** rows, for the checks that are about every row rather than
+// about what fits. `list_box()` is 60 points and a row is 20, so its fourth row begins exactly at
+// its bottom edge and draws nothing at all -- measured, by widening the box one point at a time.
+// Before `collect` culled, those rows were still painted and then clipped away, so a test could
+// count five of them; now a row with no pixels in the viewport is not walked into
+// (the 2026-12-16 developer-experience review, item 18).
+fn tall_list_box() -> geom.Rect {
+    return geom.rect_of(0.0, 0.0, 120.0, 160.0)
+}
+
 fn to_list(l: controls.List, input: controls.Input) -> controls.ListStep {
     return controls.list_input(l, input, list_box(), frame())
 }
@@ -6627,11 +6637,16 @@ fn the_rows_are_ranked_disabled_then_pressed_then_hovered() {
 #[test]
 fn a_row_can_be_hovered_as_well_as_its_list() {
     val hovering = with frame() { hovered: controls.row_name(five(), 1) }
-    val l = widget.layout(controls.list_widget(five(), hovering), list_box(), metrics())
+    val l = widget.layout(controls.list_widget(five(), hovering), tall_list_box(), metrics())
     val ops = widget.paint(l, metrics()).ops
     // One row lights and **the others do not**, which is the half that used to be an accident of
-    // where the pointer was rather than a property of the tree. Three at rest, not four: the box
-    // shows four of the five rows.
+    // where the pointer was rather than a property of the tree.
+    //
+    // Three at rest out of five rows, because the selected row carries its own face and is not one
+    // of them. The box is `tall_list_box` so that this counts rows rather than what fits: it used
+    // to be `list_box`, whose comment here said "the box shows four of the five rows" -- it shows
+    // three, its fourth row beginning exactly at the bottom edge. The count was right and the
+    // reason was not, which nothing could notice while every row was painted and then clipped away.
     test.assert_eq(1, fills_of(ops, paint.flat_of(style().states.hovered.face)))
     test.assert_eq(3, fills_of(ops, paint.flat_of(style().states.rest.face)))
 }
@@ -9231,7 +9246,8 @@ fn the_source_fades_its_row_and_the_destination_marks_its_gap() {
 
 // The ops a list paints while a drag is over it.
 fn drag_ops(l: controls.List, drag: controls.Dragged) -> [scene.Op] {
-    val laid = widget.layout(controls.list_widget(l, frame(), drag), list_box(), metrics())
+    // `tall_list_box`, because these count a property of *every* row.
+    val laid = widget.layout(controls.list_widget(l, frame(), drag), tall_list_box(), metrics())
     return widget.paint_ops(laid, metrics())
 }
 

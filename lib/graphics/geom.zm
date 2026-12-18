@@ -100,6 +100,17 @@ pub fn rect_hits(r: Rect, p: Point) -> bool {
     return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
 }
 
+// Whether `a` and `b` share any area: **half-open and unnormalised, exactly as `rect_hits` is**,
+// so two boxes that merely touch along an edge do not overlap. The sibling of that function for a
+// box rather than a point, and it is the test a culling pass needs -- `widget.collect` asks it
+// whether a subtree can produce a mark inside the viewport before walking into it.
+//
+// An empty box overlaps nothing, including itself, which falls out of the half-open comparison and
+// is what a caller wants: a zero-extent node has no area to draw in.
+pub fn rect_overlaps(a: Rect, b: Rect) -> bool {
+    return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
 // The smallest rect containing both. An empty rect contributes nothing, so a union over a list can
 // start from `empty_rect` without the first iteration being a special case.
 pub fn rect_union(a: Rect, b: Rect) -> Rect {

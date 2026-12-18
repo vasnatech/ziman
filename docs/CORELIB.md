@@ -3637,6 +3637,8 @@ pub fn rect_contains(r: Rect, p: Point) -> bool
 
 pub fn rect_hits(r: Rect, p: Point) -> bool
 
+pub fn rect_overlaps(a: Rect, b: Rect) -> bool
+
 pub fn rect_union(a: Rect, b: Rect) -> Rect
 
 pub fn empty_rect() -> Rect
@@ -8794,6 +8796,16 @@ pub struct Laid {
     // exactly -- every walk it does descends through real children, so the indices it meets are
     // the ones layout assigned.
     index: int
+    // **The box this node and everything under it can draw in**, which is `bounds` unioned with
+    // every descendant's. Recorded here because `collect` needs an O(1) answer to "can this
+    // subtree put a mark inside the viewport" -- computing the union on demand would walk the
+    // subtree per decision and turn a cull into the thing it was meant to avoid.
+    //
+    // **Not the same as `bounds`, and that is the whole reason it exists.** A child may sit
+    // outside its parent: a `Stack` lays its children at their natural extent, so three 100-point
+    // tabs in a 200-point box put the third outside it -- see the `Sized` case in `collect`, which
+    // was added for exactly that. Culling on `bounds` would have dropped it.
+    paint_bounds: Rect
     // The widget's own `name`, or the **nearest named ancestor's**, or "".
     //
     // Inherited rather than per node, and that is what makes a click on a button's *label* report
