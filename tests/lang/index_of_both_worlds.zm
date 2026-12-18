@@ -32,4 +32,17 @@ fn main() {
     print(concat(to_bytes("ab"), to_bytes("cd")))
     val parts = [to_bytes("x"), to_bytes("yz")]
     print(concat(parts))
+
+    // **The two-argument members, one per world** (the 2026-12-14 language review's P2-13). 127 of
+    // the 203 calls across this repository, curly and both health-record front ends passed a
+    // literal `0`, while `last_index_of` beside it takes no `from` at all. Each answers exactly
+    // what its three-argument twin answers with `from: 0`, which is what these lines pin.
+    print(index_of("hello world", "world"))
+    print(index_of("abc", "z"))
+    print(index_of("abc", ""))
+    val sb = mutable_string_new()
+    append(sb, "abcabc")
+    print(index_of(sb, "cab"))
+    print(index_of(sb, "bc", 3))
+    print(index_of(hay, to_bytes("b")))
 }

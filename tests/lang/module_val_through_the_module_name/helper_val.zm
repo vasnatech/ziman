@@ -1,0 +1,6 @@
+// A module with a `pub val` for `module_val_through_the_module_name` to reach through its name.
+pub val answer = 42
+
+pub fn doubled(n: int) -> int {
+    return n * 2
+}

@@ -1170,10 +1170,14 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
         for (int i = 0; i < target->vals.count; i++) {
             if (strcmp(target->vals.items[i]->name, qualified_other) != 0) continue;
             if (!visibility_allows(target->vals.items[i]->visibility, ctx->mod, target)) break;
+            /* **The call form only.** Reading `mod.NAME` works as of 2026-12-17 (P2-4, in the
+             * EXPR_FIELD_ACCESS case below), so this message no longer says a val is unreachable
+             * that way -- it said so until then, and that sentence became false the moment the
+             * form started working. What is wrong here is the parentheses. */
             ziman_error("module", line, col,
-                        "'%s' in module '%s' is a global val, not a function -- a val is not reachable as "
-                        "'%s.%s'; write `use %s.%s` and then `%s`",
-                        rest, u->path, u->path, rest, u->path, rest, rest);
+                        "'%s' in module '%s' is a global val, not a function -- `%s.%s` reads it, "
+                        "but it cannot be called",
+                        rest, u->path, u->path, rest);
         }
 
         const char *prefixed[4];
@@ -1517,11 +1521,36 @@ static void resolve_expr_refs(Expr *e, CrossRefCtx *ctx) {
                          * the form is wrong (C20). Vals only: a struct or enum here is a parser
                          * error before this runs, with a message that already says what to do. */
                         int is_val = 0;
+                        const char *val_name = NULL;
                         for (int i = 0; i < target->vals.count && !found && !is_val; i++) {
                             if (strcmp(target->vals.items[i]->name, qualified) == 0 &&
                                 visibility_allows(target->vals.items[i]->visibility, ctx->mod, target)) {
                                 is_val = 1;
+                                val_name = target->vals.items[i]->name;
                             }
+                        }
+                        /* **`mod.NAME` now reaches a global val, where it used to explain itself
+                         * instead.** It was the only `pub` thing `mod.` could not reach -- a
+                         * function, a struct and an enum all can -- and nothing ever said why
+                         * (the 2026-12-14 language-design review's P2-4). C20 improved the message
+                         * and left the form refused, so `use mod.NAME` was the only way in.
+                         *
+                         * The rewrite is the same one a bare reference already gets: the loader
+                         * merges every module into one and self-qualifies these names, so a global
+                         * val *is* an identifier carrying its qualified name by the time anything
+                         * downstream looks (see typecheck.c's DeprecatedVal comment, which relies
+                         * on exactly that). Turning the field access into that identifier is
+                         * therefore not a special case for later passes to learn -- it produces
+                         * the node they already handle.
+                         *
+                         * Safer than the bare form, not less safe: `self_qualify_expr`'s blind text
+                         * substitution is what forces `check_no_val_shadowing` to forbid reusing a
+                         * global val's name as any local anywhere in the module. `mod.NAME` says
+                         * which module it means, so no local can be captured by accident. */
+                        if (is_val) {
+                            e->kind = EXPR_IDENT;
+                            e->as.ident_name = (char *)val_name;
+                            break;
                         }
                         size_t n = strlen(u->path) * 2 + strlen(field) * 3 + 160;
                         char *hint = ziman_xmalloc(n);

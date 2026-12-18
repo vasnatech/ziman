@@ -1,5 +1,10 @@
-// The same mistake with call parens, which takes a different path through the loader and so needs
-// its own fixture: the value form above is resolved as a field access, this one as a call (C20).
+// A global val **called** as a function, which takes the call path through the loader rather than
+// the field-access one and so needs its own fixture (C20).
+//
+// The value form is no longer a mistake at all: `number.float_min_positive` reads the val as of
+// 2026-12-17 (P2-4), and its fixture is now `module_val_through_the_module_name`, which asserts
+// the answer instead of the explanation. This message changed with it -- it used to say "a val is
+// not reachable as 'number.float_min_positive'", which stopped being true the moment it was.
 use number
 
 fn main() {

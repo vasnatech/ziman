@@ -1,1 +1,1 @@
-module 6:24 is a global val, not a function
+module 11:24 reads it, but it cannot be called

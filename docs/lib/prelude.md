@@ -829,6 +829,13 @@ sharing a name both resolved to whichever was registered bare. The string half w
 one, which is where they differ. That fallback knew `[T]`, Map, Set and the four builders; F213
 taught it `string`.
 
+```
+pub fn index_of(haystack: [byte], needle: [byte]) -> int
+```
+
+The same, from the beginning -- the `[byte]` member of the two-argument set string.zm adds, and
+it is here for the reason the three-argument one is (P2-13 of the 2026-12-14 language review).
+
 ### `sort`
 
 ```
@@ -4069,6 +4076,16 @@ asking for: it took a `from` "because the immutable `index_of(s, needle, from)` 
 the twin matters more than saving an argument", which argues for sharing the twin's *name* rather
 than for matching its shape under a different one. Three members now, one per world -- `[byte]`
 in array.zm, `string` above, `MutableString` here -- and the symbol is unchanged.
+
+```
+pub fn index_of(s: string, needle: string) -> int
+```
+
+```
+pub fn index_of(s: MutableString, needle: string) -> int
+```
+
+The builder's, from the beginning.
 
 ### `starts_with`
 

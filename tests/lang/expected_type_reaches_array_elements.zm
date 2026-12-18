@@ -1,0 +1,28 @@
+// **An expected element type reaches a non-empty array literal's elements.** `val a: Option<int> = 1`
+// compiled and `val xs: [Option<int>] = [1, 2]` did not -- the same wrap, one level of brackets
+// apart -- and the message blamed the elements by reporting `[int]` against `[Option<int>]`.
+// Carried from the 2026-10-05 review and listed again as L6b by the 2026-12-14 one (P2-11).
+//
+// **The hook had to go in two places**, which is the part worth pinning. `check_expr_expecting` and
+// `check_initializer` are two lists of the same hooks, and the comment on `mutable([])` in the
+// second says so: "a `val` initializer comes through here and never through that one. Adding the
+// hook to only one of them is why this looked done and was not." It was added to the first and
+// nothing changed, exactly as predicted.
+fn main() {
+    val xs: [Option<int>] = [1, 2]
+    for x in xs {
+        switch x {
+            Some(v) { print(format("Some({})", v)) }
+            None { print("None") }
+        }
+    }
+    // Mixed: an element that is already wrapped sits beside one that needs wrapping.
+    val zs: [Option<int>] = [1, Option<int>.None, 3]
+    print(len(zs))
+    // Result too, by the same route.
+    val ys: [Result<int, string>] = [1, 2]
+    print(len(ys))
+    // The element type is still what the elements come back as, so a nested one works.
+    val ns: [Option<string>] = ["a", "b"]
+    print(len(ns))
+}

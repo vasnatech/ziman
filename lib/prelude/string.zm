@@ -479,6 +479,24 @@ pub native fn index_of(s: string, needle: string, from: int) -> int
 // in array.zm, `string` above, `MutableString` here -- and the symbol is unchanged.
 pub native fn index_of(s: MutableString, needle: string, from: int) -> int
 
+// The same, from the beginning. **127 of the 203 `index_of` calls across this repository, curly and
+// both health-record front ends passed a literal `0`**, and `last_index_of` beside it takes no
+// `from` at all -- so the commonest string search in the language was the one that had to say where
+// to start (the 2026-12-14 language-design review's P2-13).
+//
+// One per world, because the three-argument set is three members and the comment on the
+// `MutableString` one argues that mirroring the twin matters more than saving an argument. A
+// two-argument form in only one world would be the asymmetry that comment exists to prevent.
+
+pub fn index_of(s: string, needle: string) -> int {
+    return index_of(s, needle, 0)
+}
+
+// The builder's, from the beginning.
+pub fn index_of(s: MutableString, needle: string) -> int {
+    return index_of(s, needle, 0)
+}
+
 // True when `s` begins with `prefix`.
 pub native fn starts_with(s: string, prefix: string) -> bool
 

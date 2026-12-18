@@ -1,0 +1,8 @@
+// A bad element under a declared type keeps the **element-level** message. Pushing an expected
+// type into the elements must not cost the diagnostic that says which element disagrees: the first
+// version of L6b (P2-11) reported "a value of type [string]" here -- the last element's type
+// standing in for the array's -- where the undeclared `val xs = [1, "no"]` says exactly this.
+fn main() {
+    val xs: [Option<int>] = [1, "no"]
+    print(len(xs))
+}

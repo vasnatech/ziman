@@ -5752,6 +5752,41 @@ static Type check_expr_expecting(Module *module, Env *env, Expr **e_slot, Type e
         e->resolved_type = expected;
         return expected;
     }
+    /* **The expected element type reaches a non-empty array literal's elements**, which it did not
+     * until 2026-12-17. `val a: Option<int> = 1` compiled and `val xs: [Option<int>] = [1, 2]` did
+     * not -- the same wrap, one level of brackets apart, with the message reporting `[int]` against
+     * `[Option<int>]` as though the elements were the problem. Carried from the 2026-10-05 review
+     * and still listed by the 2026-12-14 one as L6b.
+     *
+     * Only the elements are pushed into: the literal's own type is whatever the elements come back
+     * as, so an element that genuinely does not fit still fails on its own terms and the array is
+     * still typed from what it holds rather than from what was asked for. That is what keeps this
+     * from being a cast -- every wrap it enables is one `check_expr_expecting` would already have
+     * performed for the same value written on its own. */
+    if (e->kind == EXPR_ARRAY_LIT && e->as.array_lit.elements.count > 0 && expected.kind == TY_ARRAY
+        && expected.elem != NULL) {
+        Type want = *expected.elem;
+        Type first = check_expr_expecting(module, env, &e->as.array_lit.elements.items[0], want);
+        require_not_void(e->as.array_lit.elements.items[0], "as an array element");
+        for (int i = 1; i < e->as.array_lit.elements.count; i++) {
+            Expr *el = e->as.array_lit.elements.items[i];
+            Type t = check_expr_expecting(module, env, &e->as.array_lit.elements.items[i], want);
+            /* **The same element-level message the undeclared path gives**, and the reason it is
+             * repeated rather than left to the caller: without it `val xs: [Option<int>] =
+             * [1, "no"]` reported "a value of type [string]" -- the last element's type standing in
+             * for the array's -- where `val xs = [1, "no"]` says "element 0 is int, element 1 is
+             * string". Pushing an expected type in must not cost the diagnostic that says which
+             * element disagrees. */
+            if (!type_equals(t, first)) {
+                ziman_error("type", el->line, el->col,
+                            "array elements must all have the same type: element 0 is %s, element %d is %s",
+                            type_name(first), i, type_name(t));
+            }
+        }
+        Type lit = type_array(first);
+        e->resolved_type = lit;
+        return lit;
+    }
     if (e->kind == EXPR_VALUE_BLOCK) {
         Type t = check_value_block_expr(module, env, e, &expected);
         e->resolved_type = t;
@@ -6885,6 +6920,14 @@ static Type check_initializer(Module *module, Env *env, Expr **init_slot, int ha
         } else if (init->kind == EXPR_LAMBDA && has_declared && declared_type.kind == TY_FUNC) {
             init_type = check_lambda_expecting(module, env, init, &declared_type);
             init->resolved_type = init_type;
+        } else if (init->kind == EXPR_ARRAY_LIT && init->as.array_lit.elements.count > 0
+                   && has_declared && declared_type.kind == TY_ARRAY) {
+            /* **The second of the two lists**, which the comment on `mutable([])` above warns
+             * about: these hooks and `check_expr_expecting`'s are the same set written twice, and
+             * a `val` initializer comes through here and never through that one. L6b was added to
+             * that one first and nothing changed, exactly as that comment predicts. */
+            init_type = check_expr_expecting(module, env, init_slot, declared_type);
+            init = *init_slot;
         } else {
             init_type = check_expr(module, env, init);
         }

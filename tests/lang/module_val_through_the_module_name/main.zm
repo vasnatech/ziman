@@ -1,0 +1,22 @@
+// **`mod.NAME` reaches a global val**, which it did not until 2026-12-17: a function, a struct and
+// an enum were all reachable through a module's name and a `pub val` was not, with no reason ever
+// stated for the exception (the 2026-12-14 language-design review's P2-4).
+//
+// This file was `diag_module_val_not_a_function`, a fixture pinning the *message* that refusal
+// produced. C20 had improved that message -- "is a global val, not a function -- write `use
+// number.float_min_positive`" -- after two reviews asked separately, which made the refusal
+// legible without making the form work. It works now, so the fixture asserts the answer instead
+// of the explanation.
+//
+// `diag_module_val_called_as_function` is the one that stays a diagnostic: `number.float_min_positive()`
+// takes the call path, and calling a val as a function is still an error with still the right words.
+use number
+use helper_val
+
+fn main() {
+    // The live example C20's comment named.
+    print(format("{}", number.float_min_positive))
+    // A user module's own, by both routes, which have to agree.
+    print(format("{}", helper_val.answer))
+    print(format("{}", helper_val.doubled(helper_val.answer)))
+}

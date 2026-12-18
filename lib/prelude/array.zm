@@ -527,6 +527,12 @@ pub native fn to_mutable_set<T: Eq + Hash>(items: MutableArray<T>) -> MutableSet
 // taught it `string`.
 pub native fn index_of(haystack: [byte], needle: [byte], from: int) -> int
 
+// The same, from the beginning -- the `[byte]` member of the two-argument set string.zm adds, and
+// it is here for the reason the three-argument one is (P2-13 of the 2026-12-14 language review).
+pub fn index_of(haystack: [byte], needle: [byte]) -> int {
+    return index_of(haystack, needle, 0)
+}
+
 // The substrate the six sort functions below are built on, and the only callers they have: the
 // scalar fast path (`is_sortable_scalars` and its two partners), the generic merge sort over
 // positions (`sort_positions`), and the permutation step (`permute`). `array_sort`,
