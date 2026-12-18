@@ -1,0 +1,129 @@
+// What a scrolling row list costs to lay out, against how many of its rows are on screen.
+//
+// **tests/bench/ was all rasterisation before this, which is exactly why the number below was not
+// already known** (the 2026-12-16 developer-experience review, item 18 and 5.4). Every other
+// benchmark here measures drawing; the frame an application actually pays is dominated by building
+// and laying out, and nothing measured the widget side of it at any row count.
+//
+// What it answers: `lib/ui` culls nothing -- not at measure, not at layout, not at paint.
+// `widget.place`'s own comment says a `Scroll`'s content is laid out at its full size and shifted,
+// and `collect` descends into every child and clips afterwards. So a list showing eight rows in a
+// 200-point viewport does the work of all of them, and the cost is in the row count rather than in
+// the viewport. That is a ceiling on how many rows the toolkit can hold, and it is the health-record
+// front end that reaches it.
+//
+// **The instrument is a counting `Metrics`.** Text measurement is the per-row work that cannot be
+// optimised away by the layout tree being cheap, so the count is the honest unit: it does not move
+// with this machine's load, and the review's own figure for it is the one this file exists to
+// confirm or correct. Milliseconds are printed beside it because a count is not a frame budget, but
+// read the counts first -- this machine's absolutes have moved about 2x between batches an hour
+// apart with no code change (the warning every other bench in this directory repeats).
+//
+// Run: `./ziman tests/bench/widget_tree.zm`
+use clock
+use controls
+use geom
+use paint
+use scene
+use theme
+use widget
+
+// **Counted through the nesting, because the top level is one op whatever the row count.**
+// `paint_ops` on a scrolling list answers a single `Nested` -- the scroll's own clip group -- so
+// `len()` of it is 1 at eight rows and 1 at two thousand, which looks like culling and is not. The
+// leaves inside are the number the claim is about.
+fn leaf_ops(ops: [scene.Op]) -> int {
+    var total = 0
+    for o in ops {
+        switch o {
+            Nested(g) { total = total + leaf_ops(g.ops) }
+            Fill(f) { total = total + 1 }
+            StrokePath(st) { total = total + 1 }
+            Text(t) { total = total + 1 }
+            DrawImage(di) { total = total + 1 }
+        }
+    }
+    return total
+}
+
+// Counts every text measurement the layout asks for, and answers a width without touching a font:
+// the benchmark is about how many times the tree asks, not what the answer costs.
+fn counting(calls: MutableArray<int>) -> widget.Metrics {
+    return widget.metrics_of(
+        fn(text: string, size: float) -> float {
+            calls[0] = calls[0] + 1
+            return (len(text) as float) * 7.0
+        },
+        fn(size: float) -> float { return size * 1.3 }
+    )
+}
+
+fn look() -> controls.Style {
+    return theme.derive(
+        theme.Seeds {
+            neutral: paint.oklch(0.5, 0.010, 286.0),
+            accent: paint.oklch(0.55, 0.188, 261.0),
+            surfaces: theme.Toward.Ink,
+            edged: false
+        },
+        theme.Scheme.Light
+    )
+}
+
+fn rows_of(n: int) -> [string] {
+    val items = mutable_array_new<string>()
+    for i in 0..n {
+        push(items, concat("Row ", str(i)))
+    }
+    return snapshot(items)
+}
+
+// A list of `n` rows inside a viewport that shows about eight of them, which is the shape the
+// finding is about: the rows that are not on screen are the ones whose cost is in question.
+fn scrolling_list(n: int, style: controls.Style, m: widget.Metrics) -> widget.Widget {
+    val l = controls.list_of("rows", "Rows", rows_of(n))
+    return widget.scroll_of(0.0, controls.list_widget(l, controls.frame_of(style, m)))
+}
+
+// One layout pass, reporting the text measurements it asked for and the milliseconds it took.
+fn pass(n: int, style: controls.Style) -> [int] {
+    val calls = mutable_array_new<int>()
+    push(calls, 0)
+    val m = counting(calls)
+    val w = scrolling_list(n, style, m)
+    val before = calls[0]
+    val t0 = clock.monotonic_millis()
+    val laid = widget.layout(w, geom.rect_of(0.0, 0.0, 320.0, 200.0), m)
+    val t1 = clock.monotonic_millis()
+    // Counted separately: the finding is that paint descends into every child too, and a leaf
+    // count says whether it does without needing a surface to draw on.
+    val ops = leaf_ops(widget.paint_ops(laid, m))
+    val t2 = clock.monotonic_millis()
+    return [calls[0] - before, t1 - t0, ops, t2 - t1]
+}
+
+fn main() {
+    val style = look()
+    print("rows  measures  layout ms  paint leaves  paint ms   (ms are the best of 3)")
+    // Ascending, and the whole point is the shape of the curve rather than any one row: a list that
+    // culled would flatten here, and one that does not is linear in the rows it was given.
+    //
+    // **The counts need no repeating and the milliseconds do.** A measure count is exact and does
+    // not move; the same 800-row layout read 14 ms and then 25 ms in two runs minutes apart, which
+    // is the 2x this directory's other benchmarks all warn about. Best-of-three, because the
+    // fastest pass is the one least interrupted by everything else on the machine.
+    for n in [8, 50, 200, 800, 2000] {
+        var measures = 0
+        var ops = 0
+        var layout_ms = 0
+        var paint_ms = 0
+        for attempt in 0..3 {
+            val r = pass(n, style)
+            measures = r[0]
+            ops = r[2]
+            if attempt == 0 || r[1] < layout_ms { layout_ms = r[1] }
+            if attempt == 0 || r[3] < paint_ms { paint_ms = r[3] }
+        }
+        print(prelude.format("{}  {}  {}  {}  {}", n, measures, layout_ms, ops, paint_ms))
+    }
+}
