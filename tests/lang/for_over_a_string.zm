@@ -1,0 +1,63 @@
+// **`for c in s` walks a string's characters.** It was a type error until 2026-12-18, naming five
+// other kinds of iterable; the checker now rewrites the iterable into `char_iter(s)`, so the
+// binder's type, the interpreter's loop and the Iter's thread-binding all come from machinery that
+// already existed rather than from a sixth kind of iterable taught to each of them.
+//
+// **Characters and not bytes**, for the same reason `len` counts characters: the unit the language
+// already chose. Bytes stay explicit as `byte_iter(s)`, because that is the other reading and a
+// reader should not have to know which one a loop meant.
+//
+// **A cursor and not `chars(s)`**, so the loop is O(1) in space and cannot become the quadratic
+// index shape: `while i < len(s)` with `char_at(s, i)` inside rescans from the start per position,
+// which measured 11,127 ms over 64,000 characters of e-acute against 6 ms here.
+fn count_in(s: string, want: string) -> int {
+    var n = 0
+    for c in s {
+        if c == want {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn main() {
+    // A literal, a variable and an expression are all iterable.
+    for c in "ab" {
+        print(c)
+    }
+    val s = "héllo"
+    for c in s {
+        print(c)
+    }
+    for c in concat("x", "y") {
+        print(c)
+    }
+    // The binder is a `string`, so the string vocabulary works on it.
+    for c in "aB" {
+        print(to_upper(c))
+    }
+    // A multi-byte character arrives whole, which is what makes this characters and not bytes.
+    print(count_in("héllo wörld", "ö"))
+    print(count_in("ünïcödé", "ü"))
+    print(byte_len("é"))
+    // An empty string yields nothing.
+    var empty = 0
+    for c in "" {
+        empty = empty + 1
+    }
+    print(empty)
+    // Nested, to show each loop has its own cursor.
+    val pairs = mutable_string_new()
+    for a in "ab" {
+        for b in "12" {
+            append(pairs, concat(a, b))
+        }
+    }
+    print(snapshot(pairs))
+    // And the explicit byte form beside it, for the parser case.
+    var bytes = 0
+    for b in byte_iter("héllo") {
+        bytes = bytes + 1
+    }
+    print(bytes)
+}

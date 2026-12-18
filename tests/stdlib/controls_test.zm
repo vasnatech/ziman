@@ -508,7 +508,7 @@ fn port_field() -> controls.NumberField {
 
 fn typed(n: controls.NumberField, text: string) -> controls.NumberField {
     var now = n
-    for ch in chars(text) {
+    for ch in text {
         now = controls.number_field_input(now, controls.Input.Text(ch), number_box, frame()).field
     }
     return now
@@ -3178,7 +3178,7 @@ fn the_caret_follows_the_mask_in_a_font_where_a_bullet_is_wider() {
     val wide_bullet = widget.metrics_of(
         fn(text: string, size: float) -> float {
             var w = 0.0
-            for c in chars(text) {
+            for c in text {
                 w = w + (if c == "•" { 20.0 } else { 10.0 })
             }
             return w
@@ -7116,7 +7116,7 @@ fn auto_step(a: controls.Autocomplete, input: controls.Input) -> controls.Autoco
 
 fn auto_typed(a: controls.Autocomplete, text: string) -> controls.Autocomplete {
     var now = a
-    for ch in chars(text) {
+    for ch in text {
         now = auto_step(now, controls.Input.Text(ch)).field
     }
     return now
@@ -7463,7 +7463,7 @@ fn search_step(s: controls.Search, input: controls.Input) -> controls.SearchStep
 
 fn search_typed(s: controls.Search, text: string) -> controls.Search {
     var now = s
-    for ch in chars(text) {
+    for ch in text {
         now = search_step(now, controls.Input.Text(ch)).search
     }
     return now

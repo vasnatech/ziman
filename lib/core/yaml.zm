@@ -204,7 +204,7 @@ fn strip_comment(body: string) -> string {
     var skip_next = false
     var prev = ""
     var i = 0
-    for c in chars(body) {
+    for c in body {
         if skip_next {
             skip_next = false
         } else if in_double {
@@ -589,7 +589,7 @@ fn flow_advance(st: FlowState, s: string) -> FlowState {
     var escaped = st.escaped
     // Walked, not indexed: this only moves forward, and `char_at` walks from the start of the
     // string on text that is not all-ASCII, which made scanning one line quadratic in its length.
-    for c in chars(s) {
+    for c in s {
         if escaped {
             escaped = false
         } else if in_double {

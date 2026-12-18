@@ -300,7 +300,7 @@ pub fn is_email(value: string) -> bool {
     if starts_with(local, ".") || ends_with(local, ".") || contains(local, "..") {
         return false
     }
-    for c in chars(local) {
+    for c in local {
         if !is_letterish(c) && !contains(email_local_extra, c) {
             return false
         }
@@ -331,7 +331,7 @@ fn is_email_label(label: string) -> bool {
     if starts_with(label, "-") || ends_with(label, "-") {
         return false
     }
-    for c in chars(label) {
+    for c in label {
         if !is_letterish(c) && c != "-" && !contains(email_domain_extra, c) {
             return false
         }

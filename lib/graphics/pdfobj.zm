@@ -270,7 +270,7 @@ pub fn real_text(x: float) -> string {
 // written as an octal escape rather than raw -- a stray byte in a literal is unparseable.
 fn escaped(s: string) -> string {
     val out = mutable_string_new()
-    for b in to_bytes(s) {
+    for b in byte_iter(s) {
         val c = b as int
         if c == 40 || c == 41 || c == 92 {
             append(out, "\\", bytes_to_char(b))

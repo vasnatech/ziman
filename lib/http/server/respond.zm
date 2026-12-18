@@ -58,7 +58,7 @@ pub fn text_response(status: int, body: string) -> Response {
 fn json_quoted(text: string) -> string {
     val out = mutable_string_new()
     append(out, "\"")
-    for b in to_bytes(text) {
+    for b in byte_iter(text) {
         if b == 34b {
             append(out, "\\\"")
         } else if b == 92b {

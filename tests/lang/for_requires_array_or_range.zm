@@ -1,3 +1,6 @@
+// An `int` is not iterable, and the message names what is. A **string** joined that list on
+// 2026-12-18 -- `for c in s` walks its characters, rewritten to `char_iter(s)` by the checker --
+// so this fixture also pins that the list stayed accurate when the language gained a kind.
 fn main() {
     val n = 5
     for x in n {

@@ -100,7 +100,7 @@ pub fn covers(f: FontRef, text: string) -> Result<Option<int>, string> {
         // Which of the fourteen it is does not matter here: they share one encoding, so what a
         // standard font covers is the same for all of them.
         Standard(_) {
-            for ch in chars(text) {
+            for ch in text {
                 val cp = charset.code_point_of(ch)
                 if !standard_covers(cp) {
                     return ok(Option<int>.Some(cp))
@@ -109,7 +109,7 @@ pub fn covers(f: FontRef, text: string) -> Result<Option<int>, string> {
             return ok(Option<int>.None)
         }
         Embedded(face) {
-            for ch in chars(text) {
+            for ch in text {
                 val cp = charset.code_point_of(ch)
                 if None = try truetype.glyph_for(face, cp) {
                     return ok(Option<int>.Some(cp))
@@ -203,7 +203,7 @@ pub fn line_height(f: FontRef, size: float) -> float {
 pub fn glyphs_of(f: Face, text: string) -> Result<[int], string> {
     val out = mutable_array_new<int>()
     // **Decoded straight out of the bytes, not through `chars`.** The obvious loop --
-    // `for ch in chars(text) { charset.code_point_of(ch) }` -- allocates a one-character string per
+    // `for ch in text { charset.code_point_of(ch) }` -- allocates a one-character string per
     // character and then a byte array per character to read it back, which on a page of text is
     // thousands of allocations to answer a question the bytes already contain. Measured at 170 ms
     // for 78 short runs before this, against 18 ms of actual cmap lookups.

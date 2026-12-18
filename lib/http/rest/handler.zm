@@ -775,7 +775,7 @@ pub fn attachment_value(filename: string) -> string {
 // other C0 controls and DEL, which no filesystem has and no client should be asked to parse.
 fn without_control_characters(text: string) -> string {
     val out = mutable_string_new()
-    for c in chars(text) {
+    for c in text {
         if !is_control(c) {
             append(out, c)
         }
@@ -798,7 +798,7 @@ fn is_control(c: string) -> bool {
 // instead of showing that something was lost.
 fn ascii_only(text: string) -> string {
     val out = mutable_string_new()
-    for c in chars(text) {
+    for c in text {
         if byte_len(c) == 1 {
             append(out, c)
         } else {
@@ -812,7 +812,7 @@ fn ascii_only(text: string) -> string {
 // with a backslash.
 fn escaped(text: string) -> string {
     val out = mutable_string_new()
-    for c in chars(text) {
+    for c in text {
         if is_delimiter(c) {
             append(out, "\\")
         }

@@ -30,7 +30,7 @@ fn proportional_metrics() -> widget.Metrics {
     return widget.metrics_of(
         fn(text: string, size: float) -> float {
             var total = 0.0
-            for ch in chars(text) {
+            for ch in text {
                 if ch == "W" {
                     total = total + 20.0
                 } else if ch == "i" {

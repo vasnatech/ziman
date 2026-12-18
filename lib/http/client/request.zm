@@ -331,7 +331,7 @@ pub fn multipart_encode(boundary: string, parts: [FormPart]) -> [byte] {
 // -- it would end the header -- so it goes too.
 fn escaped(said: string) -> string {
     val out = mutable_string_new()
-    for one in chars(said) {
+    for one in said {
         if one == "\"" {
             append(out, "\\\"")
         } else {
@@ -350,7 +350,7 @@ fn escaped(said: string) -> string {
 }
 
 fn append_text(out: MutableArray<byte>, said: string) {
-    for one in to_bytes(said) {
+    for one in byte_iter(said) {
         push(out, one)
     }
 }

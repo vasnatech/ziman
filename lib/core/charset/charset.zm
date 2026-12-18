@@ -230,7 +230,7 @@ pub fn code_point_of(ch: string) -> int {
 
 pub fn code_points_of(text: string) -> [int] {
     val out = mutable_array_new<int>()
-    for ch in chars(text) {
+    for ch in text {
         push(out, code_point_of(ch))
     }
     return prelude.snapshot(out)
@@ -431,7 +431,7 @@ pub fn utf16_units(cp: int) -> Result<[int], Refusal> {
 fn utf16_bytes(text: string, big: bool, set: Charset) -> Result<[byte], Refusal> {
     val out = mutable_array_new<byte>()
     var at = 0
-    for ch in chars(text) {
+    for ch in text {
         val cp = code_point_of(ch)
         if !is_code_point(cp) {
             return err(refuse_point(set, cp, at))
@@ -616,7 +616,7 @@ pub fn utf16be_hex(cp: int) -> string {
 pub fn ascii_bytes(text: string) -> Result<[byte], Refusal> {
     val out = mutable_array_new<byte>()
     var at = 0
-    for ch in chars(text) {
+    for ch in text {
         val cp = code_point_of(ch)
         if cp < 0 || cp > 127 {
             return err(refuse_point(Charset.Ascii, cp, at))
@@ -671,7 +671,7 @@ fn latin1_lossy(data: [byte]) -> string {
 pub fn latin1_bytes(text: string) -> Result<[byte], Refusal> {
     val out = mutable_array_new<byte>()
     var at = 0
-    for ch in chars(text) {
+    for ch in text {
         val cp = code_point_of(ch)
         if cp < 0 || cp > 255 {
             return err(refuse_point(Charset.Latin1, cp, at))
@@ -720,7 +720,7 @@ fn win_ansi_point(b: byte) -> int {
 pub fn win_ansi_bytes(text: string) -> Result<[byte], Refusal> {
     val out = mutable_array_new<byte>()
     var at = 0
-    for ch in chars(text) {
+    for ch in text {
         val cp = code_point_of(ch)
         val b = win_ansi_byte(cp)
         if b < 0 {
@@ -1065,7 +1065,7 @@ fn single_byte_lossy(data: [byte], s: SingleByteSet) -> string {
 fn single_byte_bytes(text: string, s: SingleByteSet) -> Result<[byte], Refusal> {
     val out = mutable_array_new<byte>()
     var at = 0
-    for ch in chars(text) {
+    for ch in text {
         val cp = code_point_of(ch)
         val b = single_byte_of(s, cp)
         if b < 0 {
@@ -1156,7 +1156,7 @@ pub fn charset_named(name: string) -> Option<Charset> {
 // locale it turns the I of ASCII into a dotless one and the name stops matching.
 fn squeezed(name: string) -> string {
     val folded = mutable_array_new<byte>()
-    for b in to_bytes(name) {
+    for b in byte_iter(name) {
         // The separators a charset name is written with, in any of its spellings: - _ space .
         if b == 45b || b == 95b || b == 32b || b == 46b {
             continue
@@ -1298,7 +1298,7 @@ pub fn encode(text: string, set: Charset) -> Result<[byte], Refusal> {
 // this is for.
 pub fn encode_lossy(text: string, set: Charset) -> [byte] {
     val out = mutable_array_new<byte>()
-    for ch in chars(text) {
+    for ch in text {
         switch encode(ch, set) {
             Ok(bytes) {
                 for b in bytes {

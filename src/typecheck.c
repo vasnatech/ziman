@@ -7740,6 +7740,28 @@ static void check_stmt(Module *module, Env *env, Stmt *s, Type fn_return_type, i
                 env_define(scope, s->as.for_stmt.binder1, type_scalar(TY_INT), 0, value_int(0));
             } else {
                 Type iter_type = check_expr(module, env, s->as.for_stmt.iterable);
+                /* **`for c in s` walks a string's characters**, by rewriting the iterable into
+                 * `char_iter(s)` right here so that everything downstream -- the binder's type, the
+                 * interpreter's `for`, the Iter's own thread-binding -- comes from machinery that
+                 * already exists, rather than from a fifth kind of iterable to teach them all. The
+                 * same rewrite-in-place `switch` takes.
+                 *
+                 * It reads the unit off the thing being iterated, which is the argument for it: a
+                 * string is a sequence of characters, and `for c in s` was a type error naming five
+                 * other kinds of iterable. `for b in byte_iter(s)` stays explicit, because bytes are
+                 * the other reading and a reader should not have to know which one a loop meant.
+                 *
+                 * Characters and not bytes for the same reason `len` counts characters: the unit the
+                 * language already chose. And an *iterator* rather than `chars(s)` so the loop is
+                 * O(1) in space and cannot be the quadratic index shape. */
+                if (iter_type.kind == TY_STRING) {
+                    Expr *walked = s->as.for_stmt.iterable;
+                    Expr *call = expr_new(EXPR_CALL, walked->line, walked->col);
+                    call->as.call.callee = ziman_xstrdup("char_iter");
+                    expr_list_push(&call->as.call.args, walked);
+                    s->as.for_stmt.iterable = call;
+                    iter_type = check_expr(module, env, call);
+                }
                 int is_iter = iter_type.kind == TY_STRUCT && iter_type.struct_name != NULL &&
                               strcmp(iter_type.struct_name, "Iter") == 0 && iter_type.type_args.count == 1;
                 /* A MutableArray iterates like the array it is becoming, which is the point: reading one
@@ -7761,7 +7783,7 @@ static void check_stmt(Module *module, Env *env, Stmt *s, Type fn_return_type, i
                 if (iter_type.kind != TY_ARRAY && iter_type.kind != TY_MAP && iter_type.kind != TY_SET &&
                     !is_iter && !is_array_builder && !is_mutable_map && !is_mutable_set) {
                     ziman_error("type", s->as.for_stmt.iterable->line, s->as.for_stmt.iterable->col,
-                                "'for' can only iterate an array, a map, a set, any of the four mutable collections, an Iter or a range ('a..b', which stops before b), found %s",
+                                "'for' can only iterate an array, a map, a set, a string, any of the four mutable collections, an Iter or a range ('a..b', which stops before b), found %s",
                                 type_name(iter_type));
                 }
                 if (is_mutable_set && s->as.for_stmt.binder2 != NULL) {

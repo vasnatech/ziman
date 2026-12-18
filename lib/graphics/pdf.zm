@@ -484,7 +484,7 @@ fn reverse_lookup(face: truetype.Face, glyph: int) -> Option<int> {
 // A PostScript name may not contain spaces, parentheses or delimiters.
 fn sanitised(name: string) -> string {
     val out = mutable_string_new()
-    for ch in chars(name) {
+    for ch in name {
         if ch == " " || ch == "(" || ch == ")" || ch == "/" || ch == "<" || ch == ">" {
             append(out, "-")
         } else {

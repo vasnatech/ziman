@@ -257,7 +257,7 @@ fn the_alternate_screen_is_refused_without_a_terminal_too() {
 
 fn bytes_of(text: string) -> [int] {
     val out = mutable_array_new<int>()
-    for b in to_bytes(text) {
+    for b in byte_iter(text) {
         push(out, b as int)
     }
     return snapshot(out)

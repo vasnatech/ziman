@@ -734,7 +734,7 @@ fn check_content(cs: io.Cursor, from: int, run: string) -> Result<unit, string> 
 fn offending_at(run: string, at: int) -> int {
     var bytes = 0
     var index = 0
-    for c in chars(run) {
+    for c in run {
         if bytes >= at {
             return index
         }
@@ -1846,7 +1846,7 @@ fn escape_text(s: string, out: MutableString) -> Result<bool, string> {
     // Walked with `for`, not indexed with `char_at`: this only ever moves forward, and indexing a
     // non-ASCII string by character walks from its start, so the indexed form was quadratic in the
     // length of a single text node.
-    for c in chars(s) {
+    for c in s {
         if illegal_char(c) {
             val code = char_code(c)
             return err(prelude.format(
@@ -1872,7 +1872,7 @@ fn escape_text(s: string, out: MutableString) -> Result<bool, string> {
 // as character references: a reader normalises a literal one to a space, so leaving them raw
 // would quietly change the value on the way back in.
 fn escape_attr(s: string, out: MutableString) -> Result<bool, string> {
-    for c in chars(s) {  // see escape_text
+    for c in s {  // see escape_text
         if illegal_char(c) {
             return err(prelude.format(
                 "an attribute value contains character {}, which XML 1.0 cannot represent",
