@@ -84,6 +84,35 @@ check("go to definition crosses files", r["result"] and r["result"]["uri"] == ut
 r = request("textDocument/hover", {"textDocument": {"uri": main_uri}, "position": {"line": 4, "character": 16}})
 check("hover shows the signature", r["result"] and "fn double(n: int) -> int" in r["result"]["contents"]["value"], r)
 
+# **Hover and definition survive an edit that breaks the parse**, which is what a typing editor does
+# between almost every keystroke. `cache_graph` is called inside `analyze`'s `setjmp` block and after
+# the load, so a parse failure longjmps past it and the previous graph stays cached -- that is the
+# last-good tree, and nothing pinned it until now.
+#
+# The 2026-12-14 language-design review's P2-12 reports hover and definition answering `null` for
+# "*any* position in a document that has a parse error anywhere". Measured, that holds only for a
+# document that has **never** parsed -- its `print(fs.)` experiment opens one such -- which no cache
+# can serve, because there is nothing to fall back to. A document that parsed once keeps answering,
+# and these two checks are what would notice if the cache were moved out of the recovered block.
+broken_src = main_ok.replace("    print(util.total(1, 2))", "    print(util.total(1, 2))\n    val q = .")
+notify("textDocument/didChange", {"textDocument": {"uri": main_uri, "version": 9},
+                                  "contentChanges": [{"text": broken_src}]})
+broken_diags = diagnostics_for(main_uri)
+check("a broken edit does report a diagnostic", len(broken_diags) > 0, broken_diags)
+
+r = request("textDocument/hover", {"textDocument": {"uri": main_uri}, "position": {"line": 4, "character": 16}})
+check("hover survives a parse error elsewhere in the file",
+      r["result"] and "fn double(n: int) -> int" in r["result"]["contents"]["value"], r)
+
+r = request("textDocument/definition", {"textDocument": {"uri": main_uri}, "position": {"line": 4, "character": 16}})
+check("definition survives a parse error elsewhere in the file",
+      r["result"] and r["result"]["uri"] == util_uri and r["result"]["range"]["start"]["line"] == 5, r)
+
+# Back to the good text, so every check after this one sees the document it expects.
+notify("textDocument/didChange", {"textDocument": {"uri": main_uri, "version": 10},
+                                  "contentChanges": [{"text": main_ok}]})
+check("and the diagnostics clear again", diagnostics_for(main_uri) == [])
+
 # The keyword, not the `...` this rendered until 2026-10-12 (docs/reviews/tasks/ F94). Hover is
 # how the editor answers "what does a caller write here", which for a variadic parameter is the one
 # thing its declared (element) type does not say.
