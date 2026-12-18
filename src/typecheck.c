@@ -2646,15 +2646,101 @@ static int ovl_shape_allows(const Expr *arg, Type pattern) {
     }
 }
 
+/* ---------------------------------------------------------------- overload name index */
+
+/* **The declarations of one name, without walking all of them.**
+ *
+ * `overload_resolve` below collected its candidates by scanning `module->functions` end to end and
+ * comparing every name. On the health-record front end that is 7,309 functions against 46,912
+ * calls: **44 million `strcmp` calls, about 220 ms of a 1,320 ms type-check** (measured with
+ * `ZIMAN_PHASE_TIMING`, the 2026-12-14 language-design review's P2-7). The review asks for a cached
+ * checked-module artifact for that 1,320 ms; this is the part of it that needs no cache, no
+ * serialisation and no invalidation story.
+ *
+ * **A sorted index rather than a hash table, because order is part of the contract.** The candidate
+ * list `overload_resolve` builds is consumed positionally -- later steps eliminate from it and the
+ * diagnostics name "the first" and "the second" declaration -- so the replacement has to yield the
+ * same declarations in the same order the scan did, which is ascending index. Sorting by name and
+ * breaking ties on index makes every name's declarations one contiguous ascending run, so a binary
+ * search for the name hands back exactly the slice the scan would have produced, in exactly its
+ * order. A hash table would have had to sort each bucket anyway.
+ *
+ * **Rebuilt when the function list changes.** `generate_derived_functions` runs in the loader, so
+ * `module->functions` is final before `typecheck` begins and one build per run is enough -- but
+ * that is a property of the current phase order rather than a rule anyone wrote down, so the count
+ * is checked on every lookup and a change rebuilds. Cheap: one comparison against an int. */
+typedef struct {
+    const Module *module;
+    int built_for;      /* module->functions.count when this index was built */
+    int *order;         /* indices into module->functions, sorted by (name, index) */
+    int count;
+} OvlNameIndex;
+
+static OvlNameIndex g_ovl_index = {NULL, -1, NULL, 0};
+static const Module *g_ovl_sort_module = NULL;
+
+static int ovl_order_cmp(const void *a, const void *b) {
+    int ia = *(const int *)a, ib = *(const int *)b;
+    const char *na = g_ovl_sort_module->functions.items[ia]->name;
+    const char *nb = g_ovl_sort_module->functions.items[ib]->name;
+    int c = strcmp(na, nb);
+    if (c != 0) return c;
+    /* Ties on index, so each name's run stays in the order the scan visited it. */
+    return ia < ib ? -1 : (ia > ib ? 1 : 0);
+}
+
+static void ovl_index_build(const Module *module) {
+    free(g_ovl_index.order);
+    g_ovl_index.order = NULL;
+    g_ovl_index.count = module->functions.count;
+    g_ovl_index.module = module;
+    g_ovl_index.built_for = module->functions.count;
+    if (g_ovl_index.count == 0) return;
+    g_ovl_index.order = ziman_xmalloc((size_t)g_ovl_index.count * sizeof(int));
+    for (int i = 0; i < g_ovl_index.count; i++) g_ovl_index.order[i] = i;
+    g_ovl_sort_module = module;
+    qsort(g_ovl_index.order, (size_t)g_ovl_index.count, sizeof(int), ovl_order_cmp);
+    g_ovl_sort_module = NULL;
+}
+
+/* The slice of `g_ovl_index.order` whose functions are named `name`: `*first` is where it starts
+ * and `*n` how many. Both zero when the name has no declarations. */
+static void ovl_candidates(const Module *module, const char *name, int *first, int *n) {
+    if (g_ovl_index.module != module || g_ovl_index.built_for != module->functions.count) {
+        ovl_index_build(module);
+    }
+    *first = 0;
+    *n = 0;
+    if (g_ovl_index.count == 0) return;
+    /* The first entry whose name is not less than `name`. */
+    int lo = 0, hi = g_ovl_index.count;
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (strcmp(module->functions.items[g_ovl_index.order[mid]]->name, name) < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    int start = lo;
+    while (lo < g_ovl_index.count
+           && strcmp(module->functions.items[g_ovl_index.order[lo]]->name, name) == 0) {
+        lo++;
+    }
+    *first = start;
+    *n = lo - start;
+}
+
 /* §4, steps 1-5. Never checks a context-dependent argument; checks every other one exactly once. */
 static void overload_resolve(Module *module, Env *env, Expr *e, const char *name, int program_only,
                              OverloadResolution *r) {
     memset(r, 0, sizeof *r);
     r->outcome = OVL_NO_MATCH;
 
-    for (int i = 0; i < module->functions.count; i++) {
-        FunctionDecl *f = module->functions.items[i];
-        if (strcmp(f->name, name) != 0) continue;
+    int ovl_first = 0, ovl_n = 0;
+    ovl_candidates(module, name, &ovl_first, &ovl_n);
+    for (int k = ovl_first; k < ovl_first + ovl_n; k++) {
+        FunctionDecl *f = module->functions.items[g_ovl_index.order[k]];
         /* `prelude.name(...)` asked for the implicit namespace, so a declaration of the author's
          * own under that name is not a candidate -- a bundled one is the one whose `source_file`
          * is NULL (ast.h's `prelude_qualified`). Filtering here rather than at the call site is
