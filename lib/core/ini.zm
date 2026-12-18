@@ -482,42 +482,51 @@ fn unescape(text: string, separator: string) -> string {
         return text
     }
     val out = mutable_string_new()
-    var i = 0
-    while i < len(text) {
-        val c = char_at(text, i)
-        if c != "\\" || i + 1 >= len(text) {
-            append(out, c)
-            i = i + 1
+    // **The backslash is remembered, not looked ahead at.** The index form asked `i + 1` what
+    // followed and then advanced by two; a cursor only moves forward, so the same question is
+    // answered of the next character instead. The two cases the lookahead handled stay: a
+    // backslash at the very end has nothing after it and is literal, which is `pending_escape`
+    // still set when the walk ends, and an unknown pair is written back as it arrived.
+    var pending_escape = false
+    for c in text {
+        if !pending_escape {
+            if c == "\\" {
+                pending_escape = true
+            } else {
+                append(out, c)
+            }
             continue
         }
-        val next = char_at(text, i + 1)
-        if next == "s" {
+        pending_escape = false
+        if c == "s" {
             append(out, " ")
         } else {
-            if next == "n" {
+            if c == "n" {
                 append(out, "\n")
             } else {
-                if next == "t" {
+                if c == "t" {
                     append(out, "\t")
                 } else {
-                    if next == "r" {
+                    if c == "r" {
                         append(out, "\r")
                     } else {
-                        if next == "\\" {
+                        if c == "\\" {
                             append(out, "\\")
                         } else {
-                            if len(separator) > 0 && next == separator {
+                            if len(separator) > 0 && c == separator {
                                 append(out, separator)
                             } else {
+                                append(out, "\\")
                                 append(out, c)
-                                append(out, next)
                             }
                         }
                     }
                 }
             }
         }
-        i = i + 2
+    }
+    if pending_escape {
+        append(out, "\\")
     }
     return snapshot(out)
 }
@@ -527,9 +536,7 @@ fn unescape(text: string, separator: string) -> string {
 // inside a list, and `list_text` is what escapes it.
 pub fn escaped(text: string) -> string {
     val out = mutable_string_new()
-    var i = 0
-    while i < len(text) {
-        val c = char_at(text, i)
+    for c in text {
         if c == "\\" {
             append(out, "\\\\")
         } else {
@@ -547,7 +554,6 @@ pub fn escaped(text: string) -> string {
                 }
             }
         }
-        i = i + 1
     }
     return snapshot(out)
 }

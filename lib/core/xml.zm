@@ -640,9 +640,8 @@ fn read_char_code(cs: io.Cursor, pos: int, body: string) -> Result<int, string> 
         return err(fail(cs, pos, "a character reference with no digits"))
     }
     var value = 0
-    var i = 0
-    while i < len(digits) {
-        val d = index_of(hex_digits, to_lower(char_at(digits, i), invariant), 0)
+    for digit_char in digits {
+        val d = index_of(hex_digits, to_lower(digit_char, invariant), 0)
         if d < 0 || d >= base {
             return err(fail(cs, pos, prelude.format("'&{};' is not a character reference", body)))
         }
@@ -650,7 +649,6 @@ fn read_char_code(cs: io.Cursor, pos: int, body: string) -> Result<int, string> 
         if value > last_code_point {
             return err(fail(cs, pos, prelude.format("character reference '&{};' is out of range", body)))
         }
-        i = i + 1
     }
     // A surrogate and anything past the end of the range are both "not a character", which is
     // one question and so one call.

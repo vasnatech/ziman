@@ -28,6 +28,24 @@ fn round_trip(s: string) -> string {
 
 // ------------------------------------------------------------------ escaping: the point
 
+// **An escaped pipe does not split the cell.** Breaking `table_cells`' escaped-pipe branch left
+// all 28 tests green, which is how this one came to be written: the suite wrote `\|` and read it
+// back, but the reading was covered by the inline unescaper downstream rather than by the splitter,
+// so the split itself -- the thing that decides how many columns a row has -- had no test at all.
+//
+// That branch turns out to be belt-and-braces for the cell's *contents* -- the inline unescaper
+// would turn `\|` into `|` anyway. What it is load-bearing for is the cell *count*, and the second
+// assertion below is why that matters: a row with more cells than the header has columns is
+// **truncated, silently**. So an escaped pipe that split would not corrupt the cell, it would drop
+// the row's last value -- a patient's note containing a pipe losing the column after it, which is
+// the bug the module's own header comment says it exists to make unwritable.
+#[test]
+fn an_escaped_pipe_stays_inside_one_cell() {
+    test.assert_eq("A B \na|b c \n", markdown.text_of(parse("| A | B |\n| --- | --- |\n| a\\|b | c |\n")))
+    // The third cell is dropped, not kept and not an error: this is what the escape prevents.
+    test.assert_eq("A B \na b \n", markdown.text_of(parse("| A | B |\n| --- | --- |\n| a | b | c |\n")))
+}
+
 #[test]
 fn a_pipe_in_a_table_cell_cannot_break_the_table() {
     val t = test.assert_ok(markdown.text_table(

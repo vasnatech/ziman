@@ -149,14 +149,14 @@ pub fn bigint_from_hex(s: string) -> Result<bigint, string> {
         return err(prelude.format("invalid bigint hex '{}': no digits", s))
     }
     var result: bigint = 0n
-    var i = start
-    while i < len(s) {
-        val dv = hex_digit_value(char_at(s, i))
+    // `substring` once rather than `char_at` per position: the tail is a view over the same bytes,
+    // so the walk past the sign and any `0x` happens one time instead of every iteration.
+    for digit_char in substring(s, start, len(s)) {
+        val dv = hex_digit_value(digit_char)
         if Err(e) = dv {
             return err(e)
         }
         result = result * 16n + (unwrap(dv) as bigint)
-        i = i + 1
     }
     return if negative { ok(-result) } else { ok(result) }
 }
@@ -252,9 +252,7 @@ pub fn number_format_plain() -> NumberFormat {
 fn read_integer_part(part: string) -> Result<[int], string> {
     var zeros = 0
     var grouped = 0
-    var i = 0
-    while i < len(part) {
-        val c = char_at(part, i)
+    for c in part {
         if c == "0" {
             zeros = zeros + 1
         } else if c == "," {
@@ -265,7 +263,6 @@ fn read_integer_part(part: string) -> Result<[int], string> {
                 c
             ))
         }
-        i = i + 1
     }
     return ok([zeros, grouped])
 }
@@ -275,9 +272,7 @@ fn read_integer_part(part: string) -> Result<[int], string> {
 fn read_fraction_part(part: string) -> Result<[int], string> {
     var zeros = 0
     var hashes = 0
-    var i = 0
-    while i < len(part) {
-        val c = char_at(part, i)
+    for c in part {
         if c == "0" {
             if hashes > 0 {
                 return err("invalid number pattern: a '0' cannot follow a '#' after the decimal point -- a mandatory place cannot come after an optional one")
@@ -291,7 +286,6 @@ fn read_fraction_part(part: string) -> Result<[int], string> {
                 c
             ))
         }
-        i = i + 1
     }
     return ok([zeros, zeros + hashes])
 }

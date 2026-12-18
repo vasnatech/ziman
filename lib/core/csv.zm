@@ -100,11 +100,12 @@ fn looks_int(s: string) -> bool {
     if char_at(s, i) == "0" && len(s) > i + 1 {
         return false
     }
-    while i < len(s) {
-        if !is_digit(char_at(s, i)) {
+    // `substring` once rather than `char_at` per position: the tail past the sign is a view over
+    // the same bytes, so the walk to the offset happens one time instead of every iteration.
+    for digit_char in substring(s, i, len(s)) {
+        if !is_digit(digit_char) {
             return false
         }
-        i = i + 1
     }
     return true
 }
@@ -124,8 +125,18 @@ fn looks_float(s: string) -> bool {
     var seen_dot = false
     var seen_exp = false
     var seen_digit = false
-    while i < len(s) {
-        val c = char_at(s, i)
+    // The exponent's sign was the one lookahead here -- `1.5e-3` has a `-` that belongs to the `e`
+    // before it, not to the number. A cursor only moves forward, so the sign is skipped on the
+    // next step instead: `after_exponent` is set when the `e` is read and consumes a `+` or `-`
+    // immediately after it, which is the same one character the index form skipped by hand.
+    var after_exponent = false
+    for c in substring(s, i, len(s)) {
+        if after_exponent {
+            after_exponent = false
+            if c == "+" || c == "-" {
+                continue
+            }
+        }
         if is_digit(c) {
             seen_digit = true
         } else if c == "." && !seen_dot && !seen_exp && seen_digit {
@@ -134,13 +145,10 @@ fn looks_float(s: string) -> bool {
         } else if (c == "e" || c == "E") && !seen_exp && seen_digit {
             seen_exp = true
             seen_digit = false
-            if is_char_at(s, i + 1, "+") || is_char_at(s, i + 1, "-") {
-                i = i + 1
-            }
+            after_exponent = true
         } else {
             return false
         }
-        i = i + 1
     }
     return seen_digit && (seen_dot || seen_exp)
 }

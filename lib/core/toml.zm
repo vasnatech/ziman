@@ -1089,9 +1089,7 @@ pub fn parse(text: string) -> Result<Json, string> {
 fn quote_basic(s: string) -> string {
     val out = mutable_string_new()
     append(out, "\"")
-    var i = 0
-    while i < len(s) {
-        val c = char_at(s, i)
+    for c in s {
         if c == "\"" {
             append(out, "\\\"")
         } else if c == "\\" {
@@ -1113,7 +1111,6 @@ fn quote_basic(s: string) -> string {
         } else {
             append(out, c)
         }
-        i = i + 1
     }
     append(out, "\"")
     return snapshot(out)

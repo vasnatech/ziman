@@ -221,15 +221,12 @@ val line_start_punctuation = "#>-+=|"
 // `AT\&T` in the source for no gain, and an entity that happens to be spelled out is a cost
 // worth paying for readable output.
 fn escape_inline_text(s: string, out: MutableString) {
-    var i = 0
-    while i < len(s) {
-        val c = char_at(s, i)
+    for c in s {
         if c == "\\" || c == "`" || c == "*" || c == "_" || c == "[" || c == "]" || c == "<" {
             append(out, "\\", c)
         } else {
             append(out, c)
         }
-        i = i + 1
     }
 }
 
@@ -258,9 +255,8 @@ fn escape_block_leader(s: string) -> string {
 fn longest_backtick_run(s: string) -> int {
     var best = 0
     var run = 0
-    var i = 0
-    while i < len(s) {
-        if is_char_at(s, i, "`") {
+    for c in s {
+        if c == "`" {
             run = run + 1
             if run > best {
                 best = run
@@ -268,7 +264,6 @@ fn longest_backtick_run(s: string) -> int {
         } else {
             run = 0
         }
-        i = i + 1
     }
     return best
 }
@@ -362,9 +357,7 @@ fn escape_destination(d: string) -> string {
 // where nothing else needs escaping. This is the escape that Spring's Markdown exporter does
 // not do at all, and the reason one pipe in a patient's note shifts every column after it.
 fn escape_table_text(s: string, out: MutableString) -> Result<bool, string> {
-    var i = 0
-    while i < len(s) {
-        val c = char_at(s, i)
+    for c in s {
         if c == "\n" || c == "\r" {
             // Checked here rather than only on a SoftBreak node, because free text carrying a
             // newline is how this actually arrives -- a patient's note read from a database is
@@ -378,7 +371,6 @@ fn escape_table_text(s: string, out: MutableString) -> Result<bool, string> {
         } else {
             append(out, c)
         }
-        i = i + 1
     }
     return ok(true)
 }
@@ -654,12 +646,10 @@ fn is_thematic_break(line: string) -> bool {
     if c != "-" && c != "*" && c != "_" {
         return false
     }
-    var i = 0
-    while i < len(t) {
-        if !is_char_at(t, i, c) {
+    for ch in t {
+        if ch != c {
             return false
         }
-        i = i + 1
     }
     return true
 }
@@ -731,12 +721,10 @@ fn delimiter_row(line: string) -> Option<[Align]> {
         if byte_len(dashes) == 0 {
             return Option<[Align]>.None
         }
-        var i = 0
-        while i < len(dashes) {
-            if !is_char_at(dashes, i, "-") {
+        for ch in dashes {
+            if ch != "-" {
                 return Option<[Align]>.None
             }
-            i = i + 1
         }
         out = push(out, if left && right {
             Align.AlignCenter
@@ -763,19 +751,36 @@ fn table_cells(line: string) -> [string] {
     }
     var out: [string] = []
     val cell = mutable_string_new()
-    var i = 0
-    while i < len(body) {
-        if is_char_at(body, i, "\\") && i + 1 < len(body) && is_char_at(body, i + 1, "|") {
-            append(cell, "|")
-            i = i + 2
-        } else if is_char_at(body, i, "|") {
+    // **The backslash is remembered, not looked ahead at.** `\|` is a literal pipe and a backslash
+    // before anything else is itself, which an index loop asked by reading `i + 1`; a cursor only
+    // moves forward, so the same question is asked of the character after the fact. A backslash at
+    // the very end has nothing following and is literal, which is the `pending_escape` left set
+    // when the walk ends.
+    var pending_escape = false
+    for c in body {
+        if pending_escape {
+            pending_escape = false
+            if c == "|" {
+                append(cell, "|")
+            } else {
+                append(cell, "\\")
+                if c == "\\" {
+                    pending_escape = true
+                } else {
+                    append(cell, c)
+                }
+            }
+        } else if c == "\\" {
+            pending_escape = true
+        } else if c == "|" {
             out = push(out, trim(snapshot(cell)))
             clear(cell)
-            i = i + 1
         } else {
-            append(cell, char_at(body, i))
-            i = i + 1
+            append(cell, c)
         }
+    }
+    if pending_escape {
+        append(cell, "\\")
     }
     out = push(out, trim(snapshot(cell)))
     return out
@@ -1041,12 +1046,10 @@ fn unsupported(all: [string], i: int) -> string {
     val next = trim(if i + 1 < len(all) { all[i + 1] } else { "" })
     if t != "" && len(next) > 0 && !starts_with(t, "#") && !starts_with(t, ">") {
         var all_equals = true
-        var k = 0
-        while k < len(next) {
-            if !is_char_at(next, k, "=") {
+        for ch in next {
+            if ch != "=" {
                 all_equals = false
             }
-            k = k + 1
         }
         if all_equals {
             return "a setext heading (=== under the text); use '# text' instead"
