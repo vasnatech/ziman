@@ -11,6 +11,7 @@
 use crypto
 use encoding
 use random
+use url
 
 // The secret of 20 random bytes (the size RFC 4226 recommends) as base32 text, 32 characters, the way it is shown to a user and stored.
 pub fn generate_secret() -> string {
@@ -136,18 +137,13 @@ pub fn totp_valid(key: [byte], code: string, unix_seconds: int, window: int, dig
 }
 
 // `text` percent-encoded for a URI component: letters, digits and `-_.~` stay, every other byte becomes `%XX`.
+// `url.percent_encode(text, false)`, which this was a second copy of until 2026-12-17: the same
+// unreserved set -- digits, letters, `-`, `_`, `.`, `~` -- and the same uppercase hex, differing
+// only in not having the `plus_for_space` argument an `otpauth://` URI never wants
+// (the 2026-12-14 language-design review's P2-9). `http.percent_encode` was already a one-line
+// delegate to the same function, so this was the last copy rather than one of three.
 fn uri_encode(text: string) -> string {
-    val out = mutable_string_new()
-    val hex = "0123456789ABCDEF"
-    for b in to_bytes(text) {
-        val v = b as int
-        if (v >= 48 && v <= 57) || (v >= 65 && v <= 90) || (v >= 97 && v <= 122) || v == 45 || v == 95 || v == 46 || v == 126 {
-            append_byte(out, b)
-        } else {
-            append(out, "%", char_at(hex, v / 16), char_at(hex, v % 16))
-        }
-    }
-    return snapshot(out)
+    return url.percent_encode(text, false)
 }
 
 // The `otpauth://` address an authenticator app takes as a QR code to add the account: `issuer` (the name of your service) and

@@ -236,11 +236,36 @@ fn decode_part(part: string, what: string) -> Result<Json, JwtError> {
 fn seconds_claim(payload: Json, name: string) -> Result<Option<int>, JwtError> {
     if Some(value) = json.get(payload, name) {
         if Some(number) = number_of(value) {
+            // **Narrowed only when the value fits**, where `as int` used to truncate whatever it
+            // was given: `"exp": 1e300` became some arbitrary int and the token was then judged
+            // against it rather than refused (the 2026-12-14 language-design review's P2-10). A
+            // time claim that does not fit a 64-bit integer is not a time, and reading it as one
+            // silently is how a token with nonsense in it gets accepted.
+            //
+            // The bound is 9.0e18 rather than `int`'s exact maximum, because the exact one is not
+            // representable as a float and comparing against it would let the value that rounds up
+            // through. Everything between the two is a Unix time around the year 285 billion, so
+            // nothing a clock produces is lost to the margin.
             switch number {
                 Int(n) { return Option<int>.Some(n) }
-                Float(f) { return Option<int>.Some(f as int) }
-                Bigint(b) { return Option<int>.Some(b as int) }
-                Decimal(d) { return Option<int>.Some(d as int) }
+                Float(f) {
+                    if f != f || f < 0.0 - 9.0e18 || f > 9.0e18 {
+                        return JwtError.Malformed(format("the '{}' claim is not a usable time", name))
+                    }
+                    return Option<int>.Some(f as int)
+                }
+                Bigint(b) {
+                    if b < 0n - 9000000000000000000n || b > 9000000000000000000n {
+                        return JwtError.Malformed(format("the '{}' claim is not a usable time", name))
+                    }
+                    return Option<int>.Some(b as int)
+                }
+                Decimal(d) {
+                    if d < 0d - 9000000000000000000d || d > 9000000000000000000d {
+                        return JwtError.Malformed(format("the '{}' claim is not a usable time", name))
+                    }
+                    return Option<int>.Some(d as int)
+                }
             }
         }
         return JwtError.Malformed(format("the '{}' claim is not a number", name))
@@ -260,6 +285,21 @@ pub fn verify_at(token: string, key: [byte], now_seconds: int, leeway_seconds: i
         true,
         Option<string>.None,
         Option<string>.None,
+        // **Not pinned to `algorithm_for_key(key)`, and that was measured rather than assumed.**
+        // The 2026-12-14 language-design review's P2-10 asks for pinning by default, marked [O],
+        // on the grounds that a deployment signing HS512 accepts a valid HS256 token on the same
+        // secret. It was implemented here and it refuses **RFC 7515 appendix A.1's own example
+        // token**: that token is HS256 and its published key is 64 bytes, which
+        // `algorithm_for_key` calls HS512. `tests/lang/jwt_basic` is built on exactly that vector
+        // and went red. A long secret used with HS256 is ordinary, specified usage.
+        //
+        // What the downgrade actually costs is worth stating, because it is not forgery: HS256 and
+        // HS512 over the same secret both require that secret, so an attacker who can produce one
+        // can produce the other. It accepts a weaker MAC from someone already able to issue the
+        // stronger -- a hardening question, not an authentication bypass.
+        //
+        // Pinning is therefore still a caller's decision, through `verify_claims(algorithm:)`,
+        // which is the parameter this one leaves `None` for.
         Option<string>.None
     )
 }
@@ -274,6 +314,21 @@ pub fn verify(token: string, key: [byte]) -> Result<Json, JwtError> {
         true,
         Option<string>.None,
         Option<string>.None,
+        // **Not pinned to `algorithm_for_key(key)`, and that was measured rather than assumed.**
+        // The 2026-12-14 language-design review's P2-10 asks for pinning by default, marked [O],
+        // on the grounds that a deployment signing HS512 accepts a valid HS256 token on the same
+        // secret. It was implemented here and it refuses **RFC 7515 appendix A.1's own example
+        // token**: that token is HS256 and its published key is 64 bytes, which
+        // `algorithm_for_key` calls HS512. `tests/lang/jwt_basic` is built on exactly that vector
+        // and went red. A long secret used with HS256 is ordinary, specified usage.
+        //
+        // What the downgrade actually costs is worth stating, because it is not forgery: HS256 and
+        // HS512 over the same secret both require that secret, so an attacker who can produce one
+        // can produce the other. It accepts a weaker MAC from someone already able to issue the
+        // stronger -- a hardening question, not an authentication bypass.
+        //
+        // Pinning is therefore still a caller's decision, through `verify_claims(algorithm:)`,
+        // which is the parameter this one leaves `None` for.
         Option<string>.None
     )
 }

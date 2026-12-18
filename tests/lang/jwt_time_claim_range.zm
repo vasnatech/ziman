@@ -1,0 +1,43 @@
+// **A time claim that does not fit a 64-bit integer is refused, not truncated.** `seconds_claim`
+// narrowed `Float`/`Bigint`/`Decimal` with a bare `as int`, so `"exp": 1e300` became some arbitrary
+// number and the token was then judged against it -- accepted or rejected by whatever the
+// truncation happened to produce (the 2026-12-14 language-design review's P2-10).
+//
+// The other two parts of that item are deliberately not here, and both were measured:
+//
+//   * `with_claim` returning a non-object unchanged is caught one step later -- `sign` answers
+//     "the claims of a token must be a JSON object", so the dropped claim never reaches a token.
+//   * Pinning the algorithm by default was implemented and reverted. `algorithm_for_key` calls a
+//     64-byte key HS512, and RFC 7515 appendix A.1's own example token is HS256 with a 64-byte
+//     key, so `jwt_basic` -- built on that vector -- went red. See the comment in `verify`.
+use json
+use json.Json
+use jwt
+
+fn seconds(name: string, n: json.Number) -> string {
+    val key = to_bytes("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+    val payload = Json.JObject(Map<string, Json> {
+        "sub": Json.JString("a"),
+        "exp": Json.JNumber(n)
+    })
+    return switch jwt.sign(payload, key) {
+        Ok(token) {
+            switch jwt.verify_at(token, key, 1000, 0) {
+                Ok(c) { concat(name, ": accepted") }
+                Err(e) { concat(name, concat(": ", format("{}", e))) }
+            }
+        }
+        Err(e) { concat(name, concat(": unsigned ", e)) }
+    }
+}
+
+fn main() {
+    // In range, and in the future, so it verifies.
+    print(seconds("int 2000", json.Number.Int(2000)))
+    print(seconds("float 2000.0", json.Number.Float(2000.0)))
+    // Past the int range by every route.
+    print(seconds("float 1e300", json.Number.Float(1e300)))
+    print(seconds("float -1e300", json.Number.Float(0.0 - 1e300)))
+    print(seconds("bigint huge", json.Number.Bigint(99999999999999999999n)))
+    print(seconds("decimal huge", json.Number.Decimal(99999999999999999999d)))
+}

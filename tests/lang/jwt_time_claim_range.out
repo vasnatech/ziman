@@ -1,0 +1,6 @@
+int 2000: accepted
+float 2000.0: accepted
+float 1e300: Malformed(the 'exp' claim is not a usable time)
+float -1e300: Malformed(the 'exp' claim is not a usable time)
+bigint huge: Malformed(the 'exp' claim is not a usable time)
+decimal huge: Malformed(the 'exp' claim is not a usable time)

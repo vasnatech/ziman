@@ -302,6 +302,7 @@ flowchart LR
     otp --> crypto
     otp --> encoding
     otp --> random
+    otp --> url
     paging --> codec
     paging --> json
     paging --> mime
@@ -521,7 +522,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `net` | - | `client`, `db`, `mysql`, `pg`, `server` |
 | `number` | `locale` | `client`, `controls`, `csv`, `db`, `encoding`, `http`, `image`, `json`, `jwt`, `log`, `mysql`, `pg`, `server`, `sql`, `sqlite`, `toml`, `url`, `uuid`, `yaml`, `zone` |
 | `os` | `clock` | `chooser`, `client`, `desktop`, `fs`, `icons`, `log`, `metrics`, `migrate`, `process`, `properties`, `server`, `zone` |
-| `otp` | `crypto`, `encoding`, `random` | - |
+| `otp` | `crypto`, `encoding`, `random`, `url` | - |
 | `paging` | `codec`, `json`, `mime` | - |
 | `paint` | `geom`, `locale`, `math` | `chart`, `chrome`, `controls`, `image`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `theme`, `widget` |
 | `pdf` | `charset`, `font`, `geom`, `image`, `paint`, `pdfobj`, `scene`, `shape`, `truetype` | - |
@@ -549,7 +550,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `time` | `clock`, `db`, `json`, `locale`, `zone` | `batch`, `client`, `controls`, `eql`, `migrate`, `schedule`, `toml` |
 | `toml` | `charset`, `json`, `locale`, `number`, `time` | `codec` |
 | `truetype` | `charset`, `geom`, `shape` | `font`, `pdf`, `raster` |
-| `url` | `charset`, `locale`, `number` | `db`, `http`, `rest` |
+| `url` | `charset`, `locale`, `number` | `db`, `http`, `otp`, `rest` |
 | `uuid` | `clock`, `db`, `json`, `number`, `random` | `batch`, `eql`, `rest`, `server` |
 | `validate` | `regex` | - |
 | `widget` | `font`, `geom`, `paint`, `scene`, `shape` | `a11y`, `atspi`, `chooser`, `chrome`, `controls`, `desktop`, `focus`, `navigate`, `theme` |
