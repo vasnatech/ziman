@@ -577,6 +577,31 @@ pub fn replace(s: string, pairs: Map<string, string>) -> string {
             val _ = unwrap(bad)
         }
     }
+    // **Two scans of the same algorithm, chosen by whether the text is all ASCII**, because
+    // neither one wins both cases and this function is in the prelude where both arrive.
+    //
+    // `len` counts code points and `char_at`/`is_char_at` walk to the index, so the character form
+    // rescans the text per position on text that is not all ASCII. Replacing three HTML entities,
+    // measured:
+    //
+    //     characters, ascii      16k / 32k / 64k ->     7 /   13 /   28 ms
+    //     characters, non-ascii  16k / 32k / 64k ->   573 / 2209 / 8977 ms   4x per doubling
+    //     bytes,      non-ascii  16k / 32k / 64k ->    17 /   33 /   66 ms   linear
+    //
+    // So the byte form is 136x better there. It is also **2x worse on the case this function's own
+    // comment above measures** -- 200,000 small ASCII escapes went 809 ms to 1617 ms -- because
+    // `is_char_at` is a native call and the byte comparison is interpreted. An HTML escaper is
+    // exactly that workload, so paying it to fix the other case would be the wrong trade.
+    //
+    // `len(s) == byte_len(s)` is an exact ASCII test and costs nothing to ask: every non-ASCII code
+    // point is two bytes or more, and `len` is O(1) while the known-ASCII bit is set.
+    // **The ASCII scan is inline and the byte scan is a call**, which is not symmetry for its own
+    // sake: this function is called 200,000 times on six-character values in the workload its
+    // comment above measures, and at that size one extra interpreted frame per call is 1.33x
+    // (809 ms to 1074 ms when both paths were helpers). The branch not taken costs nothing.
+    if len(s) != byte_len(s) {
+        return replace_by_byte(s, wanted, pairs)
+    }
     val out = mutable_string_new()
     var i = 0
     while i < len(s) {
@@ -594,6 +619,63 @@ pub fn replace(s: string, pairs: Map<string, string>) -> string {
         } else {
             append(out, get_or(pairs, hit, ""))
             i = i + len(hit)
+        }
+    }
+    return snapshot(out)
+}
+
+// `replace`'s scan for text that is not all ASCII, where the character form above is quadratic.
+//
+// **A byte comparison answers the same question as `is_char_at` here.** A key is valid UTF-8, so
+// its first byte is either ASCII or a lead byte and can never equal a continuation byte; a
+// byte-wise match therefore cannot straddle a character. When nothing matches, one byte is copied
+// through and the scan moves one byte, which leaves the text unchanged and cannot produce a false
+// match at the next position for the same reason.
+//
+// Each key's bytes are taken once, outside the loop, which is a scan the character form repeated.
+fn replace_by_byte(s: string, wanted: [string], pairs: Map<string, string>) -> string {
+    val key_bytes = mutable_array_new<[byte]>()
+    val key_values = mutable_array_new<string>()
+    for k in wanted {
+        push(key_bytes, to_bytes(k))
+        push(key_values, get_or(pairs, k, ""))
+    }
+    val bytes = to_bytes(s)
+    val n = len(bytes)
+    val keys_n = len(key_bytes)
+    val out = mutable_string_new()
+    var i = 0
+    while i < n {
+        // -1 is "nothing matched"; an empty key was refused above, so a match is always at least
+        // one byte and the scan always advances.
+        var best = 0 - 1
+        var best_len = 0
+        var ki = 0
+        while ki < keys_n {
+            val kb = key_bytes[ki]
+            val m = len(kb)
+            if m > best_len && i + m <= n {
+                var same = true
+                var j = 0
+                while j < m {
+                    if bytes[i + j] != kb[j] {
+                        same = false
+                    }
+                    j = j + 1
+                }
+                if same {
+                    best = ki
+                    best_len = m
+                }
+            }
+            ki = ki + 1
+        }
+        if best < 0 {
+            val _ = append_byte(out, bytes[i])
+            i = i + 1
+        } else {
+            append(out, key_values[best])
+            i = i + best_len
         }
     }
     return snapshot(out)

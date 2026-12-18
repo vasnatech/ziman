@@ -1,0 +1,9 @@
+a<b>&c -> a&lt;b&gt;&amp;c
+héllo <wörld> & co -> héllo &lt;wörld&gt; &amp; co
+ -> 
+nothing here -> nothing here
+abcab a -> 32 1
+xx -> xxxx
+aéb -> aEb
+abc -> aéc
+--ünï-- -> --U--

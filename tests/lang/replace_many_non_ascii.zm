@@ -1,0 +1,45 @@
+// **`replace(s, pairs)` over text that is not all ASCII.** The character scan rescanned the text
+// per position -- `len` counts code points and `is_char_at`/`char_at` walk to the index -- so
+// replacing three HTML entities measured:
+//
+//     characters, ascii      16k / 32k / 64k ->     7 /   13 /   28 ms
+//     characters, non-ascii  16k / 32k / 64k ->   573 / 2209 / 8977 ms   4x per doubling
+//     bytes,      non-ascii  16k / 32k / 64k ->    19 /   43 /   90 ms   linear
+//
+// 100x at 64,000 characters, and this is in the prelude where every caller meets it.
+//
+// **Two scans, chosen by `len(s) == byte_len(s)`.** Neither wins both cases: the byte form is 100x
+// on non-ASCII and the character form keeps `is_char_at`, a native call, for ASCII -- which matters
+// because the workload this function's own comment measures is 200,000 small ASCII escapes, an HTML
+// escaper. Measured with alternating binaries, that case is at parity (0.837 s against 0.847 s,
+// one pair of three favouring the rewrite), so the split costs the common path nothing.
+//
+// The test is `len(s) == byte_len(s)` because it is exact and free to ask: every non-ASCII code
+// point is two bytes or more, and `len` is O(1) while the known-ASCII bit is set.
+//
+// What this fixture pins is the answer, not the timing -- and the answers below are the ones a byte
+// scan is most likely to get wrong: a multi-byte key, a multi-byte value, a key longer than one
+// character, longest-match-first, and a replacement that must not be rescanned.
+fn show(s: string, pairs: Map<string, string>) {
+    print(format("{} -> {}", s, replace(s, pairs)))
+}
+
+fn main() {
+    val html = Map<string, string> { "&": "&amp;", "<": "&lt;", ">": "&gt;" }
+    // The ASCII path and the byte path, same pairs.
+    show("a<b>&c", html)
+    show("héllo <wörld> & co", html)
+    show("", html)
+    show("nothing here", html)
+
+    // Longest match wins, so the map's order cannot change the answer.
+    show("abcab a", Map<string, string> { "a": "1", "ab": "2", "abc": "3" })
+
+    // A replacement is never rescanned: `x` -> `xx` doubles once, it does not loop.
+    show("xx", Map<string, string> { "x": "xx" })
+
+    // A multi-byte key, a multi-byte value, and a key of several multi-byte characters.
+    show("aéb", Map<string, string> { "é": "E" })
+    show("abc", Map<string, string> { "b": "é" })
+    show("--ünï--", Map<string, string> { "ünï": "U" })
+}
