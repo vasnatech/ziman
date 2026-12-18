@@ -4451,6 +4451,173 @@ static void lint_redundant_snapshot(Module *module, Env *env, const Expr *e) {
     }
 }
 
+/* **The `Channel<T>` operations, lifted out of `check_call`.**
+ *
+ * `check_call` was 1,090 lines, "touched by every language change" (the 2026-12-14 language-design
+ * review's P2-6, which asks for it to be split). These six are a family rather than six unrelated
+ * builtins -- `send`, `try_send`, `receive`, `try_receive`, `channel_len`, `channel_close`,
+ * `receive_option`, `receive_timeout` and `select2` all take a `Channel` as argument one and all
+ * answer in terms of its element type -- so they come out together and leave a seam rather than a
+ * cut.
+ *
+ * **Not for speed.** P2-6 cites 41 builtin-name `strcmp`s as a cost; measured, the whole chain is
+ * about 1.55 million comparisons over the 83k-line health-record front end, roughly 23 ms of a
+ * 1,320 ms type-check -- under 2%. The reason to do this is that the function is too long to read,
+ * which is the reason the review gives first.
+ *
+ * Answers 1 when it handled the call and wrote the result to `*out`, 0 when `name` is none of
+ * these -- the same shape as `check_ok_err_call` and its siblings above. */
+static int check_channel_call(Module *module, Env *env, Expr *e, const char *name, Type *out) {
+    if (strcmp(name, "send") == 0) {
+        if (e->as.call.args.count != 2) {
+            ziman_error("type", e->line, e->col, "'send' takes exactly 2 arguments, found %d", e->as.call.args.count);
+        }
+        Expr *chan_arg = e->as.call.args.items[0];
+        Type chan_type = check_expr(module, env, chan_arg);
+        if (chan_type.kind != TY_CHANNEL) {
+            ziman_error("type", chan_arg->line, chan_arg->col, "argument 1 of 'send' expects a Channel, found %s", type_name(chan_type));
+        }
+        /* check_expr_expecting, not check_expr: the channel's element type is exactly the context an
+         * `Option`/`Result`/`channel_new()` argument needs, and without it `send(replies, Some(n))`
+         * could not be written at all even with `replies` declared `Channel<Option<int>>` -- the
+         * error told the caller to find "an argument whose parameter type says which Option it is",
+         * which this is. Found 2026-10-16 writing tests/lang/actor_owns_mutable_state.zm, where a
+         * reply channel of `Option<int>` is the natural shape and every send into it had to be
+         * spelled `Option<int>.Some(...)`. The slot form, since it may rewrite the argument node. */
+        Type val_type = check_expr_expecting(module, env, &e->as.call.args.items[1], *chan_type.elem);
+        Expr *val_arg = e->as.call.args.items[1];
+        require_not_void(val_arg, "as a channel value");
+        if (!type_equals(val_type, *chan_type.elem)) {
+            ziman_error("type", val_arg->line, val_arg->col,
+                        "argument 2 of 'send' expects %s (the channel's element type), found %s",
+                        type_name(*chan_type.elem), type_name(val_type));
+        }
+        /* The value's own type, as well as the channel's declared element type (checked once where
+         * the Channel type is validated). They differ for exactly one thing: a lambda that captured a
+         * builder has Type.func_captures_thread_bound set, which `Channel<fn() -> string>` as written
+         * by the programmer cannot. Without this, `send(ch, fn() { append(sb, "x") })` type-checked
+         * and failed on the receiving thread instead. */
+        reject_thread_bound(module, val_type, "sent over a channel", val_arg->line, val_arg->col);
+        *out = type_scalar(TY_VOID);
+        return 1;
+    }
+
+    if (strcmp(name, "try_send") == 0) {
+        if (e->as.call.args.count != 2) {
+            ziman_error("type", e->line, e->col, "'try_send' takes exactly 2 arguments, found %d", e->as.call.args.count);
+        }
+        Expr *chan_arg = e->as.call.args.items[0];
+        Type chan_type = check_expr(module, env, chan_arg);
+        if (chan_type.kind != TY_CHANNEL) {
+            ziman_error("type", chan_arg->line, chan_arg->col, "argument 1 of 'try_send' expects a Channel, found %s", type_name(chan_type));
+        }
+        /* check_expr_expecting, not check_expr: the channel's element type is exactly the context an
+         * `Option`/`Result`/`channel_new()` argument needs, and without it `send(replies, Some(n))`
+         * could not be written at all even with `replies` declared `Channel<Option<int>>` -- the
+         * error told the caller to find "an argument whose parameter type says which Option it is",
+         * which this is. Found 2026-10-16 writing tests/lang/actor_owns_mutable_state.zm, where a
+         * reply channel of `Option<int>` is the natural shape and every send into it had to be
+         * spelled `Option<int>.Some(...)`. The slot form, since it may rewrite the argument node. */
+        Type val_type = check_expr_expecting(module, env, &e->as.call.args.items[1], *chan_type.elem);
+        Expr *val_arg = e->as.call.args.items[1];
+        require_not_void(val_arg, "as a channel value");
+        if (!type_equals(val_type, *chan_type.elem)) {
+            ziman_error("type", val_arg->line, val_arg->col,
+                        "argument 2 of 'try_send' expects %s (the channel's element type), found %s",
+                        type_name(*chan_type.elem), type_name(val_type));
+        }
+        reject_thread_bound(module, val_type, "sent over a channel", val_arg->line, val_arg->col); /* see 'send' */
+        *out = type_scalar(TY_BOOL);
+        return 1;
+    }
+
+    if (strcmp(name, "receive") == 0 || strcmp(name, "try_receive") == 0 || strcmp(name, "channel_len") == 0) {
+        if (e->as.call.args.count != 1) {
+            ziman_error("type", e->line, e->col, "'%s' takes exactly 1 argument, found %d", name, e->as.call.args.count);
+        }
+        Expr *chan_arg = e->as.call.args.items[0];
+        Type chan_type = check_expr(module, env, chan_arg);
+        if (chan_type.kind != TY_CHANNEL) {
+            ziman_error("type", chan_arg->line, chan_arg->col, "'%s' expects a Channel, found %s", name, type_name(chan_type));
+        }
+        if (strcmp(name, "channel_len") == 0) {
+            *out = type_scalar(TY_INT);
+            return 1;
+        }
+        if (strcmp(name, "try_receive") == 0) {
+            Type opt = type_enum("Option");
+            type_list_push(&opt.type_args, *chan_type.elem);
+            *out = opt;
+            return 1;
+        }
+        *out = *chan_type.elem;
+        return 1;
+    }
+
+    if (strcmp(name, "channel_close") == 0 || strcmp(name, "receive_option") == 0) {
+        if (e->as.call.args.count != 1) {
+            ziman_error("type", e->line, e->col, "'%s' takes exactly 1 argument, found %d", name, e->as.call.args.count);
+        }
+        Expr *chan_arg = e->as.call.args.items[0];
+        Type chan_type = check_expr(module, env, chan_arg);
+        if (chan_type.kind != TY_CHANNEL) {
+            ziman_error("type", chan_arg->line, chan_arg->col, "'%s' expects a Channel, found %s", name, type_name(chan_type));
+        }
+        if (strcmp(name, "channel_close") == 0) {
+            *out = type_scalar(TY_VOID);
+            return 1;
+        }
+        Type opt = type_enum("Option");
+        type_list_push(&opt.type_args, *chan_type.elem);
+        *out = opt;
+        return 1;
+    }
+
+    if (strcmp(name, "receive_timeout") == 0) {
+        if (e->as.call.args.count != 2) {
+            ziman_error("type", e->line, e->col, "'receive_timeout' takes exactly 2 arguments, found %d", e->as.call.args.count);
+        }
+        Expr *chan_arg = e->as.call.args.items[0];
+        Type chan_type = check_expr(module, env, chan_arg);
+        if (chan_type.kind != TY_CHANNEL) {
+            ziman_error("type", chan_arg->line, chan_arg->col, "argument 1 of 'receive_timeout' expects a Channel, found %s",
+                        type_name(chan_type));
+        }
+        Expr *millis_arg = e->as.call.args.items[1];
+        Type millis_type = check_expr(module, env, millis_arg);
+        if (millis_type.kind != TY_INT) {
+            ziman_error("type", millis_arg->line, millis_arg->col,
+                        "argument 2 of 'receive_timeout' expects an int (milliseconds), found %s", type_name(millis_type));
+        }
+        Type opt = type_enum("Option");
+        type_list_push(&opt.type_args, *chan_type.elem);
+        *out = opt;
+        return 1;
+    }
+
+    if (strcmp(name, "select2") == 0) {
+        if (e->as.call.args.count != 2) {
+            ziman_error("type", e->line, e->col, "'select2' takes exactly 2 arguments, found %d", e->as.call.args.count);
+        }
+        Expr *a_arg = e->as.call.args.items[0];
+        Type a_type = check_expr(module, env, a_arg);
+        if (a_type.kind != TY_CHANNEL) {
+            ziman_error("type", a_arg->line, a_arg->col, "argument 1 of 'select2' expects a Channel, found %s", type_name(a_type));
+        }
+        Expr *b_arg = e->as.call.args.items[1];
+        Type b_type = check_expr(module, env, b_arg);
+        if (b_type.kind != TY_CHANNEL) {
+            ziman_error("type", b_arg->line, b_arg->col, "argument 2 of 'select2' expects a Channel, found %s", type_name(b_type));
+        }
+        Type selected = type_enum("Selected");
+        type_list_push(&selected.type_args, *a_type.elem);
+        type_list_push(&selected.type_args, *b_type.elem);
+        *out = selected;
+        return 1;
+    }
+    return 0;
+}
+
 static Type check_call(Module *module, Env *env, Expr *e) {
     const char *name = e->as.call.callee;
     verify_prelude_qualified(module, e, name);
@@ -5028,139 +5195,9 @@ static Type check_call(Module *module, Env *env, Expr *e) {
                     "can itself bind");
     }
 
-    if (strcmp(name, "send") == 0) {
-        if (e->as.call.args.count != 2) {
-            ziman_error("type", e->line, e->col, "'send' takes exactly 2 arguments, found %d", e->as.call.args.count);
-        }
-        Expr *chan_arg = e->as.call.args.items[0];
-        Type chan_type = check_expr(module, env, chan_arg);
-        if (chan_type.kind != TY_CHANNEL) {
-            ziman_error("type", chan_arg->line, chan_arg->col, "argument 1 of 'send' expects a Channel, found %s", type_name(chan_type));
-        }
-        /* check_expr_expecting, not check_expr: the channel's element type is exactly the context an
-         * `Option`/`Result`/`channel_new()` argument needs, and without it `send(replies, Some(n))`
-         * could not be written at all even with `replies` declared `Channel<Option<int>>` -- the
-         * error told the caller to find "an argument whose parameter type says which Option it is",
-         * which this is. Found 2026-10-16 writing tests/lang/actor_owns_mutable_state.zm, where a
-         * reply channel of `Option<int>` is the natural shape and every send into it had to be
-         * spelled `Option<int>.Some(...)`. The slot form, since it may rewrite the argument node. */
-        Type val_type = check_expr_expecting(module, env, &e->as.call.args.items[1], *chan_type.elem);
-        Expr *val_arg = e->as.call.args.items[1];
-        require_not_void(val_arg, "as a channel value");
-        if (!type_equals(val_type, *chan_type.elem)) {
-            ziman_error("type", val_arg->line, val_arg->col,
-                        "argument 2 of 'send' expects %s (the channel's element type), found %s",
-                        type_name(*chan_type.elem), type_name(val_type));
-        }
-        /* The value's own type, as well as the channel's declared element type (checked once where
-         * the Channel type is validated). They differ for exactly one thing: a lambda that captured a
-         * builder has Type.func_captures_thread_bound set, which `Channel<fn() -> string>` as written
-         * by the programmer cannot. Without this, `send(ch, fn() { append(sb, "x") })` type-checked
-         * and failed on the receiving thread instead. */
-        reject_thread_bound(module, val_type, "sent over a channel", val_arg->line, val_arg->col);
-        return type_scalar(TY_VOID);
-    }
-
-    if (strcmp(name, "try_send") == 0) {
-        if (e->as.call.args.count != 2) {
-            ziman_error("type", e->line, e->col, "'try_send' takes exactly 2 arguments, found %d", e->as.call.args.count);
-        }
-        Expr *chan_arg = e->as.call.args.items[0];
-        Type chan_type = check_expr(module, env, chan_arg);
-        if (chan_type.kind != TY_CHANNEL) {
-            ziman_error("type", chan_arg->line, chan_arg->col, "argument 1 of 'try_send' expects a Channel, found %s", type_name(chan_type));
-        }
-        /* check_expr_expecting, not check_expr: the channel's element type is exactly the context an
-         * `Option`/`Result`/`channel_new()` argument needs, and without it `send(replies, Some(n))`
-         * could not be written at all even with `replies` declared `Channel<Option<int>>` -- the
-         * error told the caller to find "an argument whose parameter type says which Option it is",
-         * which this is. Found 2026-10-16 writing tests/lang/actor_owns_mutable_state.zm, where a
-         * reply channel of `Option<int>` is the natural shape and every send into it had to be
-         * spelled `Option<int>.Some(...)`. The slot form, since it may rewrite the argument node. */
-        Type val_type = check_expr_expecting(module, env, &e->as.call.args.items[1], *chan_type.elem);
-        Expr *val_arg = e->as.call.args.items[1];
-        require_not_void(val_arg, "as a channel value");
-        if (!type_equals(val_type, *chan_type.elem)) {
-            ziman_error("type", val_arg->line, val_arg->col,
-                        "argument 2 of 'try_send' expects %s (the channel's element type), found %s",
-                        type_name(*chan_type.elem), type_name(val_type));
-        }
-        reject_thread_bound(module, val_type, "sent over a channel", val_arg->line, val_arg->col); /* see 'send' */
-        return type_scalar(TY_BOOL);
-    }
-
-    if (strcmp(name, "receive") == 0 || strcmp(name, "try_receive") == 0 || strcmp(name, "channel_len") == 0) {
-        if (e->as.call.args.count != 1) {
-            ziman_error("type", e->line, e->col, "'%s' takes exactly 1 argument, found %d", name, e->as.call.args.count);
-        }
-        Expr *chan_arg = e->as.call.args.items[0];
-        Type chan_type = check_expr(module, env, chan_arg);
-        if (chan_type.kind != TY_CHANNEL) {
-            ziman_error("type", chan_arg->line, chan_arg->col, "'%s' expects a Channel, found %s", name, type_name(chan_type));
-        }
-        if (strcmp(name, "channel_len") == 0) return type_scalar(TY_INT);
-        if (strcmp(name, "try_receive") == 0) {
-            Type opt = type_enum("Option");
-            type_list_push(&opt.type_args, *chan_type.elem);
-            return opt;
-        }
-        return *chan_type.elem;
-    }
-
-    if (strcmp(name, "channel_close") == 0 || strcmp(name, "receive_option") == 0) {
-        if (e->as.call.args.count != 1) {
-            ziman_error("type", e->line, e->col, "'%s' takes exactly 1 argument, found %d", name, e->as.call.args.count);
-        }
-        Expr *chan_arg = e->as.call.args.items[0];
-        Type chan_type = check_expr(module, env, chan_arg);
-        if (chan_type.kind != TY_CHANNEL) {
-            ziman_error("type", chan_arg->line, chan_arg->col, "'%s' expects a Channel, found %s", name, type_name(chan_type));
-        }
-        if (strcmp(name, "channel_close") == 0) return type_scalar(TY_VOID);
-        Type opt = type_enum("Option");
-        type_list_push(&opt.type_args, *chan_type.elem);
-        return opt;
-    }
-
-    if (strcmp(name, "receive_timeout") == 0) {
-        if (e->as.call.args.count != 2) {
-            ziman_error("type", e->line, e->col, "'receive_timeout' takes exactly 2 arguments, found %d", e->as.call.args.count);
-        }
-        Expr *chan_arg = e->as.call.args.items[0];
-        Type chan_type = check_expr(module, env, chan_arg);
-        if (chan_type.kind != TY_CHANNEL) {
-            ziman_error("type", chan_arg->line, chan_arg->col, "argument 1 of 'receive_timeout' expects a Channel, found %s",
-                        type_name(chan_type));
-        }
-        Expr *millis_arg = e->as.call.args.items[1];
-        Type millis_type = check_expr(module, env, millis_arg);
-        if (millis_type.kind != TY_INT) {
-            ziman_error("type", millis_arg->line, millis_arg->col,
-                        "argument 2 of 'receive_timeout' expects an int (milliseconds), found %s", type_name(millis_type));
-        }
-        Type opt = type_enum("Option");
-        type_list_push(&opt.type_args, *chan_type.elem);
-        return opt;
-    }
-
-    if (strcmp(name, "select2") == 0) {
-        if (e->as.call.args.count != 2) {
-            ziman_error("type", e->line, e->col, "'select2' takes exactly 2 arguments, found %d", e->as.call.args.count);
-        }
-        Expr *a_arg = e->as.call.args.items[0];
-        Type a_type = check_expr(module, env, a_arg);
-        if (a_type.kind != TY_CHANNEL) {
-            ziman_error("type", a_arg->line, a_arg->col, "argument 1 of 'select2' expects a Channel, found %s", type_name(a_type));
-        }
-        Expr *b_arg = e->as.call.args.items[1];
-        Type b_type = check_expr(module, env, b_arg);
-        if (b_type.kind != TY_CHANNEL) {
-            ziman_error("type", b_arg->line, b_arg->col, "argument 2 of 'select2' expects a Channel, found %s", type_name(b_type));
-        }
-        Type selected = type_enum("Selected");
-        type_list_push(&selected.type_args, *a_type.elem);
-        type_list_push(&selected.type_args, *b_type.elem);
-        return selected;
+    {
+        Type channel_result;
+        if (check_channel_call(module, env, e, name, &channel_result)) return channel_result;
     }
 
 ordinary_call:;
