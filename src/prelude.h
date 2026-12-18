@@ -222,6 +222,12 @@ void ziman_mutable_map_set_all(Value m, Value source, int source_is_handle);
 void ziman_mutable_set_combine(Value s, Value source, int source_is_handle, int op);
 int ziman_mutable_set_is_subset(Value s, Value source, int source_is_handle);
 
+/* A view of `len` bytes of `parent` starting at byte `start`, inheriting its known-ASCII bit (and
+ * recomputing it when the parent has not got it, since a slice of multi-byte text may still be all
+ * ASCII). The one way to cut a string without copying its text or losing that bit -- `src/iter.c`'s
+ * `char_iter` needs it for the same reason `chars` and `substring` do. */
+Value ziman_string_slice(Value parent, size_t start, size_t len);
+
 #endif
 
 /* `snake_case`, for the C that needs it before any Ziman has run -- `Decl.snake_name`, a generator

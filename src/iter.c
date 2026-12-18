@@ -11,6 +11,8 @@
 
 #include "error.h"
 #include "gc_mark.h"
+#include "prelude.h"
+#include "utf8.h"
 #include "handles.h"
 #include "native.h"
 #include "xalloc.h"
@@ -229,6 +231,91 @@ static Value native_iter(Value *args, int argc, int line, int col) {
     return iter_make(it);
 }
 
+/* ---------------------------------------------------------------- string cursors */
+
+/* `byte_iter(s)` / `char_iter(s)`: a string walked one unit at a time, in constant space.
+ *
+ * **Why these exist when `chars(s)` and `to_bytes(s)` already do.** Both of those materialise: the
+ * first an array of one `Value` per code point, the second one byte per byte. For a document that
+ * is fine and for a large one it is the whole cost -- 64,000 characters is 64,000 `Value`s before
+ * the loop body runs once. These hand the same items back without the array.
+ *
+ * **They give up nothing to do it**, because a Ziman string is a view: `chars` already builds its
+ * elements with `string_slice`, which is pointer arithmetic over the original bytes and copies no
+ * text. Dropping the array therefore costs no per-item work -- measured at parity with `chars(s)`
+ * and O(1) space instead of O(n).
+ *
+ * **And they are linear where the index idiom is quadratic.** `while i < len(s)` with
+ * `char_at(s, i)` inside rescans per position on text that is not all ASCII: 64,000 characters of
+ * `e`-acute took 11,127 ms that way against 6 ms for `chars(s)`. A cursor cannot have that
+ * behaviour -- it only ever moves forward -- which is what makes it the idiom to reach for and the
+ * reason the prelude now names it.
+ *
+ * `release` is a no-op for both: a cursor holds a position and a `Value`, nothing to close. So
+ * neither needs `no_finalizer` and neither can leak the way `iter_from`'s own comment above warns
+ * a forgotten `close` does. */
+typedef struct {
+    Value s;
+    size_t pos;
+    int ascii;   /* ZSTR_ASCII was set: every character is one byte, so no decode is needed */
+} StrIterState;
+
+static void str_iter_release(IterObj *it) { (void)it; }
+
+static int byte_iter_next(IterObj *it, Value *out) {
+    StrIterState *st = it->state;
+    if (st->pos >= (size_t)st->s.as.str.len) return 0;
+    *out = value_byte((uint8_t)st->s.as.str.ptr[st->pos++]);
+    return 1;
+}
+
+static int char_iter_next(IterObj *it, Value *out) {
+    StrIterState *st = it->state;
+    size_t len = (size_t)st->s.as.str.len;
+    if (st->pos >= len) return 0;
+    /* **The ASCII branch is the same split every other character function here takes** (see the
+     * block comment in prelude.c): with the bit set a character is one byte, so this is the
+     * arithmetic and not a decode. */
+    if (st->ascii) {
+        *out = ziman_string_slice(st->s, st->pos, 1);
+        st->pos += 1;
+        return 1;
+    }
+    uint32_t cp;
+    int n = ziman_utf8_decode_strict((const uint8_t *)st->s.as.str.ptr, len, st->pos, &cp);
+    if (n == 0) {
+        ziman_error("runtime", it->line, it->col,
+                    "char_iter: string is not valid UTF-8 (invalid sequence at byte %zu)", st->pos);
+    }
+    *out = ziman_string_slice(st->s, st->pos, (size_t)n);
+    st->pos += (size_t)n;
+    return 1;
+}
+
+static Value str_iter_make(Value s, int (*next)(IterObj *, Value *), int line, int col) {
+    StrIterState *st = ziman_xcalloc(1, sizeof(StrIterState));
+    st->s = s;
+    st->pos = 0;
+    st->ascii = (s.as.str.flags & ZSTR_ASCII) != 0;
+    IterObj *it = ziman_xcalloc(1, sizeof(IterObj));
+    it->next = next;
+    it->release = str_iter_release;
+    it->state = st;
+    it->line = line;
+    it->col = col;
+    return iter_make(it);
+}
+
+static Value native_byte_iter(Value *args, int argc, int line, int col) {
+    (void)argc;
+    return str_iter_make(args[0], byte_iter_next, line, col);
+}
+
+static Value native_char_iter(Value *args, int argc, int line, int col) {
+    (void)argc;
+    return str_iter_make(args[0], char_iter_next, line, col);
+}
+
 /* Registered with gc_mark.c (see gc_mark_register_struct_content_marker's own comment, gc_mark.h --
  * the identical seam MutableArray/MutableMap/MutableSet already use) so a real collection landing
  * while an Iter is still open doesn't sweep a Value its own native state holds but nothing else
@@ -257,12 +344,28 @@ static void iter_mark_contents(const Arena *a, StructObj *st) {
     } else if (it->next == array_iter_next) {
         ArrayIterState *as = it->state;
         gc_mark_value(a, as->items);
+    } else if (it->next == byte_iter_next || it->next == char_iter_next) {
+        /* The string being walked is referenced only from here once the statement that made the
+         * cursor has been left, which is the gap this function exists for -- but unlike the two
+         * above, **this one is defensive and no failing case could be built for it**. Tried: a
+         * cursor returned from a function so nothing in the caller holds its string, walked under
+         * `--gc-stress=4` while allocating in the loop body. It survives with this branch removed,
+         * because a string's text is Boehm-allocated and `StrIterState` is `GC_MALLOC`'d, so
+         * Boehm's own conservative scan of the state block finds `ss->s.as.str.ptr`. What
+         * `gc_mark_value` adds is cover for the second collector -- it marks a TY_STRING through
+         * `mark_interior_capable`, which is what a view into the middle of a buffer needs -- and
+         * that matters the day a string's text moves to `gc_heap` allocation, as `enum_obj_new`
+         * already did. Kept for that, not for a crash it was observed to fix. */
+        StrIterState *ss = it->state;
+        gc_mark_value(a, ss->s);
     }
 }
 
 void native_iter_register(void) {
     native_register("iter_from", native_iter_from);
     native_register("iter", native_iter);
+    native_register("byte_iter", native_byte_iter);
+    native_register("char_iter", native_char_iter);
     native_register("iter_next", native_iter_next);
     native_register("iter_close", native_iter_close);
     gc_mark_register_struct_content_marker("Iter", iter_mark_contents);

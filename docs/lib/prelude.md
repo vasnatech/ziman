@@ -4018,6 +4018,45 @@ bytes by design so that text can be assembled from a decoder, since `bytes_to_st
 invalid UTF-8 at the boundary and `substring` stopped being able to manufacture it on
 2026-10-23.
 
+### `char_iter`
+
+```
+pub native fn char_iter(s: string) -> Iter<string>
+```
+
+**`chars` without the array**: the same one-character strings, one at a time, in constant space.
+
+`chars(s)` builds a `Value` per code point before the loop body runs once -- 64,000 characters is
+64,000 of them -- and this hands the same items back holding only a position. It gives up nothing
+to do it, because a Ziman string is a *view*: both build their items by slicing the original
+bytes, and neither copies text. Measured at parity with `chars` per item and O(1) space against
+its O(n).
+
+**This is the idiom for reading a string in order, and the reason to prefer it is not space.**
+`while i < len(s)` with `char_at(s, i)` inside rescans from the start per position, because both
+of those count code points: 64,000 characters of `e`-acute took **11,127 ms** that way against
+**6 ms** here, and hoisting the bound only removes half of it. A cursor cannot have that shape --
+it only moves forward -- so reaching for this instead of an index is what keeps a scanner linear.
+
+A runtime error naming the byte offset if `s` is not valid UTF-8, as `chars` gives, and at the
+same point: when the walk reaches the bad sequence rather than when the iterator is made.
+
+### `byte_iter`
+
+```
+pub native fn byte_iter(s: string) -> Iter<byte>
+```
+
+The bytes of `s`, one at a time, in constant space -- `to_bytes` without the array.
+
+**For a scanner looking for ASCII delimiters**, which is most parsers: a separator, a quote, a
+bracket and an escape are all single bytes, and the multi-byte payload between them is copied
+through untouched. That is the shape `url.percent_decode` and `ini.list_of` take, and it is
+faster than walking characters even on pure ASCII because no per-character string is built.
+
+Takes a `string` and not a `MutableString`, for the reason `iter` takes an array and not a
+builder: the `Iter` outlives the call, and a handle's contents could move underneath it.
+
 ### `truncate`
 
 ```

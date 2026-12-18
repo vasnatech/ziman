@@ -220,6 +220,11 @@ static Value string_slice(Value parent, size_t start, size_t len) {
     return value_string_flags(SPTR(parent) + start, len, flags);
 }
 
+/* `string_slice` for another translation unit; see prelude.h. */
+Value ziman_string_slice(Value parent, size_t start, size_t len) {
+    return string_slice(parent, start, len);
+}
+
 /* Takes the array directly because `concat`'s arm assembles the pieces itself rather than letting
  * the variadic tail be collapsed for it -- the arm having to decide which of the four declarations
  * a call means before anything can be assembled. That was true while `concat` was a builtin
