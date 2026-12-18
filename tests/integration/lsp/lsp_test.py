@@ -124,6 +124,47 @@ r = request("textDocument/documentSymbol", {"textDocument": {"uri": util_uri}})
 names = sorted(s["name"] for s in r["result"])
 check("document symbols", names == ["Point", "double", "total"], names)
 
+# **Hover says when a "value" struct is not one.** A struct holding a builder handle gives no
+# independent copy -- `with`, assignment and passing by value all alias the handle -- and until
+# 2026-12-18 only a comment distinguished one (the 2026-12-14 language-design review's 2.1, which
+# calls this its headline finding; this is its option (b), after (a) amended docs/syntax/).
+#
+# Both directions, because a marker that appears on everything says nothing: `Holder` holds a
+# `MutableArray` and `Pair` is all scalars.
+shares_src = ("struct Holder {\n    tag: int\n    data: MutableArray<int>\n}\n\n"
+              "struct Pair {\n    a: int\n    b: int\n}\n\n"
+              "fn main() {\n"
+              "    val h = Holder { tag: 1, data: mutable_array_filled<int>(2, 0) }\n"
+              "    val p = Pair { a: 1, b: 2 }\n"
+              "    print(str(h.tag + p.a))\n"
+              "}\n")
+shares_path = os.path.join(tmp, "shares.zm")
+open(shares_path, "w").write(shares_src)
+shares_uri = "file://" + shares_path
+notify("textDocument/didOpen", {"textDocument": {"uri": shares_uri, "languageId": "ziman",
+                                                 "version": 1, "text": shares_src}})
+check("the shares-storage fixture compiles", diagnostics_for(shares_uri) == [])
+
+
+def struct_hover(line, char):
+    rr = request("textDocument/hover", {"textDocument": {"uri": shares_uri},
+                                        "position": {"line": line, "character": char}})
+    v = (rr or {}).get("result")
+    return (v.get("contents", {}).get("value") if v else None) or ""
+
+
+shares_lines = shares_src.split("\n")
+holder_line = next(i for i, l in enumerate(shares_lines) if "= Holder {" in l)
+pair_line = next(i for i, l in enumerate(shares_lines) if "= Pair {" in l)
+
+h = struct_hover(holder_line, shares_lines[holder_line].index("Holder") + 2)
+check("hover marks a struct whose copies share storage",
+      "struct Holder" in h and "copies share its storage" in h, h[:120])
+
+h = struct_hover(pair_line, shares_lines[pair_line].index("Pair") + 2)
+check("hover leaves a genuine value struct unmarked",
+      "struct Pair" in h and "copies share its storage" not in h, h[:120])
+
 r = request("textDocument/completion", {"textDocument": {"uri": main_uri}, "position": {"line": 4, "character": 15}})
 labels = [i["label"] for i in r["result"]["items"]]
 check("completion after `util.`", "double" in labels and "Point" in labels, labels)

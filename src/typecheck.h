@@ -35,4 +35,10 @@ int typecheck_lint_count(void);
 int typecheck_lint_enabled(void);
 void typecheck_lint_note(void);
 
+/* Whether copying this struct would share storage with the original -- true for a struct holding a
+ * builder handle, directly or through any field, element or payload. `--api` and the language
+ * server's hover both say so, because until 2026-12-18 only a comment distinguished such a struct
+ * from a value one (the 2026-12-14 language-design review's 2.1, option (b)). */
+int ziman_struct_shares_storage(Module *module, const StructDecl *sd);
+
 #endif

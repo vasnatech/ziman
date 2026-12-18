@@ -446,7 +446,48 @@ static void print_doc_comment(int decl_line) {
     }
 }
 
+/* `m` plus the prelude's own declarations, for `ziman_struct_shares_storage` to resolve against.
+ *
+ * **This path has no loader**, so `m` knows nothing of `MutableArray<T>` and the predicate -- which
+ * works by finding that declaration and reading its `#[thread_bound]` -- answered "no" for every
+ * struct, including `raster.Surface`, which the review names as a handle struct. Parsing the
+ * prelude parts is how `--api builtins` already reaches them, and its comment gives the reason this
+ * follows rather than a hardcoded list of builder names: "the prelude declares all of them with
+ * real signatures, so it is the honest source."
+ *
+ * A separate module, not `m` itself: pushing the prelude's structs into `m` would list them in
+ * every module's own `--api` output. */
+static Module *g_prelude_types = NULL;
+
+/* The prelude's structs and enums, parsed once.
+ *
+ * **Called before the module being printed is lexed, and that ordering is the whole of it.**
+ * `print_doc_comment` reads comment positions the *lexer* recorded for the current file, so parsing
+ * anything else in between replaces them: collecting these after `parse(tokens)` silently dropped
+ * every doc comment from the listing, which `api-check` caught in three places. */
+static void api_collect_prelude_types(void) {
+    if (g_prelude_types != NULL) return;
+    g_prelude_types = ziman_xcalloc(1, sizeof(Module));
+    for (int p = 0; p < prelude_part_count(); p++) {
+        Module *part = parse(lex(prelude_part_source(p)));
+        for (int i = 0; i < part->structs.count; i++) struct_list_push(&g_prelude_types->structs, part->structs.items[i]);
+        for (int i = 0; i < part->enums.count; i++) enum_list_push(&g_prelude_types->enums, part->enums.items[i]);
+    }
+}
+
+static Module *api_lookup_module(Module *m) {
+    Module *lookup = ziman_xcalloc(1, sizeof(Module));
+    for (int i = 0; i < m->structs.count; i++) struct_list_push(&lookup->structs, m->structs.items[i]);
+    for (int i = 0; i < m->enums.count; i++) enum_list_push(&lookup->enums, m->enums.items[i]);
+    if (g_prelude_types != NULL) {
+        for (int i = 0; i < g_prelude_types->structs.count; i++) struct_list_push(&lookup->structs, g_prelude_types->structs.items[i]);
+        for (int i = 0; i < g_prelude_types->enums.count; i++) enum_list_push(&lookup->enums, g_prelude_types->enums.items[i]);
+    }
+    return lookup;
+}
+
 static void print_api_module(const char *name, Module *m) {
+    Module *shares_lookup = api_lookup_module(m);
     printf("module %s%s\n", name, m->experimental ? "  (experimental)" : "");
     /* **Named rather than listed**, because this path reads one file and the functions come from
      * another: `#![derive(Repository(X))]` generates from X's own fields, X is in the module this one
@@ -474,6 +515,12 @@ static void print_api_module(const char *name, Module *m) {
         print_doc_comment(s->line);
         printf("struct %s", s->name);
         print_type_params(&s->type_params);
+        /* **Says when a "value" struct is not one.** `docs/syntax/` promises an independent copy and
+         * a struct holding a builder handle does not give one; until 2026-12-18 nothing but a
+         * comment said which structs those are (the 2026-12-14 language-design review's 2.1, its
+         * option (b)). `--api` is the surface a model reads, which is why it is the first place to
+         * say so. */
+        if (ziman_struct_shares_storage(shares_lookup, s)) printf("  (copies share its storage)");
         printf(" {\n");
         for (int f = 0; f < s->fields.count; f++) {
             printf("    %s: ", s->fields.items[f].name);
@@ -685,6 +732,7 @@ static int run_api(const char *module_name) {
         fclose(f);
         source = owned;
     }
+    api_collect_prelude_types(); /* before the lex below: see that function's comment */
     TokenList tokens = lex(source);
     Module *m = parse(tokens);
     /* `--api` lists what a module offers, and a derived function is part of that -- `--api` on an

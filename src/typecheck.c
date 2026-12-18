@@ -616,6 +616,33 @@ static DeprecatedVal *g_deprecated_vals = NULL;
 static int g_deprecated_val_count = 0, g_deprecated_val_cap = 0;
 static const char *g_lint_file = NULL;
 
+/* **Whether a copy of this struct would share storage with the original.**
+ *
+ * `docs/syntax/` says a struct is value-typed, and for a struct holding a builder handle that is
+ * false: `with a { tag: 2 }` copies the scalar fields and aliases the handle, plain assignment
+ * aliases it, and passing by value aliases it. The 2026-12-14 language-design review calls this its
+ * headline finding and asks, as its option (b), for the checker to say which structs those are --
+ * the documentation (its option (a), the P0) is already done, in `functions-and-types.md` and
+ * `types-and-numbers.md`.
+ *
+ * `type_holds_thread_bound` is exactly the question, because every builder handle is declared
+ * `#[thread_bound]` -- `MutableArray<T>` at `lib/prelude/array.zm:166` and its four siblings -- and
+ * that predicate already walks fields, type arguments, array and map elements and enum payloads,
+ * terminating a recursive type by remembering the declarations on its path. So this is a name for a
+ * computation that was already here rather than a second one that could disagree with it.
+ *
+ * It answers for `Iter<T>` too, which is `#[thread_bound]` without being mutable storage. That is
+ * right for the question asked: copying an `Iter` shares the cursor, so a copy is not independent,
+ * which is the guarantee at issue. */
+int ziman_struct_shares_storage(Module *module, const StructDecl *sd) {
+    if (module == NULL || sd == NULL) return 0;
+    if (sd->thread_bound) return 1;
+    for (int i = 0; i < sd->fields.count; i++) {
+        if (type_holds_thread_bound(module, sd->fields.items[i].type, NULL)) return 1;
+    }
+    return 0;
+}
+
 void typecheck_enable_lint(void) { g_lint_on = 1; }
 
 /* **`--lint-bundled`, and why a flag rather than a path.** `--lint lib/core/uuid.zm` loads that

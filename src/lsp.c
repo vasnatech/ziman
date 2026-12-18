@@ -853,11 +853,17 @@ static char *fn_signature(const FunctionDecl *fn) {
     return b.s;
 }
 
-static char *struct_signature(const StructDecl *sd) {
+static char *struct_signature(Module *module, const StructDecl *sd) {
     SB b = {0};
     sb_puts(&b, visibility_prefix(sd->visibility));
     sb_printf(&b, "struct %s", bare_name(sd->name));
     write_type_params(&b, &sd->type_params);
+    /* **Hover says when a "value" struct is not one.** A struct holding a builder handle gives no
+     * independent copy -- `with`, assignment and passing by value all alias the handle -- and until
+     * 2026-12-18 nothing but a comment distinguished one (the 2026-12-14 language-design review's
+     * 2.1, option (b)). `--api` says the same thing in the same words. The module is needed because
+     * the question is answered by finding the field types' declarations, not by reading this one. */
+    if (ziman_struct_shares_storage(module, sd)) sb_puts(&b, "  (copies share its storage)");
     sb_puts(&b, " {\n");
     for (int i = 0; i < sd->fields.count; i++) sb_printf(&b, "    %s: %s\n", sd->fields.items[i].name, type_text(sd->fields.items[i].type));
     sb_puts(&b, "}");
@@ -988,7 +994,7 @@ static Sym *collect_symbols(int *count) {
         for (int i = 0; i < m->structs.count; i++) {
             StructDecl *sd = m->structs.items[i];
             if ((file = sym_file(sd->name, sd->source_file, &core)) == NULL || sd->line <= 0) continue;
-            ADD(sd->name, file, sd->line, sd->col, 23, struct_signature(sd), sd->visibility != VIS_PRIVATE, core, sd->deprecated);
+            ADD(sd->name, file, sd->line, sd->col, 23, struct_signature(m, sd), sd->visibility != VIS_PRIVATE, core, sd->deprecated);
         }
         for (int i = 0; i < m->enums.count; i++) {
             EnumDecl *ed = m->enums.items[i];
