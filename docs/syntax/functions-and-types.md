@@ -584,8 +584,16 @@ fn area(s: Shape) -> float {
 ```
 
 - **One arm per variant, none omitted or repeated, checked at compile time.** Adding a variant
-  makes every `switch` over it fail to compile instead of crashing later. Deliberately **no
-  default arm** -- it would bring back the silent case this exists to remove.
+  makes every `switch` over it fail to compile instead of crashing later.
+- **A `_` arm covers the rest, and is not silent.** It must be the last arm, binds nothing, and is
+  an error when the arms above it already cover every variant (it could never run). Under `--lint`
+  the exhaustiveness check names every variant reaching it, so adding a variant to an enum still
+  arrives at every `switch` over it -- as a warning rather than an error. There was deliberately no
+  default arm until 2026-12-18, on the grounds that it would bring back the silent case; what
+  reopened that is 328 bare-constant arms across `lib/ui` and `lib/graphics`, 119 in `widget.zm`
+  alone, and `role_for` in `lib/ui/a11y.zm` spending 18 lines on 13 arms that all say
+  `Role.Label`. A new variant
+  reaching every consumer and a projection where one variant differs are not the same case.
 - **Arms name variants bare** (`Circle`, not `Shape.Circle`) and bind a payload with `Circle(r)`
   (required for a payload-carrying variant, forbidden otherwise); the binder is an immutable
   `val` scoped to the arm.

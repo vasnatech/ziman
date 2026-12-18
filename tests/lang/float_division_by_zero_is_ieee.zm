@@ -1,0 +1,37 @@
+// **`x / 0.0` is IEEE's answer, not a runtime error.** It trapped until 2026-12-18 and was the only
+// route to a non-finite float that did: `sqrt(-1.0)` gives NaN, `pow(10.0, 400.0)` and `1e308 * 10.0`
+// give `inf`, `log(0.0)` gives `-inf`, and every one of those is hashable, sortable and storable.
+// Measured, all five, before the change. So the value the trap refused arrived by five other doors
+// while the refusal cost the ordinary numeric idioms -- the mean below had to be written as a branch
+// around a case IEEE already defines (the 2026-12-14 language-design review's P2-5, which reopens a
+// closed decision).
+//
+// **Integer division by zero still traps, and `tests/lang/div_by_zero` pins that.** There is no
+// integer infinity to answer with, so the only alternatives there are a trap or a wrong number;
+// `bigint` and `decimal` have no non-finite value at all and keep their own fixtures too.
+use math
+
+fn main() {
+    print(1.0 / 0.0)
+    print((0.0 - 1.0) / 0.0)
+    print(0.0 / 0.0)
+    print(7.0 / 2.0)
+
+    // The five other doors, for the comparison the decision rests on.
+    print(math.sqrt(0.0 - 1.0))
+    print(math.pow(10.0, 400.0))
+    print(1e308 * 10.0)
+    print(math.log(0.0))
+
+    // The idiom the trap cost: a mean over a possibly-empty set, with no branch.
+    val xs: [float] = []
+    var total = 0.0
+    for x in xs {
+        total = total + x
+    }
+    print(total / (len(xs) as float))
+
+    // And the guard that covers every route, which is the point of there being one answer.
+    print(math.is_finite(1.0 / 0.0))
+    print(math.is_finite(7.0 / 2.0))
+}

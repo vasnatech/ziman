@@ -1190,7 +1190,22 @@ static Value eval_binary(Module *module, Env *env, Expr *e) {
                 if (decimal_is_zero(*r.as.dec)) ziman_error("runtime", e->line, e->col, "division by zero");
                 return value_decimal(decimal_div(*l.as.dec, *r.as.dec));
             }
-            if (r.as.f == 0.0) ziman_error("runtime", e->line, e->col, "division by zero");
+            /* **Float division by zero is IEEE's answer, not an error** (the 2026-12-14
+             * language-design review's P2-5, reopening a closed decision). It trapped, and it was
+             * the only route to a non-finite float that did: `math.sqrt(-1.0)` is `nan`,
+             * `math.pow(10.0, 400.0)` and `1e308 * 10.0` are `inf`, `math.log(0.0)` is `-inf`, and
+             * all of those are hashable, sortable and storable. Measured, all five, before the
+             * change. So the value this refused arrived by five other doors while the refusal cost
+             * the standard numeric idioms -- a mean over an empty set, a rate with no elapsed time,
+             * a normalisation by a zero magnitude -- each of which had to be written as a branch
+             * around a case IEEE already defines.
+             *
+             * **Integer division by zero still traps, and that is not the same question.** There is
+             * no integer infinity to answer with, so the only alternatives there are a trap or a
+             * wrong number. Same for `bigint` and `decimal` above, neither of which has a
+             * non-finite value at all. `%` below is unchanged for every type, including float:
+             * `fmod(x, 0.0)` is NaN by IEEE too, but `%` here is a separate operator whose
+             * trapping was not what this item is about. */
             return value_float(l.as.f / r.as.f);
         case OP_MOD:
             if (l.type->kind == TY_INT) {

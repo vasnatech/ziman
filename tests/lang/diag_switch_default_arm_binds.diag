@@ -1,0 +1,1 @@
+type 11:9 write '_ { ... }' without a name

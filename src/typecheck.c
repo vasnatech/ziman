@@ -6841,8 +6841,30 @@ static void check_switch(Module *module, Env *env, Stmt *s, Type fn_return_type,
 
     int *seen = ziman_xcalloc((size_t)variant_count, sizeof(int));
     int *arm_variant = ziman_xmalloc(sizeof(int) * (size_t)arm_count);
+    int has_default = 0; /* a `_` arm was seen; see the arm loop and the exhaustiveness check */
     for (int a = 0; a < arm_count; a++) {
         SwitchArm *arm = &arms[a];
+        /* **A `_` arm names no variant** (P2-1). It stands for "whatever is left", so it resolves
+         * to no index, binds nothing, and the loop below must not look for it among the variants.
+         *
+         * **Last, and only one.** The rewrite further down makes the final arm the unconditional
+         * `else` of the if/else chain it builds -- that is how exhaustiveness has always been spent
+         * -- so a `_` anywhere else would silently swallow the arms after it. Rejected here rather
+         * than quietly reordered, because an arm that never runs is the defect a default arm is
+         * most likely to introduce. */
+        if (strcmp(arm->variant, "_") == 0) {
+            if (a != arm_count - 1) {
+                ziman_error("type", arm->line, arm->col,
+                            "a '_' arm must be the last arm of its 'switch': the arms after it could never run");
+            }
+            if (arm->binder != NULL) {
+                ziman_error("type", arm->line, arm->col,
+                            "a '_' arm binds nothing: write '_ { ... }' without a name");
+            }
+            arm_variant[a] = -1;
+            has_default = 1;
+            continue;
+        }
         int vi = -1;
         int has_payload = 1;
         for (int v = 0; v < variant_count; v++) {
@@ -6885,10 +6907,39 @@ static void check_switch(Module *module, Env *env, Stmt *s, Type fn_return_type,
             strcat(missing, name);
         }
     }
-    if (missing[0] != '\0') {
+    if (missing[0] != '\0' && !has_default) {
         ziman_error("type", s->line, s->col,
-                    "this 'switch' over %s is not exhaustive: missing %s (add an arm for each variant; there is no default arm on purpose, so a new variant is a compile error here)",
+                    "this 'switch' over %s is not exhaustive: missing %s (add an arm for each variant, or a '_' arm for the rest)",
                     type_name(t), missing);
+    }
+    /* **A `_` arm keeps the guarantee as a warning.**
+     *
+     * The rule was "every variant exactly once, none forgotten, so adding a variant to an enum is a
+     * compile error at every switch over it", and there was deliberately no default arm because it
+     * "would reintroduce the silent case". The 2026-12-14 language-design review's P2-1 is the one
+     * closed decision it asks to reopen, and the measurement behind it: 328 switch arms across
+     * `lib/ui` and `lib/graphics` are a bare constant, 119 in `widget.zm` alone, and `a11y.role_for`
+     * is 18 lines in which 13 arms say `Role.Label`.
+     *
+     * The case the decision was made for -- a new variant must reach every consumer -- and the case
+     * it also caught -- a projection where one variant differs from the rest -- are not the same
+     * case, and the arm is what separates them. So a `_` is allowed and is **not** silent: every
+     * variant it covers is named here, which means adding a variant to an enum still arrives at
+     * every switch over it. A warning rather than an error, which is the whole of what changed.
+     *
+     * Only when it actually covers something. A `_` beside arms that already name every variant is
+     * dead and says so in its own words below, rather than through this one. */
+    if (missing[0] != '\0' && has_default && g_lint_active) {
+        ziman_warning(g_lint_file, s->line, s->col,
+                      "this 'switch' over %s leaves %s to its '_' arm -- if one of those should be "
+                      "handled on its own, say so; if a variant was added to %s since this was "
+                      "written, this is where to look",
+                      type_name(t), missing, type_name(t));
+    }
+    if (missing[0] == '\0' && has_default) {
+        ziman_error("type", s->line, s->col,
+                    "this 'switch' over %s already covers every variant, so its '_' arm can never run",
+                    type_name(t));
     }
 
     /* Build: if <arm0> { ... } else if <arm1> { ... } else { <last arm> } */

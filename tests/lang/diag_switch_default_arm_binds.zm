@@ -1,0 +1,15 @@
+// A `_` arm names no variant, so there is no payload to bind. `_(x)` would read as though there
+// were one (P2-1 of the 2026-12-14 language-design review).
+enum C {
+    Red
+    Green
+}
+
+fn f(c: C) -> string {
+    return switch c {
+        Red { "red" }
+        _(x) { "other" }
+    }
+}
+
+fn main() { print(f(C.Red)) }

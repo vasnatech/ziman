@@ -1,0 +1,17 @@
+// A `_` beside arms that already name every variant can never run, so it is refused rather than
+// warned about -- the warning is for what a `_` *does* cover, and this one covers nothing
+// (P2-1 of the 2026-12-14 language-design review).
+enum C {
+    Red
+    Green
+}
+
+fn f(c: C) -> string {
+    return switch c {
+        Red { "red" }
+        Green { "green" }
+        _ { "other" }
+    }
+}
+
+fn main() { print(f(C.Red)) }

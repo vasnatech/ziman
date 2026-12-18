@@ -1,0 +1,17 @@
+// A `_` arm must be last: the checker's rewrite makes the final arm the unconditional `else` of
+// the if/else chain it builds, so a `_` placed earlier would silently swallow the arms after it.
+// Rejected rather than quietly reordered, because an arm that never runs is the defect a default
+// arm is most likely to introduce (P2-1 of the 2026-12-14 language-design review).
+enum C {
+    Red
+    Green
+}
+
+fn f(c: C) -> string {
+    return switch c {
+        _ { "other" }
+        Red { "red" }
+    }
+}
+
+fn main() { print(f(C.Red)) }

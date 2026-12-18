@@ -2083,7 +2083,17 @@ Part of the [design journal](README.md) -- see its "How to read this journal" fo
   variant, no default arm. Design points: arms use bare variant names and a
   `Variant(binder)` for the payload (casing tells a variant from a
   binder, the scrutinee's type says the enum); **no default arm on purpose**
-  -- it would reintroduce the silent case; statement-only, so each arm is
+  -- it would reintroduce the silent case. *Reopened 2026-12-18: a `_` arm is
+  allowed, and is not silent -- the exhaustiveness check names every variant
+  it covers, as a warning, so adding a variant to an enum still arrives at
+  every switch over it. The case the ban was made for (a new variant must
+  reach every consumer) and the case it also caught (a projection where one
+  variant differs) are not the same case, and the arm is what separates them.
+  The measurement that reopened it: 328 switch arms across `lib/ui` and
+  `lib/graphics` are a bare constant, 119 in `widget.zm` alone, and
+  `role_for` in `lib/ui/a11y.zm` is 18 lines in which 13 arms say `Role.Label` -- the
+  2026-12-14 language-design review's P2-1, the one closed decision it asked
+  to reopen.* Statement-only, so each arm is
   a block and returns work the ordinary way. **Implementation:** the
   type checker validates the arms (unknown, duplicate, missing, payload/
   binder mismatch, a non-enum scrutinee) and then rewrites the node in

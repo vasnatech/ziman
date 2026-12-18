@@ -1,0 +1,57 @@
+// **A `_` arm covers the rest, and the exhaustiveness check still speaks up about what it covers.**
+//
+// There was deliberately no default arm until 2026-12-18 -- "it would reintroduce the silent case"
+// -- and the measurement that reopened it: 328 switch arms across `lib/ui` and `lib/graphics` are a
+// bare constant, 119 in `widget.zm` alone, and `a11y.role_for` is 18 lines in which 13 arms say
+// `Role.Label` (the 2026-12-14 language-design review's P2-1, the one closed decision it asked to
+// reopen).
+//
+// The guarantee is not dropped, only moved: under `--lint` the check names every variant reaching
+// the `_`, so adding a variant to an enum still arrives at every switch over it. The case the ban
+// was made for -- a new variant must reach every consumer -- and the case it also caught -- a
+// projection where one variant differs from the rest -- are not the same case.
+//
+// Three things are still refused, each with its own fixture:
+// `diag_switch_default_arm_not_last`, `diag_switch_default_arm_binds`,
+// `diag_switch_default_arm_is_dead`.
+enum Role {
+    Button
+    CheckBox
+    Label
+    Heading
+}
+
+// The projection the ban caught: one variant differs and the rest are one answer.
+fn is_interactive(r: Role) -> bool {
+    return switch r {
+        Button { true }
+        CheckBox { true }
+        _ { false }
+    }
+}
+
+// A `_` reached by exactly one variant is still legal -- it is a style choice, not a hole.
+fn shortest(r: Role) -> string {
+    return switch r {
+        Button { "b" }
+        CheckBox { "c" }
+        Label { "l" }
+        _ { "h" }
+    }
+}
+
+// It works over a Result too, which is the other thing `switch` accepts.
+fn described(r: Result<int, string>) -> string {
+    return switch r {
+        Ok(n) { format("ok {}", n) }
+        _ { "failed" }
+    }
+}
+
+fn main() {
+    for r in [Role.Button, Role.CheckBox, Role.Label, Role.Heading] {
+        print(format("{} {}", is_interactive(r), shortest(r)))
+    }
+    print(described(ok(1)))
+    print(described(err("no")))
+}

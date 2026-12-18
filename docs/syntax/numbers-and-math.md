@@ -89,8 +89,11 @@ fn main() {
   `log(0.0)` guarded that way sails through, and `json.format` writes a non-finite float as `null`
   (the 2026-12-16 review's B6). **`math.is_finite(x)` is the check that covers both**;
   `math.is_nan(x)` (`x != x`) answers only the narrower question, and `compare<T: Ord>` already
-  gives NaN a total order so neither needs unwrapping. Unlike `1.0 / 0.0`, which is a runtime
-  error in Ziman (not infinity) -- `math` never produces a value your own arithmetic couldn't.
+  gives NaN a total order so neither needs unwrapping. `1.0 / 0.0` is `inf` as well, since
+  2026-12-18: it was a runtime error until then, the only route to a non-finite float that was
+  refused while `sqrt(-1.0)`, `pow(10.0, 400.0)`, `1e308 * 10.0` and `log(0.0)` all answered
+  freely. So `math` and your own arithmetic agree, which is the property this paragraph is about
+  -- and `is_finite` is the guard for every route, not just the ones `math` opens.
 - **`math.is_finite(x)`/`is_infinite(x)`** join `is_nan`: finite means neither NaN nor an
   infinity. `x - x` is what separates them (`0.0` for any finite `x`, NaN for an infinity, NaN
   for NaN -- so NaN is excluded first), which is worth having a name for rather than inline.

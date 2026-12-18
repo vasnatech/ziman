@@ -2234,7 +2234,16 @@ static Stmt *parse_switch(Parser *p) {
             continue;
         }
         Token *variant_tok = expect(p, TOK_IDENT, "a variant name");
-        require_upper_start(variant_tok, "a variant name");
+        /* **`_` is a default arm** (the 2026-12-14 language-design review's P2-1, the one closed
+         * decision it asks to reopen). Every other arm names a variant and must be capitalised; `_`
+         * names none, so it is let through here and the checker decides whether it is allowed where
+         * it stands. It cannot collide with a real variant, because a variant must start uppercase.
+         *
+         * The guarantee this was protecting is not dropped, only moved: `check_switch_stmt` warns
+         * when a `_` arm is what covers a variant, naming each one, so adding a variant to an enum
+         * still reaches every switch over it -- as a warning rather than an error. */
+        int is_default_arm = variant_tok->length == 1 && variant_tok->start[0] == '_';
+        if (!is_default_arm) require_upper_start(variant_tok, "a variant name");
         SwitchArm arm;
         memset(&arm, 0, sizeof arm);
         arm.line = variant_tok->line;
