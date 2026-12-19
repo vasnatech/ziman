@@ -1,0 +1,8 @@
+You are given a programming task. Write a complete program in the Ziman programming language that
+performs it, and reply with nothing but the program.
+
+Reply with the program only: no explanation before or after it, and no commentary inside it beyond
+ordinary code comments. If you wrap the program in a Markdown code fence, that is fine and the fence
+will be stripped.
+
+You have no tools, no files and no documentation. Write what you believe Ziman looks like.

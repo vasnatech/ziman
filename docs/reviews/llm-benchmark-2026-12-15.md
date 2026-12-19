@@ -114,6 +114,24 @@ Recorded as the open question rather than answered here, because it changes the 
 generation step probably has to leave the harness and go through a direct API call with a stated
 system prompt, which would also make the wave reproducible by someone who is not this session.
 
+**Answered 2026-12-19.** Generation left the harness: `benchmark/generate.py` sends one request per
+task carrying exactly `benchmark/system-prompt.txt` and the task's own `prompt.txt` -- no tools, no
+files, no memory, no skills, no environment block, no conversation -- and records the model and the
+effort rather than assuming them.
+
+The second half matters more than the first, and this report is why. **`screen.sh` checks the output
+and the contamination was in the input**, so `benchmark/verify.py` reads the other side: it re-reads
+every request body and asserts the context is a system prompt plus one user message, that the message
+is the task's `prompt.txt` byte for byte, that the system prompt matches by hash, and that no
+Ziman-only spelling appears in either. Contamination was planted four ways to confirm it fails -- a
+hint appended to a task, a `tools` array, a second conversation turn, a swapped system prompt -- and
+all four are caught. `--dry-run` writes the request bodies and the manifest without calling anything,
+so the claim "this context held no Ziman knowledge" is checkable by anyone with no key and no spend.
+
+**No wave has been run through it.** This session had no API credential, so the instrument is built
+and audited (50 request bodies written, `verify.py` clean on them and exit 1 on each tampered copy)
+but not fired. The number in this report stands as void rather than as replaced.
+
 ## What still holds
 
 The instrument's own self-check passed, before and after: `run.sh reference` scores **50 compiled,

@@ -41,14 +41,70 @@ array literal; `switch` is exhaustive with **no** default arm, so `_` is not a w
 `number.format_number` takes a pattern through `parse_pattern` rather than a struct literal. None of
 these is a defect. All of them are what `ziman --api` exists for.
 
+## How a round 1 is generated -- and why not by an agent
+
+**Rebuilt 2026-12-19.** Round 1 measures what a model writes with no knowledge of Ziman. It was run
+by spawning agents from a working session until the 2026-12-15 wave proved that does not measure
+that: `let` fell from 45/50 to 0/50 while `val` and `var` arrived at 39 and 38 -- four
+training-distribution habits going to zero at once, in a model that never compiles anything. A probe
+agent given no tools reported the cause: the user's auto-memory index arrives in a system-reminder at
+the top of every agent's conversation, carrying roughly forty Ziman entries. The oldest file in that
+memory directory is 2026-10-16; the last clean run is 2026-10-12.
+
+A round is only cold if the generating model's **entire context is the task text**, and an agent
+cannot promise that however the prompt is worded -- the prompt governs what an agent *reads*, and
+this arrived without a read. So generation left the harness:
+
+```
+./generate.py attempts/                 # one API call per task; writes NN-slug.zm
+./generate.py attempts/ --dry-run       # writes the request bodies and manifest, calls nothing
+./verify.py attempts/                   # checks the INPUT carried no Ziman knowledge
+./run.sh attempts/                      # scores them, as before
+```
+
+`generate.py` sends exactly a fixed `system-prompt.txt` and the task's own `prompt.txt` -- no tools,
+no files, no memory, no skills, no environment block, no conversation. It needs `pip install
+anthropic` and a credential (`ANTHROPIC_API_KEY`, or `ant auth login`). It records the model and the
+effort rather than assuming them, because a wave is comparable only with another on the same pair.
+
+**`verify.py` is the other half, and it exists because `screen.sh` cannot do this.** The screen greps
+the attempts for Ziman-only spellings: it checks what the model *wrote*, and this contamination was
+in what the model was *told* -- so it reported one problem that was not real and stayed silent on the
+one that was. `verify.py` re-reads every request body and asserts the context is only a system prompt
+and one user message, that the message is the task's `prompt.txt` byte for byte, that the system
+prompt matches by hash, and that no Ziman-only spelling appears in either. A hit in a *task* prompt is
+reported for judgement (a task may legitimately say "parse this CSV"); a hit in the *system* prompt
+fails outright, since no task can justify one.
+
+Tested by planting contamination: a Ziman hint appended to a task, a `tools` array, a second
+conversation turn, and a swapped system prompt. All four are caught, and `verify.py` exits 1.
+
+**No server-side refusal fallback is set, deliberately.** The standing advice for this model is to
+enable one; a benchmark must not. A fallback would answer with a *different* model and the run would
+report that number under this model's name -- the exact class of error this rewrite removes. A
+refusal is recorded as a refusal.
+
+**`--dry-run` is what makes the claim auditable.** It writes `requests/NN-slug.json` and
+`manifest.json` and calls nothing, so "this context held no Ziman knowledge" can be checked by anyone
+with no key and no spend. Every run writes those files too, before each call rather than after, so a
+crashed run still leaves its input auditable -- the property the old flow never had.
+
 ## Layout
 
 ```
 tasks/NN-slug/prompt.txt     the task, exactly as a model should receive it
 tasks/NN-slug/expected.txt   stdout a correct answer prints, byte for byte
 reference/NN-slug.zm         a working answer -- NOT to be shown to anyone being measured
+system-prompt.txt            the only instruction a round-1 model receives besides the task
+generate.py                  one direct API call per task; --dry-run writes the bodies only
+verify.py                    checks a run's INPUT for contamination; exits 1 on any
 run.sh                       scores a directory of attempts
+screen.sh                    greps the attempts' OUTPUT for Ziman-only spellings
 ```
+
+A run leaves `attempts/manifest.json` (model, effort, API/SDK versions, prompt hashes, per-task stop
+reasons and token counts), `attempts/requests/` (the exact bodies sent) and `attempts/raw/` (each
+reply before the code fence was stripped, so an extraction can be re-judged without re-spending).
 
 **`reference/` is separate from `tasks/` on purpose.** An agent must be handed the *contents of
 `prompt.txt`* and nothing else. Pointing one at a task directory, or at this directory, hands it the
