@@ -1,0 +1,38 @@
+// **`prelude.` where nothing has taken the name.** The qualifier reaches the prelude's declarations
+// past a declaration of your own that has taken a prelude name; where no such declaration exists it
+// reaches exactly what a bare call reaches, and 524 of those had accumulated across 84 library
+// files by 2026-12-18 -- written defensively rather than out of need, the habit dating from before
+// overload-set joining landed on 2026-12-14.
+//
+// **The test is deliberately conservative, and the first version of it was not.** A bundled
+// module's own functions carry `source_file == NULL` exactly as the prelude's do -- that field says
+// "bundled", not "prelude" -- so a first attempt that asked only about builtin shadows advised
+// dropping `prelude.to_bytes` from `lib/core/json.zm`, which declares `to_bytes(Json)` itself. The
+// sweep that followed broke 357 tests. So the lint now stays silent whenever the name is declared
+// anywhere in scope, which costs it findings in a file that merely imports such a module and
+// guarantees it reports none that are wrong.
+//
+// A shadow whose sets JOIN is also left alone, although a bare call reaches the prelude's there
+// too: the qualifier narrows to the prelude's declarations, so `prelude.len(a_thing)` is an error
+// where `len(a_thing)` is a call, and advising the change would be advising a change of meaning.
+struct Thing {
+    n: int
+}
+
+fn len(t: Thing) -> int {
+    return t.n
+}
+
+fn main() {
+    val t = Thing { n: 3 }
+    // Necessary: this file declares `len`, so the lint says nothing about either of these.
+    print(prelude.len("héllo"))
+    print(len(t))
+
+    // Unnecessary: nothing here has taken `format`, `snapshot` or `push`.
+    print(prelude.format("{} and {}", 1, 2))
+    val b = mutable_string_new()
+    prelude.push(mutable_array_new<int>(), 1)
+    append(b, "x")
+    print(prelude.snapshot(b))
+}

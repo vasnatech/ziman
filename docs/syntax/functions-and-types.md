@@ -257,6 +257,21 @@ fn main() {
   module you actually imported under the name `prelude` still wins. The same applies inside a
   bundled module, which is where the need showed up: `lib/time/time.zm` declaring a `format`
   overload set made the interpolating builtin unreachable from its own file.
+- **`--lint` says so when the qualifier reaches past nothing.** Being strictly an escape, it is
+  noise where no declaration has taken the name — it reaches exactly what a bare call reaches. The
+  library had accumulated 524 of them across 84 files by 2026-12-18, written defensively rather
+  than out of need, the habit dating from before joining. The lint is deliberately conservative: it
+  stays silent whenever the name is declared anywhere in scope, because a bundled module's own
+  functions carry no `source_file` any more than the prelude's do, so from the checker a
+  `json::format` and a `format` differ only by the `::`. It therefore misses findings in a file
+  that merely imports such a module, and reports none that are wrong — a first version that asked
+  only about shadowed *builtins* advised dropping `prelude.to_bytes` from `lib/core/json.zm`, which
+  declares `to_bytes(Json)` itself, and the sweep that followed broke 357 tests.
+- **A shadow whose sets join keeps its qualifier.** `len("hello")` answers 5 in a file declaring
+  `len(Thing)`, so the bare call does reach the prelude's — but `prelude.len` is still not the same
+  call, because it narrows to the prelude's declarations: `prelude.len(a_thing)` is an error where
+  `len(a_thing)` is a call. The lint says nothing there, since advising the change would be
+  advising a change of meaning.
 - **Only real functions accept named calls** — the small set of core builtins the compiler
   special-cases by name (`print`, `len`, `push`, `hash`, ...) have one fixed unlabeled signature.
 - **A variadic parameter's named value is still one expression** — the single-trailing-argument

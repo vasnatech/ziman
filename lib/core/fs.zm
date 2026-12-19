@@ -321,11 +321,11 @@ pub fn list_names(path: string) -> Result<[string], FsError> {
 // appeared empty while saving worked. Neither of these names can be read the other way.
 pub fn list_paths(path: string) -> Result<[string], FsError> {
     val names = try list_names(path)
-    val out = prelude.mutable_array_new<string>()
+    val out = mutable_array_new<string>()
     for name in names {
-        prelude.push(out, path_join(path, name))
+        push(out, path_join(path, name))
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 // Bare names, as `list_names` answers them.

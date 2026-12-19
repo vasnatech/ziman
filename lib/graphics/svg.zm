@@ -375,7 +375,7 @@ fn joined(cs: [string], from: int, to: int) -> string {
         append(out, cs[at])
         at = at + 1
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 fn is_command(c: string) -> bool {

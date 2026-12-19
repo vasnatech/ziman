@@ -74,7 +74,7 @@ pub fn percent_decode(s: string, plus_is_space: bool) -> Result<string, string> 
         if c == 37b {
             // A run copied out of the input cannot contain a NUL, since a Ziman string cannot;
             // only an escape can name one, which is why the check below is on that path alone.
-            val _ = append_byte(out, prelude.slice(src, run, i))
+            val _ = append_byte(out, slice(src, run, i))
             if i + 3 > n {
                 return err("truncated %-escape")
             }
@@ -90,7 +90,7 @@ pub fn percent_decode(s: string, plus_is_space: bool) -> Result<string, string> 
             i = i + 3
             run = i
         } else if plus_is_space && c == 43b {
-            val _ = append_byte(out, prelude.slice(src, run, i))
+            val _ = append_byte(out, slice(src, run, i))
             append(out, " ")
             i = i + 1
             run = i
@@ -98,7 +98,7 @@ pub fn percent_decode(s: string, plus_is_space: bool) -> Result<string, string> 
             i = i + 1
         }
     }
-    val _ = append_byte(out, prelude.slice(src, run, n))
+    val _ = append_byte(out, slice(src, run, n))
     val decoded = snapshot(out)
     // **An escape can name any byte, and not every sequence of bytes is text.** `%FF` decodes to
     // a byte no character can begin with, and a string holding one is a string that *raises* --

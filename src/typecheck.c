@@ -4336,13 +4336,87 @@ static const char *shadow_note(const char *name) {
  * declaration is the prelude's, that holds even where the program has taken the name. Anything else
  * is rejected here rather than left to produce "call to undefined function 'format'", which drops
  * the `prelude.` the author wrote and sends them looking for the wrong thing. */
+/* **A `prelude.` that is not reaching past anything.** The qualifier exists for one situation: a
+ * declaration of your own has taken a prelude name, and `prelude.<name>(..)` reaches the original
+ * (the rule is in docs/syntax/functions-and-types.md). Where nothing has taken the name it reaches
+ * the same function a bare call reaches, so it is nine characters that say nothing -- and 524 of
+ * them had accumulated across 84 files by 2026-12-18, nearly all of them written defensively rather
+ * than out of need.
+ *
+ * **`shadowing_fn` is the whole test**, because it is the compiler's own answer to "does this name
+ * resolve somewhere else here": it returns the shadowing declaration when one applies and NULL
+ * when none does, and it is already gated on `g_checking_program_body`. That gate is what makes
+ * this correct in both directions, and the directions differ:
+ *
+ *   - A **bundled library module** is checked with that flag off, so a program taking `len` for
+ *     itself cannot reach into `markdown`'s internals -- verified by compiling a program declaring
+ *     `len(Thing)` and `format(Thing)` against `csv`, `markdown` and `mime`, all of which answered
+ *     correctly through their bare calls. A library module therefore needs the qualifier only
+ *     where it declares the name itself, which in the whole library is `lib/core/bits.zm`.
+ *   - A **program file** is checked with it on, and a shadow in any program file reaches every
+ *     other -- the comment on `shadowing_fn_any` records this costing real time when a *test* file
+ *     took a name. So there the qualifier can be load-bearing from a distance, and this says
+ *     nothing when it is.
+ *
+ * **A shadow whose sets JOIN is deliberately left alone**, although a bare call reaches the
+ * prelude's there too -- `len("hello")` answers 5 in a file declaring `len(Thing)`, because every
+ * call can tell them apart. The qualifier is still not equivalent in such a file: it narrows to the
+ * prelude's declarations, so `prelude.len(a_thing)` is a compile error where `len(a_thing)` is a
+ * call. Flagging it would be advising a change of meaning, which a style lint has no business
+ * doing, so the test stays "nothing here has taken the name" -- where the two provably reach the
+ * same set.
+ *
+ * It is a lint and not an error because the qualifier is never *wrong*, only unnecessary, and a
+ * file may want it for emphasis next to a name it is about to shadow. */
+static int any_declaration_of(Module *module, const char *name) {
+    if (module == NULL) return 1;   /* unknown: say "taken", so nothing is advised */
+    size_t n = strlen(name);
+    for (int i = 0; i < module->functions.count; i++) {
+        const char *fname = module->functions.items[i]->name;
+        const char *sep = strstr(fname, "::");
+        if (sep == NULL) continue;          /* a prelude declaration, which is the thing reached */
+        if (strlen(sep + 2) == n && memcmp(sep + 2, name, n) == 0) return 1;
+    }
+    return 0;
+}
+
+static void lint_unnecessary_prelude(Module *module, const Expr *e, const char *name) {
+    if (!g_lint_active) return;
+    if (shadowing_fn(name) != NULL) return;
+    /* **Any module-qualified declaration of the name silences this, including an imported one.**
+     * A bundled module's own functions carry `source_file == NULL` exactly as the prelude's do --
+     * that field says "bundled", not "prelude" -- so the only thing separating `json::format` from
+     * `format` here is the `::`, which is what the check above this one already relies on. Whether
+     * a *bare* call in this file would reach `json::format` or the prelude's is decided earlier, by
+     * the loader's rewriting of the callee, and is not visible from here.
+     *
+     * So this errs the safe way and stays silent whenever the name is declared anywhere in scope.
+     * It therefore misses findings in a file that merely imports a module declaring the name, and
+     * reports none that are wrong. An earlier version of this lint tested only `shadowing_fn` and
+     * advised dropping `prelude.to_bytes` from `lib/core/json.zm`, which declares `to_bytes(Json)`
+     * itself: the sweep that followed broke 357 tests. Silence costs a qualifier nobody needed; a
+     * false finding costs a working library. */
+    if (any_declaration_of(module, name)) return;
+    ziman_warning(g_lint_file, e->line, e->col,
+                  "'prelude.%s' -- nothing here has taken the name '%s', so this reaches the same "
+                  "function '%s(..)' does. The 'prelude.' qualifier is only needed where a "
+                  "declaration of your own has taken a prelude name",
+                  name, name, name);
+}
+
 static void verify_prelude_qualified(Module *module, const Expr *e, const char *name) {
     if (!e->as.call.prelude_qualified) return;
     for (int i = 0; BUILTINS_NO_NAMED_ARGS[i] != NULL; i++) {
-        if (strcmp(name, BUILTINS_NO_NAMED_ARGS[i]) == 0) return;
+        if (strcmp(name, BUILTINS_NO_NAMED_ARGS[i]) == 0) {
+            lint_unnecessary_prelude(module, e, name);
+            return;
+        }
     }
     FunctionDecl *fn = find_function(module, name);
-    if (fn != NULL && fn->source_file == NULL && strstr(fn->name, "::") == NULL) return;
+    if (fn != NULL && fn->source_file == NULL && strstr(fn->name, "::") == NULL) {
+        lint_unnecessary_prelude(module, e, name);
+        return;
+    }
     ziman_error("type", e->line, e->col,
                 "'prelude.%s' -- the prelude has no '%s'%s. 'prelude.' reaches the functions that "
                 "need no 'use' ('ziman --api builtins' lists them), and is only needed where a "

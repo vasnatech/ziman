@@ -425,8 +425,8 @@ fn restore_path() -> shape.Path {
         height: side
     })
     return shape.path_of(
-        prelude.concat(
-            prelude.concat(shape.ring_path(front, front_inner).segments, back_top.segments),
+        concat(
+            concat(shape.ring_path(front, front_inner).segments, back_top.segments),
             back_side.segments
         ),
         shape.Winding.EvenOdd
@@ -448,7 +448,7 @@ fn close_path() -> shape.Path {
     val b = 1.0 - mark_inset
     val t = mark_thickness / 1.414
     return shape.path_of(
-        prelude.concat(
+        concat(
             shape.polygon_path([
                 geom.Point { x: a, y: a + t },
                 geom.Point { x: a + t, y: a },
@@ -561,7 +561,7 @@ fn ends_of(b: Bar, f: controls.Frame) -> Ends {
 
     val leading = mutable_array_new<widget.Widget>()
     if Some(icon) = b.icon {
-        prelude.push(leading, widget.icon_widget(
+        push(leading, widget.icon_widget(
             icon,
             style.text.label.size,
             style.ink,
@@ -576,11 +576,11 @@ fn ends_of(b: Bar, f: controls.Frame) -> Ends {
     // showing screen tracks, and no screen tracks a title bar.
     val quiet = with flat(f) { hovered: b.hovered }
     val controls_row = mutable_array_new<widget.Widget>()
-    prelude.push(controls_row, controls.button_widget(
+    push(controls_row, controls.button_widget(
         control_button(minimize_name, "Minimize", minimize_path(), b.allowed.minimize),
         quiet
     ))
-    prelude.push(controls_row, controls.button_widget(
+    push(controls_row, controls.button_widget(
         control_button(
             maximize_name,
             if b.maximized { "Restore" } else { "Maximize" },
@@ -589,13 +589,13 @@ fn ends_of(b: Bar, f: controls.Frame) -> Ends {
         ),
         quiet
     ))
-    prelude.push(controls_row, controls.button_widget(
+    push(controls_row, controls.button_widget(
         control_button(close_name, "Close", close_path(), b.allowed.close),
         quiet
     ))
 
-    val leading_group = bare_row(gap, widget.centred(), prelude.snapshot(leading))
-    val trailing_group = bare_row(gap, widget.stretched(), prelude.snapshot(controls_row))
+    val leading_group = bare_row(gap, widget.centred(), snapshot(leading))
+    val trailing_group = bare_row(gap, widget.stretched(), snapshot(controls_row))
     return Ends {
         leading: leading_group,
         trailing: trailing_group,

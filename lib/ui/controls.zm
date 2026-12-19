@@ -614,7 +614,7 @@ fn button_inside(b: Button, parts: Parts, style: Style) -> widget.Widget {
         // seen because `curly gui` puts `widget.expand` on the field beside its buttons, so they
         // take exactly the width of their text and the spare room that shows the bug is zero.
         align: widget.centred(),
-        children: prelude.snapshot(content),
+        children: snapshot(content),
         name: ""
     })
     return inside

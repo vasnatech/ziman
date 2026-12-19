@@ -148,8 +148,8 @@ pub fn read_dir(path: string, suffixes: [string]) -> Result<[Entry], string> {
 // The rows a directory's bare names amount to. Pure: the only thing it asks the machine is whether
 // each name is a directory and how big it is, which is what `Entry` carries.
 fn entries_of(path: string, names: [string], suffixes: [string]) -> [Entry] {
-    val folders = prelude.mutable_array_new<Entry>()
-    val files = prelude.mutable_array_new<Entry>()
+    val folders = mutable_array_new<Entry>()
+    val files = mutable_array_new<Entry>()
     for name in sorted_names(names) {
         // **Hidden files are left out and there is no switch to show them.** A chooser is for
         // finding a document, and a home directory is mostly dot-folders; the path field takes a
@@ -159,22 +159,22 @@ fn entries_of(path: string, names: [string], suffixes: [string]) -> [Entry] {
         }
         val whole = fs.path_join(path, name)
         if fs.is_dir(whole) {
-            prelude.push(folders, Entry { name: name, path: whole, folder: true, size: 0 })
+            push(folders, Entry { name: name, path: whole, folder: true, size: 0 })
             continue
         }
         if !shown(name, suffixes) {
             continue
         }
-        prelude.push(files, Entry { name: name, path: whole, folder: false, size: bytes_in(whole) })
+        push(files, Entry { name: name, path: whole, folder: false, size: bytes_in(whole) })
     }
-    val out = prelude.mutable_array_new<Entry>()
+    val out = mutable_array_new<Entry>()
     for one in folders {
-        prelude.push(out, one)
+        push(out, one)
     }
     for one in files {
-        prelude.push(out, one)
+        push(out, one)
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 // **Case-insensitively**, which is what a reader expects and what `fs.list_dir`'s order is not:
@@ -525,29 +525,29 @@ fn tenths(bytes: int, unit: int) -> string {
 }
 
 fn values_of(entries: [Entry]) -> [controls.Value] {
-    val out = prelude.mutable_array_new<controls.Value>()
+    val out = mutable_array_new<controls.Value>()
     for one in entries {
-        prelude.push(out, controls.Value.Text(said(one)))
+        push(out, controls.Value.Text(said(one)))
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 fn lowered(suffixes: [string]) -> [string] {
-    val out = prelude.mutable_array_new<string>()
+    val out = mutable_array_new<string>()
     for one in suffixes {
-        prelude.push(out, bare(one))
+        push(out, bare(one))
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 fn no_entries() -> [Entry] {
-    val none = prelude.mutable_array_new<Entry>()
-    return prelude.snapshot(none)
+    val none = mutable_array_new<Entry>()
+    return snapshot(none)
 }
 
 fn no_values() -> [controls.Value] {
-    val none = prelude.mutable_array_new<controls.Value>()
-    return prelude.snapshot(none)
+    val none = mutable_array_new<controls.Value>()
+    return snapshot(none)
 }
 
 fn part(name: string, piece: string) -> string {

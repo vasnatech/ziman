@@ -1,0 +1,1 @@
+'prelude.format' -- nothing here has taken the name 'format', so this reaches the same function 'format(..)' does. The 'prelude.' qualifier is only needed where a declaration of your own has taken a prelude name

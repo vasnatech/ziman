@@ -430,23 +430,23 @@ pub fn wrapping_label_in_face(text: string, size: float, colour: Color, face: in
 // and needs the whole paragraph before it can place the first line, which is not a trade a label
 // in a list row should make.
 fn one_line(text: string) -> [string] {
-    val only = prelude.mutable_array_new<string>()
-    prelude.push(only, text)
-    return prelude.snapshot(only)
+    val only = mutable_array_new<string>()
+    push(only, text)
+    return snapshot(only)
 }
 
 pub fn broken_into_lines(text: string, m: Metrics, font: int, size: float, room: float) -> [string] {
-    val lines = prelude.mutable_array_new<string>()
+    val lines = mutable_array_new<string>()
     if room <= 0.0 {
-        prelude.push(lines, text)
-        return prelude.snapshot(lines)
+        push(lines, text)
+        return snapshot(lines)
     }
     var line = ""
     for word in prelude.split(text, " ") {
         if word != "" {
-            val tried = if line == "" { word } else { prelude.concat(line, " ", word) }
+            val tried = if line == "" { word } else { concat(line, " ", word) }
             if line != "" && width_in(m, font, tried, size) > room {
-                prelude.push(lines, line)
+                push(lines, line)
                 line = word
             } else {
                 line = tried
@@ -456,8 +456,8 @@ pub fn broken_into_lines(text: string, m: Metrics, font: int, size: float, room:
     // **The last line is pushed outside the loop, and an empty string still gives one line.** A
     // paragraph of no text is one empty line tall, not zero: a field that collapsed to nothing
     // when it was cleared would move everything under it as the user typed.
-    prelude.push(lines, line)
-    return prelude.snapshot(lines)
+    push(lines, line)
+    return snapshot(lines)
 }
 
 pub fn named_label(text: string, size: float, colour: Color, name: string) -> Widget {
@@ -1839,7 +1839,7 @@ pub fn elided(text: string, room: float, which: int, size: float, m: Metrics) ->
 }
 
 fn marked(text: string, kept: int, mark: string) -> string {
-    return prelude.concat(prelude.substring(text, 0, kept), mark)
+    return concat(substring(text, 0, kept), mark)
 }
 
 // How tall a line is in the face a label names.
@@ -1881,7 +1881,7 @@ pub fn metrics_for_faces(fs: [font.FontRef]) -> Result<Metrics, string> {
     for f in fs {
         push(out, try face_metrics_for(f))
     }
-    return ok(Metrics { faces: prelude.snapshot(out) })
+    return ok(Metrics { faces: snapshot(out) })
 }
 
 pub fn face_metrics_for(f: font.FontRef) -> Result<FaceMetrics, string> {

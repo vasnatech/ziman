@@ -607,7 +607,7 @@ fn clipped_by(c: Changed, clip: Option<shape.Path>, m: Matrix) -> Changed {
                 }
                 Changed {
                     rect: within,
-                    rects: prelude.snapshot(kept),
+                    rects: snapshot(kept),
                     any: true,
                     whole: false
                 }
@@ -780,7 +780,7 @@ pub fn damage_regions(previous: Scene, current: Scene, o: Options, most: int) ->
             push(inside, part)
         }
     }
-    val pieces = reduced_regions(prelude.snapshot(inside), most)
+    val pieces = reduced_regions(snapshot(inside), most)
     // A single piece and the union are the same rectangle; answering the union keeps one shape
     // for the one-region case however it was reached.
     if len(pieces) <= 1 {
@@ -841,7 +841,7 @@ fn with_pair_merged(boxes: [Rect], i: int, j: int) -> [Rect] {
         }
         k = k + 1
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 // `boxes` merged down to at most `most` of them, covering everything they covered.
@@ -918,7 +918,7 @@ pub fn draw_into_regions(
     for r in regions {
         push(out, try draw_into_region(c, s, o, r))
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 fn draw_window(c: Surface, s: Scene, o: Options, x0: int, y0: int, x1: int, y1: int) -> Result<unit, string> {

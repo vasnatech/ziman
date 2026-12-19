@@ -233,7 +233,7 @@ pub fn code_points_of(text: string) -> [int] {
     for ch in text {
         push(out, code_point_of(ch))
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 // How many bytes the character beginning with `lead` occupies, or 0 when no character can begin
@@ -450,7 +450,7 @@ fn utf16_bytes(text: string, big: bool, set: Charset) -> Result<[byte], Refusal>
         }
         at = at + 1
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 fn unit_at(data: [byte], i: int, big: bool) -> int {
@@ -493,7 +493,7 @@ fn utf16_text(data: [byte], big: bool, set: Charset) -> Result<string, Refusal> 
         append(out, try utf8_text(unit))
         i = i + 2
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 pub fn utf16be_bytes(text: string) -> Result<[byte], Refusal> {
@@ -539,7 +539,7 @@ fn utf32_bytes(text: string, big: bool) -> [byte] {
             }
         }
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 fn utf32_text(data: [byte], big: bool, set: Charset) -> Result<string, Refusal> {
@@ -562,7 +562,7 @@ fn utf32_text(data: [byte], big: bool, set: Charset) -> Result<string, Refusal> 
         append(out, try utf8_text(cp))
         i = i + 4
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 pub fn utf32be_bytes(text: string) -> [byte] {
@@ -605,7 +605,7 @@ pub fn utf16be_hex(cp: int) -> string {
         }
         Err(_) { append(out, hex_of(replacement)) }
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 // ---- the single-byte sets
@@ -624,7 +624,7 @@ pub fn ascii_bytes(text: string) -> Result<[byte], Refusal> {
         push(out, cp as byte)
         at = at + 1
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 // Unlike Latin-1, **decoding can fail**: a byte over 0x7F is not an ASCII character, and the
@@ -657,7 +657,7 @@ pub fn latin1_text(data: [byte]) -> Result<string, Refusal> {
         append(out, try text_of_point(data[i] as int, Charset.Latin1, i))
         i = i + 1
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 fn latin1_lossy(data: [byte]) -> string {
@@ -665,7 +665,7 @@ fn latin1_lossy(data: [byte]) -> string {
     for b in data {
         append(out, text_of_point_lossy(b as int))
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 pub fn latin1_bytes(text: string) -> Result<[byte], Refusal> {
@@ -679,7 +679,7 @@ pub fn latin1_bytes(text: string) -> Result<[byte], Refusal> {
         push(out, cp as byte)
         at = at + 1
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 // The 32 code points CP1252 puts where Latin-1 has control characters, 0x80 to 0x9F in order.
@@ -697,7 +697,7 @@ pub fn win_ansi_text(data: [byte]) -> Result<string, Refusal> {
         append(out, try text_of_point(win_ansi_point(data[i]), Charset.WinAnsi, i))
         i = i + 1
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 fn win_ansi_lossy(data: [byte]) -> string {
@@ -705,7 +705,7 @@ fn win_ansi_lossy(data: [byte]) -> string {
     for b in data {
         append(out, text_of_point_lossy(win_ansi_point(b)))
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 // The code point CP1252 gives a byte: its own 32-entry block, and Latin-1 either side of it.
@@ -729,7 +729,7 @@ pub fn win_ansi_bytes(text: string) -> Result<[byte], Refusal> {
         push(out, b as byte)
         at = at + 1
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 // The WinAnsi byte for a code point, or -1 when the set has none.
@@ -793,7 +793,7 @@ pub fn utf8_lossy(data: [byte]) -> string {
         }
         i = i + k
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 fn utf16_lossy(data: [byte], big: bool) -> string {
@@ -824,7 +824,7 @@ fn utf16_lossy(data: [byte], big: bool) -> string {
     if len(data) % 2 != 0 {
         append(out, replacement_text)
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 // A code point as a one-character string, for a decoder that has already established its value is
@@ -1001,7 +1001,7 @@ pub fn single_byte(name: string, upper: [int]) -> Result<Charset, Refusal> {
         }
         i = i + 1
     }
-    val ordered = sort(prelude.snapshot(packed))
+    val ordered = sort(snapshot(packed))
     val points = mutable_array_new<int>()
     val bytes = mutable_array_new<int>()
     for one in ordered {
@@ -1011,8 +1011,8 @@ pub fn single_byte(name: string, upper: [int]) -> Result<Charset, Refusal> {
     return ok(Charset.SingleByte(SingleByteSet {
         name: name,
         upper: upper,
-        points: prelude.snapshot(points),
-        bytes: prelude.snapshot(bytes)
+        points: snapshot(points),
+        bytes: snapshot(bytes)
     }))
 }
 
@@ -1045,7 +1045,7 @@ fn single_byte_text(data: [byte], s: SingleByteSet) -> Result<string, Refusal> {
         append(out, try text_of_point(cp, Charset.SingleByte(s), i))
         i = i + 1
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 fn single_byte_lossy(data: [byte], s: SingleByteSet) -> string {
@@ -1059,7 +1059,7 @@ fn single_byte_lossy(data: [byte], s: SingleByteSet) -> string {
             append(out, text_of_point_lossy(cp))
         }
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 fn single_byte_bytes(text: string, s: SingleByteSet) -> Result<[byte], Refusal> {
@@ -1074,7 +1074,7 @@ fn single_byte_bytes(text: string, s: SingleByteSet) -> Result<[byte], Refusal> 
         push(out, b as byte)
         at = at + 1
     }
-    return ok(prelude.snapshot(out))
+    return ok(snapshot(out))
 }
 
 // The set's usual written name, which is also the name its refusals carry.
@@ -1167,7 +1167,7 @@ fn squeezed(name: string) -> string {
         }
         push(folded, b)
     }
-    return switch bytes_to_string(prelude.snapshot(folded)) {
+    return switch bytes_to_string(snapshot(folded)) {
         Ok(key) { key }
         // Unreachable: no byte above 0x7F is dropped or altered above, so a valid sequence stays
         // one. An empty key rather than a raise if it ever is not -- it matches no set.
@@ -1310,7 +1310,7 @@ pub fn encode_lossy(text: string, set: Charset) -> [byte] {
             Err(_) { push(out, 63b) }
         }
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 // As `decode`, including dropping a leading mark, but lossy. The chunk-wise counterpart is
@@ -1349,7 +1349,7 @@ fn ascii_lossy(data: [byte]) -> string {
             append(out, text_of_point_lossy(b as int))
         }
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 fn utf32_lossy(data: [byte], big: bool) -> string {
@@ -1372,7 +1372,7 @@ fn utf32_lossy(data: [byte], big: bool) -> string {
     if len(data) % 4 != 0 {
         append(out, replacement_text)
     }
-    return prelude.snapshot(out)
+    return snapshot(out)
 }
 
 // `data` read as `set`, **dropping a leading mark for that same set**: a mark is how the bytes said
