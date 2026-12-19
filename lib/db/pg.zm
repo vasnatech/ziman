@@ -458,15 +458,26 @@ fn decode_value(oid: int, raw: [byte]) -> Result<SqlValue, DbError> {
         if (len(hex) - 2) % 2 != 0 {
             return err(DbError.Sql("bytea hex has an odd number of digits"))
         }
+        // **Digits paired as they arrive, rather than `substring` per pair.** Asked of a string,
+        // `len` counts code points and `substring` walks to the index, so a pair at position `i`
+        // cost a walk from the start -- quadratic in a value that is only ever hex, where it should
+        // be one pass. The `\x` prefix is skipped by one `substring` instead of by arithmetic in
+        // every iteration. The count is even, which the odd-digit refusal above has established.
         val out = mutable_array_new<byte>()
-        var i = 2
-        while i + 2 <= len(hex) {
-            val b = byte_from_hex(substring(hex, i, i + 2))
+        var high = ""
+        var have_high = false
+        for digit_char in substring(hex, 2, len(hex)) {
+            if !have_high {
+                high = digit_char
+                have_high = true
+                continue
+            }
+            val b = byte_from_hex(concat(high, digit_char))
             if !is_ok(b) {
                 return err(DbError.Sql("bad bytea hex digits"))
             }
             push(out, unwrap(b))
-            i = i + 2
+            have_high = false
         }
         return SqlValue.Bytes(snapshot(out))
     }

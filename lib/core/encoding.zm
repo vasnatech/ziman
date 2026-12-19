@@ -60,30 +60,39 @@ fn per_byte_decode(text: string, alphabet: string, width: int, radix: int, what:
             width
         ))
     }
+    // **One walk, grouping as it goes.** `char_at(text, i + j)` walked to its index, so a digit at
+    // position `i + j` cost a walk from the start and decoding was quadratic on text that is not
+    // all ASCII -- for a function whose whole job is to read a long run of digits. The cursor
+    // carries `at` because both refusals name a position, and a completed group began at
+    // `at - width`; they must keep saying what they said.
+    //
+    // The length is a multiple of `width`, which the refusal above has established, so the walk
+    // cannot end mid-group.
     val out = mutable_array_new<byte>()
-    var i = 0
-    while i < len(text) {
-        var value = 0
-        var j = 0
-        while j < width {
-            val c = char_at(text, i + j)
-            val digit = index_of(alphabet, c, 0)
-            if digit < 0 {
-                return err(prelude.format("not {}: '{}' at {}", what, c, i + j))
+    var value = 0
+    var in_group = 0
+    var at = 0
+    for digit_char in text {
+        val digit = index_of(alphabet, digit_char, 0)
+        if digit < 0 {
+            return err(prelude.format("not {}: '{}' at {}", what, digit_char, at))
+        }
+        value = value * radix + digit
+        in_group = in_group + 1
+        at = at + 1
+        if in_group == width {
+            if value > 255 {
+                return err(prelude.format(
+                    "not {}: the group at {} is {}, which is more than a byte holds",
+                    what,
+                    at - width,
+                    value
+                ))
             }
-            value = value * radix + digit
-            j = j + 1
+            push(out, value as byte)
+            value = 0
+            in_group = 0
         }
-        if value > 255 {
-            return err(prelude.format(
-                "not {}: the group at {} is {}, which is more than a byte holds",
-                what,
-                i,
-                value
-            ))
-        }
-        push(out, value as byte)
-        i = i + width
     }
     return ok(snapshot(out))
 }
