@@ -42,7 +42,7 @@ fn main() {
         encoding.base64_encode(none),
         "]"
     ))
-    print(prelude.len(unwrap(encoding.base2_decode(""))))
+    print(len(unwrap(encoding.base2_decode(""))))
 
     print("-- every byte value survives base2/base8/base16 --")
     val all = mutable_array_new<byte>()

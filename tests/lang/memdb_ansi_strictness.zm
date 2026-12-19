@@ -22,10 +22,10 @@ fn answer(conn: datasource.Connection, sql: string) -> string {
     return switch datasource.query(conn, sql) {
         Ok(rows) {
             val out = mutable_string_new()
-            append(out, format("{} row(s)", prelude.len(rows)))
+            append(out, format("{} row(s)", len(rows)))
             for r in rows {
                 append(out, " |")
-                for i in 0..prelude.len(r.columns) {
+                for i in 0..len(r.columns) {
                     append(out, format(" {}", r.values[i]))
                 }
             }
@@ -148,8 +148,8 @@ fn main() {
             print("   !! the strict engine no longer differs, so it is checking nothing")
         }
     }
-    print(format("lax matches sqlite on {} of {}", agreed_with_sqlite, prelude.len(cases)))
-    print(format("ansi differs from lax on {} of {}", diverged, prelude.len(cases)))
+    print(format("lax matches sqlite on {} of {}", agreed_with_sqlite, len(cases)))
+    print(format("ansi differs from lax on {} of {}", diverged, len(cases)))
 
     // The two readings are the *only* difference: everything else must still agree, or the flag
     // has grown into a second engine by accident.
@@ -203,7 +203,7 @@ fn main() {
             print(concat("      ansi: ", answer(strict, sql)))
         }
     }
-    print(format("the two readings agree on {} of {}", same, prelude.len(shared)))
+    print(format("the two readings agree on {} of {}", same, len(shared)))
 
     datasource.close(lax)
     datasource.close(strict)

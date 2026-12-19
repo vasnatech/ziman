@@ -27,7 +27,7 @@ pub fn generate_module(m: meta.ModuleTarget) -> string {
     }
     // `defined` is what the module already declares: proof the generator can see it, and what it
     // would check before writing a name of its own.
-    push(lines, concat("    \"", str(prelude.len(m.defined)), " functions were written by hand\""))
+    push(lines, concat("    \"", str(len(m.defined)), " functions were written by hand\""))
     return join(
         prefix: "pub val greetings: [string] = [\n",
         suffix: "\n]\n",

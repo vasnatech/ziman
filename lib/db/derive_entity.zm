@@ -156,7 +156,7 @@ fn entity(d: meta.Decl, fields: [meta.Field]) -> Result<string, string> {
             template.text("snake", d.snake_name),
             template.text("name", d.name),
             template.text("table", table),
-            template.flag("keyed", prelude.len(keys) > 0),
+            template.flag("keyed", len(keys) > 0),
             template.text("keys", quoted(snapshot(keys))),
             // **The pairing is passed only when a field overrides its column.** Where none does,
             // the call is the one every entity has written until now, byte for byte -- which is

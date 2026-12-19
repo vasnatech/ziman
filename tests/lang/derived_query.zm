@@ -50,7 +50,7 @@ fn main() {
     unwrap(insert(conn, Note { id: 2, owner: 8, body: "second" }))
     unwrap(insert(conn, Note { id: 3, owner: 7, body: "third" }))
 
-    print(prelude.len(unwrap(find_by_owner(conn, 7))))
+    print(len(unwrap(find_by_owner(conn, 7))))
     if Some(newest) = unwrap(find_by_owner_order_by_id_desc(conn, 7)) {
         print(newest.id)
     }

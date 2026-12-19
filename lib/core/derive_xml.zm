@@ -267,12 +267,12 @@ pub fn attributes() -> [meta.AttrSpec] {
 }
 
 pub fn generate(d: meta.Decl) -> Result<string, string> {
-    if prelude.len(d.type_params) > 0 {
+    if len(d.type_params) > 0 {
         return err(prelude.format(
             "derive(Xml) does not support a generic type ('{}' takes {}) -- #[derive(Json)] " \
                 "takes a converter per type parameter, and the equivalent for XML is not built",
             d.name,
-            str(prelude.len(d.type_params))
+            str(len(d.type_params))
         ))
     }
     switch d.body {
@@ -296,9 +296,9 @@ fn for_struct(d: meta.Decl, fields: [meta.Field]) -> Result<string, string> {
     val attributes = mutable_array_new<template.Row>()
     val children = mutable_array_new<template.Row>()
     val reads = mutable_array_new<template.Row>()
-    val last = prelude.len(fields) - 1
+    val last = len(fields) - 1
 
-    for i in 0..prelude.len(fields) {
+    for i in 0..len(fields) {
         val f = fields[i]
         val wire = wire_name(f)
         try check_name(f, wire)
@@ -350,10 +350,10 @@ fn for_struct(d: meta.Decl, fields: [meta.Field]) -> Result<string, string> {
 // legal XML name -- at the point the document is written, which is a long way from the
 // declaration that caused it. Caught here instead, where the message can name the field.
 fn check_name(f: meta.Field, wire: string) -> Result<unit, string> {
-    if prelude.len(wire) == 0 {
+    if len(wire) == 0 {
         return err(prelude.format("derive(Xml): '{}' has an empty #[xml(name: \"\")]", f.name))
     }
-    for i in 0..prelude.len(wire) {
+    for i in 0..len(wire) {
         val c = char_at(wire, i)
         var fine = is_alpha(c) || c == "_"
         if i > 0 {
@@ -744,7 +744,7 @@ fn optional_of(t: meta.Type) -> Option<meta.Type> {
 // `#[derive(Json)]` reaches `model.order_line_from_json`.
 fn nested_call(t: meta.Type, suffix: string) -> Option<string> {
     if Named(n) = t {
-        if prelude.len(n.args) > 0 {
+        if len(n.args) > 0 {
             return Option<string>.None
         }
         val cut = last_dot(n.name)
@@ -752,7 +752,7 @@ fn nested_call(t: meta.Type, suffix: string) -> Option<string> {
             return Option<string>.Some(concat(snake_case(n.name), suffix))
         }
         val alias = substring(n.name, 0, cut + 1)
-        val bare = substring(n.name, cut + 1, prelude.len(n.name))
+        val bare = substring(n.name, cut + 1, len(n.name))
         return Option<string>.Some(concat(alias, snake_case(bare), suffix))
     }
     return Option<string>.None
@@ -760,7 +760,7 @@ fn nested_call(t: meta.Type, suffix: string) -> Option<string> {
 
 fn last_dot(name: string) -> int {
     var at = -1
-    for i in 0..prelude.len(name) {
+    for i in 0..len(name) {
         if char_at(name, i) == "." {
             at = i
         }
@@ -779,5 +779,5 @@ fn unsupported(f: meta.Field) -> string {
 }
 
 fn without_newline(text: string) -> string {
-    return substring(text, 0, prelude.len(text) - 1)
+    return substring(text, 0, len(text) - 1)
 }

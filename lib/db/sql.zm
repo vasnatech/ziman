@@ -725,15 +725,15 @@ fn cursor_of(tokens: [Token], source: string) -> Cursor {
 // how an unmodelled constraint comes back out exactly as it went in.
 fn span_since(c: Cursor, from: int) -> string {
     val upto = get(c.at)
-    if from >= upto || from >= prelude.len(c.tokens) {
+    if from >= upto || from >= len(c.tokens) {
         return ""
     }
-    val last = if upto - 1 < prelude.len(c.tokens) { upto - 1 } else { prelude.len(c.tokens) - 1 }
+    val last = if upto - 1 < len(c.tokens) { upto - 1 } else { len(c.tokens) - 1 }
     return trim(substring(c.source, c.tokens[from].start, c.tokens[last].end))
 }
 
 fn at_end(c: Cursor) -> bool {
-    return get(c.at) >= prelude.len(c.tokens)
+    return get(c.at) >= len(c.tokens)
 }
 
 fn peek(c: Cursor) -> Token {
@@ -743,8 +743,8 @@ fn peek(c: Cursor) -> Token {
             text: "",
             upper: "",
             value: 0,
-            start: prelude.len(c.source),
-            end: prelude.len(c.source)
+            start: len(c.source),
+            end: len(c.source)
         }
     }
     return c.tokens[get(c.at)]
@@ -764,7 +764,7 @@ fn advance(c: Cursor) -> Token {
 // time.
 fn sees(c: Cursor, word: string) -> bool {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return false
     }
     return c.tokens[i].kind == "name" && c.tokens[i].upper == word
@@ -772,7 +772,7 @@ fn sees(c: Cursor, word: string) -> bool {
 
 fn accept(c: Cursor, word: string) -> bool {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return false
     }
     if c.tokens[i].kind == "name" && c.tokens[i].upper == word {
@@ -784,7 +784,7 @@ fn accept(c: Cursor, word: string) -> bool {
 
 fn sees_punct(c: Cursor, text: string) -> bool {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return false
     }
     return c.tokens[i].kind == "punct" && c.tokens[i].text == text
@@ -792,7 +792,7 @@ fn sees_punct(c: Cursor, text: string) -> bool {
 
 fn accept_punct(c: Cursor, text: string) -> bool {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return false
     }
     if c.tokens[i].kind == "punct" && c.tokens[i].text == text {
@@ -889,7 +889,7 @@ fn parse_primary(c: Cursor, positional: Mutable<int>) -> Result<Expr, DbError> {
             try expect_word(c, "THEN")
             push(arms, WhenArm { condition: condition, value: try parse_expr(c, positional) })
         }
-        if prelude.len(arms) == 0 {
+        if len(arms) == 0 {
             return err(problem("a CASE needs at least one WHEN"))
         }
         // The fallback in an array so the node can say "there is none" without an Option of the
@@ -1000,7 +1000,7 @@ val precedence_concat = 7
 // be a scan of two lists.
 fn binary_here(c: Cursor) -> string {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return ""
     }
     val kind = c.tokens[i].kind
@@ -1284,7 +1284,7 @@ val column_flag_words: Set<string> = to_set([
 
 fn is_column_flag(c: Cursor) -> bool {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return false
     }
     return c.tokens[i].kind == "name" && contains(column_flag_words, c.tokens[i].upper)
@@ -1327,7 +1327,7 @@ val table_constraint_words: Set<string> = to_set([
 
 fn is_table_constraint(c: Cursor) -> bool {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return false
     }
     return c.tokens[i].kind == "name" && contains(table_constraint_words, c.tokens[i].upper)
@@ -1662,7 +1662,7 @@ val clause_word_set: Set<string> = to_set(clause_words)
 
 fn starts_clause(c: Cursor) -> bool {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return false
     }
     return c.tokens[i].kind == "name" && contains(clause_word_set, c.tokens[i].upper)
@@ -1854,7 +1854,7 @@ val set_operator_words: Set<string> = to_set(set_operators)
 // cursor questions on the overwhelmingly common path of there being none.
 fn set_operator_here(c: Cursor) -> string {
     val i = get(c.at)
-    if i >= prelude.len(c.tokens) {
+    if i >= len(c.tokens) {
         return ""
     }
     if c.tokens[i].kind != "name" {
@@ -2053,7 +2053,7 @@ pub fn parse_many(text: string) -> Result<[Statement], DbError> {
     val out = mutable_array_new<Statement>()
     var from = 0
     var depth = 0
-    for i in 0..prelude.len(tokens) {
+    for i in 0..len(tokens) {
         val t = tokens[i]
         if t.kind == "punct" && t.text == "(" {
             depth = depth + 1
@@ -2064,7 +2064,7 @@ pub fn parse_many(text: string) -> Result<[Statement], DbError> {
             from = i + 1
         }
     }
-    try push_statement(out, tokens, text, from, prelude.len(tokens))
+    try push_statement(out, tokens, text, from, len(tokens))
     return ok(snapshot(out))
 }
 
@@ -2192,7 +2192,7 @@ fn strength(e: Expr) -> int {
 fn format_index_column(ic: IndexColumn) -> string {
     val out = mutable_string_new()
     append(out, format_expr(ic.target))
-    if prelude.len(ic.collation) > 0 {
+    if len(ic.collation) > 0 {
         append(out, " COLLATE ", ic.collation)
     }
     append(out, switch ic.order {
@@ -2249,7 +2249,7 @@ pub fn format_expr(e: Expr) -> string {
             val out = mutable_string_new()
             append(out, bracketed(format_expr(node.subject), strength(node.subject), precedence_predicate + 1))
             append(out, if node.negated { " NOT IN (" } else { " IN (" })
-            for i in 0..prelude.len(node.options) {
+            for i in 0..len(node.options) {
                 if i > 0 {
                     append(out, ", ")
                 }
@@ -2287,7 +2287,7 @@ pub fn format_expr(e: Expr) -> string {
             if node.distinct {
                 append(out, "DISTINCT ")
             }
-            for i in 0..prelude.len(node.args) {
+            for i in 0..len(node.args) {
                 if i > 0 {
                     append(out, ", ")
                 }
@@ -2323,7 +2323,7 @@ pub fn format_constraint(tc: TableConstraint) -> string {
 fn format_references(fk: ForeignKeyRule) -> string {
     val out = mutable_string_new()
     append(out, "REFERENCES ", fk.table)
-    if prelude.len(fk.references) > 0 {
+    if len(fk.references) > 0 {
         append(out, " (", join(separator: ", ", pieces: fk.references), ")")
     }
     if fk.on_delete != "" {
@@ -2376,7 +2376,7 @@ fn format_column(col: Column) -> string {
 
 fn format_table_ref(t: TableRef) -> string {
     val out = mutable_string_new()
-    if prelude.len(t.query) > 0 {
+    if len(t.query) > 0 {
         append(out, "(", format_select(t.query[0]), ")")
     } else {
         append(out, t.name)
@@ -2384,7 +2384,7 @@ fn format_table_ref(t: TableRef) -> string {
     if t.alias != "" {
         append(out, " AS ", t.alias)
     }
-    if prelude.len(t.column_aliases) > 0 {
+    if len(t.column_aliases) > 0 {
         append(out, " (", join(separator: ", ", pieces: t.column_aliases), ")")
     }
     return snapshot(out)
@@ -2393,7 +2393,7 @@ fn format_table_ref(t: TableRef) -> string {
 // A result item list as text: the half of the round trip that `parse_items` is the other half of.
 fn format_items(items: [SelectItem]) -> string {
     val out = mutable_string_new()
-    for i in 0..prelude.len(items) {
+    for i in 0..len(items) {
         if i > 0 {
             append(out, ", ")
         }
@@ -2406,7 +2406,7 @@ fn format_items(items: [SelectItem]) -> string {
 }
 
 fn format_returning(items: [SelectItem]) -> string {
-    if prelude.len(items) == 0 {
+    if len(items) == 0 {
         return ""
     }
     return concat(" RETURNING ", format_items(items))
@@ -2427,16 +2427,16 @@ fn format_select(s: SelectStmt) -> string {
         if Some(e) = j.on {
             append(out, " ON ", format_expr(e))
         }
-        if prelude.len(j.using) > 0 {
+        if len(j.using) > 0 {
             append(out, " USING (", join(separator: ", ", pieces: j.using), ")")
         }
     }
     if Some(e) = s.filter {
         append(out, " WHERE ", format_expr(e))
     }
-    if prelude.len(s.groups) > 0 {
+    if len(s.groups) > 0 {
         append(out, " GROUP BY ")
-        for i in 0..prelude.len(s.groups) {
+        for i in 0..len(s.groups) {
             if i > 0 {
                 append(out, ", ")
             }
@@ -2456,9 +2456,9 @@ fn format_select(s: SelectStmt) -> string {
         }
         append(out, " ", format_select(op.query))
     }
-    if prelude.len(s.order) > 0 {
+    if len(s.order) > 0 {
         append(out, " ORDER BY ")
-        for i in 0..prelude.len(s.order) {
+        for i in 0..len(s.order) {
             if i > 0 {
                 append(out, ", ")
             }
@@ -2485,16 +2485,16 @@ pub fn format(s: Statement) -> string {
         Insert(q) {
             val out = mutable_string_new()
             append(out, "INSERT INTO ", q.table)
-            if prelude.len(q.columns) > 0 {
+            if len(q.columns) > 0 {
                 append(out, " (", join(separator: ", ", pieces: q.columns), ")")
             }
             append(out, " VALUES ")
-            for r in 0..prelude.len(q.rows) {
+            for r in 0..len(q.rows) {
                 if r > 0 {
                     append(out, ", ")
                 }
                 append(out, "(")
-                for i in 0..prelude.len(q.rows[r]) {
+                for i in 0..len(q.rows[r]) {
                     if i > 0 {
                         append(out, ", ")
                     }
@@ -2508,7 +2508,7 @@ pub fn format(s: Statement) -> string {
         Update(q) {
             val out = mutable_string_new()
             append(out, "UPDATE ", q.table, " SET ")
-            for i in 0..prelude.len(q.sets) {
+            for i in 0..len(q.sets) {
                 if i > 0 {
                     append(out, ", ")
                 }

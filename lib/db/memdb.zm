@@ -428,7 +428,7 @@ fn resolve_column(cx: Ctx, ref: sql.ColRef) -> int {
     var count = 0
     var first_source = ""
     var many_sources = false
-    for i in 0..prelude.len(cx.names.folded) {
+    for i in 0..len(cx.names.folded) {
         if cx.names.folded[i] == want {
             if ref.table == "" || cx.names.folded_tables[i] == qualifier {
                 if found < 0 {
@@ -458,7 +458,7 @@ fn lookup_column(cx: Ctx, ref: sql.ColRef) -> Result<SqlValue, DbError> {
     if at >= 0 {
         return ok(cx.row[at])
     }
-    val depth = prelude.len(cx.outer)
+    val depth = len(cx.outer)
     if depth > 0 {
         // Outermost last, so the nearest enclosing scope is the one at the end.
         return lookup_column(cx.outer[depth - 1], ref)
@@ -544,7 +544,7 @@ fn is_null(v: SqlValue) -> bool {
 
 fn column_index(columns: [string], name: string) -> int {
     val want = sql.fold_name(name)
-    for i in 0..prelude.len(columns) {
+    for i in 0..len(columns) {
         if sql.fold_name(columns[i]) == want {
             return i
         }
@@ -560,11 +560,11 @@ fn eval_expr(e: Expr, cx: Ctx) -> Result<SqlValue, DbError> {
             err(problem(concat("'", table, ".*' is only allowed in a select list or a RETURNING clause")))
         }
         Param(number) {
-            if number > prelude.len(cx.params) {
+            if number > len(cx.params) {
                 err(problem(prelude.format(
                     "the statement wants parameter ${} but {} were given",
                     number,
-                    prelude.len(cx.params)
+                    len(cx.params)
                 )))
             } else {
                 ok(cx.params[number - 1])
@@ -576,17 +576,17 @@ fn eval_expr(e: Expr, cx: Ctx) -> Result<SqlValue, DbError> {
             // one row is an error, as it is in both real engines -- a query that sometimes answers
             // two rows and sometimes one would otherwise be a bug that only shows on live data.
             val rows = try run_subquery(node.query, cx)
-            if prelude.len(rows) == 0 {
+            if len(rows) == 0 {
                 ok(SqlValue.Null)
-            } else if prelude.len(rows) > 1 {
+            } else if len(rows) > 1 {
                 err(problem(prelude.format(
                     "a subquery used as a value answered {} rows; it must answer at most one",
-                    prelude.len(rows)
+                    len(rows)
                 )))
-            } else if prelude.len(rows[0].values) != 1 {
+            } else if len(rows[0].values) != 1 {
                 err(problem(prelude.format(
                     "a subquery used as a value answered {} columns; it must answer one",
-                    prelude.len(rows[0].values)
+                    len(rows[0].values)
                 )))
             } else {
                 ok(rows[0].values[0])
@@ -594,7 +594,7 @@ fn eval_expr(e: Expr, cx: Ctx) -> Result<SqlValue, DbError> {
         }
         Exists(node) {
             val rows = try run_subquery(node.query, cx)
-            ok(SqlValue.Bool(prelude.len(rows) > 0))
+            ok(SqlValue.Bool(len(rows) > 0))
         }
         InSub(node) {
             val subject = try eval_expr(node.subject, cx)
@@ -605,7 +605,7 @@ fn eval_expr(e: Expr, cx: Ctx) -> Result<SqlValue, DbError> {
                 var hit = false
                 var unknown = false
                 for r in rows {
-                    if prelude.len(r.values) != 1 {
+                    if len(r.values) != 1 {
                         return err(problem("a subquery on the right of IN must answer one column"))
                     }
                     if is_null(r.values[0]) {
@@ -703,7 +703,7 @@ fn eval_expr(e: Expr, cx: Ctx) -> Result<SqlValue, DbError> {
                     }
                 }
             }
-            if !decided && prelude.len(node.fallback) == 1 {
+            if !decided && len(node.fallback) == 1 {
                 answer = try eval_expr(node.fallback[0], cx)
             }
             ok(answer)
@@ -729,13 +729,13 @@ fn like_matches(subject: string, pattern: string, strict: bool) -> bool {
 fn like_from(s: string, si: int, p: string, pi: int) -> bool {
     var i = si
     var j = pi
-    while j < prelude.len(p) {
+    while j < len(p) {
         val pc = char_at(p, j)
         if pc == "%" {
             // Try every split, shortest first. A pattern of all `%` therefore costs one step, and
             // the backtracking only pays where a `%` is followed by something real.
             var k = i
-            while k <= prelude.len(s) {
+            while k <= len(s) {
                 if like_from(s, k, p, j + 1) {
                     return true
                 }
@@ -743,7 +743,7 @@ fn like_from(s: string, si: int, p: string, pi: int) -> bool {
             }
             return false
         }
-        if i >= prelude.len(s) {
+        if i >= len(s) {
             return false
         }
         if pc == "_" {
@@ -751,7 +751,7 @@ fn like_from(s: string, si: int, p: string, pi: int) -> bool {
             j = j + 1
             continue
         }
-        if pc == "\\" && j + 1 < prelude.len(p) {
+        if pc == "\\" && j + 1 < len(p) {
             if char_at(s, i) != char_at(p, j + 1) {
                 return false
             }
@@ -765,7 +765,7 @@ fn like_from(s: string, si: int, p: string, pi: int) -> bool {
         i = i + 1
         j = j + 1
     }
-    return i == prelude.len(s)
+    return i == len(s)
 }
 
 // The scalar functions this increment carries. `substr` and `length` are here because the sample
@@ -781,7 +781,7 @@ fn eval_call(node: CallNode, cx: Ctx) -> Result<SqlValue, DbError> {
         push(args, try eval_expr(a, cx))
     }
     val given = snapshot(args)
-    val count = prelude.len(given)
+    val count = len(given)
     if name == "coalesce" {
         for v in given {
             if !is_null(v) {
@@ -798,17 +798,17 @@ fn eval_call(node: CallNode, cx: Ctx) -> Result<SqlValue, DbError> {
     }
     if name == "length" {
         return switch given[0] {
-            Bytes(b) { ok(SqlValue.Int(prelude.len(b))) }
-            Text(text) { ok(SqlValue.Int(prelude.len(text))) }
-            Int(n) { ok(SqlValue.Int(prelude.len(str(n)))) }
-            Float(f) { ok(SqlValue.Int(prelude.len(str(f)))) }
+            Bytes(b) { ok(SqlValue.Int(len(b))) }
+            Text(text) { ok(SqlValue.Int(len(text))) }
+            Int(n) { ok(SqlValue.Int(len(str(n)))) }
+            Float(f) { ok(SqlValue.Int(len(str(f)))) }
             Bool(_) { ok(SqlValue.Int(1)) }
             Null { ok(SqlValue.Null) }
         }
     }
     if name == "substr" || name == "substring" {
         val text = text_of(given[0])
-        val size = prelude.len(text)
+        val size = len(text)
         // SQL counts from 1, and a negative start counts back from the end.
         var from = unwrap_int(given[1])
         if from < 0 {
@@ -1128,7 +1128,7 @@ fn qualified_columns(t: Table, columns: [string]) -> string {
 fn rowid_column(t: Table) -> int {
     var found = 0 - 1
     var keys = 0
-    for i in 0..prelude.len(t.columns) {
+    for i in 0..len(t.columns) {
         if t.columns[i].primary_key {
             keys = keys + 1
             if sql.fold_name(t.columns[i].type_name) == "integer" {
@@ -1186,7 +1186,7 @@ fn key_bucket(key: [SqlValue]) -> string {
             Int(_) { concat("n", str(as_number(v))) }
             Float(_) { concat("n", str(as_number(v))) }
             Text(text) { concat("s", text) }
-            Bytes(bytes) { concat("x", str(prelude.len(bytes))) }
+            Bytes(bytes) { concat("x", str(len(bytes))) }
         })
         append(out, "|")
     }
@@ -1201,9 +1201,9 @@ fn key_bucket(key: [SqlValue]) -> string {
 // expensive thing this engine did: 1.4 seconds for one statement.
 fn key_index(t: Table, places: [int]) -> Map<string, [int]> {
     val index = mutable_map_new<string, [int]>()
-    for i in 0..prelude.len(t.rows) {
+    for i in 0..len(t.rows) {
         val key = values_at(t.rows[i], places)
-        if prelude.len(key) > 0 {
+        if len(key) > 0 {
             val bucket = key_bucket(key)
             val nothing: [int] = []
             val found = if contains(index, bucket) { unwrap(get(index, bucket)) } else { nothing }
@@ -1268,7 +1268,7 @@ fn key_places(t: Table) -> [[int]] {
         if Unique(named) = tc.rule {
             columns = named
         }
-        if prelude.len(columns) == 0 {
+        if len(columns) == 0 {
             continue
         }
         val resolved = places_of(t, shape, columns)
@@ -1290,7 +1290,7 @@ fn key_places(t: Table) -> [[int]] {
 // nothing and is never looked for -- the standard's rule and both engines'.
 fn with_row_indexed(buckets: Map<string, [int]>, row: [SqlValue], places: [int], at: int) -> Map<string, [int]> {
     val key = values_at(row, places)
-    if prelude.len(key) == 0 {
+    if len(key) == 0 {
         return buckets
     }
     val nothing: [int] = []
@@ -1301,7 +1301,7 @@ fn with_row_indexed(buckets: Map<string, [int]>, row: [SqlValue], places: [int],
 // `at` taken back out, for a row whose key is about to change.
 fn without_row_indexed(buckets: Map<string, [int]>, row: [SqlValue], places: [int], at: int) -> Map<string, [int]> {
     val key = values_at(row, places)
-    if prelude.len(key) == 0 {
+    if len(key) == 0 {
         return buckets
     }
     val nothing: [int] = []
@@ -1312,7 +1312,7 @@ fn without_row_indexed(buckets: Map<string, [int]>, row: [SqlValue], places: [in
             push(left, other)
         }
     }
-    if prelude.len(left) == 0 {
+    if len(left) == 0 {
         return remove(buckets, bucket)
     }
     return set(buckets, bucket, snapshot(left))
@@ -1327,9 +1327,9 @@ fn rebuilt_keys(t: Table) -> [KeyIndex] {
     val out = mutable_array_new<KeyIndex>()
     for places in key_places(t) {
         val buckets = mutable_map_new<string, [int]>()
-        for i in 0..prelude.len(t.rows) {
+        for i in 0..len(t.rows) {
             val key = values_at(t.rows[i], places)
-            if prelude.len(key) > 0 {
+            if len(key) > 0 {
                 val nothing: [int] = []
                 val bucket = key_bucket(key)
                 set(buckets, bucket, push(get_or(buckets, bucket, nothing), i))
@@ -1356,7 +1356,7 @@ fn rows_appended(t: Table, rows: [[SqlValue]], from: int) -> Table {
     // previous engine, building the empty index list per statement cost 22% of a write to an
     // unkeyed table (4,000 single-row inserts, 330 ms against 400), all of it allocation for a
     // list that stays empty. The two helpers below are the only writers, so this is where it goes.
-    if prelude.len(t.keys) == 0 {
+    if len(t.keys) == 0 {
         return with t { rows: rows }
     }
     // **A statement that fills an empty table builds its buckets in one pass instead.** This is
@@ -1372,7 +1372,7 @@ fn rows_appended(t: Table, rows: [[SqlValue]], from: int) -> Table {
     var keys: [KeyIndex] = []
     for ki in t.keys {
         var buckets = ki.buckets
-        for i in from..prelude.len(rows) {
+        for i in from..len(rows) {
             buckets = with_row_indexed(buckets, rows[i], ki.places, i)
         }
         keys = push(keys, with ki { buckets: buckets })
@@ -1384,7 +1384,7 @@ fn rows_appended(t: Table, rows: [[SqlValue]], from: int) -> Table {
 // every position still means what it meant. Each touched row's old key comes out of its bucket and
 // its new key goes in: **O(touched)**.
 fn rows_changed(t: Table, rows: [[SqlValue]], touched: [int]) -> Table {
-    if prelude.len(t.keys) == 0 {
+    if len(t.keys) == 0 {
         return with t { rows: rows }
     }
     // Built with the immutable `push`, which this module measured as costing the same as a
@@ -1435,7 +1435,7 @@ fn constant_probe(e: Expr, params: [SqlValue]) -> [SqlValue] {
         return [v]
     }
     if Param(number) = e {
-        if number >= 1 && number <= prelude.len(params) {
+        if number >= 1 && number <= len(params) {
             return [params[number - 1]]
         }
     }
@@ -1454,7 +1454,7 @@ fn equality_probe(e: Expr, names: Names, params: [SqlValue]) -> [int] {
     if Bin(node) = e {
         if node.op == "AND" {
             val first = equality_probe(node.left, names, params)
-            if prelude.len(first) > 0 {
+            if len(first) > 0 {
                 return first
             }
             return equality_probe(node.right, names, params)
@@ -1462,13 +1462,13 @@ fn equality_probe(e: Expr, names: Names, params: [SqlValue]) -> [int] {
         if node.op == "=" {
             if Col(c) = node.left {
                 val place = place_in(names, c)
-                if place >= 0 && prelude.len(constant_probe(node.right, params)) > 0 {
+                if place >= 0 && len(constant_probe(node.right, params)) > 0 {
                     return [place, 0]
                 }
             }
             if Col(c) = node.right {
                 val place = place_in(names, c)
-                if place >= 0 && prelude.len(constant_probe(node.left, params)) > 0 {
+                if place >= 0 && len(constant_probe(node.left, params)) > 0 {
                     return [place, 1]
                 }
             }
@@ -1483,7 +1483,7 @@ fn probe_value(e: Expr, names: Names, params: [SqlValue], side: int) -> [SqlValu
     if Bin(node) = e {
         if node.op == "AND" {
             val left = equality_probe(node.left, names, params)
-            if prelude.len(left) > 0 {
+            if len(left) > 0 {
                 return probe_value(node.left, names, params, side)
             }
             return probe_value(node.right, names, params, side)
@@ -1532,22 +1532,22 @@ fn narrow_rows(t: Table, names: Names, filter: Option<Expr>, params: [SqlValue])
         Some(x) { x }
         None { return scan }
     }
-    if prelude.len(t.keys) == 0 {
+    if len(t.keys) == 0 {
         return scan
     }
     val found = equality_probe(e, names, params)
-    if prelude.len(found) == 0 {
+    if len(found) == 0 {
         return scan
     }
     val place = found[0]
     val value = probe_value(e, names, params, found[1])
-    if prelude.len(value) == 0 || is_null(value[0]) {
+    if len(value) == 0 || is_null(value[0]) {
         return scan
     }
     for ki in t.keys {
         // A single-column index only: a two-column key needs both columns fixed, and recognising
         // that is a larger piece of work than the one query shape this is for.
-        if prelude.len(ki.places) == 1 && ki.places[0] == place {
+        if len(ki.places) == 1 && ki.places[0] == place {
             return Narrowing { narrowed: true, rows: get_or(ki.buckets, key_bucket(value), none) }
         }
     }
@@ -1574,7 +1574,7 @@ fn sorted_positions(xs: [int]) -> [int] {
 fn enforce(database: Database, t: Table, touched: [int], params: [SqlValue], strict: bool) -> Result<unit, DbError> {
     for i in touched {
         val row = t.rows[i]
-        for k in 0..prelude.len(t.columns) {
+        for k in 0..len(t.columns) {
             if t.columns[k].not_null && is_null(row[k]) {
                 return err(DbError.Constraint(prelude.format(
                     "NOT NULL constraint failed: {}.{}",
@@ -1625,7 +1625,7 @@ fn unique_rule(
     val places = try places_of(t, shape, columns)
     if strict && ConstraintRule.is_PrimaryKey(tc.rule) {
         for i in touched {
-            for k in 0..prelude.len(places) {
+            for k in 0..len(places) {
                 if is_null(t.rows[i][places[k]]) {
                     return err(DbError.Constraint(prelude.format(
                         "a PRIMARY KEY column may not be NULL: {}.{} (the standard and PostgreSQL refuse what SQLite allows)",
@@ -1650,7 +1650,7 @@ fn unique_rule(
     val index = kept_index(t, places)
     for i in touched {
         val key = values_at(t.rows[i], places)
-        if prelude.len(key) == 0 {
+        if len(key) == 0 {
             continue
         }
         if Some(bucket) = get(index, key_bucket(key)) {
@@ -1693,7 +1693,7 @@ fn one_constraint(
         }
         ForeignKey(fk) {
             val key = key_values(names, row, fk.columns)
-            if prelude.len(key) == 0 {
+            if len(key) == 0 {
                 // A NULL anywhere in the key: nothing to point at and nothing to check.
                 return ok(unit)
             }
@@ -1730,17 +1730,17 @@ fn parent_columns(database: Database, child: string, fk: ForeignKeyRule) -> Resu
     for name in fk.references {
         push(wanted, name)
     }
-    if prelude.len(wanted) == 0 {
+    if len(wanted) == 0 {
         for tc in parent.constraints {
             if PrimaryKey(columns) = tc.rule {
-                if prelude.len(wanted) == 0 {
+                if len(wanted) == 0 {
                     for name in columns {
                         push(wanted, name)
                     }
                 }
             }
         }
-        if prelude.len(wanted) == 0 {
+        if len(wanted) == 0 {
             return err(mismatch)
         }
         return ok(snapshot(wanted))
@@ -1767,7 +1767,7 @@ fn parent_columns(database: Database, child: string, fk: ForeignKeyRule) -> Resu
 // Two column lists naming the same columns, in any order -- which is how a key is matched, since
 // `UNIQUE (a, b)` constrains the pair however a foreign key happens to write it.
 fn same_columns(a: [string], b: [string]) -> bool {
-    if prelude.len(a) != prelude.len(b) {
+    if len(a) != len(b) {
         return false
     }
     for name in a {
@@ -1798,7 +1798,7 @@ fn has_key(t: Table, columns: [string], key: [SqlValue]) -> bool {
     val names = column_names(t)
     for row in t.rows {
         val other = key_values(names, row, columns)
-        if prelude.len(other) > 0 && values_same(other, key) {
+        if len(other) > 0 && values_same(other, key) {
             return true
         }
     }
@@ -1809,9 +1809,9 @@ fn has_key(t: Table, columns: [string], key: [SqlValue]) -> bool {
 fn rows_pointing_at(t: Table, columns: [string], key: [SqlValue]) -> [int] {
     val names = column_names(t)
     val out = mutable_array_new<int>()
-    for i in 0..prelude.len(t.rows) {
+    for i in 0..len(t.rows) {
         val other = key_values(names, t.rows[i], columns)
-        if prelude.len(other) > 0 && values_same(other, key) {
+        if len(other) > 0 && values_same(other, key) {
             push(out, i)
         }
     }
@@ -1837,7 +1837,7 @@ fn cascade_from(
     params: [SqlValue],
     strict: bool
 ) -> Result<Database, DbError> {
-    if prelude.len(removed) == 0 {
+    if len(removed) == 0 {
         return ok(database)
     }
     val want = sql.fold_name(parent)
@@ -1876,17 +1876,17 @@ fn one_cascade(
     val action = if on_update { fk.on_update } else { fk.on_delete }
     val parent_cols = try parent_columns(database, child_name, fk)
     var current = database
-    for which in 0..prelude.len(removed) {
+    for which in 0..len(removed) {
         // Read the child afresh each time: an earlier parent row may already have changed it.
         val child = try table_of(current, child_name)
         val parent_table = try table_of(current, fk.table)
         val old_key = key_values(column_names(parent_table), removed[which], parent_cols)
-        if prelude.len(old_key) == 0 {
+        if len(old_key) == 0 {
             continue
         }
-        if on_update && which < prelude.len(replacements) {
+        if on_update && which < len(replacements) {
             val new_key = key_values(column_names(parent_table), replacements[which], parent_cols)
-            if prelude.len(new_key) > 0 && values_same(new_key, old_key) {
+            if len(new_key) > 0 && values_same(new_key, old_key) {
                 // The key did not move, so nothing points anywhere new.
                 continue
             }
@@ -1897,7 +1897,7 @@ fn one_cascade(
             continue
         }
         val pointing = rows_pointing_at(child, fk.columns, old_key)
-        if prelude.len(pointing) == 0 {
+        if len(pointing) == 0 {
             continue
         }
         if action == "" || action == "NO ACTION" || action == "RESTRICT" {
@@ -1907,7 +1907,7 @@ fn one_cascade(
             val doomed = to_set(pointing)
             val kept = mutable_array_new<[SqlValue]>()
             val gone = mutable_array_new<[SqlValue]>()
-            for i in 0..prelude.len(child.rows) {
+            for i in 0..len(child.rows) {
                 if contains(doomed, i) {
                     push(gone, child.rows[i])
                 } else {
@@ -1928,7 +1928,7 @@ fn one_cascade(
         val updated = mutable_map_new<int, [SqlValue]>()
         for i in pointing {
             var row = child.rows[i]
-            for k in 0..prelude.len(fk.columns) {
+            for k in 0..len(fk.columns) {
                 val at = column_index(names, fk.columns[k])
                 if at < 0 {
                     return err(problem(prelude.format(
@@ -1939,7 +1939,7 @@ fn one_cascade(
                 }
                 if action == "CASCADE" {
                     val new_key = key_values(column_names(parent_table), replacements[which], parent_cols)
-                    row = set(row, at, if prelude.len(new_key) > k { new_key[k] } else { SqlValue.Null })  // lint-ok: bounded by the foreign key's own column count, which is schema
+                    row = set(row, at, if len(new_key) > k { new_key[k] } else { SqlValue.Null })  // lint-ok: bounded by the foreign key's own column count, which is schema
                 } else if action == "SET NULL" {
                     row = set(row, at, SqlValue.Null)  // lint-ok: bounded by the foreign key's own column count, which is schema
                 } else if action == "SET DEFAULT" {
@@ -1954,7 +1954,7 @@ fn one_cascade(
             set(updated, i, row)
         }
         val rebuilt = mutable_array_new<[SqlValue]>()
-        for j in 0..prelude.len(child.rows) {
+        for j in 0..len(child.rows) {
             push(rebuilt, get_or(updated, j, child.rows[j]))
         }
         val rows = snapshot(rebuilt)
@@ -2009,7 +2009,7 @@ fn check_call(node: CallNode) -> Result<unit, DbError> {
     val want = sql.fold_name(node.name)
     for spec in known_functions {
         if spec.name == want {
-            val given = prelude.len(node.args)
+            val given = len(node.args)
             if given < spec.least || (spec.most >= 0 && given > spec.most) {
                 return err(problem(concat("wrong number of arguments to function ", node.name, "()")))
             }
@@ -2041,7 +2041,7 @@ fn shape_ctx(
         push(refs, j.table)
     }
     for r in refs {
-        if prelude.len(r.query) > 0 {
+        if len(r.query) > 0 {
             // A derived table's shape is its query's, which `query_columns` reads without running
             // anything -- the point of having it.
             for name in try derived_columns(database, r, params, strict, outer) {
@@ -2096,7 +2096,7 @@ fn validate_select(
             try validate_select(database, inner, outer, params, strict)
         }
     }
-    for i in 0..prelude.len(stmt.items) {
+    for i in 0..len(stmt.items) {
         try validate_expr(stmt.items[i].expr, cx)
     }
     if Some(e) = stmt.filter {
@@ -2125,7 +2125,7 @@ fn validate_select(
 fn names_an_output(e: Expr, stmt: SelectStmt) -> bool {
     if Col(ref) = e {
         if ref.table == "" {
-            for i in 0..prelude.len(stmt.items) {
+            for i in 0..len(stmt.items) {
                 if sql.fold_name(item_name(stmt.items[i], i)) == sql.fold_name(ref.name) {
                     return true
                 }
@@ -2154,7 +2154,7 @@ fn column_known(cx: Ctx, ref: sql.ColRef) -> Result<unit, DbError> {
     if at >= 0 {
         return ok(unit)
     }
-    val depth = prelude.len(cx.outer)
+    val depth = len(cx.outer)
     if depth > 0 {
         return column_known(cx.outer[depth - 1], ref)
     }
@@ -2172,7 +2172,7 @@ fn table_known(cx: Ctx, table: string) -> Result<unit, DbError> {
             return ok(unit)
         }
     }
-    val depth = prelude.len(cx.outer)
+    val depth = len(cx.outer)
     if depth > 0 {
         return table_known(cx.outer[depth - 1], table)
     }
@@ -2263,7 +2263,7 @@ fn present(v: SqlValue, strict: bool) -> SqlValue {
 }
 
 fn first_row(rows: [[SqlValue]]) -> [SqlValue] {
-    if prelude.len(rows) > 0 {
+    if len(rows) > 0 {
         return rows[0]
     }
     val none: [SqlValue] = []
@@ -2351,7 +2351,7 @@ fn eval_aggregate(node: CallNode, sc: Scope, rows: [[SqlValue]]) -> Result<SqlVa
     val name = sql.fold_name(node.name)
     val arg = node.args[0]
     if name == "count" && Expr.is_Star(arg) {
-        return ok(SqlValue.Int(prelude.len(rows)))
+        return ok(SqlValue.Int(len(rows)))
     }
     val kept = mutable_array_new<SqlValue>()
     for row in rows {
@@ -2379,9 +2379,9 @@ fn eval_aggregate(node: CallNode, sc: Scope, rows: [[SqlValue]]) -> Result<SqlVa
         values = snapshot(once)
     }
     if name == "count" {
-        return ok(SqlValue.Int(prelude.len(values)))
+        return ok(SqlValue.Int(len(values)))
     }
-    if prelude.len(values) == 0 {
+    if len(values) == 0 {
         return ok(SqlValue.Null)
     }
     if name == "min" || name == "max" {
@@ -2403,7 +2403,7 @@ fn eval_aggregate(node: CallNode, sc: Scope, rows: [[SqlValue]]) -> Result<SqlVa
         }
     }
     if name == "avg" {
-        return ok(SqlValue.Float(total / (prelude.len(values) as float)))
+        return ok(SqlValue.Float(total / (len(values) as float)))
     }
     return if all_int { ok(SqlValue.Int(total as int)) } else { ok(SqlValue.Float(total)) }
 }
@@ -2455,7 +2455,7 @@ fn eval_grouped(e: Expr, sc: Scope, rows: [[SqlValue]]) -> Result<SqlValue, DbEr
                         }
                     }
                 }
-                if !decided && prelude.len(node.fallback) == 1 {
+                if !decided && len(node.fallback) == 1 {
                     answer = try eval_grouped(node.fallback[0], sc, rows)
                 }
                 ok(answer)
@@ -2529,7 +2529,7 @@ fn matching(
 ) -> Result<[int], DbError> {
     val shape = shape_of(t)
     val out = mutable_array_new<int>()
-    for i in 0..prelude.len(t.rows) {
+    for i in 0..len(t.rows) {
         var keep = true
         if Some(e) = filter {
             keep = is_true(try eval_expr(e, row_ctx(database, shape, t.rows[i], params, strict)))
@@ -2590,7 +2590,7 @@ fn run_alter(database: Database, stmt: AlterStmt, strict: bool) -> Result<Outcom
     // when the table has rows to falsify it and accepts the second always; the strict reading
     // follows PostgreSQL.
     if column.not_null && Option.is_None(column.default_value) {
-        if !strict || prelude.len(t.rows) > 0 {
+        if !strict || len(t.rows) > 0 {
             return err(problem("Cannot add a NOT NULL column with default value NULL"))
         }
     }
@@ -2655,7 +2655,7 @@ fn returned_rows(
     strict: bool
 ) -> Result<[Row], DbError> {
     val empty: [Row] = []
-    if prelude.len(items) == 0 {
+    if len(items) == 0 {
         return ok(empty)
     }
     val shape = shape_of(t)
@@ -2701,7 +2701,7 @@ fn run_insert(database: Database, stmt: InsertStmt, params: [SqlValue], strict: 
     val t = try table_of(database, stmt.table)
     val names = column_names(t)
     // With no column list the values are positional, in declaration order.
-    val targets = if prelude.len(stmt.columns) > 0 { stmt.columns } else { names }
+    val targets = if len(stmt.columns) > 0 { stmt.columns } else { names }
     val positions = mutable_array_new<int>()
     for name in targets {
         val at = column_index(names, name)
@@ -2717,11 +2717,11 @@ fn run_insert(database: Database, stmt: InsertStmt, params: [SqlValue], strict: 
     val stored = mutable_array_new<[SqlValue]>()
     val touched = mutable_array_new<int>()
     for values in stmt.rows {
-        if prelude.len(values) != prelude.len(where_to) {
+        if len(values) != len(where_to) {
             return err(problem(prelude.format(
                 "{} values for {} columns",
-                prelude.len(values),
-                prelude.len(where_to)
+                len(values),
+                len(where_to)
             )))
         }
         // Start from each column's default (NULL where there is none), then place the values.
@@ -2732,7 +2732,7 @@ fn run_insert(database: Database, stmt: InsertStmt, params: [SqlValue], strict: 
                 None { SqlValue.Null }
             })
         }
-        for i in 0..prelude.len(where_to) {
+        for i in 0..len(where_to) {
             // An INSERT's expressions see no row, so a column reference in one is an error rather
             // than a silent NULL.
             row[where_to[i]] = try eval_expr(values[i], bare_ctx(database, params, strict))
@@ -2745,12 +2745,12 @@ fn run_insert(database: Database, stmt: InsertStmt, params: [SqlValue], strict: 
             row[rowid] = next_rowid(rows, rowid)
         }
         val written = snapshot(row)
-        push(touched, prelude.len(rows))
+        push(touched, len(rows))
         rows = push(rows, written)
         push(stored, written)
         added = added + 1
     }
-    val filled = rows_appended(t, rows, prelude.len(t.rows))
+    val filled = rows_appended(t, rows, len(t.rows))
     // Against the database **with the new rows in it**, which matters for a self-referencing
     // foreign key: `INSERT INTO tree VALUES (1, NULL), (2, 1)` has the second row pointing at the
     // first, and SQLite accepts it because by then the first row is there.
@@ -2771,7 +2771,7 @@ fn run_delete(database: Database, stmt: DeleteStmt, params: [SqlValue], strict: 
     val doomed = to_set(try matching(database, t, stmt.filter, params, strict))
     val rows = mutable_array_new<[SqlValue]>()
     val gone = mutable_array_new<[SqlValue]>()
-    for i in 0..prelude.len(t.rows) {
+    for i in 0..len(t.rows) {
         if contains(doomed, i) {
             push(gone, t.rows[i])
         } else {
@@ -2794,7 +2794,7 @@ fn run_delete(database: Database, stmt: DeleteStmt, params: [SqlValue], strict: 
         database: after,
         // The row as it was, which is the only version of a deleted row there is.
         rows: try returned_rows(database, t, stmt.returning, snapshot(gone), params, strict),
-        affected: prelude.len(doomed)
+        affected: len(doomed)
     })
 }
 
@@ -2814,7 +2814,7 @@ fn run_update(database: Database, stmt: UpdateStmt, params: [SqlValue], strict: 
     val chosen = to_set(touched)
     val rows = mutable_array_new<[SqlValue]>()
     val written = mutable_array_new<[SqlValue]>()
-    for i in 0..prelude.len(t.rows) {
+    for i in 0..len(t.rows) {
         if !contains(chosen, i) {
             push(rows, t.rows[i])
             continue
@@ -2857,7 +2857,7 @@ fn run_update(database: Database, stmt: UpdateStmt, params: [SqlValue], strict: 
         // The row as it now stands, which is what both engines return and what a caller asking for
         // `RETURNING *` after an `UPDATE` is after.
         rows: try returned_rows(database, changed, stmt.returning, snapshot(written), params, strict),
-        affected: prelude.len(chosen)
+        affected: len(chosen)
     })
 }
 
@@ -2882,12 +2882,12 @@ fn star_positions(e: Expr, names: [string], tables: [string]) -> Result<[int], D
     }
     val want = sql.fold_name(qualifier)
     val out = mutable_array_new<int>()
-    for i in 0..prelude.len(names) {
+    for i in 0..len(names) {
         if qualifier == "" || sql.fold_name(tables[i]) == want {
             push(out, i)
         }
     }
-    if qualifier != "" && prelude.len(out) == 0 {
+    if qualifier != "" && len(out) == 0 {
         return err(problem(concat("no such table: ", qualifier)))
     }
     return ok(snapshot(out))
@@ -2897,7 +2897,7 @@ fn star_positions(e: Expr, names: [string], tables: [string]) -> Result<[int], D
 // select list and for a `RETURNING` clause, which answer the same question.
 fn item_headers(items: [SelectItem], names: [string], tables: [string]) -> Result<[string], DbError> {
     val headers = mutable_array_new<string>()
-    for i in 0..prelude.len(items) {
+    for i in 0..len(items) {
         if is_star_item(items[i].expr) {
             for at in try star_positions(items[i].expr, names, tables) {
                 push(headers, names[at])
@@ -2948,15 +2948,15 @@ fn sliced_rows(
     if Some(e) = stmt.offset {
         from = unwrap_int(try eval_expr(e, bare_ctx(database, params, strict)))
     }
-    var upto = prelude.len(rows)
+    var upto = len(rows)
     if Some(e) = stmt.limit {
         val count = unwrap_int(try eval_expr(e, bare_ctx(database, params, strict)))
         if count >= 0 && from + count < upto {
             upto = from + count
         }
     }
-    if from > prelude.len(rows) {
-        from = prelude.len(rows)
+    if from > len(rows) {
+        from = len(rows)
     }
     if upto < from {
         upto = from
@@ -3019,7 +3019,7 @@ fn run_compound(
         }
         val written = if op.quantifier == "" { op.kind } else { concat(op.kind, " ", op.quantifier) }
         val arm_columns = try query_columns(database, op.query, params, strict, outer)
-        if prelude.len(arm_columns) != prelude.len(columns) {
+        if len(arm_columns) != len(columns) {
             return err(problem(prelude.format(
                 "SELECTs to the left and right of {} do not have the same number of result columns",
                 written
@@ -3032,10 +3032,10 @@ fn run_compound(
 
     var rows = try folded(snapshot(operands), snapshot(kinds), snapshot(alls), strict)
 
-    if prelude.len(stmt.order) > 0 {
+    if len(stmt.order) > 0 {
         val no_source: [string] = []
         val keys = try order_keys(stmt.order, columns, no_source)
-        for k in 0..prelude.len(keys) {
+        for k in 0..len(keys) {
             if keys[k].at < 0 {
                 return err(problem(prelude.format(
                     "{} ORDER BY term does not match any column in the result set",
@@ -3078,9 +3078,9 @@ fn folded(operands: [[[SqlValue]]], kinds: [string], alls: [bool], strict: bool)
         val rest_kinds = mutable_array_new<string>()
         val rest_alls = mutable_array_new<bool>()
         push(tighter, operands[0])
-        for i in 1..prelude.len(operands) {
+        for i in 1..len(operands) {
             if kinds[i - 1] == "INTERSECT" {
-                val last = prelude.len(tighter) - 1
+                val last = len(tighter) - 1
                 tighter[last] = combine_results("INTERSECT", alls[i - 1], tighter[last], operands[i])
             } else {
                 push(rest_kinds, kinds[i - 1])
@@ -3093,7 +3093,7 @@ fn folded(operands: [[[SqlValue]]], kinds: [string], alls: [bool], strict: bool)
         all_flags = snapshot(rest_alls)
     }
     var rows = left[0]
-    for i in 1..prelude.len(left) {
+    for i in 1..len(left) {
         rows = combine_results(ops[i - 1], all_flags[i - 1], rows, left[i])
     }
     return ok(rows)
@@ -3135,7 +3135,7 @@ fn run_select(
 ) -> Result<Outcome, DbError> {
     // Before validation, because a compound's `ORDER BY` is resolved against the compound's output
     // and not against the head's source -- `validate_select` would refuse a legal one.
-    if prelude.len(stmt.set_ops) > 0 {
+    if len(stmt.set_ops) > 0 {
         return run_compound(database, stmt, params, strict, outer)
     }
     try validate_select(database, stmt, outer, params, strict)
@@ -3177,7 +3177,7 @@ fn run_select(
     // neither does a source position correspond to anything the index knows -- so both scan, as
     // every read did before this.
     var candidates = Narrowing { narrowed: false, rows: [] }
-    if prelude.len(stmt.from) == 1 && prelude.len(stmt.joins) == 0 && prelude.len(stmt.from[0].query) == 0 {
+    if len(stmt.from) == 1 && len(stmt.joins) == 0 && len(stmt.from[0].query) == 0 {
         if Ok(t) = table_of(database, stmt.from[0].name) {
             candidates = narrow_rows(t, source.names, filter, params)
         }
@@ -3189,7 +3189,7 @@ fn run_select(
     // cost and not of meaning: a bucket decides where to look and `=` decides what matches, exactly
     // as uniqueness enforcement uses the same two.
     val chosen_rows = mutable_array_new<int>()
-    val looked_at = if candidates.narrowed { candidates.rows } else { all_positions(prelude.len(source.rows)) }
+    val looked_at = if candidates.narrowed { candidates.rows } else { all_positions(len(source.rows)) }
     for i in looked_at {
         var keep = true
         if Some(e) = filter {
@@ -3205,7 +3205,7 @@ fn run_select(
     // narrowing cannot be seen in an answer.
     val chosen = if candidates.narrowed { sorted_positions(snapshot(chosen_rows)) } else { snapshot(chosen_rows) }
 
-    var aggregated = prelude.len(stmt.groups) > 0 || Option.is_Some(stmt.having)
+    var aggregated = len(stmt.groups) > 0 || Option.is_Some(stmt.having)
     for item in items {
         if has_aggregate(item.expr) {
             aggregated = true
@@ -3244,11 +3244,11 @@ fn run_select(
     // source row behind it -- a term that is neither an ordinal nor an output name is still an
     // expression over the source.
     val order = mutable_array_new<int>()
-    for k in 0..prelude.len(chosen) {
+    for k in 0..len(chosen) {
         push(order, k)
     }
     var places = snapshot(order)
-    if prelude.len(stmt.order) > 0 {
+    if len(stmt.order) > 0 {
         val keys = try order_keys(stmt.order, columns, names)
         // **Each row's sort keys are computed once, before the sort.** The comparator used to
         // evaluate them, so a term that is an expression was evaluated twice per comparison --
@@ -3390,7 +3390,7 @@ fn fold_subqueries(
             }
             val options = mutable_array_new<Expr>()
             for r in (try run_select(database, node.query, params, strict, outer)).rows {
-                if prelude.len(r.values) != 1 {
+                if len(r.values) != 1 {
                     return err(problem("a subquery on the right of IN must answer one column"))
                 }
                 push(options, Expr.Lit(r.values[0]))
@@ -3406,26 +3406,26 @@ fn fold_subqueries(
                 return ok(e)
             }
             val rows = (try run_select(database, node.query, params, strict, outer)).rows
-            ok(Expr.Lit(SqlValue.Bool(prelude.len(rows) > 0)))
+            ok(Expr.Lit(SqlValue.Bool(len(rows) > 0)))
         }
         Sub(node) {
             if !uncorrelated(node.query, database, params, strict) {
                 return ok(e)
             }
             val rows = (try run_select(database, node.query, params, strict, outer)).rows
-            if prelude.len(rows) == 0 {
+            if len(rows) == 0 {
                 return ok(Expr.Lit(SqlValue.Null))
             }
-            if prelude.len(rows) > 1 {
+            if len(rows) > 1 {
                 return err(problem(prelude.format(
                     "a subquery used as a value answered {} rows; it must answer at most one",
-                    prelude.len(rows)
+                    len(rows)
                 )))
             }
-            if prelude.len(rows[0].values) != 1 {
+            if len(rows[0].values) != 1 {
                 return err(problem(prelude.format(
                     "a subquery used as a value answered {} columns; it must answer one",
-                    prelude.len(rows[0].values)
+                    len(rows[0].values)
                 )))
             }
             ok(Expr.Lit(rows[0].values[0]))
@@ -3591,23 +3591,23 @@ fn derived_columns(
     outer: [Ctx]
 ) -> Result<[string], DbError> {
     val own = try query_columns(database, ref.query[0], params, strict, outer)
-    if prelude.len(ref.column_aliases) == 0 {
+    if len(ref.column_aliases) == 0 {
         return ok(own)
     }
     if !strict {
         return err(problem("near \"(\": syntax error"))
     }
-    if prelude.len(ref.column_aliases) > prelude.len(own) {
+    if len(ref.column_aliases) > len(own) {
         return err(problem(prelude.format(
             "table \"{}\" has {} columns available but {} columns specified",
             ref_qualifier(ref),
-            prelude.len(own),
-            prelude.len(ref.column_aliases)
+            len(own),
+            len(ref.column_aliases)
         )))
     }
     val out = mutable_array_new<string>()
-    for i in 0..prelude.len(own) {
-        push(out, if i < prelude.len(ref.column_aliases) { ref.column_aliases[i] } else { own[i] })
+    for i in 0..len(own) {
+        push(out, if i < len(ref.column_aliases) { ref.column_aliases[i] } else { own[i] })
     }
     return ok(snapshot(out))
 }
@@ -3624,7 +3624,7 @@ fn join_key(e: Expr, left: Names, right: Names) -> [int] {
     if Bin(node) = e {
         if node.op == "AND" {
             val first = join_key(node.left, left, right)
-            if prelude.len(first) > 0 {
+            if len(first) > 0 {
                 return first
             }
             return join_key(node.right, left, right)
@@ -3655,7 +3655,7 @@ fn place_in(names: Names, ref: sql.ColRef) -> int {
     val qualifier = sql.fold_name(ref.table)
     var found = 0 - 1
     var count = 0
-    for i in 0..prelude.len(names.folded) {
+    for i in 0..len(names.folded) {
         if names.folded[i] == want {
             if ref.table == "" || names.folded_tables[i] == qualifier {
                 if found < 0 {
@@ -3676,7 +3676,7 @@ fn place_in(names: Names, ref: sql.ColRef) -> int {
 // a `LEFT` join's padding, which does not consult this.
 fn rows_index(rows: [[SqlValue]], place: int) -> Map<string, [int]> {
     val index = mutable_map_new<string, [int]>()
-    for i in 0..prelude.len(rows) {
+    for i in 0..len(rows) {
         if !is_null(rows[i][place]) {
             val bucket = key_bucket([rows[i][place]])
             val nothing: [int] = []
@@ -3701,7 +3701,7 @@ fn table_source(
     strict: bool,
     outer: [Ctx]
 ) -> Result<Source, DbError> {
-    if prelude.len(ref.query) > 0 {
+    if len(ref.query) > 0 {
         val names = try derived_columns(database, ref, params, strict, outer)
         val rows = mutable_array_new<[SqlValue]>()
         for r in (try run_select(database, ref.query[0], params, strict, outer)).rows {
@@ -3739,7 +3739,7 @@ fn nulls_like(columns: [string]) -> [SqlValue] {
 // A `USING (a, b)` as the condition it stands for: the named column of the left side equals the
 // named column of the right side, for each.
 fn using_condition(using: [string], left: sql.TableRef, right: sql.TableRef) -> Option<Expr> {
-    if prelude.len(using) == 0 {
+    if len(using) == 0 {
         return Option<Expr>.None
     }
     val left_name = ref_qualifier(left)
@@ -3766,7 +3766,7 @@ fn build_source(
     strict: bool,
     outer: [Ctx]
 ) -> Result<Source, DbError> {
-    if prelude.len(stmt.from) == 0 {
+    if len(stmt.from) == 0 {
         // One row of no columns, which is what makes `SELECT 1` answer a single 1.
         val no_values: [SqlValue] = []
         return ok(Source { names: no_names, rows: [no_values] })
@@ -3796,11 +3796,11 @@ fn build_source(
         if Some(e) = condition {
             key = join_key(e, source.names, right.names)
         }
-        val indexed = prelude.len(key) == 2
+        val indexed = len(key) == 2
         val no_index: Map<string, [int]> = Map<string, [int]> {}
         val index = if indexed { rows_index(right.rows, key[1]) } else { no_index }
         val every = mutable_array_new<int>()
-        for i in 0..prelude.len(right.rows) {
+        for i in 0..len(right.rows) {
             push(every, i)
         }
         val all_rows = snapshot(every)
@@ -3871,10 +3871,10 @@ fn distinct_rows(rows: [Row]) -> [Row] {
 // although `NULL = NULL` is unknown. `DISTINCT`, `GROUP BY`'s keys and every set operation take
 // this same reading, which is why it is one function.
 fn values_same(a: [SqlValue], b: [SqlValue]) -> bool {
-    if prelude.len(a) != prelude.len(b) {
+    if len(a) != len(b) {
         return false
     }
-    for i in 0..prelude.len(a) {
+    for i in 0..len(a) {
         if is_null(a[i]) != is_null(b[i]) {
             return false
         }
@@ -3984,7 +3984,7 @@ fn ordinal_word(n: int) -> string {
 // is also what lets the keys be computed once: a comparator that can fail has to carry its failure
 // out in a cell, and one that only compares cannot fail at all.
 fn compare_keys(left: [SqlValue], right: [SqlValue], keys: [OrderKey]) -> int {
-    for i in 0..prelude.len(keys) {
+    for i in 0..len(keys) {
         val c = compare_values(left[i], right[i])
         if c != 0 {
             return if keys[i].descending { 0 - c } else { c }
@@ -4004,16 +4004,16 @@ fn compare_keys(left: [SqlValue], right: [SqlValue], keys: [OrderKey]) -> int {
 // ascending where SQLite answers descending.
 fn order_keys(terms: [OrderTerm], columns: [string], source_columns: [string]) -> Result<[OrderKey], DbError> {
     val out = mutable_array_new<OrderKey>()
-    for k in 0..prelude.len(terms) {
+    for k in 0..len(terms) {
         val term = terms[k]
         var at = 0 - 1
         if Lit(v) = term.expr {
             if Int(n) = v {
-                if n < 1 || n > prelude.len(columns) {
+                if n < 1 || n > len(columns) {
                     return err(problem(prelude.format(
                         "{} ORDER BY term out of range - should be between 1 and {}",
                         ordinal_word(k + 1),
-                        prelude.len(columns)
+                        len(columns)
                     )))
                 }
                 at = n - 1
@@ -4045,7 +4045,7 @@ fn run_grouped(sc: Scope, stmt: SelectStmt, chosen: [int]) -> Result<Outcome, Db
 
     val keys = mutable_array_new<[SqlValue]>()
     val members = mutable_array_new<[[SqlValue]]>()
-    if prelude.len(stmt.groups) == 0 {
+    if len(stmt.groups) == 0 {
         val all = mutable_array_new<[SqlValue]>()
         for i in chosen {
             push(all, source.rows[i])
@@ -4062,10 +4062,10 @@ fn run_grouped(sc: Scope, stmt: SelectStmt, chosen: [int]) -> Result<Outcome, Db
             }
             val wanted = snapshot(key)
             var at = 0 - 1
-            for k in 0..prelude.len(keys) {
+            for k in 0..len(keys) {
                 if at < 0 {
                     var same = true
-                    for j in 0..prelude.len(wanted) {
+                    for j in 0..len(wanted) {
                         // Two NULL keys group together, although `NULL = NULL` is unknown:
                         // grouping compares for distinctness, not with the equality operator.
                         val a = keys[k][j]
@@ -4117,11 +4117,11 @@ fn run_grouped(sc: Scope, stmt: SelectStmt, chosen: [int]) -> Result<Outcome, Db
     val values_by_place = snapshot(values_of)
 
     val order = mutable_array_new<int>()
-    for k in 0..prelude.len(groups_left) {
+    for k in 0..len(groups_left) {
         push(order, k)
     }
     var places = snapshot(order)
-    if prelude.len(stmt.order) > 0 {
+    if len(stmt.order) > 0 {
         val keys = try order_keys(stmt.order, columns, source.names.columns)
         val decorated = mutable_array_new<[SqlValue]>()
         for place in places {
@@ -4207,7 +4207,7 @@ fn parse_cached(state: State, sql: string) -> Result<Statement, DbError> {
         return ok(already)
     }
     val stmt = try sql.parse(sql)
-    if prelude.len(seen) >= parse_cache_limit {
+    if len(seen) >= parse_cache_limit {
         set(state.parsed, Map<string, Statement> {})
     }
     set(state.parsed, set(get(state.parsed), sql, stmt))
@@ -4223,7 +4223,7 @@ fn run_one(state: State, sql: string, params: [SqlValue]) -> Result<Outcome, DbE
             ok(Outcome { database: before, rows: [], affected: 0 })
         }
         Commit {
-            val depth = prelude.len(get(state.saved))
+            val depth = len(get(state.saved))
             if depth > 0 {
                 set(state.saved, slice(get(state.saved), 0, depth - 1))
             }
@@ -4231,7 +4231,7 @@ fn run_one(state: State, sql: string, params: [SqlValue]) -> Result<Outcome, DbE
         }
         Rollback {
             val stack = get(state.saved)
-            val depth = prelude.len(stack)
+            val depth = len(stack)
             if depth == 0 {
                 ok(Outcome { database: before, rows: [], affected: 0 })
             } else {
@@ -4408,7 +4408,7 @@ fn engine_from(prefix: string, strict: bool, initial: Database) -> Driver {
                     return ok(iter_from<Result<Row, DbError>>(
                         fn() -> Option<Result<Row, DbError>> {
                             val i = get(at)
-                            if i >= prelude.len(all) {
+                            if i >= len(all) {
                                 return Option<Result<Row, DbError>>.None
                             }
                             set(at, i + 1)

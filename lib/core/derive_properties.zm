@@ -189,8 +189,8 @@ pub fn generate(d: meta.Decl) -> Result<string, string> {
 
 fn from_properties(d: meta.Decl, members: [meta.Field]) -> Result<string, string> {
     val fields = mutable_array_new<template.Row>()
-    val last = prelude.len(members) - 1
-    for i in 0..prelude.len(members) {
+    val last = len(members) - 1
+    for i in 0..len(members) {
         val m = members[i]
         var optional = false
         var inner = m.type
@@ -212,7 +212,7 @@ fn from_properties(d: meta.Decl, members: [meta.Field]) -> Result<string, string
             template.text("name", m.name),
             // The block ends with its own newline and `@yield` supplies one, so the trailing one
             // is dropped here rather than leaving a blank line per field.
-            template.text("read", substring(read, 0, prelude.len(read) - 1)),
+            template.text("read", substring(read, 0, len(read) - 1)),
             template.text("comma", if i < last { "," } else { "" })
         ]))
     }

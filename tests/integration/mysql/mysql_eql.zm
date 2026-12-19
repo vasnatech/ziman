@@ -87,7 +87,7 @@ fn listed(conn: datasource.Connection, label: string, t: eql.Translated, binds: 
             for p in found {
                 append(out, " ", one_line(p))
             }
-            print(format("   {} row(s){}", prelude.len(found), snapshot(out)))
+            print(format("   {} row(s){}", len(found), snapshot(out)))
         }
         Err(e) { print(concat("   FAILED: ", db.db_error_message(e))) }
     }
@@ -108,7 +108,7 @@ fn projected(conn: datasource.Connection, label: string, t: eql.Translated, bind
                 }
                 append(out, " |")
             }
-            print(format("   {} row(s){}", prelude.len(rows), snapshot(out)))
+            print(format("   {} row(s){}", len(rows), snapshot(out)))
         }
         Err(e) { print(concat("   FAILED: ", db.db_error_message(e))) }
     }

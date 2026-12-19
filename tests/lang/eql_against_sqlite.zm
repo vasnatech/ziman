@@ -118,10 +118,10 @@ fn answer(conn: datasource.Connection, query: eql.Translated, bound: [eql.Bindin
     return switch eql.rows(conn, query, bound) {
         Ok(rows) {
             val out = mutable_string_new()
-            append(out, format("{} row(s)", prelude.len(rows)))
+            append(out, format("{} row(s)", len(rows)))
             for r in rows {
                 append(out, " |")
-                for i in 0..prelude.len(r.columns) {
+                for i in 0..len(r.columns) {
                     append(out, format(" {}={}", r.columns[i], r.values[i]))
                 }
             }
@@ -192,7 +192,7 @@ fn main() {
             print(concat("     sqlite: ", b))
         }
     }
-    print(format("{} of {} entity queries agree", prelude.len(queries) - disagreements, prelude.len(queries)))
+    print(format("{} of {} entity queries agree", len(queries) - disagreements, len(queries)))
 
     // Each delete gets a freshly seeded pair, so the one before it cannot change what it removes.
     var delete_disagreements = 0
@@ -225,7 +225,7 @@ fn main() {
         datasource.close(fresh_mem)
         datasource.close(fresh_lite)
     }
-    print(format("{} of {} deletes agree", prelude.len(deletes) - delete_disagreements, prelude.len(deletes)))
+    print(format("{} of {} deletes agree", len(deletes) - delete_disagreements, len(deletes)))
 
     datasource.close(mem)
     datasource.close(lite)

@@ -284,13 +284,13 @@ pub fn generate_module(m: meta.ModuleTarget) -> Result<string, string> {
     val routed = meta.functions_with(m, "route")
     // A module carrying the attribute but no routed function writes nothing, which is a legitimate
     // answer rather than an error: the attribute may have been added before the handlers.
-    if prelude.len(routed) == 0 {
+    if len(routed) == 0 {
         return ok("")
     }
     val rows = mutable_array_new<template.Row>()
     val decls = mutable_string_new()
     for i, f in routed {
-        val last = i == prelude.len(routed) - 1
+        val last = i == len(routed) - 1
         val w = try wiring_for(f, m.name)
         append(decls, w.decls)
         push(rows, try row_for(f, m.name, w, if last { "" } else { "," }))
@@ -415,7 +415,7 @@ fn check_bindings(f: meta.Function, bs: [Binding]) -> Result<[Binding], string> 
     val bound = snapshot(declared)
     // Only checked when the signature binds any path parameter at all: a route written the old way
     // (one `{id}`, no attribute) still infers, and must keep working.
-    if prelude.len(bound) > 0 {
+    if len(bound) > 0 {
         for h in holes {
             if !contains(bound, h) {
                 return err(prelude.format(
@@ -546,7 +546,7 @@ struct Wiring {
 fn roles_filled(f: meta.Function, bs: [Binding], module_name: string) -> [Binding] {
     val holes = placeholders(arg_or(f, "path", "/"))
     val out = mutable_array_new<Binding>()
-    for i in 0..prelude.len(bs) {
+    for i in 0..len(bs) {
         val b = bs[i]
         // **Per parameter, not per signature.** A route that annotates its query parameters and
         // leaves `principal: Principal` bare is the natural way to write one, and filling roles
@@ -567,7 +567,7 @@ fn roles_filled(f: meta.Function, bs: [Binding], module_name: string) -> [Bindin
             role = "part"
         } else if i > 0 && is_uuid(b.type) {
             role = "path"
-            wire = if prelude.len(holes) == 1 { holes[0] } else { "id" }
+            wire = if len(holes) == 1 { holes[0] } else { "id" }
         } else if i > 0 && Some(_) = named_of(b.type) {
             role = "body"
         }
@@ -590,28 +590,28 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
     // token in the path, a password in a header and an answer whose media type the route decides.
     // `endpoint_core` had always taken both. The pair always takes an adapter, below, so that the
     // order the author declared the parameters in is the order they are read in.
-    if prelude.len(queries) > 0 && prelude.len(bodies) > 0 {
+    if len(queries) > 0 && len(bodies) > 0 {
         return err(prelude.format(
             "#[route] on '{}' binds both a query parameter and a request body, and `server` has no " \
                 "constructor for the pair",
             f.name
         ))
     }
-    if prelude.len(bodies) > 1 {
+    if len(bodies) > 1 {
         return err(prelude.format("#[route] on '{}' has more than one #[body]", f.name))
     }
 
     // **A request has one body**, and a `multipart/form-data` one is read as its parts instead of
     // being decoded -- so these three refusals are the same refusal from three directions, and each
     // names what is in the way rather than failing inside generated code.
-    if prelude.len(parts) > 0 && prelude.len(bodies) > 0 {
+    if len(parts) > 0 && len(bodies) > 0 {
         return err(prelude.format(
             "#[route] on '{}' binds both a #[part] and a request body -- a request has one body, " \
                 "and a multipart one is read as its parts rather than decoded",
             f.name
         ))
     }
-    if prelude.len(parts) > 0 && prelude.len(queries) > 0 {
+    if len(parts) > 0 && len(queries) > 0 {
         return err(prelude.format(
             "#[route] on '{}' binds both a #[part] and a query parameter, and `rest` has no " \
                 "constructor for the pair",
@@ -620,7 +620,7 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
     }
     // `consumes:` names the formats a body may be *decoded* from, and a part is not decoded at all.
     // Saying both is asking this to pick between two answers to one question.
-    if prelude.len(parts) > 0 {
+    if len(parts) > 0 {
         if Some(spelt) = meta.fn_attr_arg(f, "route", "consumes") {
             return err(prelude.format(
                 "#[route] on '{}' says consumes: \"{}\" and binds a #[part] -- a part comes from a " \
@@ -641,7 +641,7 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
     // which does not: a `Uuid` and a model are different enough types that the wrong order fails
     // to type-check, where it would be reported from generated code the author never wrote. One
     // adapter costs four lines and makes the declaration order mean nothing.
-    var adapter_needed = prelude.len(paths) > 0 && (prelude.len(queries) > 0 || prelude.len(parts) > 0)
+    var adapter_needed = len(paths) > 0 && (len(queries) > 0 || len(parts) > 0)
     var validated = Option<Binding>.None
     for b in bodies {
         if b.validated {
@@ -651,7 +651,7 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
     }
 
     // ---- the path
-    if prelude.len(paths) == 1 {
+    if len(paths) == 1 {
         val one = paths[0]
         if is_uuid(one.inner) {
             // Exactly what the `{id}` inference produced, so an annotated route and an inferred
@@ -670,7 +670,7 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
                 template.text("build", try read_path(one, get_or(segment_label(one, true), label)))
             ]))
         }
-    } else if prelude.len(paths) > 1 {
+    } else if len(paths) > 1 {
         adapter_needed = true
         val holder = holder_name(f.name, "path")
         path_reader = concat(f.name, "_path_of")
@@ -692,10 +692,10 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
     }
 
     // ---- the query (and headers, which read the same way from a different place)
-    if prelude.len(queries) == 1 {
+    if len(queries) == 1 {
         query_reader = concat(f.name, "_query_of")
         append(decls, try query_reader_fn(query_reader, meta.type_text(queries[0].type), queries, true))
-    } else if prelude.len(queries) > 1 {
+    } else if len(queries) > 1 {
         adapter_needed = true
         val holder = holder_name(f.name, "query")
         query_reader = concat(f.name, "_query_of")
@@ -714,16 +714,16 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
     // into `parts` and each binding taken out of it. More than one binding needs somewhere to put
     // them, so it gets a holder struct too, exactly as two query parameters do.
     var form_reader = ""
-    if prelude.len(parts) == 1 && is_part(parts[0].inner) {
+    if len(parts) == 1 && is_part(parts[0].inner) {
         form_reader = if parts[0].optional {
             concat("rest.optional_part(\"", parts[0].wire, "\")")
         } else {
             concat("rest.named_part(\"", parts[0].wire, "\")")
         }
-    } else if prelude.len(parts) == 1 {
+    } else if len(parts) == 1 {
         form_reader = concat(f.name, "_form_of")
         append(decls, try form_reader_fn(form_reader, meta.type_text(parts[0].type), parts, true))
-    } else if prelude.len(parts) > 1 {
+    } else if len(parts) > 1 {
         adapter_needed = true
         val holder = holder_name(f.name, "form")
         form_reader = concat(f.name, "_form_of")
@@ -739,13 +739,13 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
     }
     return ok(Wiring {
         decls: snapshot(decls),
-        has_path: prelude.len(paths) > 0,
+        has_path: len(paths) > 0,
         path_reader: path_reader,
-        has_query: prelude.len(queries) > 0,
+        has_query: len(queries) > 0,
         query_reader: query_reader,
-        has_body: prelude.len(bodies) > 0,
-        body_type: if prelude.len(bodies) > 0 { get_or(named_of(bodies[0].type), "") } else { "" },
-        has_form: prelude.len(parts) > 0,
+        has_body: len(bodies) > 0,
+        body_type: if len(bodies) > 0 { get_or(named_of(bodies[0].type), "") } else { "" },
+        has_form: len(parts) > 0,
         form_reader: form_reader,
         run: run
     })
@@ -767,7 +767,7 @@ fn segment_label(b: Binding, only: bool) -> Option<string> {
     }
     var name = b.param
     if ends_with(name, "_id") {
-        name = substring(name, 0, prelude.len(name) - 3)
+        name = substring(name, 0, len(name) - 3)
     }
     return Option<string>.Some(replace(name, "_", " "))
 }
@@ -921,7 +921,7 @@ fn read_part(b: Binding) -> Result<string, string> {
 
 // A yielded block ends with its own newline and `@yield` supplies one, so the trailing one goes.
 fn trim_end(text: string) -> string {
-    return substring(text, 0, prelude.len(text) - 1)
+    return substring(text, 0, len(text) - 1)
 }
 
 fn read_query(b: Binding) -> Result<string, string> {
@@ -1000,17 +1000,17 @@ fn adapter(
     // data)` -- a name that was not a parameter. It type-checked nowhere and appeared nowhere,
     // because no route in the North Star happened to have both; `tests/lang/derive_routes_path_query`
     // has it now.
-    if prelude.len(paths) == 1 {
+    if len(paths) == 1 {
         push(params, concat(paths[0].param, ": ", meta.type_text(paths[0].inner)))
-    } else if prelude.len(paths) > 1 {
+    } else if len(paths) > 1 {
         push(params, concat("bound_path: ", holder_name(f.name, "path")))
     }
-    if prelude.len(queries) == 1 {
+    if len(queries) == 1 {
         push(params, concat(queries[0].param, ": ", meta.type_text(queries[0].type)))
-    } else if prelude.len(queries) > 1 {
+    } else if len(queries) > 1 {
         push(params, concat("bound_query: ", holder_name(f.name, "query")))
     }
-    if prelude.len(inputs) > 1 {
+    if len(inputs) > 1 {
         // Several `#[part]`s: the constructor passes one value, so they arrived in a holder and the
         // handler's own parameters are fields of it.
         push(params, concat("bound_form: ", holder_name(f.name, "form")))
@@ -1026,11 +1026,11 @@ fn adapter(
         if n == 0 || b.role == "principal" {
             push(call_args, b.param)
         } else if b.role == "path" {
-            push(call_args, if prelude.len(paths) > 1 { concat("bound_path.", b.param) } else { b.param })
+            push(call_args, if len(paths) > 1 { concat("bound_path.", b.param) } else { b.param })
         } else if b.role == "query" || b.role == "header" {
-            push(call_args, if prelude.len(queries) > 1 { concat("bound_query.", b.param) } else { b.param })
+            push(call_args, if len(queries) > 1 { concat("bound_query.", b.param) } else { b.param })
         } else if b.role == "part" {
-            push(call_args, if prelude.len(inputs) > 1 { concat("bound_form.", b.param) } else { b.param })
+            push(call_args, if len(inputs) > 1 { concat("bound_form.", b.param) } else { b.param })
         } else {
             push(call_args, b.param)
         }
@@ -1059,7 +1059,7 @@ fn row_for(
     w: Wiring,
     comma: string
 ) -> Result<template.Row, string> {
-    val secured = prelude.len(of_role(roles_filled(f, try bindings_of(f), module_name), "principal")) > 0
+    val secured = len(of_role(roles_filled(f, try bindings_of(f), module_name), "principal")) > 0
     var decoders = "[]"
     if w.has_body {
         decoders = try decoders_for(f, w.body_type)
@@ -1110,7 +1110,7 @@ fn formats_named(spelt: string, allowed: [string], what: string, fn_name: string
     val wanted = mutable_array_new<string>()
     for piece in split(replace(spelt, ",", " "), " ") {
         val one = trim(piece)
-        if prelude.len(one) == 0 {
+        if len(one) == 0 {
             continue
         }
         // **`all` is every format the JSON derive already provides**, which is why XML is not in
@@ -1132,7 +1132,7 @@ fn formats_named(spelt: string, allowed: [string], what: string, fn_name: string
         }
         add_once(wanted, one)
     }
-    if prelude.len(wanted) == 0 {
+    if len(wanted) == 0 {
         return ok(["json"])
     }
     return ok(snapshot(wanted))
@@ -1208,7 +1208,7 @@ fn from_json_only(allowed: [string]) -> [string] {
 // route offering four formats otherwise writes a line nobody can read -- and generated code is
 // read, by whoever is working out what an endpoint does.
 fn as_list(items: [string]) -> string {
-    if prelude.len(items) < 2 {
+    if len(items) < 2 {
         return join(prefix: "[", suffix: "]", separator: ", ", pieces: items)
     }
     return join(
@@ -1364,7 +1364,7 @@ fn encoders_for(f: meta.Function) -> Result<string, string> {
 // signal that the builder takes no arguments at all.
 fn single_type_arg(t: meta.Type) -> Option<meta.Type> {
     if Named(n) = t {
-        if prelude.len(n.args) == 1 {
+        if len(n.args) == 1 {
             return Option<meta.Type>.Some(n.args[0])
         }
     }
@@ -1501,7 +1501,7 @@ fn xml_built(builder: string, type_name: string) -> string {
 // `orderResponse`, the module qualifier dropped because an element name is not a Ziman name.
 fn element_name(qualified: string) -> string {
     val parts = split(qualified, ".")
-    return camel_case(snake_case(parts[prelude.len(parts) - 1]))
+    return camel_case(snake_case(parts[len(parts) - 1]))
 }
 
 // The type as the source wrote it, which is what generated text repeats: `model.OrderResponse`
@@ -1516,16 +1516,16 @@ fn named_of(t: meta.Type) -> Option<string> {
 // `model.OrderResponse` -> `model.order_response`, the stem both derived JSON functions are named
 // from. The qualifier passes through untouched; only the type's own name is recased.
 fn json_stem(qualified: string) -> string {
-    if prelude.len(qualified) == 0 {
+    if len(qualified) == 0 {
         return ""
     }
     val parts = split(qualified, ".")
-    val bare = parts[prelude.len(parts) - 1]
+    val bare = parts[len(parts) - 1]
     val snake = snake_case(bare)
-    if prelude.len(parts) == 1 {
+    if len(parts) == 1 {
         return snake
     }
-    return concat(substring(qualified, 0, prelude.len(qualified) - prelude.len(bare)), snake)
+    return concat(substring(qualified, 0, len(qualified) - len(bare)), snake)
 }
 
 // **By suffix, not by equality.** A loaded module's declarations are self-qualified, so the type
@@ -1572,7 +1572,7 @@ fn arg_or(f: meta.Function, name: string, fallback: string) -> string {
 // `has_path` is false for them because the signature takes a struct rather than a `Uuid`.
 fn path_reader(pattern: string, label: string) -> string {
     val captured = placeholders(pattern)
-    if prelude.len(captured) == 1 && captured[0] != "id" {
+    if len(captured) == 1 && captured[0] != "id" {
         return concat("named_uuid_param(\"", captured[0], "\", \"", label, "\")")
     }
     return concat("uuid_param(\"", label, "\")")
@@ -1583,11 +1583,11 @@ fn placeholders(pattern: string) -> [string] {
     val out = mutable_array_new<string>()
     val letters = chars(pattern)
     var at = 0
-    while at < prelude.len(letters) {
+    while at < len(letters) {
         if letters[at] == "{" {
             val name = mutable_string_new()
             at = at + 1
-            while at < prelude.len(letters) && letters[at] != "}" {
+            while at < len(letters) && letters[at] != "}" {
                 append(name, letters[at])
                 at = at + 1
             }
@@ -1732,8 +1732,8 @@ fn attachment_close(f: meta.Function) -> Result<string, string> {
 
 // `GET` -> `Get`, which is how `http.HttpMethod`'s variants are spelled.
 fn capitalise(word: string) -> string {
-    if prelude.len(word) == 0 {
+    if len(word) == 0 {
         return word
     }
-    return concat(to_upper(substring(word, 0, 1)), to_lower(substring(word, 1, prelude.len(word))))
+    return concat(to_upper(substring(word, 0, 1)), to_lower(substring(word, 1, len(word))))
 }

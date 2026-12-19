@@ -36,7 +36,7 @@ fn main() {
     }
     val made = snapshot(run)
     var backwards = 0
-    for i in 1..prelude.len(made) {
+    for i in 1..len(made) {
         if uuid.uuid_compare(made[i - 1], made[i]) > 0 {
             backwards = backwards + 1
         }

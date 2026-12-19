@@ -106,14 +106,14 @@ fn first_point(path: shape.Path) -> string {
 
 fn last_point(path: shape.Path) -> string {
     val lines = shape.flattened(path, 0.25)
-    val pts = lines[prelude.len(lines) - 1].points
-    return prelude.format("{},{}", str(pts[prelude.len(pts) - 1].x), str(pts[prelude.len(pts) - 1].y))
+    val pts = lines[len(lines) - 1].points
+    return prelude.format("{},{}", str(pts[len(pts) - 1].x), str(pts[len(pts) - 1].y))
 }
 
 fn vertices(path: shape.Path, tol: float) -> int {
     var n = 0
     for line in shape.flattened(path, tol) {
-        n = n + prelude.len(line.points)
+        n = n + len(line.points)
     }
     return n
 }

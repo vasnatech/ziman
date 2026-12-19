@@ -28,24 +28,24 @@ fn main() {
     // `with` replaces the named field and shares the handle
     val b = with a { tag: 2 }
     push(b.items, 42)
-    print(prelude.len(a.items)) // 1 -- shared
+    print(len(a.items)) // 1 -- shared
     print(a.tag)                // 1 -- the int field is a value, as documented
     print(b.tag)                // 2
 
     // plain assignment shares it too
     val c = a
     push(c.items, 7)
-    print(prelude.len(a.items)) // 2
+    print(len(a.items)) // 2
 
     // and so does passing by value, despite the manual's wording
     mutates_the_callers_copy(a)
-    print(prelude.len(a.items)) // 3
+    print(len(a.items)) // 3
 
     // the way out is to copy the contents: `snapshot` is independent of later pushes
     val frozen = snapshot(a.items)
     push(a.items, 4)
-    print(prelude.len(frozen))  // 3
-    print(prelude.len(a.items)) // 4
+    print(len(frozen))  // 3
+    print(len(a.items)) // 4
 
     // every one of the five handle types behaves this way, not just the array
     val txt = mutable_string_new()
@@ -60,5 +60,5 @@ fn main() {
     set(m2, "k", 1)
     val _ = add(s2, 9)
     set(c2, 42)
-    print(byte_len(txt) == 1 && prelude.len(m) == 1 && prelude.len(st) == 1 && get(cell) == 42)
+    print(byte_len(txt) == 1 && len(m) == 1 && len(st) == 1 && get(cell) == 42)
 }

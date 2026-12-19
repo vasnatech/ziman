@@ -1125,13 +1125,13 @@ pub fn layered_over(laid: Laid, extra: [Layer], within: Rect, m: Metrics) -> Lai
         push(placed, with laid { index: 0 })
     }
     var i = 0
-    while i < prelude.len(extra) {
+    while i < len(extra) {
         val box = switch extra[i].at {
             Some(r) { r }
             None { within }
         }
         push(layers, extra[i])
-        push(placed, place(extra[i].content, box, m, prelude.len(placed), ""))
+        push(placed, place(extra[i].content, box, m, len(placed), ""))
         i = i + 1
     }
     return laid_of(within, 0 - 1, "", layered_of(snapshot(layers)), snapshot(placed))
@@ -1146,10 +1146,10 @@ pub fn layered_over(laid: Laid, extra: [Layer], within: Rect, m: Metrics) -> Lai
 // that is modal for one of them and not the other is worse than one that is modal for neither.
 pub fn keyboard_children(l: Laid) -> [Laid] {
     if Layered(it) = l.widget {
-        var i = prelude.len(it.layers) - 1
+        var i = len(it.layers) - 1
         while i >= 0 {
             if it.layers[i].takes_keys {
-                if i < prelude.len(l.children) {
+                if i < len(l.children) {
                     return [l.children[i]]
                 }
             }
@@ -1185,7 +1185,7 @@ pub fn keyboard_children(l: Laid) -> [Laid] {
 pub fn modal_within(l: Laid) -> bool {
     if Layered(it) = l.widget {
         var i = 0
-        while i < prelude.len(it.layers) {
+        while i < len(it.layers) {
             if it.layers[i].takes_keys {
                 if None = it.layers[i].at {
                     return true
@@ -1195,7 +1195,7 @@ pub fn modal_within(l: Laid) -> bool {
         }
     }
     var c = 0
-    while c < prelude.len(l.children) {
+    while c < len(l.children) {
         if modal_within(l.children[c]) {
             return true
         }
@@ -1781,7 +1781,7 @@ pub fn face_metrics_of(
 // thing this whole layer is arranged to avoid: `present` takes pixels and knows nothing about
 // where they came from, and a tree measured against a missing face would be a different tree.
 pub fn face_at(m: Metrics, which: int) -> FaceMetrics {
-    if which >= 0 && which < prelude.len(m.faces) {
+    if which >= 0 && which < len(m.faces) {
         return m.faces[which]
     }
     return m.faces[0]
@@ -1823,7 +1823,7 @@ pub fn elided(text: string, room: float, which: int, size: float, m: Metrics) ->
     val mark = "…"
     // `low` is a length known to fit once marked, `high` one that may; they meet on the longest.
     var low = 0
-    var high = prelude.len(text)
+    var high = len(text)
     while low < high {
         val mid = (low + high + 1) / 2
         if width_in(m, which, marked(text, mid, mark), size) <= room {
@@ -1874,7 +1874,7 @@ pub fn metrics_for(f: font.FontRef) -> Result<Metrics, string> {
 // face; `controls.Style` names the rest by purpose (`text_font`, `icon_font`) so that no control
 // writes a literal index.
 pub fn metrics_for_faces(fs: [font.FontRef]) -> Result<Metrics, string> {
-    if prelude.len(fs) == 0 {
+    if len(fs) == 0 {
         return err("widget: a window needs at least one face to measure text with")
     }
     val out = mutable_array_new<FaceMetrics>()
@@ -2045,7 +2045,7 @@ fn measured_text(it: Label, m: Metrics, within: float) -> Measured {
         }
     }
     return Measured {
-        size: size_of(widest, (prelude.len(lines) as float) * line),
+        size: size_of(widest, (len(lines) as float) * line),
         // **The first line's**, which is the same rule a column follows: a paragraph beside a
         // field shares that field's line, not its last one.
         baseline: first
@@ -2295,7 +2295,7 @@ struct Settled {
 }
 
 fn row_count(g: Grid) -> int {
-    var most = prelude.len(g.rows)
+    var most = len(g.rows)
     for c in g.cells {
         val past = c.row + c.down
         if past > most {
@@ -2317,7 +2317,7 @@ fn settle(g: Grid) -> [Settled] {
         r = r + 1
     }
     val placed = mutable_array_new<Settled>()
-    var widest = prelude.len(g.columns)
+    var widest = len(g.columns)
     for c in g.cells {
         val at = switch c.column {
             Next { if c.row >= 0 && c.row < rows { next_free[c.row] } else { 0 } }
@@ -2358,7 +2358,7 @@ fn column_count(settled: [Settled], declared: int) -> int {
 }
 
 fn track_at(tracks: [Track], index: int) -> Track {
-    if index < 0 || index >= prelude.len(tracks) {
+    if index < 0 || index >= len(tracks) {
         return Track.Natural
     }
     return tracks[index]
@@ -2504,7 +2504,7 @@ fn axis_tracks(
 fn track_start(sizes: [float], gap: float, index: int) -> float {
     var at = 0.0
     var i = 0
-    while i < index && i < prelude.len(sizes) {
+    while i < index && i < len(sizes) {
         at = at + sizes[i] + gap
         i = i + 1
     }
@@ -2514,7 +2514,7 @@ fn track_start(sizes: [float], gap: float, index: int) -> float {
 fn track_extent(sizes: [float], gap: float, start: int, span: int) -> float {
     var extent = 0.0
     var i = start
-    while i < start + span && i < prelude.len(sizes) {
+    while i < start + span && i < len(sizes) {
         extent = extent + sizes[i]
         if i > start {
             extent = extent + gap
@@ -2525,7 +2525,7 @@ fn track_extent(sizes: [float], gap: float, start: int, span: int) -> float {
 }
 
 fn total_of(sizes: [float], gap: float) -> float {
-    val count = prelude.len(sizes)
+    val count = len(sizes)
     var at = 0.0
     var i = 0
     while i < count {
@@ -2566,7 +2566,7 @@ fn row_baselines(settled: [Settled], rows: int, m: Metrics) -> [float] {
 
 fn measured_grid(g: Grid, m: Metrics) -> Measured {
     val settled = settle(g)
-    val columns = column_count(settled, prelude.len(g.columns))
+    val columns = column_count(settled, len(g.columns))
     val rows = row_count(g)
     val widths = axis_tracks(g, settled, columns, 0.0, m, true)
     val heights = axis_tracks(g, settled, rows, 0.0, m, false)
@@ -2634,7 +2634,7 @@ fn cell_rect(p: Settled, area: Rect, line: float, m: Metrics) -> Rect {
 
 fn place_grid(g: Grid, w: Widget, within: Rect, m: Metrics, index: int, name: string) -> Laid {
     val settled = settle(g)
-    val columns = column_count(settled, prelude.len(g.columns))
+    val columns = column_count(settled, len(g.columns))
     val rows = row_count(g)
     val widths = axis_tracks(g, settled, columns, within.width, m, true)
     val heights = axis_tracks(g, settled, rows, within.height, m, false)
@@ -2644,7 +2644,7 @@ fn place_grid(g: Grid, w: Widget, within: Rect, m: Metrics, index: int, name: st
     // **In the order the cells were given**, which is the order Tab will walk them. A grid that
     // sorted its children by position would make the tab order depend on the layout rather than on
     // what the author wrote, and a form's reading order is the author's to state.
-    while i < prelude.len(settled) {
+    while i < len(settled) {
         val p = settled[i]
         val area = geom.rect_of(
             within.x + track_start(widths, g.column_gap, p.column),
@@ -2756,7 +2756,7 @@ fn line_length(f: Flowed, from: int, room: float, m: Metrics) -> int {
     var taken = 0
     var used = 0.0
     var i = from
-    while i < prelude.len(f.children) {
+    while i < len(f.children) {
         val extent = flow_along(measure(f.children[i], m), f.direction)
         val want = if taken == 0 { extent } else { used + f.gap + extent }
         if taken > 0 && want > room {
@@ -2805,7 +2805,7 @@ fn place_flow(f: Flowed, w: Widget, within: Rect, m: Metrics, index: int, name: 
     val kids = mutable_array_new<Laid>()
     var from = 0
     var line_at = 0.0
-    while from < prelude.len(f.children) {
+    while from < len(f.children) {
         val count = line_length(f, from, room, m)
         val used = line_extent(f, from, count, m)
         val line = line_baseline(f, from, count, m)
@@ -2852,7 +2852,7 @@ fn place_flow(f: Flowed, w: Widget, within: Rect, m: Metrics, index: int, name: 
                 Row { geom.rect_of(within.x + at, within.y + line_at + offset, extent, other) }
                 Column { geom.rect_of(within.x + line_at + offset, within.y + at, other, extent) }
             }
-            push(kids, place(child, place_at, m, prelude.len(kids), name))
+            push(kids, place(child, place_at, m, len(kids), name))
             at = at + extent + f.gap
             i = i + 1
         }
@@ -3069,7 +3069,7 @@ fn place(w: Widget, within: Rect, m: Metrics, index: int, parent_name: string) -
         Layered(it) {
             val placed = mutable_array_new<Laid>()
             var i = 0
-            while i < prelude.len(it.layers) {
+            while i < len(it.layers) {
                 val box = switch it.layers[i].at {
                     Some(r) { r }
                     None { within }
@@ -3096,7 +3096,7 @@ fn place_stack(s: Stack, w: Widget, within: Rect, m: Metrics, index: int, name: 
         within.width - s.padding.left - s.padding.right,
         within.height - s.padding.top - s.padding.bottom
     )
-    val count = prelude.len(s.children)
+    val count = len(s.children)
     val gaps = if count > 1 { ((count - 1) as float) * s.spacing } else { 0.0 }
     val room = switch s.direction {
         Row { inner.width - gaps }
@@ -3268,7 +3268,7 @@ pub fn at(l: Laid, p: Point) -> Option<Laid> {
     if !contains(l.bounds, p) {
         return Option<Laid>.None
     }
-    var i = prelude.len(l.children) - 1
+    var i = len(l.children) - 1
     while i >= 0 {
         if Some(found) = at(l.children[i], p) {
             return Option<Laid>.Some(found)
@@ -3298,7 +3298,7 @@ fn escapes(l: Laid, box: Rect) -> bool {
         return true
     }
     var i = 0
-    while i < prelude.len(l.children) {
+    while i < len(l.children) {
         if escapes(l.children[i], box) {
             return true
         }
@@ -3326,7 +3326,7 @@ pub fn node_named(l: Laid, name: string) -> Option<Laid> {
         return Option<Laid>.Some(l)
     }
     var i = 0
-    while i < prelude.len(l.children) {
+    while i < len(l.children) {
         if Some(found) = node_named(l.children[i], name) {
             return Option<Laid>.Some(found)
         }
@@ -3418,7 +3418,7 @@ fn walk_at(l: Laid, p: Point, out: MutableArray<Laid>) {
         return
     }
     push(out, l)
-    var i = prelude.len(l.children) - 1
+    var i = len(l.children) - 1
     while i >= 0 {
         if contains(l.children[i].bounds, p) {
             walk_at(l.children[i], p, out)
@@ -3682,7 +3682,7 @@ fn corners_of(l: Laid) -> Corners {
         }
     }
     var i = 0
-    while i < prelude.len(l.children) {
+    while i < len(l.children) {
         if Group(it) = l.children[i].widget {
             if radius_in(it.surface.corner, l.children[i].bounds) > 0.0 {
                 return it.surface.corners
@@ -3705,7 +3705,7 @@ fn radius_of(l: Laid) -> float {
         }
     }
     var i = 0
-    while i < prelude.len(l.children) {
+    while i < len(l.children) {
         val found = radius_of(l.children[i])
         if found > 0.0 {
             return found

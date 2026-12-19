@@ -133,10 +133,10 @@ fn answer(c: datasource.Connection, sql: string) -> string {
     return switch datasource.query(c, sql) {
         Ok(rows) {
             val out = mutable_string_new()
-            append(out, format("ok {} row(s):", prelude.len(rows)))
+            append(out, format("ok {} row(s):", len(rows)))
             for r in rows {
                 append(out, " [")
-                for i in 0..prelude.len(r.columns) {
+                for i in 0..len(r.columns) {
                     append(out, format("{}={} ", r.columns[i], r.values[i]))
                 }
                 append(out, "]")
@@ -171,7 +171,7 @@ fn main() {
             print(concat("  sqlite: ", b))
         }
     }
-    print(format("{} of {} agree", prelude.len(probes) - disagreements, prelude.len(probes)))
+    print(format("{} of {} agree", len(probes) - disagreements, len(probes)))
 
     datasource.close(mem)
     datasource.close(lite)

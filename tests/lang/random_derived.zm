@@ -88,8 +88,8 @@ fn main() {
     print(concat("is_alpha(alpha(40)): ", str(is_alpha(random.alpha(40)))))
     print(concat("is_numeric(numeric(40)): ", str(is_numeric(random.numeric(40)))))
     print(concat("is_alpha_numeric(alpha_numeric(40)): ", str(is_alpha_numeric(random.alpha_numeric(40)))))
-    print(concat("lengths: ", str(prelude.len(random.alpha(7))), " ", str(prelude.len(random.numeric(0)))))
+    print(concat("lengths: ", str(len(random.alpha(7))), " ", str(len(random.numeric(0)))))
     print(concat("a one-character alphabet is deterministic: ", random.text(6, "x")))
     // the alphabet is read in characters, so a non-ASCII one gives n characters
-    print(concat("non-ASCII alphabet: ", str(prelude.len(random.text(5, "éö")))))
+    print(concat("non-ASCII alphabet: ", str(len(random.text(5, "éö")))))
 }

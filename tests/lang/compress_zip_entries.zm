@@ -44,7 +44,7 @@ fn show(label: string, data: [byte]) {
             for e in entries {
                 push(names, format("{} ({} bytes)", e.name, str(len(e.body))))
             }
-            format("{}: {} entr(ies) -- {}", label, str(prelude.len(entries)), join(separator: ", ", pieces: snapshot(names)))
+            format("{}: {} entr(ies) -- {}", label, str(len(entries)), join(separator: ", ", pieces: snapshot(names)))
         }
         Err(problem) { format("{}: refused -- {}", label, problem) }
     })

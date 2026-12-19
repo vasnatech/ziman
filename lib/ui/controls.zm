@@ -602,7 +602,7 @@ fn button_inside(b: Button, parts: Parts, style: Style) -> widget.Widget {
     if b.drops {
         push(content, chevron_widget(true, ink, style.text.label.size * caret_share))
     }
-    val gap = if prelude.len(content) > 1 { style.icon_gap } else { 0.0 }
+    val gap = if len(content) > 1 { style.icon_gap } else { 0.0 }
     val inside = widget.Widget.Group(widget.Stack {
         direction: widget.Direction.Row,
         spacing: gap,

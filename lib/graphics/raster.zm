@@ -482,8 +482,8 @@ fn merge_changed(a: Changed, b: Changed) -> Changed {
     }
     // Both changed something, so an empty piece list on either side is a side that has no list
     // to offer and the merged result cannot have one either.
-    val both = if prelude.len(a.rects) == 0 || prelude.len(b.rects) == 0 ||
-        prelude.len(a.rects) + prelude.len(b.rects) > pieces_cap {
+    val both = if len(a.rects) == 0 || len(b.rects) == 0 ||
+        len(a.rects) + len(b.rects) > pieces_cap {
         no_rects()
     } else {
         concat(a.rects, b.rects)
@@ -770,7 +770,7 @@ pub fn damage_regions(previous: Scene, current: Scene, o: Options, most: int) ->
         return everything
     }
     val union = rect_intersection(changed.rect, whole)
-    if most <= 1 || prelude.len(changed.rects) == 0 {
+    if most <= 1 || len(changed.rects) == 0 {
         return [union]
     }
     val inside = mutable_array_new<Rect>()
@@ -783,7 +783,7 @@ pub fn damage_regions(previous: Scene, current: Scene, o: Options, most: int) ->
     val pieces = reduced_regions(prelude.snapshot(inside), most)
     // A single piece and the union are the same rectangle; answering the union keeps one shape
     // for the one-region case however it was reached.
-    if prelude.len(pieces) <= 1 {
+    if len(pieces) <= 1 {
         return [union]
     }
     return pieces
@@ -792,9 +792,9 @@ pub fn damage_regions(previous: Scene, current: Scene, o: Options, most: int) ->
 // The first pair of boxes that overlap, as their two indices, or `None` when none do.
 fn overlapping_pair(boxes: [Rect]) -> Option<[int]> {
     var i = 0
-    while i < prelude.len(boxes) {
+    while i < len(boxes) {
         var j = i + 1
-        while j < prelude.len(boxes) {
+        while j < len(boxes) {
             if !geom.is_empty(rect_intersection(boxes[i], boxes[j])) {
                 return Option<[int]>.Some([i, j])
             }
@@ -814,9 +814,9 @@ fn cheapest_pair(boxes: [Rect]) -> Option<[int]> {
     var best = Option<[int]>.None
     var best_cost = 0.0
     var i = 0
-    while i < prelude.len(boxes) {
+    while i < len(boxes) {
         var j = i + 1
-        while j < prelude.len(boxes) {
+        while j < len(boxes) {
             val merged = geom.rect_union(boxes[i], boxes[j])
             val cost = merged.width * merged.height - boxes[i].width * boxes[i].height -
                 boxes[j].width * boxes[j].height
@@ -835,7 +835,7 @@ fn with_pair_merged(boxes: [Rect], i: int, j: int) -> [Rect] {
     val out = mutable_array_new<Rect>()
     push(out, geom.rect_union(boxes[i], boxes[j]))
     var k = 0
-    while k < prelude.len(boxes) {
+    while k < len(boxes) {
         if k != i && k != j {
             push(out, boxes[k])
         }
@@ -860,7 +860,7 @@ fn reduced_regions(boxes: [Rect], most: int) -> [Rect] {
             }
             None {}
         }
-        if prelude.len(list) <= most {
+        if len(list) <= most {
             return list
         }
         switch cheapest_pair(list) {
@@ -1811,7 +1811,7 @@ fn upright_rect(path: Path, m: Matrix) -> Option<DeviceBox> {
     if m.b != 0.0 || m.c != 0.0 {
         return Option<DeviceBox>.None
     }
-    if prelude.len(path.segments) != 5 {
+    if len(path.segments) != 5 {
         return Option<DeviceBox>.None
     }
     val corners = mutable_array_new<Point>()
@@ -1940,9 +1940,9 @@ fn under_clip(clip: Option<Mask>, profile: [float]) -> Option<Mask> {
             if prev.step != 0 {
                 return Option<Mask>.None
             }
-            val out = mutable_array_filled<float>(prelude.len(profile), 0.0)
+            val out = mutable_array_filled<float>(len(profile), 0.0)
             var x = 0
-            while x < prelude.len(profile) {
+            while x < len(profile) {
                 // The same product `clip_mask` forms, in the same order: this row's coverage
                 // through what was already in force.
                 out[x] = profile[x] * prev.data[x]
@@ -2286,7 +2286,7 @@ struct Plan {
 val plan_worth_edges = 128
 
 fn worth_planning(e: Edges, first_row: int, last_row: int) -> bool {
-    if prelude.len(e.xy) / 4 <= plan_worth_edges {
+    if len(e.xy) / 4 <= plan_worth_edges {
         return false
     }
     // A shape one row tall has no column of rows to skip edges down, so the sort is pure cost
@@ -2303,7 +2303,7 @@ fn no_plan() -> Plan {
 
 // Every edge, live, which is what a fill that skipped the plan hands the scanline pass.
 fn all_live(e: Edges, live: MutableArray<int>) {
-    val count = prelude.len(e.xy) / 4
+    val count = len(e.xy) / 4
     var i = 0
     while i < count {
         push(live, i)

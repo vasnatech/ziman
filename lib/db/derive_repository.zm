@@ -200,7 +200,7 @@ fn one(t: meta.Target, which: string, keys: Keys) -> Result<string, string> {
 // supplies one too -- so it is handed over without it. `derive_row` has the same function for the
 // same reason, three lines of it, and sharing one would mean exporting it.
 fn without_newline(text: string) -> string {
-    return substring(text, 0, prelude.len(text) - 1)
+    return substring(text, 0, len(text) - 1)
 }
 
 pub fn generate_module(t: meta.Target) -> Result<string, string> {
@@ -209,7 +209,7 @@ pub fn generate_module(t: meta.Target) -> Result<string, string> {
     // **The key is what the nine need, so `crud: false` does not need one.** Each of them
     // addresses one row by it; a module that generates none of them has only derived queries,
     // whose predicates come from their own names and may never mention the key.
-    if prelude.len(keys) == 0 && t.crud {
+    if len(keys) == 0 && t.crud {
         return err(prelude.format(
             "#![derive(Repository({}))] needs '{}' to mark at least one field #[pk] -- a repository's " \
                 "find, update and delete each address one row, and without a key there is nothing that " \
@@ -395,7 +395,7 @@ struct Split {
 }
 
 fn after(text: string, prefix: string) -> string {
-    return substring(text, prelude.len(prefix), prelude.len(text))
+    return substring(text, len(prefix), len(text))
 }
 
 // `find_by_id_and_patient_id` -> Find and `_by_id_and_patient_id`. The word has to end at a `_`
@@ -491,7 +491,7 @@ fn longest_column(fields: [meta.Field], text: string) -> Option<string> {
         if !starts_with(text, f.name) {
             continue
         }
-        if prelude.len(f.name) > prelude.len(best) {
+        if len(f.name) > len(best) {
             best = f.name
         }
     }
@@ -581,14 +581,14 @@ fn op_word(op: Op) -> string {
 // One reading, written out the way a reader can compare two of them: "'name' and 'type'".
 fn render_shape(s: Shape) -> string {
     val out = mutable_array_new<string>()
-    if prelude.len(s.terms) == 0 {
+    if len(s.terms) == 0 {
         push(out, "no predicate")
     }
-    for i in 0..prelude.len(s.terms) {
+    for i in 0..len(s.terms) {
         val t = s.terms[i]
         push(out, concat(if i > 0 { " and " } else { "" }, "'", t.column, "'", op_word(t.op)))
     }
-    for i in 0..prelude.len(s.orders) {
+    for i in 0..len(s.orders) {
         val o = s.orders[i]
         push(out, concat(
             if i == 0 { ", ordered by " } else { " then " },
@@ -694,10 +694,10 @@ fn same_column_type(a: meta.Type, b: meta.Type) -> bool {
             if meta.bare_name(an.name) != meta.bare_name(bn.name) {
                 return false
             }
-            if prelude.len(an.args) != prelude.len(bn.args) {
+            if len(an.args) != len(bn.args) {
                 return false
             }
-            for i in 0..prelude.len(an.args) {
+            for i in 0..len(an.args) {
                 if !same_column_type(an.args[i], bn.args[i]) {
                     return false
                 }
@@ -797,7 +797,7 @@ fn verb_pairs_with(v: Verb, rk: ReturnKind) -> bool {
 // connection when it is typed like one.
 fn render_expected_signature(f: meta.Function, expected: [Expected]) -> string {
     var conn = "conn"
-    if prelude.len(f.params) > 0 && is_named(f.params[0].type, "Connection") {
+    if len(f.params) > 0 && is_named(f.params[0].type, "Connection") {
         conn = f.params[0].name
     }
     val out = mutable_array_new<string>()
@@ -816,15 +816,15 @@ fn render_expected_signature(f: meta.Function, expected: [Expected]) -> string {
 // parameter for a `Uuid` column.
 fn check_query_params(f: meta.Function, entity: string, expected: [Expected]) -> Result<unit, string> {
     val asked = render_expected_signature(f, expected)
-    if prelude.len(f.params) == 0 || !is_named(f.params[0].type, "Connection") {
+    if len(f.params) == 0 || !is_named(f.params[0].type, "Connection") {
         return err(prelude.format(
             "a derived query's first parameter is the connection it runs on (conn: " \
                 "datasource.Connection), and the rest are its predicate's terms: {}",
             asked
         ))
     }
-    val given = prelude.len(f.params) - 1
-    val wanted = prelude.len(expected)
+    val given = len(f.params) - 1
+    val wanted = len(expected)
     if given != wanted {
         return err(prelude.format(
             "the name asks for {} parameter{} after the connection and the signature has {} -- {}",
@@ -875,7 +875,7 @@ fn build_sql(entity: string, verb: Verb, shape: Shape) -> string {
         Exists { push(out, concat("SELECT count(*) AS n FROM ", entity, " e")) }
         Delete { push(out, concat("DELETE FROM ", entity, " e")) }
     }
-    for i in 0..prelude.len(shape.terms) {
+    for i in 0..len(shape.terms) {
         val t = shape.terms[i]
         val col = t.column
         push(out, if i == 0 { " WHERE " } else { " AND " })
@@ -891,7 +891,7 @@ fn build_sql(entity: string, verb: Verb, shape: Shape) -> string {
             IgnoreCase { push(out, concat("upper(e.", col, ") = upper(:", col, ")")) }
         }
     }
-    for i in 0..prelude.len(shape.orders) {
+    for i in 0..len(shape.orders) {
         val o = shape.orders[i]
         // **An explicit NULLs choice becomes a leading term, not `NULLS LAST`.** The SQL keyword is
         // PostgreSQL's and MySQL has no equivalent (SQLite only gained it in 3.30), and this one
@@ -962,7 +962,7 @@ fn key_text_expr(t: meta.Type, expr: string) -> Option<string> {
 fn not_found_expr(t: meta.Target, shape: Shape) -> string {
     val label = meta.label_of(t)
     val fields = meta.fields_of(t)
-    if prelude.len(meta.keys_of(t)) == 1 {
+    if len(meta.keys_of(t)) == 1 {
         for term in shape.terms {
             if Eq = term.op {
                 if Some(f) = entity_field(fields, term.column) {
@@ -1197,7 +1197,7 @@ pub fn generate_query(t: meta.Target, f: meta.Function) -> Result<string, string
     } else {
         after(rest, if only_ordering { order_sep } else { by_sep })
     }
-    if prelude.len(readings) == 0 {
+    if len(readings) == 0 {
         return err(why_unreadable(fields, entity, grammar_text, only_ordering, 0))
     }
     // **Two readings is a refusal, not a preference** (derived-queries.md §4.1). No column in the
@@ -1205,19 +1205,19 @@ pub fn generate_query(t: meta.Target, f: meta.Function) -> Result<string, string
     // this cannot fire there -- but a column named `name_and_type` makes `find_by_name_and_type`
     // genuinely two-ways readable, and guessing is how the resolution of the thing this is
     // modelled on surprises people.
-    if prelude.len(readings) > 1 {
+    if len(readings) > 1 {
         return err(prelude.format(
             "'{}' reads {} ways against {} and this will not choose between them: {}, or {}. " \
                 "Rename the function, or write the query out (a hand-written body wins)",
             f.name,
-            prelude.len(readings),
+            len(readings),
             entity,
             render_shape(readings[0]),
             render_shape(readings[1])
         ))
     }
     val shape = readings[0]
-    if prelude.len(shape.orders) > 0 {
+    if len(shape.orders) > 0 {
         var is_find = false
         if Find = verb {
             is_find = true

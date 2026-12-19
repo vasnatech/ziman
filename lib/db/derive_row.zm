@@ -174,7 +174,7 @@ fn writer_for(t: meta.Type) -> Option<string> {
 // A conversion's text ends with the newline its own template put there, and the line that holds
 // `@{nested}` supplies one too -- so the inner text is handed over without it.
 fn without_newline(text: string) -> string {
-    return substring(text, 0, prelude.len(text) - 1)
+    return substring(text, 0, len(text) - 1)
 }
 
 // **Reading a column back, recursively.** `Option<U>` is NULL-or-value, so it emits a `var`, a
@@ -280,8 +280,8 @@ pub fn generate(d: meta.Decl) -> Result<string, string> {
 fn from_row(d: meta.Decl, members: [meta.Field]) -> Result<string, string> {
     val n = mutable_new<int>(0)
     val fields = mutable_array_new<template.Row>()
-    val last = prelude.len(members) - 1
-    for i in 0..prelude.len(members) {
+    val last = len(members) - 1
+    for i in 0..len(members) {
         val m = members[i]
         push(fields, template.row([
             template.text("name", m.name),

@@ -87,13 +87,13 @@ fn main() {
         }
     ))
 
-    print(prelude.len(unwrap(find_by_kind_in(conn, ["WEIGHT", "heart_rate"]))))
-    print(prelude.len(unwrap(find_by_value_between(conn, 75, 95))))
-    print(prelude.len(unwrap(find_by_kind_ignore_case(conn, "heart_rate"))))
-    print(prelude.len(unwrap(find_by_patient_id_and_kind_not(conn, p1, "WEIGHT"))))
+    print(len(unwrap(find_by_kind_in(conn, ["WEIGHT", "heart_rate"]))))
+    print(len(unwrap(find_by_value_between(conn, 75, 95))))
+    print(len(unwrap(find_by_kind_ignore_case(conn, "heart_rate"))))
+    print(len(unwrap(find_by_patient_id_and_kind_not(conn, p1, "WEIGHT"))))
     print(unwrap(count_by_note_is_null(conn)))
     for r in unwrap(find_by_note_is_not_null_order_by_value_desc(conn)) {
         print(r.value)
     }
-    print(prelude.len(unwrap(find_by_note(conn, "after lunch"))))
+    print(len(unwrap(find_by_note(conn, "after lunch"))))
 }

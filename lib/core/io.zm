@@ -94,7 +94,7 @@ pub fn of_bytes(data: [byte]) -> Iter<Result<[byte], IoError>> {
     return iter_from(
         fn() -> Option<Result<[byte], IoError>> {
             val from = get(at)
-            val total = prelude.len(held)
+            val total = len(held)
             if from >= total {
                 return None
             }
@@ -152,7 +152,7 @@ pub fn stdin() -> Iter<Result<[byte], IoError>> {
                     return Some(err(IoError.Failed(why)))
                 }
             }
-            if prelude.len(chunk) == 0 {
+            if len(chunk) == 0 {
                 set(done, true)
                 return None
             }
@@ -226,7 +226,7 @@ pub fn limited(source: Iter<Result<[byte], IoError>>, max: int) -> Iter<Result<[
                             Some(err(why))
                         }
                         Ok(chunk) {
-                            val total = get(seen) + prelude.len(chunk)
+                            val total = get(seen) + len(chunk)
                             if ceiling >= 0 && total > ceiling {
                                 set(stopped, true)
                                 iter_close(inner)
@@ -283,8 +283,8 @@ pub fn taking(source: Iter<Result<[byte], IoError>>, n: int) -> Iter<Result<[byt
                         Ok(chunk) {
                             if wanted < 0 {
                                 Some(ok(chunk))
-                            } else if prelude.len(chunk) <= get(left) {
-                                set(left, get(left) - prelude.len(chunk))
+                            } else if len(chunk) <= get(left) {
+                                set(left, get(left) - len(chunk))
                                 Some(ok(chunk))
                             } else {
                                 val cut = slice(chunk, 0, get(left))
@@ -331,10 +331,10 @@ pub fn skipping(source: Iter<Result<[byte], IoError>>, n: int) -> Iter<Result<[b
                     if get(owed) <= 0 {
                         return Some(ok(chunk))
                     }
-                    if prelude.len(chunk) <= get(owed) {
-                        set(owed, get(owed) - prelude.len(chunk))
+                    if len(chunk) <= get(owed) {
+                        set(owed, get(owed) - len(chunk))
                     } else {
-                        val kept = slice(chunk, get(owed), prelude.len(chunk))
+                        val kept = slice(chunk, get(owed), len(chunk))
                         set(owed, 0)
                         return Some(ok(kept))
                     }
@@ -414,7 +414,7 @@ pub fn text_in(
                 val item = iter_next(inner)
                 if None = item {
                     set(stopped, true)
-                    if prelude.len(get(carried)) > 0 {
+                    if len(get(carried)) > 0 {
                         // **Named, because this function reads any set now.** It said "UTF-8"
                         // whatever it was reading until a fixture printed it for a UTF-16 stream.
                         return Some(err(IoError.Malformed(prelude.format(
@@ -431,7 +431,7 @@ pub fn text_in(
                 }
                 val all = concat(get(carried), unwrap(got))
                 val whole = charset.complete_prefix(all, set)
-                set(carried, slice(all, whole, prelude.len(all)))
+                set(carried, slice(all, whole, len(all)))
                 if whole > 0 {
                     // **`decode_chunk`, not `decode`**: a chunk is not the beginning of a
                     // stream, and `decode` drops a leading byte order mark. A caller that wants
@@ -491,13 +491,13 @@ pub fn lines_in(
                 val held = get(carried)
                 val at = index_of(held, "\n", 0)
                 if at >= 0 {
-                    set(carried, substring(held, at + 1, prelude.len(held)))
+                    set(carried, substring(held, at + 1, len(held)))
                     return Some(ok(without_return(substring(held, 0, at))))
                 }
                 val item = iter_next(inner)
                 if None = item {
                     set(stopped, true)
-                    if prelude.len(held) > 0 {
+                    if len(held) > 0 {
                         set(carried, "")
                         return Some(ok(without_return(held)))
                     }
@@ -585,7 +585,7 @@ pub fn cursor(source: Iter<Result<string, IoError>>) -> Cursor {
 
 // Reads until the window holds position `want`, or the source ends. Answers whether it does.
 fn reach(c: Cursor, want: int) -> bool {
-    while get(c.base) + prelude.len(get(c.window)) <= want {
+    while get(c.base) + len(get(c.window)) <= want {
         if get(c.ended) {
             return false
         }
@@ -637,7 +637,7 @@ pub fn at(c: Cursor, p: int) -> string {
     }
     val held = get(c.window)
     val at_in_window = p - base
-    if at_in_window < prelude.len(held) {
+    if at_in_window < len(held) {
         return held[at_in_window]
     }
     if !reach(c, p) {
@@ -657,7 +657,7 @@ pub fn starts(c: Cursor, p: int, needle: [string]) -> bool {
         return false
     }
     var i = 0
-    while i < prelude.len(needle) {
+    while i < len(needle) {
         if at(c, p + i) != needle[i] {
             return false
         }
@@ -674,7 +674,7 @@ pub fn span(c: Cursor, a: int, b: int) -> string {
     }
     if !reach(c, b - 1) {
         // Past the end: take what there is, which is what a span to the end of the document means.
-        val end = get(c.base) + prelude.len(get(c.window))
+        val end = get(c.base) + len(get(c.window))
         if end <= a {
             return ""
         }
@@ -720,7 +720,7 @@ pub fn run_until(c: Cursor, stops: [string], from: int) -> int {
     while true {
         val base = get(c.base)
         val held = get(c.window)
-        val n = prelude.len(held)
+        val n = len(held)
         var i = p - base
         while i < n {
             if contains(stops, held[i]) {
@@ -767,10 +767,10 @@ fn compact(c: Cursor) {
     val base = get(c.base)
     val held = get(c.window)
     val dead = get(c.live) - base
-    if dead <= 0 || dead * 2 < prelude.len(held) {
+    if dead <= 0 || dead * 2 < len(held) {
         return
     }
-    val drop = if dead > prelude.len(held) { prelude.len(held) } else { dead }
+    val drop = if dead > len(held) { len(held) } else { dead }
     var counted = get(c.lines_before)
     var i = 0
     while i < drop {
@@ -780,7 +780,7 @@ fn compact(c: Cursor) {
         i = i + 1
     }
     set(c.lines_before, counted)
-    set(c.window, slice<string>(held, drop, prelude.len(held)))
+    set(c.window, slice<string>(held, drop, len(held)))
     set(c.base, base + drop)
     // The forward counter cannot be left behind the window, or the characters it would have to
     // count are gone. Dropping past it means it has reached exactly the new base.
@@ -811,7 +811,7 @@ pub fn line(c: Cursor, p: int) -> int {
         reach(c, p - 1)
         val held = get(c.window)
         val from = if reached > base { reached - base } else { 0 }
-        val upto = if p - base > prelude.len(held) { prelude.len(held) } else { p - base }
+        val upto = if p - base > len(held) { len(held) } else { p - base }
         var counted = get(c.lines_counted)
         var i = from
         while i < upto {
@@ -828,7 +828,7 @@ pub fn line(c: Cursor, p: int) -> int {
     // path reaches.
     reach(c, p - 1)
     val held = get(c.window)
-    val upto = if p - base > prelude.len(held) { prelude.len(held) } else { p - base }
+    val upto = if p - base > len(held) { len(held) } else { p - base }
     var counted = get(c.lines_before)
     var i = 0
     while i < upto {
@@ -848,7 +848,7 @@ pub fn line(c: Cursor, p: int) -> int {
 // other, and asserts the difference. A caller tuning its own release discipline reads this for the
 // same reason.
 pub fn window_size(c: Cursor) -> int {
-    return prelude.len(get(c.window))
+    return len(get(c.window))
 }
 
 // The read failure this cursor saw, if any. **A scanner checks this before calling a document
@@ -866,7 +866,7 @@ pub fn cursor_close(c: Cursor) {
 // A line without its `\r`, so that a file written on Windows does not leave one on the end of every
 // value a caller reads.
 fn without_return(line: string) -> string {
-    val size = prelude.len(line)
+    val size = len(line)
     if size > 0 && substring(line, size - 1, size) == "\r" {
         return substring(line, 0, size - 1)
     }

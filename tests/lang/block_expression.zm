@@ -27,7 +27,7 @@ val many = {
 // A block whose tail is an `if` used as a value: `yieldify` recurses, so both arms are the block's
 // value.
 val sized = {
-    val n = prelude.len(names)
+    val n = len(names)
     if n > 2 {
         "many"
     } else {
@@ -38,7 +38,7 @@ val sized = {
 fn main() {
     print(patterns)
     print(sized)
-    print(prelude.len(many))
+    print(len(many))
     print(many[0])
     print(many[19999])
 

@@ -193,7 +193,7 @@ fn the_lazy_form_hands_out_the_same_rows() {
             push(streamed, n)
         }
     }
-    test.assert_len(prelude.len(all), snapshot(streamed))
+    test.assert_len(len(all), snapshot(streamed))
     test.assert_eq([0, 1, 2, 3], snapshot(streamed))
 }
 

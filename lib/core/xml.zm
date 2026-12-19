@@ -1200,7 +1200,7 @@ pub fn next_event(r: Reader) -> Option<Result<Event, string>> {
     // `<b>2</b>tablets`, which the mixed-content test caught immediately -- the recursive reader
     // skipped space in its top-level loop alone and `read_text` took everything else as it stood.
     var p = get(r.pos)
-    if prelude.len(get(r.stack)) == 0 {
+    if len(get(r.stack)) == 0 {
         p = skip_space(cs, p)
         set(r.pos, p)
     }
@@ -1210,8 +1210,8 @@ pub fn next_event(r: Reader) -> Option<Result<Event, string>> {
         if Some(why) = io.failure(cs) {
             return stop(r, io.io_error_message(why))
         }
-        if prelude.len(get(r.stack)) > 0 {
-            val open = get(r.stack)[prelude.len(get(r.stack)) - 1]
+        if len(get(r.stack)) > 0 {
+            val open = get(r.stack)[len(get(r.stack)) - 1]
             return stop(r, prelude.format("line {}: <{}> is never closed", open.line, open.written))
         }
         if !get(r.seen_root) {
@@ -1221,7 +1221,7 @@ pub fn next_event(r: Reader) -> Option<Result<Event, string>> {
         return None
     }
     if !at_is(cs, p, "<") {
-        if prelude.len(get(r.stack)) == 0 {
+        if len(get(r.stack)) == 0 {
             return stop(r, fail(cs, p, "text is not allowed outside the root element"))
         }
         val read = read_text(cs, p)
@@ -1245,7 +1245,7 @@ pub fn next_event(r: Reader) -> Option<Result<Event, string>> {
         }
         val got = unwrap(read)
         if CData(text) = got.node {
-            if prelude.len(get(r.stack)) == 0 {
+            if len(get(r.stack)) == 0 {
                 return stop(r, fail(cs, p, "a CDATA section is not allowed outside the root element"))
             }
             set(r.pos, got.next)
@@ -1282,11 +1282,11 @@ pub fn next_event(r: Reader) -> Option<Result<Event, string>> {
 fn open_tag(r: Reader, p: int) -> Option<Result<Event, string>> {
     val cs = r.cs
     val held = get(r.stack)
-    if prelude.len(held) == 0 && get(r.seen_root) {
+    if len(held) == 0 && get(r.seen_root) {
         return stop(r, fail(cs, p, "a second root element: an XML document has exactly one"))
     }
     // The depth limit, which was `read_element`'s `depth` parameter and is the stack's own height.
-    if prelude.len(held) + 1 > r.limits.max_depth {
+    if len(held) + 1 > r.limits.max_depth {
         return stop(r, fail(cs, p, prelude.format("nesting deeper than {} levels", r.limits.max_depth)))
     }
     val open = read_name(cs, p + 1)
@@ -1302,7 +1302,7 @@ fn open_tag(r: Reader, p: int) -> Option<Result<Event, string>> {
     if Err(why) = check_declarations(cs, got.attrs) {
         return stop(r, why)
     }
-    val outer = if prelude.len(held) == 0 { Map<string, string> {} } else { held[prelude.len(held) - 1].scope }
+    val outer = if len(held) == 0 { Map<string, string> {} } else { held[len(held) - 1].scope }
     val inner = extend_scope(outer, got.attrs)
     val resolved = resolve(cs, p, name_read.text, inner, false)
     if Err(why) = resolved {
@@ -1335,10 +1335,10 @@ fn open_tag(r: Reader, p: int) -> Option<Result<Event, string>> {
 fn close_tag(r: Reader, p: int) -> Option<Result<Event, string>> {
     val cs = r.cs
     val held = get(r.stack)
-    if prelude.len(held) == 0 {
+    if len(held) == 0 {
         return stop(r, fail(cs, p, "a closing tag with nothing open"))
     }
-    val open = held[prelude.len(held) - 1]
+    val open = held[len(held) - 1]
     val close = read_name(cs, p + 2)
     if Err(why) = close {
         return stop(r, why)
@@ -1352,7 +1352,7 @@ fn close_tag(r: Reader, p: int) -> Option<Result<Event, string>> {
         return stop(r, fail(cs, after, prelude.format("expected '>' to end </{}>", name_read.text)))
     }
     set(r.pos, after + 1)
-    set(r.stack, slice(held, 0, prelude.len(held) - 1))
+    set(r.stack, slice(held, 0, len(held) - 1))
     return finished_if_closed(r, Event.End(open.name))
 }
 
@@ -1407,7 +1407,7 @@ fn normalised(source: Iter<Result<string, io.IoError>>) -> Iter<Result<string, i
             }
             if ends_with(text, "\r") {
                 set(held_cr, true)
-                text = substring(text, 0, prelude.len(text) - 1)
+                text = substring(text, 0, len(text) - 1)
             }
             if text == "" {
                 return Some(ok("\n"))
@@ -1445,8 +1445,8 @@ fn without_bom(source: Iter<Result<string, io.IoError>>) -> Iter<Result<string, 
             }
             set(first, false)
             val text = unwrap(got)
-            if prelude.len(text) > 0 && has_bom(substring(text, 0, 1)) {
-                return Some(ok(substring(text, 1, prelude.len(text))))
+            if len(text) > 0 && has_bom(substring(text, 0, 1)) {
+                return Some(ok(substring(text, 1, len(text))))
             }
             return Some(got)
         },
@@ -1679,7 +1679,7 @@ pub fn elements(source: Iter<Result<[byte], io.IoError>>, limits: XmlLimits) -> 
                     }
                     End(_) {
                         val held = get(open)
-                        val last = prelude.len(held) - 1
+                        val last = len(held) - 1
                         val top = held[last]
                         val rest = slice(held, 0, last)
                         val built = Element {
@@ -1688,33 +1688,33 @@ pub fn elements(source: Iter<Result<[byte], io.IoError>>, limits: XmlLimits) -> 
                             children: top.children
                         }
                         // Depth 1 is the root closing: nothing is owed after it.
-                        if prelude.len(rest) == 1 {
+                        if len(rest) == 1 {
                             set(open, rest)
                             return Some(ok(built))
                         }
-                        if prelude.len(rest) == 0 {
+                        if len(rest) == 0 {
                             set(open, rest)
                         } else {
                             set(open, with_child(rest, Node.Element(built)))
                         }
                     }
                     Text(s) {
-                        if prelude.len(get(open)) > 1 {
+                        if len(get(open)) > 1 {
                             set(open, with_child(get(open), Node.Text(s)))
                         }
                     }
                     CData(s) {
-                        if prelude.len(get(open)) > 1 {
+                        if len(get(open)) > 1 {
                             set(open, with_child(get(open), Node.CData(s)))
                         }
                     }
                     Comment(s) {
-                        if prelude.len(get(open)) > 1 {
+                        if len(get(open)) > 1 {
                             set(open, with_child(get(open), Node.Comment(s)))
                         }
                     }
                     ProcessingInstruction(pi) {
-                        if prelude.len(get(open)) > 1 {
+                        if len(get(open)) > 1 {
                             set(open, with_child(get(open), Node.ProcessingInstruction(pi)))
                         }
                     }
@@ -1765,7 +1765,7 @@ fn folded(stream: Iter<Result<Event, string>>) -> Result<Document, string> {
                 })
             }
             End(_) {
-                val last = prelude.len(open) - 1
+                val last = len(open) - 1
                 val top = open[last]
                 open = slice(open, 0, last)
                 val built = Element {
@@ -1773,7 +1773,7 @@ fn folded(stream: Iter<Result<Event, string>>) -> Result<Document, string> {
                     attributes: top.attributes,
                     children: top.children
                 }
-                if prelude.len(open) == 0 {
+                if len(open) == 0 {
                     root = Option<Element>.Some(built)
                 } else {
                     open = with_child(open, Node.Element(built))
@@ -1786,7 +1786,7 @@ fn folded(stream: Iter<Result<Event, string>>) -> Result<Document, string> {
                 open = with_child(open, Node.CData(s))
             }
             Comment(s) {
-                if prelude.len(open) > 0 {
+                if len(open) > 0 {
                     open = with_child(open, Node.Comment(s))
                 } else if None = root {
                     prolog = push(prolog, Node.Comment(s))
@@ -1795,7 +1795,7 @@ fn folded(stream: Iter<Result<Event, string>>) -> Result<Document, string> {
                 }
             }
             ProcessingInstruction(pi) {
-                if prelude.len(open) > 0 {
+                if len(open) > 0 {
                     open = with_child(open, Node.ProcessingInstruction(pi))
                 } else if None = root {
                     prolog = push(prolog, Node.ProcessingInstruction(pi))
@@ -1813,7 +1813,7 @@ fn folded(stream: Iter<Result<Event, string>>) -> Result<Document, string> {
 
 // `node` appended to the innermost open element's children.
 fn with_child(open: [Building], node: Node) -> [Building] {
-    val last = prelude.len(open) - 1
+    val last = len(open) - 1
     val top = open[last]
     return set(open, last, with top { children: push(top.children, node) })
 }

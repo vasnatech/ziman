@@ -54,7 +54,7 @@ fn main() {
     print(unwrap(find_or_error(conn, 2)).start)
 
     // The derived query, named for the field.
-    print(prelude.len(unwrap(find_by_start(conn, "2026-11-05"))))
+    print(len(unwrap(find_by_start(conn, "2026-11-05"))))
     print(unwrap(find_by_start(conn, "2026-11-05"))[0].note)
     print(unwrap(delete_by_start(conn, "2026-11-05")))
     print(unwrap(count_all(conn)))

@@ -1119,7 +1119,7 @@ fn prepared_query(
     // Recorded only when the call succeeded, for the Postgres driver's reason: a statement the
     // driver has stopped tracking is a statement nothing will ever close. Past the cap nothing is
     // recorded, so the deferred close runs and the call cost what every call cost before.
-    if prelude.len(get(statements.held)) < prepared_limit {
+    if len(get(statements.held)) < prepared_limit {
         if Ok(_) = answered {
             set(statements.held, set(get(statements.held), sql, Held { id: stmt_id, params: param_count }))
             set(kept, true)

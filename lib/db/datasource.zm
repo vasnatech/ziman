@@ -103,7 +103,7 @@ fn driver_for(reg: Registry, url: string) -> Result<Driver, DbError> {
             push(names, prefix)
         }
     }
-    if prelude.len(names) == 0 {
+    if len(names) == 0 {
         return err(DbError.Connection(concat(
             "no database drivers are registered, so no URL can be opened: ",
             url

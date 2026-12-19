@@ -64,7 +64,7 @@ pub fn percent_decode(s: string, plus_is_space: bool) -> Result<string, string> 
     // whole rather than byte at a time -- `append_byte` is variadic and a variadic parameter
     // accepts an array -- so the ASCII path keeps doing one append per escape, as before.
     val src = to_bytes(s)
-    val n = prelude.len(src)
+    val n = len(src)
     val out = mutable_string_new()
     var run = 0
     var i = 0

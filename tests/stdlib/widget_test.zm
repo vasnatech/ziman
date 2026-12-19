@@ -2951,7 +2951,7 @@ fn a_dialog_laid_over_an_already_laid_tree_still_takes_the_keyboard() {
         fake_metrics()
     )
     val reachable = widget.keyboard_children(laid)
-    test.assert_eq(prelude.len(reachable), 1)
+    test.assert_eq(len(reachable), 1)
     test.assert_eq(reachable[0].name, "ask")
 }
 

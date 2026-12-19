@@ -48,5 +48,5 @@ pub fn pdf_encoder() -> codec.Encoder<[byte]> {
 }
 
 fn main() {
-    print(prelude.len(main_routes))
+    print(len(main_routes))
 }

@@ -144,7 +144,7 @@ fn deepest_control(l: Laid, p: Point, best: Option<Laid>) -> Option<Laid> {
     }
     // Later siblings are painted on top, so the last one that contains the point wins -- the same
     // rule `widget.at` follows, and for the same reason.
-    var i = prelude.len(l.children) - 1
+    var i = len(l.children) - 1
     while i >= 0 {
         if widget.contains(l.children[i].bounds, p) {
             return deepest_control(l.children[i], p, found)
@@ -185,7 +185,7 @@ fn deepest_stop(l: Laid, p: Point, best: Option<Laid>) -> Option<Laid> {
     if widget.is_tab_stop(l) {
         found = Option<Laid>.Some(l)
     }
-    var i = prelude.len(l.children) - 1
+    var i = len(l.children) - 1
     while i >= 0 {
         if widget.contains(l.children[i].bounds, p) {
             return deepest_stop(l.children[i], p, found)

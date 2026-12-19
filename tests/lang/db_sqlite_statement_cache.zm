@@ -40,7 +40,7 @@ fn opened(url: string) -> datasource.Connection {
 
 fn one_int(c: datasource.Connection, sql: string, params: [SqlValue]) -> int {
     val rows = unwrap(datasource.query(c, sql, params))
-    if prelude.len(rows) == 0 {
+    if len(rows) == 0 {
         return 0 - 1
     }
     return unwrap(db.sql_as_int(unwrap(db.row_get(rows[0], "n"))))
@@ -54,7 +54,7 @@ fn main() {
     // 1. Open/cache/close cycles on a file database, with the descriptors counted either side.
     val fd_dir = "/proc/self/fd"
     val counted = fs.is_dir(fd_dir)
-    val before_fds = if counted { prelude.len(unwrap(fs.list_names(fd_dir))) } else { 0 }
+    val before_fds = if counted { len(unwrap(fs.list_names(fd_dir))) } else { 0 }
     var cycles = 0
     for i in 0..200 {
         val c = opened(concat("sqlite:", path))
@@ -70,7 +70,7 @@ fn main() {
         datasource.close(c)
         cycles = cycles + 1
     }
-    val after_fds = if counted { prelude.len(unwrap(fs.list_names(fd_dir))) } else { 0 }
+    val after_fds = if counted { len(unwrap(fs.list_names(fd_dir))) } else { 0 }
     print(format("200 open/cache/close cycles: {}", cycles == 200))
     // A `close` that did not close leaks one descriptor per cycle, so the growth would be ~200.
     print(format("descriptors did not grow: {}", if counted { after_fds - before_fds < 10 } else { true }))

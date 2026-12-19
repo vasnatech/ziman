@@ -124,7 +124,7 @@ fn one_translation_runs_many_times_with_different_bindings() {
             patient_from_row
         ))
         val expected = if name == "Ada" { 2 } else if name == "Bob" { 1 } else { 0 }
-        test.assert_eq(expected, prelude.len(found))
+        test.assert_eq(expected, len(found))
     }
 }
 

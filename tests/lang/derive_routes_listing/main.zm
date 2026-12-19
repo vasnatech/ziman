@@ -45,5 +45,5 @@ pub fn handle_list(
 }
 
 fn main() {
-    print(prelude.len(main_routes))
+    print(len(main_routes))
 }

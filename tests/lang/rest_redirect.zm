@@ -93,7 +93,7 @@ fn show(label: string, path: string, query: string) {
         "{}: {} body={} | {}",
         label,
         str(res.status),
-        str(prelude.len(res.body)),
+        str(len(res.body)),
         location
     ))
 }

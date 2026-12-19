@@ -40,7 +40,7 @@ fn held(conn: datasource.Connection) -> int {
 }
 
 fn lookup(conn: datasource.Connection, id: int) -> int {
-    return prelude.len(unwrap(datasource.query(conn, "SELECT id FROM prep_m WHERE id = $1", [SqlValue.Int(id)])))
+    return len(unwrap(datasource.query(conn, "SELECT id FROM prep_m WHERE id = $1", [SqlValue.Int(id)])))
 }
 
 fn main() {
@@ -86,14 +86,14 @@ fn main() {
         "INSERT INTO prep_m (id, v) VALUES ($1, $2)",
         [SqlValue.Int(2), SqlValue.Text("b")]
     ))))
-    print(format("rows now: {}", prelude.len(unwrap(datasource.query(conn, "SELECT id FROM prep_m")))))
+    print(format("rows now: {}", len(unwrap(datasource.query(conn, "SELECT id FROM prep_m")))))
     print(format("held after both failures and one success: {}", held(conn) - start))
 
     // The cap: seventy distinct templates against a cap of sixty-four. The rest are prepared and
     // closed per call, which is what every call did before this existed, and all of them answer.
     var answered = 0
     for n in 0..70 {
-        answered = answered + prelude.len(unwrap(datasource.query(
+        answered = answered + len(unwrap(datasource.query(
             conn,
             format("SELECT id FROM prep_m WHERE id = $1 AND {} = {}", n, n),
             [SqlValue.Int(1)]

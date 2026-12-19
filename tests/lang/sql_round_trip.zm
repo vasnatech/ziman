@@ -191,7 +191,7 @@ fn main() {
             print(concat("    ", problem))
         }
     }
-    print(format("{} of {} round-trip", prelude.len(samples) - failed, prelude.len(samples)))
+    print(format("{} of {} round-trip", len(samples) - failed, len(samples)))
 
     // And what the formatter writes for a handful, so a change in its output is visible rather
     // than merely still-round-tripping.
@@ -223,7 +223,7 @@ fn main() {
     val script = "CREATE TABLE t (a INTEGER);\n-- a comment with a ; in it\nINSERT INTO t (a) VALUES (1);\nSELECT 'a;b' AS semi FROM t;\n"
     switch sql.parse_many(script) {
         Ok(all) {
-            print(format("  {} statement(s)", prelude.len(all)))
+            print(format("  {} statement(s)", len(all)))
             for s in all {
                 print(concat("    ", sql.format(s)))
             }
@@ -258,7 +258,7 @@ fn main() {
                     }
                     switch sql.parse_many(resolved_sql) {
                         Ok(all) {
-                            statements = statements + prelude.len(all)
+                            statements = statements + len(all)
                             for s in all {
                                 val written = sql.format(s)
                                 if Err(e) = sql.parse(written) {

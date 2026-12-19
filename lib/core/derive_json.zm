@@ -317,7 +317,7 @@ fn one(dst: string, call: string, src: string) -> Result<string, string> {
 }
 
 fn without_newline(text: string) -> string {
-    return substring(text, 0, prelude.len(text) - 1)
+    return substring(text, 0, len(text) - 1)
 }
 
 // A `Map` key becomes a JSON object key, so only a string or an int can be one.
@@ -343,7 +343,7 @@ fn converter_for(arg: meta.Type, is_to: bool) -> Result<string, string> {
         return ok(converter_param(name, is_to))
     }
     if Named(named) = arg {
-        if prelude.len(named.args) == 0 {
+        if len(named.args) == 0 {
             return ok(concat(snake_case(named.name), "_", dir, "_json"))
         }
     }
@@ -455,7 +455,7 @@ fn emit_to_json(t: meta.Type, src: string, dst: string, n: Mutable<int>) -> Resu
         ])
     }
     if Named(named) = t {
-        if prelude.len(named.args) > 0 {
+        if len(named.args) > 0 {
             val convs = mutable_array_new<string>()
             for a in named.args {
                 push(convs, try converter_for(a, true))
@@ -476,7 +476,7 @@ fn emit_to_json(t: meta.Type, src: string, dst: string, n: Mutable<int>) -> Resu
 
 // `<T, U>` for a generic declaration, and the converter parameters its functions take.
 fn decl_params(d: meta.Decl) -> string {
-    if prelude.len(d.type_params) == 0 {
+    if len(d.type_params) == 0 {
         return ""
     }
     return concat("<", join(separator: ", ", pieces: d.type_params), ">")
@@ -495,7 +495,7 @@ fn converter_params(d: meta.Decl, is_to: bool) -> string {
 }
 
 fn self_text(d: meta.Decl) -> string {
-    if prelude.len(d.type_params) == 0 {
+    if len(d.type_params) == 0 {
         return d.name
     }
     return concat(d.name, "<", join(separator: ", ", pieces: d.type_params), ">")
@@ -693,7 +693,7 @@ fn emit_from_json(
         ])
     }
     if Named(named) = t {
-        if prelude.len(named.args) > 0 {
+        if len(named.args) > 0 {
             val convs = mutable_array_new<string>()
             for a in named.args {
                 push(convs, try converter_for(a, false))
@@ -750,8 +750,8 @@ fn field_read(m: meta.Field, key: string, ctx: Option<string>, n: Mutable<int>) 
 pub fn from_json(d: meta.Decl, members: [meta.Field]) -> Result<string, string> {
     val n = mutable_new<int>(0)
     val fields = mutable_array_new<template.Row>()
-    val last = prelude.len(members) - 1
-    for i in 0..prelude.len(members) {
+    val last = len(members) - 1
+    for i in 0..len(members) {
         val m = members[i]
         val key = wire_key(m)
         try check_skip(m)
@@ -780,8 +780,8 @@ pub fn from_json(d: meta.Decl, members: [meta.Field]) -> Result<string, string> 
 pub fn from_json_all(d: meta.Decl, members: [meta.Field]) -> Result<string, string> {
     val n = mutable_new<int>(0)
     val fields = mutable_array_new<template.Row>()
-    val last = prelude.len(members) - 1
-    for i in 0..prelude.len(members) {
+    val last = len(members) - 1
+    for i in 0..len(members) {
         val m = members[i]
         try check_skip(m)
         push(fields, template.row([
@@ -831,8 +831,8 @@ fn opener_shape(i: int, last: int) -> string {
 pub fn enum_to_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, string> {
     val n = mutable_new<int>(0)
     val rows = mutable_array_new<template.Row>()
-    val last = prelude.len(variants) - 1
-    for i in 0..prelude.len(variants) {
+    val last = len(variants) - 1
+    for i in 0..len(variants) {
         val m = variants[i]
         val dst = concat("payload_json_", str(i))
         var conv = ""
@@ -868,7 +868,7 @@ pub fn enum_to_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, st
 pub fn enum_from_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, string> {
     val n = mutable_new<int>(0)
     val rows = mutable_array_new<template.Row>()
-    for i in 0..prelude.len(variants) {
+    for i in 0..len(variants) {
         val m = variants[i]
         val dst = concat("payload_", str(i))
         var conv = ""
@@ -1031,8 +1031,8 @@ pub fn to_json(d: meta.Decl, members: [meta.Field]) -> Result<string, string> {
         }
     }
     val kept = snapshot(written)
-    val last = prelude.len(kept) - 1
-    for i in 0..prelude.len(kept) {
+    val last = len(kept) - 1
+    for i in 0..len(kept) {
         val m = kept[i]
         push(fields, template.row([
             template.text("name", m.name),

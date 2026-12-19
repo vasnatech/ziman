@@ -96,7 +96,7 @@ fn shape(e: sql.Expr) -> string {
                 ")"
             )
         }
-        Case(node) { concat("Case(", str(prelude.len(node.arms)), " when)") }
+        Case(node) { concat("Case(", str(len(node.arms)), " when)") }
         Star { "Star" }
         TableStar(t) { concat("TableStar(", t, ")") }
     }

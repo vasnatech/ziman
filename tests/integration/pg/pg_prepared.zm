@@ -42,7 +42,7 @@ fn one_name(conn: datasource.Connection, at: int) -> string {
 
 fn lookup(conn: datasource.Connection, id: int) -> int {
     val rows = unwrap(datasource.query(conn, "SELECT id FROM prep_t WHERE id = $1", [SqlValue.Int(id)]))
-    return prelude.len(rows)
+    return len(rows)
 }
 
 fn main() {
@@ -93,7 +93,7 @@ fn main() {
         "INSERT INTO prep_t (id, v) VALUES ($1, $2)",
         [SqlValue.Int(2), SqlValue.Text("b")]
     ))))
-    print(format("rows now: {}", prelude.len(unwrap(datasource.query(conn, "SELECT id FROM prep_t")))))
+    print(format("rows now: {}", len(unwrap(datasource.query(conn, "SELECT id FROM prep_t")))))
     // **A failed statement leaks nothing server-side.** The counts above and here are the proof:
     // a Parse that failed and a Parse that succeeded before a failing Execute both leave the
     // session holding only the statements the driver is still tracking.
@@ -108,7 +108,7 @@ fn main() {
             format("SELECT id FROM prep_t WHERE id = $1 AND {} = {}", n, n),
             [SqlValue.Int(1)]
         ))
-        answered = answered + prelude.len(rows)
+        answered = answered + len(rows)
     }
     print(format("70 distinct templates all answered: {}", answered == 70))
     print(format("held, against a cap of 64: {}", held(conn)))

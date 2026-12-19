@@ -9,5 +9,5 @@ fn main() {
         "find"
         "find_all"
     ]
-    print(prelude.len(names))
+    print(len(names))
 }

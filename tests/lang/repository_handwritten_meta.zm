@@ -40,7 +40,7 @@ pub fn note_to_params(v: Note) -> [SqlValue] {
 fn main() {
     // The generated functions exist and are callable; that they run against a real table is
     // `repository_annotation`'s job, not this one's -- this is about what the names may be.
-    print(prelude.len(note_columns))
+    print(len(note_columns))
     print(note_meta.table)
     val drivers = datasource.registry([memdb.driver()])
     val conn = unwrap(datasource.open(drivers, "memdb:"))

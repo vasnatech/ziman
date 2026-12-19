@@ -195,8 +195,8 @@ pub fn changes() -> [Change] {
 pub fn decode(kinds: [int], texts: [string], numbers: [int]) -> [Change] {
     val out = mutable_array_new<Change>()
     var at = 0
-    while at < prelude.len(kinds) {
-        if at < prelude.len(texts) && (at + 1) * numbers_per_change <= prelude.len(numbers) {
+    while at < len(kinds) {
+        if at < len(texts) && (at + 1) * numbers_per_change <= len(numbers) {
             if Some(change) = decode_one(
                 kinds[at],
                 texts[at],

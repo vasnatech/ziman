@@ -305,10 +305,10 @@ fn rendered(conn: datasource.Connection, sql: string) -> string {
     return switch datasource.query(conn, sql) {
         Ok(rows) {
             val out = mutable_string_new()
-            append(out, format("{} row(s)", prelude.len(rows)))
+            append(out, format("{} row(s)", len(rows)))
             for r in rows {
                 append(out, " |")
-                for i in 0..prelude.len(r.columns) {
+                for i in 0..len(r.columns) {
                     append(out, format(" {}={}", r.columns[i], r.values[i]))
                 }
             }
@@ -336,7 +336,7 @@ fn main() {
             print(concat("  sqlite: ", b))
         }
     }
-    print(format("{} of {} queries agree", prelude.len(queries) - disagreements, prelude.len(queries)))
+    print(format("{} of {} queries agree", len(queries) - disagreements, len(queries)))
 
     // Writes too: the same UPDATE and DELETE on both, then the same read back.
     print("-- writes --")
@@ -416,8 +416,8 @@ fn main() {
     }
     print(format(
         "{} of {} RETURNING statements agree",
-        prelude.len(returning) - returning_disagreements,
-        prelude.len(returning)
+        len(returning) - returning_disagreements,
+        len(returning)
     ))
     // The shape the sample application actually issues, which is placeholders plus `RETURNING *`
     // read through `query_one` -- the rest of this file binds nothing, and a clause that worked
@@ -431,7 +431,7 @@ fn main() {
         Some(a) {
             switch one_lite {
                 Some(b) {
-                    if prelude.len(a.values) == prelude.len(b.values) && format("{}", a.values) == format(
+                    if len(a.values) == len(b.values) && format("{}", a.values) == format(
                         "{}",
                         b.values
                     ) {

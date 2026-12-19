@@ -146,10 +146,10 @@ pub fn boolean() -> bool {
 // error because an empty array is an ordinary input a caller can hold without having made a
 // mistake -- the same reading `get` and `lookup` take.
 pub fn choice<T>(items: [T]) -> Option<T> {
-    if prelude.len(items) == 0 {
+    if len(items) == 0 {
         return Option<T>.None
     }
-    return Option<T>.Some(items[draw_below(prelude.len(items))])
+    return Option<T>.Some(items[draw_below(len(items))])
 }
 
 // **`items` in a uniformly random order**, as a new array: a value in, a value out, like every
@@ -164,7 +164,7 @@ pub fn choice<T>(items: [T]) -> Option<T> {
 // One `bytes` call for the whole shuffle rather than one per position, which matters because each
 // is three syscalls; a rejected draw falls back to its own, which almost never happens.
 pub fn shuffle<T>(items: [T]) -> [T] {
-    val n = prelude.len(items)
+    val n = len(items)
     if n < 2 {
         return items
     }
@@ -207,7 +207,7 @@ pub fn text(n: int, alphabet: string) -> string {
     if n == 0 {
         return ""
     }
-    val span = prelude.len(alphabet)
+    val span = len(alphabet)
     if span == 0 {
         val bad: Result<unit, string> = err("random.text: the alphabet is empty")
         val _ = unwrap(bad)

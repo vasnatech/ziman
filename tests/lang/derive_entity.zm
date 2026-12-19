@@ -37,9 +37,9 @@ fn main() {
     print(format("{}", visit_columns))
     print(format(
         "{} columns, first {}, last {}",
-        prelude.len(visit_columns),
+        len(visit_columns),
         visit_columns[0],
-        visit_columns[prelude.len(visit_columns) - 1]
+        visit_columns[len(visit_columns) - 1]
     ))
     print(format("{}", tag_columns))
 
@@ -55,9 +55,9 @@ fn main() {
     val params = visit_to_params(row)
     print(format(
         "{} columns, {} parameters, agree: {}",
-        prelude.len(visit_columns),
-        prelude.len(params),
-        prelude.len(visit_columns) == prelude.len(params)
+        len(visit_columns),
+        len(params),
+        len(visit_columns) == len(params)
     ))
 
     // And the names are the ones `from_row` reads by, so a row built from the list round-trips.

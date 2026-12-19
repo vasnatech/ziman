@@ -451,7 +451,7 @@ pub fn present_bytes(w: Window, pixels: [byte], width: int, height: int) -> Resu
 // asked for: a window manager may have resized it on the way to the screen.
 pub fn size(w: Window) -> Result<Size, string> {
     val dims = try size_raw(w.handle)
-    if prelude.len(dims) != 2 {
+    if len(dims) != 2 {
         return err("the window backend did not report a size")
     }
     return ok(Size { width: dims[0], height: dims[1] })
@@ -659,7 +659,7 @@ pub fn allowed(w: Window) -> Result<Actions, string> {
 // omits it for an unfocused one, so a bar reading an empty list as "no" would grey its own buttons
 // out whenever the window lost focus.
 pub fn actions_of(codes: [int]) -> Actions {
-    if prelude.len(codes) == 0 {
+    if len(codes) == 0 {
         return Actions {
             move: true,
             resize: true,
@@ -700,7 +700,7 @@ pub fn id(w: Window) -> Result<int, string> {
 // inside itself. Without this the candidate list appears at the corner of the display.
 pub fn origin(w: Window) -> Result<Position, string> {
     val at = try origin_raw(w.handle)
-    if prelude.len(at) != 2 {
+    if len(at) != 2 {
         return err("the window backend did not report a position")
     }
     return ok(Position { x: at[0], y: at[1] })
@@ -716,7 +716,7 @@ pub fn poll(w: Window) -> Result<[Event], string> {
 pub fn decode_events(raw: [int]) -> [Event] {
     val out = mutable_array_new<Event>()
     var at = 0
-    while at + fields_per_event <= prelude.len(raw) {
+    while at + fields_per_event <= len(raw) {
         if Some(event) = decode_one(raw[at], raw[at + 1], raw[at + 2], raw[at + 3], raw[at + 4]) {
             push(out, event)
         }

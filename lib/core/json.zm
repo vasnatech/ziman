@@ -410,7 +410,7 @@ fn rekey(j: Json, path: string) -> Result<Json, string> {
     }
     if JArray(items) = j {
         val out = mutable_array_new<Json>()
-        for i in 0..prelude.len(items) {
+        for i in 0..len(items) {
             push(out, try rekey(items[i], concat(path, "[", str(i), "]")))
         }
         return ok(Json.JArray(snapshot(out)))
@@ -436,7 +436,7 @@ fn join_path(path: string, key: string) -> string {
 fn snake_key(key: string) -> string {
     val out = mutable_array_new<string>()
     val letters = chars(key)
-    for i in 0..prelude.len(letters) {
+    for i in 0..len(letters) {
         val c = letters[i]
         val lower = to_lower(c)
         if c == lower {

@@ -208,20 +208,20 @@ pub fn utf8_text(cp: int) -> Result<string, Refusal> {
 // in hand and does not have to think about byte offsets to use this.
 pub fn code_point_of(ch: string) -> int {
     val b = to_bytes(ch)
-    if prelude.len(b) == 0 {
+    if len(b) == 0 {
         return 0 - 1
     }
     val b0 = b[0] as int
     if b0 < 128 {
         return b0
     }
-    if b0 < 224 && prelude.len(b) >= 2 {
+    if b0 < 224 && len(b) >= 2 {
         return (b0 - 192) * 64 + ((b[1] as int) - 128)
     }
-    if b0 < 240 && prelude.len(b) >= 3 {
+    if b0 < 240 && len(b) >= 3 {
         return (b0 - 224) * 4096 + ((b[1] as int) - 128) * 64 + ((b[2] as int) - 128)
     }
-    if prelude.len(b) >= 4 {
+    if len(b) >= 4 {
         return (b0 - 240) * 262144 + ((b[1] as int) - 128) * 4096 + ((b[2] as int) - 128) * 64 +
             ((b[3] as int) - 128)
     }
@@ -284,7 +284,7 @@ pub fn is_continuation(b: byte) -> bool {
 // cannot lead, where a lead byte was expected, is left inside the prefix on purpose -- "this is
 // not UTF-8" is the decoder's answer to give, and this function would only be guessing at it.
 pub fn utf8_complete_prefix(data: [byte]) -> int {
-    val size = prelude.len(data)
+    val size = len(data)
     var back = 0
     while back < 3 && back < size {
         val at = size - 1 - back
@@ -316,7 +316,7 @@ pub fn utf8_bytes(text: string) -> [byte] {
 // every decoded query parameter.
 fn scan_utf8(data: [byte]) -> Option<Refusal> {
     var i = 0
-    while i < prelude.len(data) {
+    while i < len(data) {
         val lead = data[i] as int
         val width = utf8_sequence_length(data[i])
         if width == 0 {
@@ -324,7 +324,7 @@ fn scan_utf8(data: [byte]) -> Option<Refusal> {
                 refuse_bytes(Charset.Utf8, "a byte that cannot begin a character", i)
             )
         }
-        if i + width > prelude.len(data) {
+        if i + width > len(data) {
             return Option<Refusal>.Some(
                 refuse_bytes(Charset.Utf8, "a character cut short by the end of the input", i)
             )
@@ -397,13 +397,13 @@ pub fn utf8_text(data: [byte]) -> Result<string, Refusal> {
 // Where the first NUL byte is, or the length when there is none.
 fn first_nul(data: [byte]) -> int {
     var i = 0
-    while i < prelude.len(data) {
+    while i < len(data) {
         if data[i] == 0b {
             return i
         }
         i = i + 1
     }
-    return prelude.len(data)
+    return len(data)
 }
 
 // Whether `data` is UTF-8, for the callers that want the question and not the text. Allocates
@@ -465,15 +465,15 @@ fn unit_at(data: [byte], i: int, big: bool) -> int {
 // argument that a name outside the basic plane does not happen. It does now, and the decision
 // is no longer that caller's to make.
 fn utf16_text(data: [byte], big: bool, set: Charset) -> Result<string, Refusal> {
-    if prelude.len(data) % 2 != 0 {
-        return err(refuse_bytes(set, "an odd number of bytes", prelude.len(data) - 1))
+    if len(data) % 2 != 0 {
+        return err(refuse_bytes(set, "an odd number of bytes", len(data) - 1))
     }
     val out = mutable_string_new()
     var i = 0
-    while i + 1 < prelude.len(data) {
+    while i + 1 < len(data) {
         val unit = unit_at(data, i, big)
         if is_high_surrogate(unit) {
-            if i + 3 >= prelude.len(data) {
+            if i + 3 >= len(data) {
                 return err(refuse_bytes(set, "a high surrogate at the end of the input", i))
             }
             switch paired(unit, unit_at(data, i + 2, big)) {
@@ -543,12 +543,12 @@ fn utf32_bytes(text: string, big: bool) -> [byte] {
 }
 
 fn utf32_text(data: [byte], big: bool, set: Charset) -> Result<string, Refusal> {
-    if prelude.len(data) % 4 != 0 {
-        return err(refuse_bytes(set, "a length that is not a multiple of four", prelude.len(data) - 1))
+    if len(data) % 4 != 0 {
+        return err(refuse_bytes(set, "a length that is not a multiple of four", len(data) - 1))
     }
     val out = mutable_string_new()
     var i = 0
-    while i + 3 < prelude.len(data) {
+    while i + 3 < len(data) {
         val cp = if big {
             unit_at(data, i, true) * 65536 + unit_at(data, i + 2, true)
         } else {
@@ -631,7 +631,7 @@ pub fn ascii_bytes(text: string) -> Result<[byte], Refusal> {
 // set has nothing to say about what it might mean. Guessing here is how text becomes mojibake.
 pub fn ascii_text(data: [byte]) -> Result<string, Refusal> {
     var i = 0
-    while i < prelude.len(data) {
+    while i < len(data) {
         if data[i] > 127b {
             return err(refuse_bytes(Charset.Ascii, "a byte above 0x7F", i))
         }
@@ -653,7 +653,7 @@ pub fn ascii_text(data: [byte]) -> Result<string, Refusal> {
 pub fn latin1_text(data: [byte]) -> Result<string, Refusal> {
     val out = mutable_string_new()
     var i = 0
-    while i < prelude.len(data) {
+    while i < len(data) {
         append(out, try text_of_point(data[i] as int, Charset.Latin1, i))
         i = i + 1
     }
@@ -693,7 +693,7 @@ val win_ansi_high = [
 pub fn win_ansi_text(data: [byte]) -> Result<string, Refusal> {
     val out = mutable_string_new()
     var i = 0
-    while i < prelude.len(data) {
+    while i < len(data) {
         append(out, try text_of_point(win_ansi_point(data[i]), Charset.WinAnsi, i))
         i = i + 1
     }
@@ -742,7 +742,7 @@ pub fn win_ansi_byte(cp: int) -> int {
         return cp
     }
     var i = 0
-    while i < prelude.len(win_ansi_high) {
+    while i < len(win_ansi_high) {
         if win_ansi_high[i] == cp {
             return 128 + i
         }
@@ -768,14 +768,14 @@ pub fn win_ansi_byte(cp: int) -> int {
 pub fn utf8_lossy(data: [byte]) -> string {
     val out = mutable_string_new()
     var i = 0
-    while i < prelude.len(data) {
+    while i < len(data) {
         val width = utf8_sequence_length(data[i])
         if width == 0 {
             append(out, replacement_text)
             i = i + 1
             continue
         }
-        if i + width <= prelude.len(data) {
+        if i + width <= len(data) {
             switch utf8_text(slice(data, i, i + width)) {
                 Ok(s) {
                     append(out, s)
@@ -788,7 +788,7 @@ pub fn utf8_lossy(data: [byte]) -> string {
         append(out, replacement_text)
         // The maximal subpart: the lead byte, and the continuation bytes that did follow it.
         var k = 1
-        while k < width && i + k < prelude.len(data) && is_continuation(data[i + k]) {
+        while k < width && i + k < len(data) && is_continuation(data[i + k]) {
             k = k + 1
         }
         i = i + k
@@ -799,9 +799,9 @@ pub fn utf8_lossy(data: [byte]) -> string {
 fn utf16_lossy(data: [byte], big: bool) -> string {
     val out = mutable_string_new()
     var i = 0
-    while i + 1 < prelude.len(data) {
+    while i + 1 < len(data) {
         val unit = unit_at(data, i, big)
-        if is_high_surrogate(unit) && i + 3 < prelude.len(data) {
+        if is_high_surrogate(unit) && i + 3 < len(data) {
             switch paired(unit, unit_at(data, i + 2, big)) {
                 Some(cp) {
                     // Guarded by `paired`, so this cannot refuse.
@@ -821,7 +821,7 @@ fn utf16_lossy(data: [byte], big: bool) -> string {
         i = i + 2
     }
     // A trailing odd byte is half a unit, and half a unit is one ill-formed sequence.
-    if prelude.len(data) % 2 != 0 {
+    if len(data) % 2 != 0 {
         append(out, replacement_text)
     }
     return prelude.snapshot(out)
@@ -886,11 +886,11 @@ val utf32be_mark = [0b, 0b, 254b, 255b]
 val utf32le_mark = [255b, 254b, 0b, 0b]
 
 fn begins_with(data: [byte], mark: [byte]) -> bool {
-    if prelude.len(data) < prelude.len(mark) {
+    if len(data) < len(mark) {
         return false
     }
     var i = 0
-    while i < prelude.len(mark) {
+    while i < len(mark) {
         if data[i] != mark[i] {
             return false
         }
@@ -979,11 +979,11 @@ pub struct SingleByteSet {
 // every set it knows. The reverse direction is derived here, so a caller supplies one table and
 // not three.
 pub fn single_byte(name: string, upper: [int]) -> Result<Charset, Refusal> {
-    if prelude.len(upper) != 128 {
+    if len(upper) != 128 {
         return err(Refusal {
             charset: Charset.Ascii,
             code_point: 0 - 1,
-            at: prelude.len(upper),
+            at: len(upper),
             why: "a single-byte set needs exactly 128 code points, for 0x80 to 0xFF"
         })
     }
@@ -1023,7 +1023,7 @@ pub fn single_byte_of(s: SingleByteSet, cp: int) -> int {
         return cp
     }
     val at = lower_bound(s.points, cp)
-    if at < prelude.len(s.points) && s.points[at] == cp {
+    if at < len(s.points) && s.points[at] == cp {
         return s.bytes[at]
     }
     return 0 - 1
@@ -1032,7 +1032,7 @@ pub fn single_byte_of(s: SingleByteSet, cp: int) -> int {
 fn single_byte_text(data: [byte], s: SingleByteSet) -> Result<string, Refusal> {
     val out = mutable_string_new()
     var i = 0
-    while i < prelude.len(data) {
+    while i < len(data) {
         val b = data[i] as int
         val cp = if b < 128 { b } else { s.upper[b - 128] }
         if cp < 0 {
@@ -1231,7 +1231,7 @@ pub fn sniff(data: [byte]) -> Option<Charset> {
 // three bytes of a four-byte character, and a single-byte set nothing at all, every byte being a
 // whole character.
 pub fn complete_prefix(data: [byte], set: Charset) -> int {
-    val size = prelude.len(data)
+    val size = len(data)
     return switch set {
         Utf8 { utf8_complete_prefix(data) }
         Utf16be { utf16_complete_prefix(data, true) }
@@ -1247,7 +1247,7 @@ pub fn complete_prefix(data: [byte], set: Charset) -> int {
 }
 
 fn utf16_complete_prefix(data: [byte], big: bool) -> int {
-    val size = prelude.len(data)
+    val size = len(data)
     val whole = size - size % 2
     if whole < 2 {
         return 0
@@ -1355,7 +1355,7 @@ fn ascii_lossy(data: [byte]) -> string {
 fn utf32_lossy(data: [byte], big: bool) -> string {
     val out = mutable_string_new()
     var i = 0
-    while i + 3 < prelude.len(data) {
+    while i + 3 < len(data) {
         val cp = if big {
             unit_at(data, i, true) * 65536 + unit_at(data, i + 2, true)
         } else {
@@ -1369,7 +1369,7 @@ fn utf32_lossy(data: [byte], big: bool) -> string {
         i = i + 4
     }
     // Whatever is left is less than a character.
-    if prelude.len(data) % 4 != 0 {
+    if len(data) % 4 != 0 {
         append(out, replacement_text)
     }
     return prelude.snapshot(out)
@@ -1404,8 +1404,8 @@ pub fn decode_chunk(data: [byte], set: Charset) -> Result<string, Refusal> {
 
 fn dropped_mark(data: [byte], set: Charset) -> [byte] {
     val mark = mark_of(set)
-    if prelude.len(mark) > 0 && begins_with(data, mark) {
-        return slice(data, prelude.len(mark), prelude.len(data))
+    if len(mark) > 0 && begins_with(data, mark) {
+        return slice(data, len(mark), len(data))
     }
     return data
 }

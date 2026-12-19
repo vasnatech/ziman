@@ -92,7 +92,7 @@ pub fn not_empty(value: string) -> Option<string> {
 }
 
 pub fn not_empty<T>(values: [T]) -> Option<string> {
-    if prelude.len(values) > 0 {
+    if len(values) > 0 {
         return Option<string>.None
     }
     return Option<string>.Some("must not be empty")

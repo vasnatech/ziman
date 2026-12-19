@@ -23,5 +23,5 @@ pub fn handle_list(ctx: Ctx, who: Principal) -> Result<Listing<model.OrderRespon
 }
 
 fn main() {
-    print(prelude.len(main_routes))
+    print(len(main_routes))
 }

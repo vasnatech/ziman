@@ -29,7 +29,7 @@ fn show_split(label: string, sql: string) {
         Ok(parts) { format(
             "{}: {} statement(s) -> {}",
             label,
-            prelude.len(parts),
+            len(parts),
             join(separator: " | ", pieces: parts)
         ) }
         Err(e) { format("{}: {}", label, db.db_error_message(e)) }

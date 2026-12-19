@@ -13,7 +13,7 @@ fn main() {
         "Result<Option<E>, DbError> (one row, absence being the answer) or " \
         "Result<[E], DbError> (every matching row)"
     print(sentence)
-    print(prelude.len(sentence))
+    print(len(sentence))
 
     // A wrapped `format` string: the placeholders are still counted across the fold, at compile
     // time, which is the thing a runtime concatenation cannot offer.
@@ -36,10 +36,10 @@ fn main() {
 
     // A comma still separates: these are two elements, not one.
     val two = ["first ", "second"]
-    print(prelude.len(two))
+    print(len(two))
     val one = ["first " \
             "second"]
-    print(prelude.len(one))
+    print(len(one))
 
     // A text block continues the same way, since the rule is about literals rather than about
     // quoting: the block keeps its own newlines and the next piece is joined to its end.

@@ -33,7 +33,7 @@ fn main() {
     val conn = unwrap(datasource.open(drivers, "memdb:"))
     unwrap(datasource.execute(conn, "CREATE TABLE notes (id INTEGER PRIMARY KEY, owner INTEGER NOT NULL, body TEXT)"))
     unwrap(datasource.execute(conn, "INSERT INTO notes (id, owner, body) VALUES (1, 7, 'first')"))
-    print(prelude.len(unwrap(find_by_owner(conn, 7))))
+    print(len(unwrap(find_by_owner(conn, 7))))
     print(unwrap(find_by_id_and_owner(conn, 1, 7)).body)
     if Err(e) = find_by_id_and_owner(conn, 9, 7) {
         print(error_message(e))

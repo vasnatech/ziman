@@ -48,7 +48,7 @@ fn main() {
 
     // The generated call needs `eql`, and this file never imported it: the derive ensures it, the
     // way the standard-type conversions already ensure `time` and `uuid`.
-    print(prelude.len(patient_meta.columns) == prelude.len(patient_columns))
+    print(len(patient_meta.columns) == len(patient_columns))
 
     // The key columns, in field order.
     print(join(separator: ",", pieces: patient_meta.keys))

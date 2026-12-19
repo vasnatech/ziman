@@ -101,7 +101,7 @@ fn is_name_char(c: string) -> bool {
 
 fn lex(source: string) -> Result<[Token], string> {
     val cs = chars(source)
-    val n = prelude.len(cs)
+    val n = len(cs)
     val out = mutable_array_new<Token>()
     var i = 0
     while i < n {
@@ -174,7 +174,7 @@ fn lex(source: string) -> Result<[Token], string> {
             return err(problem(i, concat("'", c, "' is not part of any operator")))
         }
         push(out, Token { kind: "op", text: matched, at: i })
-        i = i + prelude.len(chars(matched))
+        i = i + len(chars(matched))
     }
     push(out, Token { kind: "end", text: "", at: n })
     return ok(snapshot(out))
@@ -616,7 +616,7 @@ fn member(target: Json, name: string, safe: bool, shown: string) -> Result<Json,
 }
 
 fn key_list(fields: Map<string, Json>) -> string {
-    if prelude.len(fields) == 0 {
+    if len(fields) == 0 {
         return "no keys"
     }
     val names = mutable_array_new<string>()
@@ -629,8 +629,8 @@ fn key_list(fields: Map<string, Json>) -> string {
 fn index(target: Json, key: Json) -> Result<Json, string> {
     if JArray(items) = target {
         val i = try whole(key, "an array index")
-        if i < 0 || i >= prelude.len(items) {
-            return err(concat("index ", str(i), " is outside an array of ", str(prelude.len(items))))
+        if i < 0 || i >= len(items) {
+            return err(concat("index ", str(i), " is outside an array of ", str(len(items))))
         }
         return ok(items[i])
     }
@@ -858,7 +858,7 @@ fn call(c: CallNode, ctx: Json) -> Result<Json, string> {
         push(args, try eval(a, ctx))
     }
     val vs = snapshot(args)
-    val n = prelude.len(vs)
+    val n = len(vs)
     if c.name == "length" {
         try arity(c.name, n, 1)
         return length_of(vs[0])
@@ -948,13 +948,13 @@ fn string_arg(name: string, v: Json) -> Result<string, string> {
 // answering 0 for a number and leaving a rule quietly wrong.
 fn length_of(v: Json) -> Result<Json, string> {
     if JString(s) = v {
-        return ok(Json.JNumber(Number.Int(prelude.len(s))))
+        return ok(Json.JNumber(Number.Int(len(s))))
     }
     if JArray(items) = v {
-        return ok(Json.JNumber(Number.Int(prelude.len(items))))
+        return ok(Json.JNumber(Number.Int(len(items))))
     }
     if JObject(fields) = v {
-        return ok(Json.JNumber(Number.Int(prelude.len(fields))))
+        return ok(Json.JNumber(Number.Int(len(fields))))
     }
     return err(concat("length() needs a string, an array or an object, found ", kind_of(v)))
 }

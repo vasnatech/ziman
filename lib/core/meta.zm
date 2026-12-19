@@ -366,7 +366,7 @@ pub fn attr_has_arg(f: Field, attr: string, arg: string) -> bool {
 // Quoted exactly as the source wrote it, from `AttrArg.kind` -- see that field for why inferring
 // it from the text does not work.
 pub fn attr_text(a: Attr) -> string {
-    if prelude.len(a.args) == 0 {
+    if len(a.args) == 0 {
         return a.name
     }
     val parts = mutable_array_new<string>()
@@ -449,7 +449,7 @@ pub fn type_text(t: Type) -> string {
             return concat("fn(", join(separator: ", ", pieces: ps), ") -> ", type_text(f.returns))
         }
         Named(n) {
-            if prelude.len(n.args) == 0 {
+            if len(n.args) == 0 {
                 return n.name
             }
             val rendered = mutable_array_new<string>()
@@ -474,7 +474,7 @@ pub fn type_text(t: Type) -> string {
 pub fn bare_name(name: string) -> string {
     val letters = chars(name)
     var cut = -1
-    for i in 0..prelude.len(letters) {
+    for i in 0..len(letters) {
         if letters[i] == "." {
             cut = i
         }
@@ -482,7 +482,7 @@ pub fn bare_name(name: string) -> string {
     if cut < 0 {
         return name
     }
-    return substring(name, cut + 1, prelude.len(letters))
+    return substring(name, cut + 1, len(letters))
 }
 // `snake_case` and `camel_case` **moved to the prelude on 2026-10-30** (`lib/prelude/string.zm`),
 // along with `pascal_case`, `kebab_case`, `upper_snake_case` and `upper_kebab_case`. They were the
@@ -511,7 +511,7 @@ pub fn fresh(n: Mutable<int>, hint: string) -> string {
 // `<T: Ord, U: Ord>` for a generic declaration, or "" -- what a generated function's own
 // signature repeats, with whatever bound the generator needs.
 pub fn type_params_bounded(d: Decl, bound: string) -> string {
-    if prelude.len(d.type_params) == 0 {
+    if len(d.type_params) == 0 {
         return ""
     }
     val out = mutable_array_new<string>()
@@ -524,7 +524,7 @@ pub fn type_params_bounded(d: Decl, bound: string) -> string {
 // `Box<T, U>` for a generic declaration and `Point` for a plain one: the type as a parameter list
 // has to spell it.
 pub fn type_text(d: Decl) -> string {
-    if prelude.len(d.type_params) == 0 {
+    if len(d.type_params) == 0 {
         return d.name
     }
     return concat(d.name, "<", join(separator: ", ", pieces: d.type_params), ">")

@@ -73,7 +73,7 @@ fn fake_driver(j: Journal, name: string, prefix: string, poolable: bool, idle_ch
                     if starts_with(sql, "NOPE") {
                         return err(DbError.Sql("the fake engine cannot read that"))
                     }
-                    return ok(prelude.len(params))
+                    return ok(len(params))
                 },
                 query: fn(sql: string, params: [SqlValue]) -> Result<[Row], DbError> {
                     push(j.statements, sql)

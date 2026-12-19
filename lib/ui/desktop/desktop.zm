@@ -278,7 +278,7 @@ pub fn repaint(
     val remembered = with current { shown: Option<scene.Scene>.Some(s) }
     // **Nothing drawn and nothing presented.** Not a faster repaint but the absence of one, which
     // is the cheapest frame there is and the common case for a window nobody is touching.
-    if prelude.len(damage) == 0 {
+    if len(damage) == 0 {
         return ok(Repaint { next: remembered, regions: [] })
     }
     val painted = try raster.draw_into_regions(current.surface, s, o, damage)

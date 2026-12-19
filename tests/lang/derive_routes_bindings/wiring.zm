@@ -37,7 +37,7 @@ pub fn authenticated(ctx: Ctx, req: http.Request) -> Result<Principal, rest.Deni
 // functions, because only the application knows how its own error type carries per-field messages
 // -- this one's is a plain string, the North Star's is an `ApiError` with a `fields` map.
 pub fn invalid(found: [validate.Violation]) -> Option<string> {
-    if prelude.len(found) == 0 {
+    if len(found) == 0 {
         return Option<string>.None
     }
     return Option<string>.Some(concat(found[0].field, ": ", found[0].message))

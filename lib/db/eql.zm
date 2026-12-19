@@ -385,7 +385,7 @@ fn entity_named(reg: Registry, name: string) -> Result<Entity, DbError> {
     if Some(e) = get(reg.by_name, sql.fold_name(name)) {
         return e
     }
-    if prelude.len(reg.names) == 0 {
+    if len(reg.names) == 0 {
         return err(problem(concat("no entities are registered, so '", name, "' cannot be resolved")))
     }
     return err(problem(prelude.format(
@@ -413,12 +413,12 @@ fn bound_for(binds: [Bound], alias: string) -> Option<Bound> {
 // mapping happens in the one place a path is resolved.
 fn column_for(e: Entity, field: string) -> Result<string, DbError> {
     val want = sql.fold_name(field)
-    for i in 0..prelude.len(e.fields) {
+    for i in 0..len(e.fields) {
         if sql.fold_name(e.fields[i]) != want {
             continue
         }
         // Parallel by construction; the field's own name rather than a read past the end.
-        if i < prelude.len(e.columns) {
+        if i < len(e.columns) {
             return ok(e.columns[i])
         }
         return ok(e.fields[i])
@@ -456,7 +456,7 @@ fn is_name(t: Token) -> bool {
 fn bindings_of(reg: Registry, tokens: [Token]) -> Result<[Bound], DbError> {
     val out = mutable_array_new<Bound>()
     var i = 0
-    while i < prelude.len(tokens) {
+    while i < len(tokens) {
         val t = tokens[i]
         var entry = false
         if is_name(t) && (t.upper == "FROM" || t.upper == "JOIN") {
@@ -480,15 +480,15 @@ fn bindings_of(reg: Registry, tokens: [Token]) -> Result<[Bound], DbError> {
         i = i + 1
         while more {
             more = false
-            if i >= prelude.len(tokens) || !is_name(tokens[i]) {
+            if i >= len(tokens) || !is_name(tokens[i]) {
                 return err(problem("expected an entity name after FROM or JOIN"))
             }
             val e = try entity_named(reg, tokens[i].text)
             i = i + 1
-            if i < prelude.len(tokens) && is_name(tokens[i]) && tokens[i].upper == "AS" {
+            if i < len(tokens) && is_name(tokens[i]) && tokens[i].upper == "AS" {
                 i = i + 1
             }
-            if i >= prelude.len(tokens) || !is_name(tokens[i]) || contains(clause_enders, tokens[i].upper) {
+            if i >= len(tokens) || !is_name(tokens[i]) || contains(clause_enders, tokens[i].upper) {
                 return err(problem(prelude.format(
                     "entity {} needs an alias: write `{} {}` and refer to its fields through it",
                     e.name,
@@ -506,13 +506,13 @@ fn bindings_of(reg: Registry, tokens: [Token]) -> Result<[Bound], DbError> {
             }
             push(out, Bound { alias: alias, entity: e })
             i = i + 1
-            if i < prelude.len(tokens) && tokens[i].kind == "punct" && tokens[i].text == "," {
+            if i < len(tokens) && tokens[i].kind == "punct" && tokens[i].text == "," {
                 i = i + 1
                 more = true
             }
         }
     }
-    if prelude.len(out) == 0 {
+    if len(out) == 0 {
         return err(problem("a query needs a FROM naming at least one entity"))
     }
     return ok(snapshot(out))
@@ -573,7 +573,7 @@ pub fn translate(reg: Registry, query: string) -> Result<Translated, DbError> {
     // **Only for a query with exactly one collection**, which is every one anybody writes. With
     // two the sizes are a cross product and working them all out in advance would cost 64
     // translations for a saving nothing has asked for; such a query translates per call, as before.
-    if prelude.len(base.lists) != 1 {
+    if len(base.lists) != 1 {
         return ok(base)
     }
     val name = base.lists[0]
@@ -599,14 +599,14 @@ pub fn translate(reg: Registry, query: string) -> Result<Translated, DbError> {
 // empty predicate for the same reason, and `delete_all` is the spelling that means it: a `DELETE`
 // that came out unfiltered should never be the shape a filter collapsed into.
 fn deletable(binds: [Bound], tokens: [Token]) -> Result<unit, DbError> {
-    if prelude.len(binds) != 1 {
+    if len(binds) != 1 {
         val names = mutable_array_new<string>()
         for b in binds {
             push(names, b.entity.name)
         }
         return err(problem(prelude.format(
             "a DELETE names one entity and this names {} ({}) -- a multi-table delete has no portable SQL, so it is not translated here",
-            prelude.len(binds),
+            len(binds),
             join(separator: ", ", pieces: names)
         )))
     }
@@ -658,7 +658,7 @@ fn no_boolean_literal(tokens: [Token]) -> Result<unit, DbError> {
 
 fn translate_sized(reg: Registry, query: string, sizes: Map<string, int>) -> Result<Translated, DbError> {
     val tokens = try sql.tokenize(query)
-    if prelude.len(tokens) == 0 {
+    if len(tokens) == 0 {
         return err(problem("an empty query"))
     }
     if !is_name(tokens[0]) {
@@ -670,7 +670,7 @@ fn translate_sized(reg: Registry, query: string, sizes: Map<string, int>) -> Res
             "an entity query starts with SELECT or DELETE -- a one-row INSERT or UPDATE is `eql.insert_one` / `eql.update_one`, which build their statement from the entity rather than from a query"
         ))
     }
-    if deleting && (prelude.len(tokens) < 2 || !is_name(tokens[1]) || tokens[1].upper != "FROM") {
+    if deleting && (len(tokens) < 2 || !is_name(tokens[1]) || tokens[1].upper != "FROM") {
         return err(problem(
             "a DELETE is written `DELETE FROM Entity alias WHERE ..` -- the row list some engines allow between DELETE and FROM is spelled differently by each of them"
         ))
@@ -695,7 +695,7 @@ fn translate_sized(reg: Registry, query: string, sizes: Map<string, int>) -> Res
     var in_from = false
     var at_entity = false
     var i = 0
-    while i < prelude.len(tokens) {
+    while i < len(tokens) {
         val t = tokens[i]
         if i > 0 && spaced(tokens[i - 1], t) {
             append(out, " ")
@@ -728,10 +728,10 @@ fn translate_sized(reg: Registry, query: string, sizes: Map<string, int>) -> Res
                 // `v.patient_id` a field this layer can check -- it just does not survive into SQL,
                 // where a single-table delete has nothing to qualify against anyway.
                 if deleting {
-                    if i < prelude.len(tokens) && is_name(tokens[i]) && tokens[i].upper == "AS" {
+                    if i < len(tokens) && is_name(tokens[i]) && tokens[i].upper == "AS" {
                         i = i + 1
                     }
-                    if i < prelude.len(tokens) && is_name(tokens[i]) {
+                    if i < len(tokens) && is_name(tokens[i]) {
                         i = i + 1
                     }
                 }
@@ -756,7 +756,7 @@ fn translate_sized(reg: Registry, query: string, sizes: Map<string, int>) -> Res
         // every table here is reached through an entity's alias, so `q.id` where nothing binds `q`
         // is the typo this layer exists to catch. Passing it through would have produced SQL that
         // a database refuses later and further away.
-        if is_name(t) && i + 1 < prelude.len(tokens) && tokens[i + 1].kind == "punct" &&
+        if is_name(t) && i + 1 < len(tokens) && tokens[i + 1].kind == "punct" &&
             tokens[i + 1].text == "." {
             val star = tokens[i + 2].kind == "punct" && tokens[i + 2].text == "*"
             if is_name(tokens[i + 2]) || star {
@@ -811,7 +811,7 @@ fn translate_sized(reg: Registry, query: string, sizes: Map<string, int>) -> Res
         // A named parameter. The same name twice is the same number, which is what makes
         // `:patient_id` usable in two places.
         if t.kind == "punct" && t.text == ":" {
-            if i + 1 >= prelude.len(tokens) || !is_name(tokens[i + 1]) {
+            if i + 1 >= len(tokens) || !is_name(tokens[i + 1]) {
                 return err(problem("expected a parameter name after ':'"))
             }
             val name = tokens[i + 1].text
@@ -932,7 +932,7 @@ fn arrange_names(names: [string], bound: [Binding]) -> Result<[SqlValue], DbErro
             return err(problem(prelude.format(
                 "the query names :{} and nothing was bound to it (bound: {})",
                 name,
-                if prelude.len(bound) == 0 { "nothing" } else {
+                if len(bound) == 0 { "nothing" } else {
                     join(separator: ", ", pieces: given)
                 }
             )))
@@ -943,7 +943,7 @@ fn arrange_names(names: [string], bound: [Binding]) -> Result<[SqlValue], DbErro
             return err(problem(prelude.format(
                 "nothing in the query names :{} (it names: {})",
                 b.name,
-                if prelude.len(names) == 0 { "no parameters" } else {
+                if len(names) == 0 { "no parameters" } else {
                     join(separator: ", ", pieces: names)
                 }
             )))
@@ -961,19 +961,19 @@ fn arrange_names(names: [string], bound: [Binding]) -> Result<[SqlValue], DbErro
 // beats what it replaces: a hand-built ` AND type IN ($2, $3, ...)` in one function with the
 // values assembled in another.
 pub fn prepare(query: Translated, bound: [Binding]) -> Result<Prepared, DbError> {
-    if prelude.len(query.lists) == 0 {
+    if len(query.lists) == 0 {
         return ok(Prepared { sql: query.sql, params: try arrange(query, bound) })
     }
     val sizes = mutable_map_new<string, int>()
     for b in bound {
         if b.list {
-            if prelude.len(b.values) == 0 {
+            if len(b.values) == 0 {
                 return err(problem(prelude.format(
                     "nothing was bound to the collection :{}, and `IN ()` is not SQL -- decide what an empty filter means at the call site (usually: answer nothing without asking the database)",
                     b.name
                 )))
             }
-            set(sizes, b.name, prelude.len(b.values))
+            set(sizes, b.name, len(b.values))
         }
     }
     for name in query.lists {
@@ -1058,7 +1058,7 @@ pub fn one<E>(
     from_row: fn(Row) -> Result<E, DbError>
 ) -> Result<Option<E>, DbError> {
     val found = try rows(conn, query, bound)
-    if prelude.len(found) == 0 {
+    if len(found) == 0 {
         return ok(Option<E>.None)
     }
     return ok(Option<E>.Some(try from_row(found[0])))
@@ -1083,7 +1083,7 @@ pub fn one<E>(
 // The values at the entity's key columns, in key order.
 // The position of `name` in `e.columns`, or a refusal naming what the entity does have.
 fn column_at(e: Entity, name: string) -> Result<int, DbError> {
-    for i in 0..prelude.len(e.columns) {
+    for i in 0..len(e.columns) {
         if e.columns[i] == name {
             return ok(i)
         }
@@ -1115,7 +1115,7 @@ fn key_values(e: Entity, values: [SqlValue]) -> Result<[SqlValue], DbError> {
 // `c1 = $1 AND c2 = $2`, numbered from `from`.
 fn where_of(columns: [string], from: int) -> string {
     val parts = mutable_array_new<string>()
-    for i in 0..prelude.len(columns) {
+    for i in 0..len(columns) {
         push(parts, prelude.format("{} = ${}", columns[i], from + i))
     }
     return join(separator: " AND ", pieces: parts)
@@ -1124,7 +1124,7 @@ fn where_of(columns: [string], from: int) -> string {
 // Without a key there is no predicate that names one row, so every one of these refuses before it
 // can build a statement with an empty -- or missing -- `WHERE`.
 fn addressable(e: Entity) -> Result<unit, DbError> {
-    if prelude.len(e.keys) == 0 {
+    if len(e.keys) == 0 {
         return err(problem(prelude.format(
             "{} declares no key, so one of its rows cannot be addressed -- mark a field #[pk]",
             e.name
@@ -1136,12 +1136,12 @@ fn addressable(e: Entity) -> Result<unit, DbError> {
 // The two refusals every write shares, so none of them can forget one.
 fn writable(e: Entity, values: [SqlValue]) -> Result<unit, DbError> {
     try addressable(e)
-    if prelude.len(values) != prelude.len(e.columns) {
+    if len(values) != len(e.columns) {
         return err(problem(prelude.format(
             "{} takes {} values and {} were given ({})",
             e.table,
-            prelude.len(e.columns),
-            prelude.len(values),
+            len(e.columns),
+            len(values),
             join(separator: ", ", pieces: e.columns)
         )))
     }
@@ -1165,15 +1165,15 @@ fn maybe_row<E>(
         e.table,
         where_of(predicate, 1)
     ), values)
-    if prelude.len(found) > 1 {
+    if len(found) > 1 {
         return err(problem(prelude.format(
             "{} answered {} rows for one row's worth of values, so {} does not identify a row",
             e.table,
-            prelude.len(found),
+            len(found),
             join(separator: ", ", pieces: predicate)
         )))
     }
-    if prelude.len(found) == 0 {
+    if len(found) == 0 {
         return ok(Option<E>.None)
     }
     return ok(Option<E>.Some(try from_row(found[0])))
@@ -1198,13 +1198,13 @@ fn only_row<E>(
 // the message about a compound key is written once.
 fn keyed(e: Entity, keys: [SqlValue]) -> Result<unit, DbError> {
     try addressable(e)
-    if prelude.len(keys) != prelude.len(e.keys) {
+    if len(keys) != len(e.keys) {
         return err(problem(prelude.format(
             "{} has a {}-column key ({}) and {} value(s) were given",
             e.name,
-            prelude.len(e.keys),
+            len(e.keys),
             join(separator: ", ", pieces: e.keys),
-            prelude.len(keys)
+            len(keys)
         )))
     }
     return ok(unit)
@@ -1221,7 +1221,7 @@ pub fn insert_one<E>(
 ) -> Result<E, DbError> {
     try writable(e, values)
     val holes = mutable_array_new<string>()
-    for i in 0..prelude.len(e.columns) {
+    for i in 0..len(e.columns) {
         push(holes, concat("$", str(i + 1)))
     }
     try datasource.execute(conn, prelude.format(
@@ -1260,14 +1260,14 @@ pub fn update_one<E>(
     try writable(e, values)
     val assigns = mutable_array_new<string>()
     val sent = mutable_array_new<SqlValue>()
-    for i in 0..prelude.len(e.columns) {
+    for i in 0..len(e.columns) {
         if contains(e.keys, e.columns[i]) {
             continue
         }
-        push(assigns, prelude.format("{} = ${}", e.columns[i], prelude.len(sent) + 1))
+        push(assigns, prelude.format("{} = ${}", e.columns[i], len(sent) + 1))
         push(sent, values[i])
     }
-    if prelude.len(assigns) == 0 {
+    if len(assigns) == 0 {
         return err(problem(prelude.format(
             "every column of {} belongs to its key, so an update could not change anything",
             e.name
@@ -1291,7 +1291,7 @@ pub fn update_one<E>(
         "UPDATE {} SET {} WHERE {}",
         e.table,
         join(separator: ", ", pieces: assigns),
-        where_of(predicate, prelude.len(assigns) + 1)
+        where_of(predicate, len(assigns) + 1)
     ), snapshot(sent))
     return only_row<E>(conn, e, predicate, matched, from_row)
 }
@@ -1332,7 +1332,7 @@ pub fn exists(conn: datasource.Connection, e: Entity, keys: [SqlValue]) -> Resul
         e.table,
         where_of(e.keys, 1)
     ), keys)
-    return ok(prelude.len(found) > 0)
+    return ok(len(found) > 0)
 }
 
 // **Every row, ordered by the key.** The order is not decoration: without an `ORDER BY` the engine
@@ -1361,11 +1361,11 @@ pub fn find_all<E>(
 // How many rows the table has.
 pub fn count_all(conn: datasource.Connection, e: Entity) -> Result<int, DbError> {
     val found = try datasource.query(conn, prelude.format("SELECT count(*) AS n FROM {}", e.table))
-    if prelude.len(found) != 1 {
+    if len(found) != 1 {
         return err(problem(prelude.format(
             "counting {} answered {} rows",
             e.table,
-            prelude.len(found)
+            len(found)
         )))
     }
     return db.sql_as_int(found[0].values[0])
@@ -1380,7 +1380,7 @@ pub fn count_all(conn: datasource.Connection, e: Entity) -> Result<int, DbError>
 // only an id and an owner -- so the alternative here would be two parallel arrays, which is the
 // convention these functions exist to remove.
 fn where_bound(matching: [Binding]) -> Result<string, DbError> {
-    if prelude.len(matching) == 0 {
+    if len(matching) == 0 {
         return err(problem("a delete with no predicate would empty the table -- name at least one column"))
     }
     for b in matching {
@@ -1394,7 +1394,7 @@ fn where_bound(matching: [Binding]) -> Result<string, DbError> {
         }
     }
     val parts = mutable_array_new<string>()
-    for i in 0..prelude.len(matching) {
+    for i in 0..len(matching) {
         push(parts, prelude.format("{} = ${}", matching[i].name, i + 1))
     }
     return ok(join(separator: " AND ", pieces: parts))
@@ -1437,7 +1437,7 @@ pub fn delete_one(
 ) -> Result<unit, DbError> {
     try keyed(e, keys)
     val matching = mutable_array_new<Binding>()
-    for i in 0..prelude.len(e.keys) {
+    for i in 0..len(e.keys) {
         push(matching, bind(e.keys[i], keys[i]))
     }
     for b in scope {
@@ -1506,17 +1506,17 @@ pub fn rows(conn: datasource.Connection, query: Translated, bound: [Binding]) ->
 // because a count that quietly read the first of several numbers would be worse than no helper.
 pub fn count(conn: datasource.Connection, query: Translated, bound: [Binding]) -> Result<int, DbError> {
     val found = try rows(conn, query, bound)
-    if prelude.len(found) != 1 {
+    if len(found) != 1 {
         return err(problem(prelude.format(
             "a counting query must answer one row, and this answered {}: {}",
-            prelude.len(found),
+            len(found),
             query.sql
         )))
     }
-    if prelude.len(found[0].values) != 1 {
+    if len(found[0].values) != 1 {
         return err(problem(prelude.format(
             "a counting query must answer one column, and this answered {}: {}",
-            prelude.len(found[0].values),
+            len(found[0].values),
             query.sql
         )))
     }

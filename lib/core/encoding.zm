@@ -52,17 +52,17 @@ fn per_byte_encode(data: [byte], alphabet: string, width: int, radix: int) -> st
 }
 
 fn per_byte_decode(text: string, alphabet: string, width: int, radix: int, what: string) -> Result<[byte], string> {
-    if prelude.len(text) % width != 0 {
+    if len(text) % width != 0 {
         return err(prelude.format(
             "not {}: the text is {} characters, which is not a multiple of {}",
             what,
-            prelude.len(text),
+            len(text),
             width
         ))
     }
     val out = mutable_array_new<byte>()
     var i = 0
-    while i < prelude.len(text) {
+    while i < len(text) {
         var value = 0
         var j = 0
         while j < width {
@@ -162,7 +162,7 @@ pub fn base32_decode(text: string) -> Result<[byte], string> {
     val out = mutable_array_new<byte>()
     var buffer = 0
     var bits = 0
-    for i in 0..prelude.len(text) {
+    for i in 0..len(text) {
         val c = to_upper(char_at(text, i), invariant)
         if c == "=" || c == " " || c == "-" {
             continue

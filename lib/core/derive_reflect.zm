@@ -64,15 +64,15 @@ fn walk(path: string, t: meta.Type) -> string {
             push(out, walk(concat(path, ".err"), r.err))
         }
         Func(f) {
-            push(out, concat("//   ", path, " func params=", str(prelude.len(f.params)), "\n"))
-            for i in 0..prelude.len(f.params) {
+            push(out, concat("//   ", path, " func params=", str(len(f.params)), "\n"))
+            for i in 0..len(f.params) {
                 push(out, walk(concat(path, ".params[", str(i), "]"), f.params[i]))
             }
             push(out, walk(concat(path, ".returns"), f.returns))
         }
         Named(n) {
-            push(out, concat("//   ", path, " named name='", n.name, "' args=", str(prelude.len(n.args)), "\n"))
-            for i in 0..prelude.len(n.args) {
+            push(out, concat("//   ", path, " named name='", n.name, "' args=", str(len(n.args)), "\n"))
+            for i in 0..len(n.args) {
                 push(out, walk(concat(path, ".args[", str(i), "]"), n.args[i]))
             }
         }
@@ -107,8 +107,8 @@ pub fn generate(d: meta.Decl) -> Result<string, string> {
     push(out, concat("//   args=[", join(separator: ", ", pieces: written), "]\n"))
     switch d.body {
         Struct(fields) {
-            push(out, concat("//   struct, fields=", str(prelude.len(fields)), "\n"))
-            for i in 0..prelude.len(fields) {
+            push(out, concat("//   struct, fields=", str(len(fields)), "\n"))
+            for i in 0..len(fields) {
                 push(out, concat(
                     "//   field[",
                     str(i),
@@ -122,8 +122,8 @@ pub fn generate(d: meta.Decl) -> Result<string, string> {
             }
         }
         Enum(variants) {
-            push(out, concat("//   enum, variants=", str(prelude.len(variants)), "\n"))
-            for i in 0..prelude.len(variants) {
+            push(out, concat("//   enum, variants=", str(len(variants)), "\n"))
+            for i in 0..len(variants) {
                 val v = variants[i]
                 push(out, concat("//   variant[", str(i), "] name='", v.name, "'\n"))
                 if Some(payload) = v.payload {

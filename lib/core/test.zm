@@ -224,11 +224,11 @@ pub fn assert_not_contains<K: Eq + Hash, V>(m: Map<K, V>, key: K) {
 // defect as `assert(contains(..))` above, in the same place: the number tells the reader that
 // something is wrong and nothing about what.
 pub fn assert_len(expected: int, items: string) {
-    if prelude.len(items) != expected {
+    if len(items) != expected {
         fail(format(
             "assertion failed: the text is not {} characters long\n  length: {}\n  text:   {}",
             expected,
-            prelude.len(items),
+            len(items),
             items
         ))
     }
@@ -236,11 +236,11 @@ pub fn assert_len(expected: int, items: string) {
 
 // Fails unless `items` holds exactly `expected` elements, showing them.
 pub fn assert_len<T>(expected: int, items: [T]) {
-    if prelude.len(items) != expected {
+    if len(items) != expected {
         fail(format(
             "assertion failed: the array does not hold {} elements\n  length: {}\n  array:  {}",
             expected,
-            prelude.len(items),
+            len(items),
             items
         ))
     }
@@ -248,11 +248,11 @@ pub fn assert_len<T>(expected: int, items: [T]) {
 
 // Fails unless `items` holds exactly `expected` elements, showing them.
 pub fn assert_len<T: Eq + Hash>(expected: int, items: Set<T>) {
-    if prelude.len(items) != expected {
+    if len(items) != expected {
         fail(format(
             "assertion failed: the set does not hold {} elements\n  length: {}\n  set:    {}",
             expected,
-            prelude.len(items),
+            len(items),
             items
         ))
     }
@@ -260,11 +260,11 @@ pub fn assert_len<T: Eq + Hash>(expected: int, items: Set<T>) {
 
 // Fails unless `m` holds exactly `expected` entries, showing them.
 pub fn assert_len<K: Eq + Hash, V>(expected: int, m: Map<K, V>) {
-    if prelude.len(m) != expected {
+    if len(m) != expected {
         fail(format(
             "assertion failed: the map does not hold {} entries\n  length: {}\n  map:    {}",
             expected,
-            prelude.len(m),
+            len(m),
             m
         ))
     }
@@ -283,21 +283,21 @@ pub fn assert_empty(items: string) {
 
 // Fails unless `items` is empty.
 pub fn assert_empty<T>(items: [T]) {
-    if prelude.len(items) != 0 {
+    if len(items) != 0 {
         fail(format("assertion failed: the array is not empty\n  array: {}", items))
     }
 }
 
 // Fails unless `items` is empty.
 pub fn assert_empty<T: Eq + Hash>(items: Set<T>) {
-    if prelude.len(items) != 0 {
+    if len(items) != 0 {
         fail(format("assertion failed: the set is not empty\n  set: {}", items))
     }
 }
 
 // Fails unless `m` is empty.
 pub fn assert_empty<K: Eq + Hash, V>(m: Map<K, V>) {
-    if prelude.len(m) != 0 {
+    if len(m) != 0 {
         fail(format("assertion failed: the map is not empty\n  map: {}", m))
     }
 }
@@ -311,21 +311,21 @@ pub fn assert_not_empty(items: string) {
 
 // Fails if `items` is empty.
 pub fn assert_not_empty<T>(items: [T]) {
-    if prelude.len(items) == 0 {
+    if len(items) == 0 {
         fail("assertion failed: the array is empty")
     }
 }
 
 // Fails if `items` is empty.
 pub fn assert_not_empty<T: Eq + Hash>(items: Set<T>) {
-    if prelude.len(items) == 0 {
+    if len(items) == 0 {
         fail("assertion failed: the set is empty")
     }
 }
 
 // Fails if `m` is empty.
 pub fn assert_not_empty<K: Eq + Hash, V>(m: Map<K, V>) {
-    if prelude.len(m) == 0 {
+    if len(m) == 0 {
         fail("assertion failed: the map is empty")
     }
 }
@@ -339,7 +339,7 @@ pub fn assert_not_empty<K: Eq + Hash, V>(m: Map<K, V>) {
 // `[T]` only, because that is as far as the `all`/`any`/`none` builtins reach (those and a
 // `MutableArray`); a `Set` or `Map` is `to_array`/`entries` away.
 pub fn assert_all_match<T>(items: [T], test: fn(T) -> bool) {
-    for i in 0..prelude.len(items) {
+    for i in 0..len(items) {
         if !test(items[i]) {
             fail(format(
                 "assertion failed: not every element satisfies the test\n  at index: {}\n  element:  {}\n  array:    {}",
@@ -361,7 +361,7 @@ pub fn assert_any_match<T>(items: [T], test: fn(T) -> bool) {
 
 // Fails if `test` holds for any element of `items`, naming the first one it holds for.
 pub fn assert_none_match<T>(items: [T], test: fn(T) -> bool) {
-    for i in 0..prelude.len(items) {
+    for i in 0..len(items) {
         if test(items[i]) {
             fail(format(
                 "assertion failed: an element satisfies the test, and none must\n  at index: {}\n  element:  {}\n  array:    {}",
@@ -435,7 +435,7 @@ pub fn assert_not_blank(s: string) {
     if is_empty(trim(s)) {
         fail(format(
             "assertion failed: the text is blank\n  length: {}",
-            prelude.len(s)
+            len(s)
         ))
     }
 }

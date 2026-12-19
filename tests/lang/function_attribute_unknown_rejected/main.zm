@@ -10,5 +10,5 @@ use derive_greet
 pub fn first() { }
 
 fn main() {
-    print(prelude.len(greetings))
+    print(len(greetings))
 }

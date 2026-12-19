@@ -35,7 +35,7 @@ fn main() {
     )
 
     val token = unwrap(jwt.sign(claims, private_pem))
-    print(concat("a token has three parts: ", str(prelude.len(split(token, ".")))))
+    print(concat("a token has three parts: ", str(len(split(token, ".")))))
     print(concat("its header names ES256: ", str(contains(
         unwrap(bytes_to_string(unwrap(encoding.base64url_decode(split(token, ".")[0])))),
         "\"alg\":\"ES256\""

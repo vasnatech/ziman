@@ -146,7 +146,7 @@ fn an_arc_the_specification_says_to_fix_rather_than_refuse() {
 fn arc_flags_need_no_separator() {
     val joined = path("M 0 0 A 5 5 0 1110 0")
     val spaced = path("M 0 0 A 5 5 0 1 1 10 0")
-    test.assert_eq(prelude.len(joined.segments), prelude.len(spaced.segments))
+    test.assert_eq(len(joined.segments), len(spaced.segments))
     test.assert(same_box(shape.path_bounds(joined), shape.path_bounds(spaced)))
 }
 

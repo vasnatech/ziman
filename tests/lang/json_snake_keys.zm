@@ -56,7 +56,7 @@ fn main() {
     }
     print(concat(
         "round trip over ",
-        str(prelude.len(field_names)),
+        str(len(field_names)),
         " field names, broken: ",
         str(broken)
     ))

@@ -658,7 +658,7 @@ fn extended_query(
     var parsing = false
     if Some(already) = known {
         name = already
-    } else if prelude.len(get(held.names)) < prepared_limit && !forgets_statements(sql) {
+    } else if len(get(held.names)) < prepared_limit && !forgets_statements(sql) {
         set(held.next, get(held.next) + 1)
         name = concat("zs", str(get(held.next)))
         parsing = true

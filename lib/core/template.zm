@@ -190,7 +190,7 @@ fn problem(line_no: int, message: string) -> string {
 fn leading_space(line: string) -> string {
     var n = 0
     val cs = chars(line)
-    while n < prelude.len(cs) && (cs[n] == " " || cs[n] == "\t") {
+    while n < len(cs) && (cs[n] == " " || cs[n] == "\t") {
         n = n + 1
     }
     return substring(line, 0, n)
@@ -712,11 +712,11 @@ pub fn render_text(source: string, ctx: Json) -> Result<string, string> {
     // last line (`"x\n\n"`) still renders as one.
     val split_lines = split(source, "\n")
     val lines = if ends_with(source, "\n") {
-        slice(split_lines, 0, prelude.len(split_lines) - 1)
+        slice(split_lines, 0, len(split_lines) - 1)
     } else {
         split_lines
     }
-    for i in 0..prelude.len(lines) {
+    for i in 0..len(lines) {
         if starts_with(trim(lines[i]), "@template") {
             return err(problem(
                 i + 1,
@@ -737,7 +737,7 @@ pub fn render_text(source: string, ctx: Json) -> Result<string, string> {
     if ends_with(source, "\n") || text == "" {
         return ok(text)
     }
-    return ok(substring(text, 0, prelude.len(text) - 1))
+    return ok(substring(text, 0, len(text) - 1))
 }
 
 // The same with the three constructors' sugar, which is what every bundled generator passes.

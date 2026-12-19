@@ -197,7 +197,7 @@ fn folded(name: string) -> string {
 // `fs.extension` answers, so the two need no reconciling. A caller may still write the dot, and
 // `bare` below takes it off: that is about this function's own input, not about `fs`.
 pub fn shown(name: string, suffixes: [string]) -> bool {
-    if prelude.len(suffixes) == 0 {
+    if len(suffixes) == 0 {
         return true
     }
     val ext = fs.extension(name)
@@ -399,7 +399,7 @@ fn rowed(c: Chooser, input: controls.Input, laid: widget.Laid, f: controls.Frame
     val step = controls.list_input(c.list, input, box_of(laid, c.list.name), f)
     val here = with c { list: step.list }
     val at = step.list.selected
-    if at < 0 || at >= prelude.len(here.entries) {
+    if at < 0 || at >= len(here.entries) {
         return resting(here)
     }
     val row = here.entries[at]
