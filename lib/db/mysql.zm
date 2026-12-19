@@ -880,24 +880,66 @@ fn to_result(rs: ResultSet, binary: bool) -> Result<QueryResult, DbError> {
 
 // ------------------------------------------------------------ parameters
 
+// The characters of `cs` from `from` up to `to`, as a string.
+fn text_at(cs: [string], from: int, to: int) -> string {
+    return join(separator: "", pieces: slice(cs, from, to))
+}
+
+// The first `ch` at or after `from`, or -1.
+fn find_at(cs: [string], ch: string, from: int) -> int {
+    var at = from
+    while at < len(cs) {
+        if cs[at] == ch {
+            return at
+        }
+        at = at + 1
+    }
+    return -1
+}
+
+// The first `a` immediately followed by `b`, at or after `from`, or -1.
+fn find_pair_at(cs: [string], a: string, b: string, from: int) -> int {
+    var at = from
+    while at + 1 < len(cs) {
+        if cs[at] == a && cs[at + 1] == b {
+            return at
+        }
+        at = at + 1
+    }
+    return -1
+}
+
 // Ziman's `$N` -> MySQL's `?`, with the values reordered/repeated to match.
+//
+// **Indexes an array of characters, not the statement.** This runs on every execution and walked the
+// whole statement by character index: `char_at(sql, i)` and `is_char_at(sql, i, ..)` walk to `i`
+// before reading, so the rewrite was quadratic in the statement's length on text that is not all
+// ASCII -- the same defect, and the same cause, as `sql.tokenize`, which measured 209 ms against
+// 1 ms over an 8,000-character literal.
+//
+// Two differences from the original are deliberate and neither changes an answer. `is_char_at(sql,
+// i + 1, c)` answered false past the end; the array needs `i + 1 < n` written out, which is the same
+// question asked where the array cannot be read instead of where the string refused. And
+// `substring(sql, i, i + 2)` for an escape pair becomes two appends, because a pair of characters
+// is what it was.
 fn rewrite_placeholders(sql: string, params: [SqlValue]) -> Result<Rewritten, DbError> {
     val out = mutable_string_new()
     val ordered = mutable_array_new<SqlValue>()
-    val n = len(sql)
+    val cs = chars(sql)
+    val n = len(cs)
     var i = 0
     while i < n {
-        if is_char_at(sql, i, "'") || is_char_at(sql, i, "\"") || is_char_at(sql, i, "`") {
-            val c = char_at(sql, i)
+        if cs[i] == "'" || cs[i] == "\"" || cs[i] == "`" {
+            val c = cs[i]
             append(out, c)
             i = i + 1
             var closed = false
             while i < n && !closed {
-                if is_char_at(sql, i, "\\") && c != "`" && i + 1 < n {
-                    append(out, substring(sql, i, i + 2))
+                if cs[i] == "\\" && c != "`" && i + 1 < n {
+                    append(out, cs[i], cs[i + 1])
                     i = i + 2
-                } else if is_char_at(sql, i, c) {
-                    if is_char_at(sql, i + 1, c) {
+                } else if cs[i] == c {
+                    if i + 1 < n && cs[i + 1] == c {
                         append(out, concat(c, c))
                         i = i + 2
                     } else {
@@ -906,28 +948,28 @@ fn rewrite_placeholders(sql: string, params: [SqlValue]) -> Result<Rewritten, Db
                         closed = true
                     }
                 } else {
-                    append(out, char_at(sql, i))
+                    append(out, cs[i])
                     i = i + 1
                 }
             }
-        } else if is_char_at(sql, i, "#") || (is_char_at(sql, i, "-") && is_char_at(sql, i + 1, "-")) {
-            var end = index_of(sql, "\n", i)
+        } else if cs[i] == "#" || (cs[i] == "-" && i + 1 < n && cs[i + 1] == "-") {
+            var end = find_at(cs, "\n", i)
             if end < 0 {
                 end = n
             }
-            append(out, substring(sql, i, end))
+            append(out, text_at(cs, i, end))
             i = end
-        } else if is_char_at(sql, i, "/") && is_char_at(sql, i + 1, "*") {
-            val close = index_of(sql, "*/", i + 2)
+        } else if cs[i] == "/" && i + 1 < n && cs[i + 1] == "*" {
+            val close = find_pair_at(cs, "*", "/", i + 2)
             val end = if close < 0 { n } else { close + 2 }
-            append(out, substring(sql, i, end))
+            append(out, text_at(cs, i, end))
             i = end
-        } else if is_char_at(sql, i, "$") && i + 1 < n && is_digit(char_at(sql, i + 1)) {
+        } else if cs[i] == "$" && i + 1 < n && is_digit(cs[i + 1]) {
             var j = i + 1
-            while j < n && is_digit(char_at(sql, j)) {
+            while j < n && is_digit(cs[j]) {
                 j = j + 1
             }
-            val index = unwrap(parse_int(substring(sql, i + 1, j)))
+            val index = unwrap(parse_int(text_at(cs, i + 1, j)))
             if index < 1 || index > len(params) {
                 return err(DbError.Sql(format(
                     "placeholder ${} has no matching parameter ({} given)",
@@ -939,7 +981,7 @@ fn rewrite_placeholders(sql: string, params: [SqlValue]) -> Result<Rewritten, Db
             push(ordered, params[index - 1])
             i = j
         } else {
-            append(out, char_at(sql, i))
+            append(out, cs[i])
             i = i + 1
         }
     }

@@ -149,29 +149,77 @@ fn is_name_char(c: string) -> bool {
 // The two-character operators, longest first so `<=` is not read as `<` and `=`.
 val two_char_ops: [string] = ["<=", ">=", "<>", "!=", "||"]
 
+// The characters of `cs` from `from` up to `to`, as a string.
+fn text_at(cs: [string], from: int, to: int) -> string {
+    return join(separator: "", pieces: slice(cs, from, to))
+}
+
+// The first `ch` at or after `from`, or -1.
+fn find_at(cs: [string], ch: string, from: int) -> int {
+    var at = from
+    while at < len(cs) {
+        if cs[at] == ch {
+            return at
+        }
+        at = at + 1
+    }
+    return -1
+}
+
+// The first `a` immediately followed by `b`, at or after `from`, or -1. Two characters rather than
+// a two-character needle, because the subject is an array of single characters.
+fn find_pair_at(cs: [string], a: string, b: string, from: int) -> int {
+    var at = from
+    while at + 1 < len(cs) {
+        if cs[at] == a && cs[at + 1] == b {
+            return at
+        }
+        at = at + 1
+    }
+    return -1
+}
+
 // `sql` as tokens. An unterminated string or an unexpected character is an error naming what was
 // found, in the spirit of the rest of the library: nothing here runs on text it did not understand.
 // **Public, because reading SQL-shaped text is not only this module's job.** `eql` translates an
 // entity query into SQL by rewriting a token run -- entity names into tables, `:name` into `$1` --
 // and a token run is the only level at which that is safe: a `:` inside a quoted string or a
 // comment is text, not a parameter, and only the lexer knows which is which.
+//
+// **Indexes an array of characters, not the statement.** `char_at(sql, i)` walks to `i` before
+// reading, because an index into a string is a character index and reaching it decodes from the
+// start -- so tokenizing cost a walk per character and was quadratic in the statement's length.
+// Measured on a statement carrying an 8,000-character non-ASCII string literal: **209 ms against
+// 1 ms** for the same statement in ASCII, growing 3x per doubling. That was the worst ratio in the
+// library, and what triggers it is ordinary rather than hostile -- any statement holding a name, a
+// note or an address in a language that is not English.
+//
+// **Positions are unchanged**, which is what makes this safe: an index into the array of characters
+// *is* the character index, so `Token.start` and `Token.end` mean what they meant, including to
+// `eql`, which rewrites a token run by position.
+//
+// An array and not a cursor because the lexer needs to look ahead (`--`, `/*`, `''`) and to name the
+// text between two positions. Each character lands in exactly one token, so the slices cost O(n) in
+// total -- unlike `regex.expand`, where a short subject was re-split per match and the array lost
+// (docs/reviews/tasks/string-rescan-triage.md).
 pub fn tokenize(sql: string) -> Result<[Token], DbError> {
     val out = mutable_array_new<Token>()
-    val n = len(sql)
+    val cs = chars(sql)
+    val n = len(cs)
     var i = 0
     while i < n {
-        val c = char_at(sql, i)
+        val c = cs[i]
         if c == " " || c == "\t" || c == "\n" || c == "\r" {
             i = i + 1
             continue
         }
-        if c == "-" && i + 1 < n && char_at(sql, i + 1) == "-" {
-            val end = index_of(sql, "\n", i)
+        if c == "-" && i + 1 < n && cs[i + 1] == "-" {
+            val end = find_at(cs, "\n", i)
             i = if end < 0 { n } else { end }
             continue
         }
-        if c == "/" && i + 1 < n && char_at(sql, i + 1) == "*" {
-            val end = index_of(sql, "*/", i + 2)
+        if c == "/" && i + 1 < n && cs[i + 1] == "*" {
+            val end = find_pair_at(cs, "*", "/", i + 2)
             if end < 0 {
                 return err(problem("a /* comment that is never closed"))
             }
@@ -183,8 +231,8 @@ pub fn tokenize(sql: string) -> Result<[Token], DbError> {
             var j = i + 1
             var closed = false
             while j < n {
-                if char_at(sql, j) == "'" {
-                    if j + 1 < n && char_at(sql, j + 1) == "'" {
+                if cs[j] == "'" {
+                    if j + 1 < n && cs[j + 1] == "'" {
                         append(text, "'")
                         j = j + 2
                         continue
@@ -193,7 +241,7 @@ pub fn tokenize(sql: string) -> Result<[Token], DbError> {
                     j = j + 1
                     break
                 }
-                append(text, char_at(sql, j))
+                append(text, cs[j])
                 j = j + 1
             }
             if !closed {
@@ -206,7 +254,7 @@ pub fn tokenize(sql: string) -> Result<[Token], DbError> {
         if c == "\"" || c == "`" {
             // A quoted identifier. Its case is kept as written, and `folded` makes the lookup
             // insensitive anyway -- this engine has no case-sensitive identifiers to get wrong.
-            val close = index_of(sql, c, i + 1)
+            val close = find_at(cs, c, i + 1)
             if close < 0 {
                 return err(problem("a quoted identifier that is never closed"))
             }
@@ -214,8 +262,8 @@ pub fn tokenize(sql: string) -> Result<[Token], DbError> {
                 out,
                 Token {
                     kind: "name",
-                    text: substring(sql, i + 1, close),
-                    upper: to_upper(substring(sql, i + 1, close), invariant),
+                    text: text_at(cs, i + 1, close),
+                    upper: to_upper(text_at(cs, i + 1, close), invariant),
                     value: 0,
                     start: i,
                     end: close + 1
@@ -227,8 +275,8 @@ pub fn tokenize(sql: string) -> Result<[Token], DbError> {
         if is_digit(c) {
             var j = i
             var dotted = false
-            while j < n && (is_digit(char_at(sql, j)) || char_at(sql, j) == ".") {
-                if char_at(sql, j) == "." {
+            while j < n && (is_digit(cs[j]) || cs[j] == ".") {
+                if cs[j] == "." {
                     if dotted {
                         break
                     }
@@ -236,21 +284,21 @@ pub fn tokenize(sql: string) -> Result<[Token], DbError> {
                 }
                 j = j + 1
             }
-            push(out, Token { kind: "number", text: substring(sql, i, j), upper: "", value: 0, start: i, end: j })
+            push(out, Token { kind: "number", text: text_at(cs, i, j), upper: "", value: 0, start: i, end: j })
             i = j
             continue
         }
         if is_name_start(c) {
             var j = i
-            while j < n && is_name_char(char_at(sql, j)) {
+            while j < n && is_name_char(cs[j]) {
                 j = j + 1
             }
             push(
                 out,
                 Token {
                     kind: "name",
-                    text: substring(sql, i, j),
-                    upper: to_upper(substring(sql, i, j), invariant),
+                    text: text_at(cs, i, j),
+                    upper: to_upper(text_at(cs, i, j), invariant),
                     value: 0,
                     start: i,
                     end: j
@@ -266,23 +314,23 @@ pub fn tokenize(sql: string) -> Result<[Token], DbError> {
             i = i + 1
             continue
         }
-        if c == "$" && i + 1 < n && is_digit(char_at(sql, i + 1)) {
+        if c == "$" && i + 1 < n && is_digit(cs[i + 1]) {
             var j = i + 1
-            while j < n && is_digit(char_at(sql, j)) {
+            while j < n && is_digit(cs[j]) {
                 j = j + 1
             }
-            val number = unwrap(parse_int(substring(sql, i + 1, j)))
+            val number = unwrap(parse_int(text_at(cs, i + 1, j)))
             if number < 1 {
                 return err(problem("a bound parameter is numbered from $1"))
             }
-            push(out, Token { kind: "param", text: substring(sql, i, j), upper: "", value: number, start: i, end: j })
+            push(out, Token { kind: "param", text: text_at(cs, i, j), upper: "", value: number, start: i, end: j })
             i = j
             continue
         }
         var matched = ""
         if i + 1 < n {
             // One substring for the position rather than one per candidate.
-            val pair = substring(sql, i, i + 2)
+            val pair = text_at(cs, i, i + 2)
             for op in two_char_ops {
                 if matched == "" && pair == op {
                     matched = op

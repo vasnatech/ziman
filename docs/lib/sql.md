@@ -220,6 +220,23 @@ entity query into SQL by rewriting a token run -- entity names into tables, `:na
 and a token run is the only level at which that is safe: a `:` inside a quoted string or a
 comment is text, not a parameter, and only the lexer knows which is which.
 
+**Indexes an array of characters, not the statement.** `char_at(sql, i)` walks to `i` before
+reading, because an index into a string is a character index and reaching it decodes from the
+start -- so tokenizing cost a walk per character and was quadratic in the statement's length.
+Measured on a statement carrying an 8,000-character non-ASCII string literal: **209 ms against
+1 ms** for the same statement in ASCII, growing 3x per doubling. That was the worst ratio in the
+library, and what triggers it is ordinary rather than hostile -- any statement holding a name, a
+note or an address in a language that is not English.
+
+**Positions are unchanged**, which is what makes this safe: an index into the array of characters
+*is* the character index, so `Token.start` and `Token.end` mean what they meant, including to
+`eql`, which rewrites a token run by position.
+
+An array and not a cursor because the lexer needs to look ahead (`--`, `/*`, `''`) and to name the
+text between two positions. Each character lands in exactly one token, so the slices cost O(n) in
+total -- unlike `regex.expand`, where a short subject was re-split per match and the array lost
+(docs/reviews/tasks/string-rescan-triage.md).
+
 ## The tree
 
 ### `ConstraintRule`

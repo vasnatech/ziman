@@ -75,43 +75,67 @@ pub fn multipart_boundary(req: Request) -> Option<string> {
 // Scans the line rather than splitting it on ";", so a quoted value may hold a separator, and `\"` inside
 // one is an escaped quote. Names are matched without regard to case. `None` when the parameter is absent --
 // including RFC 2231's `filename*=`, which is a different name, and whose encoding this does not decode.
+// **Indexes an array of characters, not the line.** `char_at(line, i)` walks to `i` before reading,
+// because an index into a string is a character index and reaching it decodes from the start -- so
+// scanning a header cost a walk per position and was quadratic in its length. Measured on a
+// 4,035-character non-ASCII line: **44 ms against 1 ms** for the same line in ASCII, growing 3x per
+// doubling.
+//
+// **The line is an upload's, so its length is not this library's to choose.** A part header is held
+// up to `max_part_header_bytes` (8,192, below), and **a body may carry many parts**, so the cost was
+// per part and multiplied -- the same shape as the `Content-Type` sites fixed in 4dfbc3c3, where a
+// crafted header cost a server 180 ms per request.
+//
+// An array and not a cursor because the scan needs two positions at once -- it looks ahead for `=`
+// and for the `;` that ends an unquoted value, then names the text between. The slices it takes are
+// one or two per parameter and a header has two or three, so what the array costs is small beside
+// the walks it removes; `regex.expand` is the counter-example, where the slices outnumbered
+// everything and the array lost (see docs/reviews/tasks/string-rescan-triage.md).
 fn disposition_param(line: string, key: string) -> Option<string> {
-    val n = len(line)
+    val cs = chars(line)
+    val n = len(cs)
     var i = 0
     while i < n {
-        if char_at(line, i) != ";" {
+        if cs[i] != ";" {
             i = i + 1
             continue
         }
         i = i + 1
-        while i < n && (char_at(line, i) == " " || char_at(line, i) == "\t") {
+        while i < n && (cs[i] == " " || cs[i] == "\t") {
             i = i + 1
         }
-        val eq = index_of(line, "=", i)
+        var eq = -1
+        var at = i
+        while at < n && eq < 0 {
+            if cs[at] == "=" {
+                eq = at
+            }
+            at = at + 1
+        }
         if eq < 0 {
             return Option<string>.None
         }
-        val name = trim(substring(line, i, eq))
+        val name = trim(join(separator: "", pieces: slice(cs, i, eq)))
         i = eq + 1
         var value = ""
-        if i < n && char_at(line, i) == "\"" {
+        if i < n && cs[i] == "\"" {
             i = i + 1
             val out = mutable_string_new()
-            while i < n && char_at(line, i) != "\"" {
-                if char_at(line, i) == "\\" && i + 1 < n {
+            while i < n && cs[i] != "\"" {
+                if cs[i] == "\\" && i + 1 < n {
                     i = i + 1
                 }
-                append(out, char_at(line, i))
+                append(out, cs[i])
                 i = i + 1
             }
             i = i + 1
             value = snapshot(out)
         } else {
             var end = i
-            while end < n && char_at(line, end) != ";" {
+            while end < n && cs[end] != ";" {
                 end = end + 1
             }
-            value = trim(substring(line, i, end))
+            value = trim(join(separator: "", pieces: slice(cs, i, end)))
             i = end
         }
         if equals_ignore_case(name, key, invariant) {
