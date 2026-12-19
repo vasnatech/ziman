@@ -2139,6 +2139,8 @@ pub fn value_or_blank(v: Option<float>) -> Value
 
 pub fn value_or_blank(v: Option<decimal>) -> Value
 
+pub fn value_or_blank(v: Option<bigint>) -> Value
+
 pub fn value_or_blank(v: Option<time.LocalDate>) -> Value
 
 pub fn value_or_blank(v: Option<time.LocalDateTime>) -> Value

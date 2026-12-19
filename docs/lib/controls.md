@@ -3860,6 +3860,21 @@ pub fn value_or_blank(v: Option<decimal>) -> Value
 ```
 
 ```
+pub fn value_or_blank(v: Option<bigint>) -> Value
+```
+
+**Unambiguous because there is only one `bigint` variant to choose**, which is what separates this
+from the `Option<int>` that deliberately has none: an `int` could be a `Whole` or a `Code` and the
+type does not say which, while a `bigint` has `Big` and nothing else.
+
+**That is the enum's limit rather than a reason to be comfortable.** `Big` formats through
+`number.format` exactly as `Whole` does, so it is the *quantity* reading -- and there is no
+`Code`-at-bigint-width, so an identifier too long for an `int` (a snowflake id, a long account
+number) has nowhere correct to go and would be printed with thousands separators. Noted on
+2026-12-19 rather than fixed: adding a variant is a wider change than adding this overload, and
+nothing in the library or either sibling application holds such an identifier today.
+
+```
 pub fn value_or_blank(v: Option<time.LocalDate>) -> Value
 ```
 

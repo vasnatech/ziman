@@ -58,4 +58,21 @@ fn main() {
     // here, which is why these two overloads exist and `Option<int>` has none.
     print(controls.value_text(controls.value_or_blank(Option<time.LocalTime>.None), l) == "")
     print(controls.value_text(controls.value_or_blank(Option<time.LocalTime>.Some(noon)), l))
+
+    // **`Option<bigint>`, added 2026-12-19 for the same reason**: `Big` is the only `bigint`
+    // variant, so there is no choice to get wrong -- unlike `Option<int>`, where `Whole` groups and
+    // `Code` does not and only the caller knows which was meant.
+    //
+    print(controls.value_text(controls.value_or_blank(Option<bigint>.None), l) == "")
+
+    // **The enum's limit, shown rather than asserted.** `Big` formats as a quantity and there is no
+    // `Code` at this width, so an identifier too long for an `int` is printed with separators. Under
+    // `locale.root()` it is not -- the root locale groups nothing -- which is why the first version
+    // of this fixture printed a bare run of digits and looked like evidence against the claim. A
+    // real locale is what shows it:
+    val en = locale.of("en_US")
+    print(controls.value_text(controls.value_or_blank(Option<bigint>.Some(12345678901234567890n)), en))
+    print(controls.value_text(controls.Value.Whole(1766), en))
+    print(controls.value_text(controls.Value.Code(1766), en))
+    print(controls.value_text(controls.value_or_blank(Option<bigint>.Some(12345678901234567890n)), l))
 }
