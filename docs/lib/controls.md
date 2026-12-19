@@ -3788,6 +3788,14 @@ pub enum Value {
     // A whole number past what an `int` holds.
     Big(bigint)
     Date(time.LocalDate)
+    // **A moment, not a day.** Held rather than pre-formatted for the two reasons `Date` is: it
+    // takes the locale's own order and separators here, and it sorts chronologically -- a timestamp
+    // flattened to `Text` by the caller sorts by the string, which for anything but `yyyy-MM-dd`
+    // is wrong, and renders one locale's format in every locale.
+    DateTime(time.LocalDateTime)
+    // **A time of day**, likewise -- and this is the one where the string sort is visibly wrong
+    // rather than accidentally right: as text, `14:32` sorts before `09:15`.
+    Time(time.LocalTime)
     // **Drawn as a check box**, which is `JTable`'s single most useful default and the reason
     // anybody notices `getColumnClass` exists.
     Flag(Toggle)
@@ -3853,6 +3861,14 @@ pub fn value_or_blank(v: Option<decimal>) -> Value
 
 ```
 pub fn value_or_blank(v: Option<time.LocalDate>) -> Value
+```
+
+```
+pub fn value_or_blank(v: Option<time.LocalDateTime>) -> Value
+```
+
+```
+pub fn value_or_blank(v: Option<time.LocalTime>) -> Value
 ```
 
 ```

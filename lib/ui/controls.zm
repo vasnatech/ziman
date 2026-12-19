@@ -3946,6 +3946,8 @@ fn row_content(v: Value, locale: Locale, style: Style, ink: Color) -> widget.Wid
         Exact(_) { return plain_row(v, locale, style, ink) }
         Big(_) { return plain_row(v, locale, style, ink) }
         Date(_) { return plain_row(v, locale, style, ink) }
+        DateTime(_) { return plain_row(v, locale, style, ink) }
+        Time(_) { return plain_row(v, locale, style, ink) }
         Flag(_) { return plain_row(v, locale, style, ink) }
         Blank { return widget.Widget.Nothing }
     }
@@ -9592,6 +9594,14 @@ pub enum Value {
     // A whole number past what an `int` holds.
     Big(bigint)
     Date(time.LocalDate)
+    // **A moment, not a day.** Held rather than pre-formatted for the two reasons `Date` is: it
+    // takes the locale's own order and separators here, and it sorts chronologically -- a timestamp
+    // flattened to `Text` by the caller sorts by the string, which for anything but `yyyy-MM-dd`
+    // is wrong, and renders one locale's format in every locale.
+    DateTime(time.LocalDateTime)
+    // **A time of day**, likewise -- and this is the one where the string sort is visibly wrong
+    // rather than accidentally right: as text, `14:32` sorts before `09:15`.
+    Time(time.LocalTime)
     // **Drawn as a check box**, which is `JTable`'s single most useful default and the reason
     // anybody notices `getColumnClass` exists.
     Flag(Toggle)
@@ -9629,6 +9639,8 @@ pub fn value_text(v: Value, l: Locale) -> string {
         Exact(it) { number.format(str(it), number.number_format_for(l)) }
         Big(it) { number.format(str(it), number.number_format_for(l)) }
         Date(it) { time.format(it, time.datetime_format_of("yyyy-MM-dd"), l) }
+        DateTime(it) { time.format(it, time.datetime_format_of("yyyy-MM-dd HH:mm"), l) }
+        Time(it) { time.format(it, time.datetime_format_of("HH:mm"), l) }
         // **What a reader says about a check box**, which `a11y.toggle_word` already decides for
         // every other control -- so a table and a check box cannot disagree about what "mixed"
         // sounds like.
@@ -9676,6 +9688,20 @@ pub fn value_or_blank(v: Option<decimal>) -> Value {
 pub fn value_or_blank(v: Option<time.LocalDate>) -> Value {
     return switch v {
         Some(it) { Value.Date(it) }
+        None { Value.Blank }
+    }
+}
+
+pub fn value_or_blank(v: Option<time.LocalDateTime>) -> Value {
+    return switch v {
+        Some(it) { Value.DateTime(it) }
+        None { Value.Blank }
+    }
+}
+
+pub fn value_or_blank(v: Option<time.LocalTime>) -> Value {
+    return switch v {
+        Some(it) { Value.Time(it) }
         None { Value.Blank }
     }
 }
@@ -9897,6 +9923,16 @@ pub fn compare_values(a: Value, b: Value) -> int {
     if Date(x) = a {
         if Date(y) = b {
             return time.localdate_compare(x, y)
+        }
+    }
+    if DateTime(x) = a {
+        if DateTime(y) = b {
+            return time.localdatetime_compare(x, y)
+        }
+    }
+    if Time(x) = a {
+        if Time(y) = b {
+            return time.localtime_compare(x, y)
         }
     }
     if Flag(x) = a {
@@ -10540,6 +10576,8 @@ fn cell_content(t: Table, f: Frame, v: Value, ink: Color) -> widget.Widget {
         Exact(_) { cell_label(t, style, v, ink) }
         Big(_) { cell_label(t, style, v, ink) }
         Date(_) { cell_label(t, style, v, ink) }
+        DateTime(_) { cell_label(t, style, v, ink) }
+        Time(_) { cell_label(t, style, v, ink) }
         // **Nothing, not an empty label.** A blank cell draws no run at all, which is one fewer
         // thing for the painter to walk on a table of ten thousand mostly-empty cells.
         Blank { widget.Widget.Nothing }

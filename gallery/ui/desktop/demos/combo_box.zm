@@ -142,6 +142,8 @@ fn typed_said(d: Demo) -> string {
         Code(_) { shown }
         Big(_) { shown }
         Date(_) { shown }
+        DateTime(_) { shown }
+        Time(_) { shown }
         Flag(_) { shown }
         Mark(_) { shown }
         Marked(_) { shown }

@@ -1,0 +1,61 @@
+// **`Value.DateTime` and `Value.Time`, and the two things holding them buys.**
+//
+// `Value` could hold a date but not a moment or a time of day until 2026-12-19, so a column of
+// timestamps had to be flattened to `Value.Text` by its caller -- which loses both of the reasons
+// the enum holds values at all, as its own design note says: *"a number takes the locale's own
+// separators and a date its own order, so the same table reads correctly in `tr_TR` and `en_US`
+// without anybody passing a format down."*
+//
+// **The date case hid it, and the reason is narrower than it looks.** Sorting the formatted string
+// agrees with sorting the value for *zero-padded ISO* and for nothing else -- which is the one
+// format a locale-aware table should not be using, since `tr_TR` and `en_US` want different ones.
+// Measured, because the first version of this comment claimed `14:32` sorts before `09:15` as text
+// and that is **false** -- `'1' > '0'`, so padded 24-hour happens to be right:
+//
+//     "09:15"      < "14:32"      ->  true    correct, and the reason nobody noticed
+//     "9:15"       < "14:32"      ->  false   WRONG: '9' > '1'
+//     "2:32 PM"    < "9:15 AM"    ->  true    WRONG: 14:32 is not before 09:15
+//     "19/01/2026" < "02/12/2026" ->  false   WRONG: 19 Jan is not after 02 Dec
+//
+// So the bug is not "text sorting is wrong"; it is that text sorting is right for exactly one
+// format, and a caller who formats for a reader rather than for a sort gets the other three.
+//
+// Found while explaining why the `Row` bound (the 2026-12-14 review's P2-3) cannot collapse the
+// five `value_or_blank` overloads: counting what `Value` holds against what `time` offers showed
+// `LocalDateTime` and `LocalTime` appearing nowhere in `lib/ui/controls.zm`. Unlike the absent
+// `Option<int>` overload -- which is deliberate and documented, because an `int` does not say
+// whether it is a `Whole` or a `Code` -- these had one obvious variant each and no comment.
+use controls
+use locale
+use time
+
+fn main() {
+    val l = locale.root()
+
+    // Formatted here, not by the caller.
+    val noon = unwrap(time.localtime_of(12, 30, 0, 0))
+    val quarter_past_nine = unwrap(time.localtime_of(9, 15, 0, 0))
+    print(controls.value_text(controls.Value.Time(noon), l))
+    print(controls.value_text(controls.Value.Time(quarter_past_nine), l))
+
+    val moment = time.localdatetime_of(unwrap(time.localdate_of(2026, 12, 19)), noon)
+    print(controls.value_text(controls.Value.DateTime(moment), l))
+
+    // **Chronological, not lexicographic.** A `Time` orders by the clock whatever it would render
+    // as; the four string comparisons below are the same question asked of the formatted text, and
+    // three of the four get it wrong.
+    val afternoon = unwrap(time.localtime_of(14, 32, 0, 0))
+    print(controls.compare_values(controls.Value.Time(afternoon), controls.Value.Time(quarter_past_nine)) > 0)
+    print(concat("padded ISO:   ", str("09:15" < "14:32"), " (right, and why this hid)"))
+    print(concat("unpadded:     ", str("9:15" < "14:32"), " (wrong)"))
+    print(concat("12-hour:      ", str("2:32 PM" < "9:15 AM"), " (wrong -- says 14:32 is earlier)"))
+    print(concat("dd/MM/yyyy:   ", str("19/01/2026" < "02/12/2026"), " (wrong)"))
+
+    val earlier = time.localdatetime_of(unwrap(time.localdate_of(2026, 1, 2)), quarter_past_nine)
+    print(controls.compare_values(controls.Value.DateTime(moment), controls.Value.DateTime(earlier)) > 0)
+
+    // A missing one is `Blank`, through the same convenience the other five have. Unambiguous
+    // here, which is why these two overloads exist and `Option<int>` has none.
+    print(controls.value_text(controls.value_or_blank(Option<time.LocalTime>.None), l) == "")
+    print(controls.value_text(controls.value_or_blank(Option<time.LocalTime>.Some(noon)), l))
+}

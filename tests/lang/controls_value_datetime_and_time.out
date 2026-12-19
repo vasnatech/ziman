@@ -1,0 +1,11 @@
+12:30
+09:15
+2026-12-19 12:30
+true
+padded ISO:   true (right, and why this hid)
+unpadded:     false (wrong)
+12-hour:      true (wrong -- says 14:32 is earlier)
+dd/MM/yyyy:   false (wrong)
+true
+true
+12:30
