@@ -1,0 +1,139 @@
+// **`LIKE` in `memdb` and in `sqlite`, given the same rows and the same patterns.**
+//
+// `memdb_against_sqlite.zm` is the broad comparison and carries three `LIKE` queries. This file is
+// the narrow one, because `like_from` -- the matcher behind them -- is the engine's only function
+// that walks two strings at independent positions and recurses to try every split a `%` allows.
+// Three patterns do not reach that: a `%` at the front, a `_` against a multi-byte character, two
+// `%` that force backtracking, and a pattern that is nothing but `%` are each a different path
+// through it, and the three queries over there exercise none of them.
+//
+// **It takes the characters as arrays.** Asked of a string, `len` counts code points and `char_at`
+// walks to the index, so each position cost a rescan and the match was quadratic in the subject on
+// text that is not all ASCII. `chars` pays that walk once per call; indexing an array is O(1), so
+// the backtracking now costs what LIKE's own backtracking costs and nothing more. The answers
+// below are what makes that safe to have done: they are unchanged, and they are SQLite's.
+//
+// **Case is matched exactly throughout.** `LIKE` folds case for ASCII in both engines and for
+// non-ASCII in neither, and `memdb`'s header already records case-folding as a place the two are
+// allowed to differ -- so a pattern relying on it would be testing the divergence, not the matcher.
+//
+// Not here, and deliberately: `LIKE ... ESCAPE '!'`, which `memdb` refuses to parse while SQLite
+// answers it. That is a real gap, but it is a missing feature rather than a difference in this
+// function, and a test that fails for a reason it is not about is a test nobody can read.
+use datasource
+use db
+use db.SqlValue
+use memdb
+use sqlite
+
+val drivers = datasource.registry([memdb.driver(), sqlite.driver()])
+
+val schema: [string] = [
+    "CREATE TABLE t (id INTEGER PRIMARY KEY, s TEXT)"
+]
+
+// Subjects chosen so that every pattern below both matches something and misses something: a
+// pattern that matched everything or nothing would agree between the engines by accident.
+val data: [string] = [
+    "INSERT INTO t (id, s) VALUES (1, 'hello world')",
+    "INSERT INTO t (id, s) VALUES (2, 'heello world')",
+    "INSERT INTO t (id, s) VALUES (3, 'hllo world')",
+    "INSERT INTO t (id, s) VALUES (4, 'hello')",
+    "INSERT INTO t (id, s) VALUES (5, 'world')",
+    "INSERT INTO t (id, s) VALUES (6, '')",
+    "INSERT INTO t (id, s) VALUES (7, '100% sure')",
+    "INSERT INTO t (id, s) VALUES (8, 'a_b')",
+    "INSERT INTO t (id, s) VALUES (9, 'ab')",
+    "INSERT INTO t (id, s) VALUES (10, 'back-slash')",
+    "INSERT INTO t (id, s) VALUES (11, 'héllo wörld')",
+    "INSERT INTO t (id, s) VALUES (12, 'hllo wrld')",
+    "INSERT INTO t (id, s) VALUES (13, 'ünïcödé')",
+    "INSERT INTO t (id, s) VALUES (14, 'xyz')",
+    "INSERT INTO t (id, s) VALUES (15, NULL)"
+]
+
+val queries: [string] = [
+    // the literal path: no wildcard at all, so every character must match in step
+    "SELECT id FROM t WHERE s LIKE 'hello' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'héllo wörld' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '' ORDER BY id",
+    // `_`: one character, and over a multi-byte one it must consume the whole character
+    "SELECT id FROM t WHERE s LIKE 'h_llo world' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'a_b' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'h_llo wörld' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '_yz' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '______' ORDER BY id",
+    // `%` at each end, which is where the recursion starts
+    "SELECT id FROM t WHERE s LIKE 'h%' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%world' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%wörld' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%o%' ORDER BY id",
+    // two and three `%`, which force it to try several splits before one holds
+    "SELECT id FROM t WHERE s LIKE 'h%o%d' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%l%o%' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'h%l%o%w%d' ORDER BY id",
+    // a pattern that is only wildcards: `%` alone costs one step, `%%%%` must not cost four walks
+    "SELECT id FROM t WHERE s LIKE '%' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%%%%' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%_%' ORDER BY id",
+    // `%` and `_` together, the combination that makes the backtracking do real work
+    "SELECT id FROM t WHERE s LIKE '%_llo%' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'h_%o%' ORDER BY id",
+    // a literal `%` in the subject, which only matches a `%` in the pattern
+    "SELECT id FROM t WHERE s LIKE '100%' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%sure' ORDER BY id",
+    // nothing matches, which must be false rather than an error
+    "SELECT id FROM t WHERE s LIKE 'nothing here%' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%zzz%' ORDER BY id",
+    // NULL is not a match and not an error, in either engine
+    "SELECT id FROM t WHERE s LIKE '%' OR s IS NULL ORDER BY id",
+    "SELECT id FROM t WHERE NOT s LIKE 'h%' ORDER BY id"
+]
+
+fn seed(url: string) -> datasource.Connection {
+    val conn = unwrap(datasource.open(drivers, url))
+    for statement in schema {
+        unwrap(datasource.execute(conn, statement))
+    }
+    for statement in data {
+        unwrap(datasource.execute(conn, statement))
+    }
+    return conn
+}
+
+fn rendered(conn: datasource.Connection, sql: string) -> string {
+    return switch datasource.query(conn, sql) {
+        Ok(rows) {
+            val out = mutable_string_new()
+            append(out, format("{} row(s)", len(rows)))
+            for r in rows {
+                append(out, " |")
+                for i in 0..len(r.columns) {
+                    append(out, format(" {}={}", r.columns[i], r.values[i]))
+                }
+            }
+            snapshot(out)
+        }
+        Err(e) { concat("error: ", db.db_error_message(e)) }
+    }
+}
+
+fn main() {
+    val mem = seed("memdb:")
+    val lite = seed("sqlite::memory:")
+
+    var disagreements = 0
+    for sql in queries {
+        val a = rendered(mem, sql)
+        val b = rendered(lite, sql)
+        if a == b {
+            print(concat("agree    ", sql))
+        } else {
+            disagreements = disagreements + 1
+            print(concat("DISAGREE ", sql))
+            print(concat("  memdb:  ", a))
+            print(concat("  sqlite: ", b))
+        }
+    }
+    print(format("{} of {} LIKE queries agree", len(queries) - disagreements, len(queries)))
+}

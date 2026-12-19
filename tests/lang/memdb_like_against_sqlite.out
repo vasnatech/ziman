@@ -1,0 +1,27 @@
+agree    SELECT id FROM t WHERE s LIKE 'hello' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'héllo wörld' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'h_llo world' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'a_b' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'h_llo wörld' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '_yz' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '______' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'h%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%world' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%wörld' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%o%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'h%o%d' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%l%o%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'h%l%o%w%d' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%%%%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%_%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%_llo%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'h_%o%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '100%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%sure' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'nothing here%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%zzz%' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%' OR s IS NULL ORDER BY id
+agree    SELECT id FROM t WHERE NOT s LIKE 'h%' ORDER BY id
+26 of 26 LIKE queries agree

@@ -721,16 +721,23 @@ fn like_matches(subject: string, pattern: string, strict: bool) -> bool {
     if strict {
         // The standard compares characters under the collation, which for these purposes means
         // case-sensitively -- PostgreSQL's reading, and `ILIKE` is its separate insensitive form.
-        return like_from(subject, 0, pattern, 0)
+        return like_from(chars(subject), 0, chars(pattern), 0)
     }
-    return like_from(to_lower(subject, invariant), 0, to_lower(pattern, invariant), 0)
+    return like_from(chars(to_lower(subject, invariant)), 0, chars(to_lower(pattern, invariant)), 0)
 }
 
-fn like_from(s: string, si: int, p: string, pi: int) -> bool {
+// **Takes the characters as arrays, because this is the one matcher that genuinely needs random
+// access.** It walks two strings at independent positions and recurses to try every split a `%`
+// allows, so it cannot be a forward cursor. Asked of a string, `len` counts code points and
+// `char_at` walks to the index, which made each position cost a rescan and the match quadratic in
+// the subject on text that is not all ASCII. `chars` pays that walk once per call from
+// `like_matches`; indexing an array is O(1), so the backtracking costs what LIKE's own
+// backtracking costs and nothing more.
+fn like_from(s: [string], si: int, p: [string], pi: int) -> bool {
     var i = si
     var j = pi
     while j < len(p) {
-        val pc = char_at(p, j)
+        val pc = p[j]
         if pc == "%" {
             // Try every split, shortest first. A pattern of all `%` therefore costs one step, and
             // the backtracking only pays where a `%` is followed by something real.
@@ -752,14 +759,14 @@ fn like_from(s: string, si: int, p: string, pi: int) -> bool {
             continue
         }
         if pc == "\\" && j + 1 < len(p) {
-            if char_at(s, i) != char_at(p, j + 1) {
+            if s[i] != p[j + 1] {
                 return false
             }
             i = i + 1
             j = j + 2
             continue
         }
-        if char_at(s, i) != pc {
+        if s[i] != pc {
             return false
         }
         i = i + 1
