@@ -609,12 +609,12 @@ pub fn replace(s: string, pairs: Map<string, string>) -> string {
         // the answer. "" is a safe "nothing matched" marker because an empty key was refused above.
         var hit = ""
         for k in wanted {
-            if len(k) > len(hit) && is_char_at(s, i, k) {
+            if len(k) > len(hit) && is_char_at(s, i, k) {  // lint-ok: the ASCII path, whose caller has established len(s) == byte_len(s)
                 hit = k
             }
         }
         if is_empty(hit) {
-            append(out, char_at(s, i))
+            append(out, char_at(s, i))  // lint-ok: the ASCII path, whose caller has established len(s) == byte_len(s)
             i = i + 1
         } else {
             append(out, get_or(pairs, hit, ""))

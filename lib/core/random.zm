@@ -219,7 +219,7 @@ pub fn text(n: int, alphabet: string) -> string {
             Some(v) { v }
             None { draw_below(span) }
         }
-        append(out, char_at(alphabet, at))
+        append(out, char_at(alphabet, at))  // lint-ok: a constant alphabet indexed by value -- one read, not a walk
     }
     return snapshot(out)
 }

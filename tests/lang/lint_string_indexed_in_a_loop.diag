@@ -1,0 +1,3 @@
+lint 31:15 'char_at' indexes a string inside a loop
+lint 37:15 'char_at' indexes a string inside a loop
+lint 44:15 'is_char_at' indexes a string inside a loop

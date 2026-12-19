@@ -789,6 +789,60 @@ static void lint_finish_function(int first_var) {
  * loop written with `push` took 3, 4 and 7ms, because appending to an array nothing else holds extends it
  * in place (see ArrayStore's `used` counter in value.c), so `x = push(x, ..)` is deliberately *not*
  * reported: it is the shape that looks worst and costs least. */
+/* **A string indexed by something that moves, inside a loop.** `char_at(s, i)` and
+ * `is_char_at(s, i, ..)` walk to `i` before reading: `len` counts code points, so an index is a
+ * character index, and on text that is not all ASCII reaching position `i` means decoding from the
+ * start. A loop that does it per position is therefore quadratic -- 64,000 characters of e-acute
+ * took 11,127 ms that way against 6 ms for a cursor, and `lib/core/mime.zm` was costing a server
+ * 180 ms of CPU per crafted request header before this found it.
+ *
+ * **It keys on the indexing, not on the loop's shape, and that is the whole point.** An earlier
+ * version tested the condition -- `while i < len(s)` -- and had two holes that together made it
+ * worse than nothing:
+ *
+ *   - It missed `for i in 0..len(s) { .. char_at(s, i) .. }`, which is the same defect spelled with
+ *     a range. `lib/core/mime.zm`'s `is_token` was written that way and ran on every parameter
+ *     name; the lint passed it while the function was quadratic.
+ *   - Its own advice silenced it without fixing anything. "Hoist it (`val n = len(s)`)" leaves
+ *     `char_at` walking, which is the dominant half: hoisting `ini.list_of`'s bound took it from
+ *     407 ms to 259 ms and left it quadratic. A gate a no-op change can satisfy is not a gate.
+ *
+ * **Only a string**, because only a string walks. `char_at` over an array is a field read whatever
+ * it holds. **And only a moving index**: `char_at(s, 0)` is one read, not a scan, so a literal is
+ * left alone -- which is what separates a loop that indexes from one that happens to peek.
+ *
+ * The fix it names is a cursor, because that is the one that measures: `for c in s` cannot have
+ * this behaviour, as it only ever moves forward. Where the loop needs two positions at once or
+ * must hand one back, `chars(s)` once and an array index is the other answer -- `memdb`'s LIKE
+ * matcher and `mime`'s parameter section are the worked examples. */
+static int g_in_loop_body = 0;
+
+static void lint_string_rescan(Env *env, const Expr *e, const char *name) {
+    if (!g_lint_active || !g_in_loop_body) return;
+    if (name == NULL) return;
+    if (strcmp(name, "char_at") != 0 && strcmp(name, "is_char_at") != 0) return;
+    if (e->as.call.args.count < 2) return;
+    const Expr *subject = e->as.call.args.items[0];
+    const Expr *index = e->as.call.args.items[1];
+    if (subject == NULL || index == NULL) return;
+    /* **The environment, not `resolved_type`.** This runs before `check_call` has checked the
+     * arguments, so their types are not filled in yet -- `lint_redundant_snapshot` above reads the
+     * environment for the same reason. The cost is that only a named string is seen, not
+     * `char_at(f(x), i)`; the sites this exists for all index a variable. */
+    if (subject->kind != EXPR_IDENT) return;
+    const Binding *b = env_lookup(env, subject->as.ident_name);
+    if (b == NULL || b->type.kind != TY_STRING) return;
+    /* A constant position is a peek, not a scan. */
+    if (index->kind == EXPR_INT) return;
+    ziman_warning(g_lint_file, e->line, e->col,
+                  "'%s' indexes a string inside a loop, and an index into a string is a character "
+                  "index -- on text that is not all ASCII, reaching it decodes from the start, so "
+                  "the loop is quadratic. Walk it instead ('for c in s'), which cannot have that "
+                  "behaviour; where the loop needs two positions at once or must report one, take "
+                  "'chars(s)' once and index the array",
+                  name);
+}
+
 static void lint_quadratic_accumulation(const Stmt *s) {
     const Expr *v = s->as.assign.value;
     const char *name = s->as.assign.name;
@@ -4696,6 +4750,7 @@ static Type check_call(Module *module, Env *env, Expr *e) {
     const char *name = e->as.call.callee;
     verify_prelude_qualified(module, e, name);
     if (g_lint_active) lint_redundant_snapshot(module, env, e);
+    if (g_lint_active) lint_string_rescan(env, e, callee_tail(e));
 
     /* A call the checker has already rewritten onto one of its own `$` names is finished: the
      * `mutable` arm replaces the callee, replaces the arguments with the literal's elements, and
@@ -7795,7 +7850,12 @@ static void check_stmt(Module *module, Env *env, Stmt *s, Type fn_return_type, i
                 ziman_error("type", s->as.while_stmt.cond->line, s->as.while_stmt.cond->col, "'while' condition must be bool, found %s", type_name(cond_type));
             }
             if (g_lint_active) lint_builder_read_by_conversion(s->as.while_stmt.body);
-            check_block(module, env, s->as.while_stmt.body, fn_return_type, 1);
+            {
+                int outer = g_in_loop_body;
+                g_in_loop_body = 1;
+                check_block(module, env, s->as.while_stmt.body, fn_return_type, 1);
+                g_in_loop_body = outer;
+            }
             break;
         }
         case STMT_FOR: {
@@ -7912,7 +7972,12 @@ static void check_stmt(Module *module, Env *env, Stmt *s, Type fn_return_type, i
             }
             if (g_lint_active) lint_builder_read_by_conversion(s->as.for_stmt.body);
             if (g_lint_active) lint_for_over_converted_builder(s);
-            check_stmts_in_scope(module, scope, s->as.for_stmt.body, fn_return_type, 1);
+            {
+                int outer = g_in_loop_body;
+                g_in_loop_body = 1;
+                check_stmts_in_scope(module, scope, s->as.for_stmt.body, fn_return_type, 1);
+                g_in_loop_body = outer;
+            }
             g_loop_binder_count = binders_pushed_from;
             env_free(scope);
             break;

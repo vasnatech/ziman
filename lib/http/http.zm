@@ -331,8 +331,11 @@ fn all_hex(s: string, want_len: int) -> bool {
     if len(s) != want_len {
         return false
     }
+    // lint-ok: bounded by `want_len`, which the refusal above has just established. Its callers
+    // pass 2, 32, 16 and 2 -- the four `traceparent` fields -- so the walk is at most 32 characters
+    // whatever arrives on the wire, and the quadratic term is 32 x 32.
     for i in 0..len(s) {
-        val c = char_at(s, i)
+        val c = char_at(s, i)  // lint-ok: bounded by want_len, which the refusal above establishes: 2, 32, 16 or 2
         // Lowercase only: the spec says a receiver must treat an upper-case field as invalid
         // rather than lower-casing it, because the header is compared as bytes elsewhere.
         if !contains("0123456789abcdef", c) {
@@ -343,8 +346,11 @@ fn all_hex(s: string, want_len: int) -> bool {
 }
 
 fn all_zeros(s: string) -> bool {
+    // lint-ok: only ever reached after `all_hex` has answered true for the same string, which pins
+    // its length -- `all_hex(trace_id, 32) || all_zeros(trace_id)` short-circuits, so this does not
+    // run on a string whose length is still the sender's to choose.
     for i in 0..len(s) {
-        if char_at(s, i) != "0" {
+        if char_at(s, i) != "0" {  // lint-ok: bounded by want_len, which the refusal above establishes: 2, 32, 16 or 2
             return false
         }
     }

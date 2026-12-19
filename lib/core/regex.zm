@@ -186,10 +186,10 @@ fn expand(replacement: string, m: Match) -> string {
         } else {
             append(out, substring(replacement, i, dollar))
             i = dollar + 1
-            if is_char_at(replacement, i, "$") {
+            if is_char_at(replacement, i, "$") {  // lint-ok: an array here measured 1.48x SLOWER on the common path (20k matches); see the triage
                 append(out, "$")
                 i = i + 1
-            } else if is_char_at(replacement, i, "{") {
+            } else if is_char_at(replacement, i, "{") {  // lint-ok: an array here measured 1.48x SLOWER on the common path (20k matches); see the triage
                 val close = index_of(replacement, "}", i)
                 if close < 0 {
                     append(out, "$")
@@ -205,12 +205,12 @@ fn expand(replacement: string, m: Match) -> string {
                 }
             } else {
                 var j = i
-                while j < len(replacement) && is_digit(char_at(replacement, j)) {
+                while j < len(replacement) && is_digit(char_at(replacement, j)) {  // lint-ok: an array here measured 1.48x SLOWER on the common path (20k matches); see the triage
                     j = j + 1
                 }
                 if j == i {
                     var k = i
-                    while k < len(replacement) && is_name_char(char_at(replacement, k)) {
+                    while k < len(replacement) && is_name_char(char_at(replacement, k)) {  // lint-ok: an array here measured 1.48x SLOWER on the common path (20k matches); see the triage
                         k = k + 1
                     }
                     if k == i {
@@ -274,8 +274,7 @@ pub fn split(re: Regex, text: string) -> [string] {
 // `text` with every regex metacharacter escaped, so it matches itself.
 pub fn escape(text: string) -> string {
     val out = mutable_string_new()
-    for i in 0..len(text) {
-        val c = char_at(text, i)
+    for c in text {
         if contains("\\.^$|?*+()[]{}", c) {
             append(out, "\\")
         }

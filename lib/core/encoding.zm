@@ -43,7 +43,7 @@ fn per_byte_encode(data: [byte], alphabet: string, width: int, radix: int) -> st
         }
         for _ in 0..width {
             val digit = rest / place
-            append(out, char_at(alphabet, digit))
+            append(out, char_at(alphabet, digit))  // lint-ok: a 32-character constant alphabet indexed BY VALUE -- one read, not a walk
             rest = rest - digit * place
             place = place / radix
         }
@@ -150,7 +150,7 @@ pub fn base32_encode(data: [byte]) -> string {
                 divisor = divisor * 2
             }
             val index = buffer / divisor
-            append(out, char_at(base32_alphabet, index))
+            append(out, char_at(base32_alphabet, index))  // lint-ok: a 32-character constant alphabet indexed BY VALUE -- one read, not a walk
             buffer = buffer - index * divisor
             bits = bits - 5
         }
@@ -171,14 +171,20 @@ pub fn base32_decode(text: string) -> Result<[byte], string> {
     val out = mutable_array_new<byte>()
     var buffer = 0
     var bits = 0
-    for i in 0..len(text) {
-        val c = to_upper(char_at(text, i), invariant)
+    // The position is carried because the refusal names it, and `continue` skips characters that
+    // are ignored rather than counted -- so it advances before the skip, exactly where the index
+    // form advanced.
+    var i = 0
+    for one in text {
+        val c = to_upper(one, invariant)
+        val at = i
+        i = i + 1
         if c == "=" || c == " " || c == "-" {
             continue
         }
         val index = index_of(base32_alphabet, c, 0)
         if index < 0 {
-            return err(prelude.format("not base32: '{}' at {}", c, i))
+            return err(prelude.format("not base32: '{}' at {}", c, at))
         }
         buffer = buffer * 32 + index
         bits = bits + 5

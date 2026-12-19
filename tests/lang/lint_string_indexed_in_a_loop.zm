@@ -1,0 +1,63 @@
+// **A string indexed by something that moves, inside a loop.** `char_at(s, i)` walks to `i` before
+// reading: `len` counts code points, so an index is a character index, and on text that is not all
+// ASCII reaching position `i` decodes from the start. A loop that does it per position is
+// quadratic -- 64,000 characters of e-acute took 11,127 ms that way against 6 ms for a cursor.
+//
+// **It keys on the indexing, not on the loop's shape, because an earlier version keyed on the
+// condition and had two holes that together made it worse than nothing:**
+//
+//   - it missed `for i in 0..len(s)`, the same defect spelled with a range, which is how
+//     `lib/core/mime.zm`'s `is_token` was written -- a function that ran on every parameter name
+//     while the lint passed it; and
+//   - its own advice silenced it without fixing anything. "Hoist it (`val n = len(s)`)" leaves
+//     `char_at` walking, which is the dominant half: hoisting `ini.list_of`'s bound took it from
+//     407 ms to 259 ms and left it quadratic. A gate a no-op change satisfies is not a gate.
+//
+// All three spellings below are flagged, including the hoisted one. A literal index is not: that is
+// one read rather than a scan, which is what separates a loop that walks from one that peeks.
+//
+// The fix it names is a cursor, because that is the one that measures -- `for c in s` cannot have
+// this behaviour, only ever moving forward. Where a loop needs two positions at once or must report
+// one, `chars(s)` taken once and an array index is the other answer; `memdb`'s LIKE matcher,
+// `mime`'s parameter section and `sql`'s lexer are the worked examples, and `regex.expand` is the
+// counter-example where an array measured 1.48x slower. docs/reviews/tasks/string-rescan-triage.md
+// has all 76 sites and which group each is in.
+fn main() {
+    val s = "héllo"
+
+    // flagged: the `while i < len(s)` form
+    var i = 0
+    while i < len(s) {
+        print(char_at(s, i))
+        i = i + 1
+    }
+
+    // flagged: the range form, which the first version of this lint could not see
+    for j in 0..len(s) {
+        print(char_at(s, j))
+    }
+
+    // flagged: the hoisted form, which the first version's own advice produced
+    val n = len(s)
+    var k = 0
+    while k < n {
+        print(is_char_at(s, k, "h"))
+        k = k + 1
+    }
+
+    // not flagged: a literal index is a peek, not a scan
+    print(char_at(s, 0))
+
+    // not flagged: a cursor cannot have the behaviour at all
+    for c in s {
+        print(c)
+    }
+
+    // not flagged: an array's `len` is a field read and its index is O(1), whatever it holds
+    val rows = ["a", "b"]
+    var r = 0
+    while r < len(rows) {
+        print(rows[r])
+        r = r + 1
+    }
+}

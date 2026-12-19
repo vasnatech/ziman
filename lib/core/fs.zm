@@ -463,11 +463,12 @@ pub fn path_join(pieces: variadic string) -> string {
             right
         }
         // An empty `right` leaves the separator as the last character, which is itself a "/".
-        ends_with_slash = if byte_len(appended) == 0 { !first } else { is_char_at(
-            appended,
-            len(appended) - 1,
-            "/"
-        ) }
+        //
+        // `ends_with` rather than `is_char_at(appended, len(appended) - 1, ..)`: the two ask the
+        // same question of a non-empty string, which the branch above has established, but the
+        // index form walks the whole piece to reach its last character -- `len` counts code points
+        // and `is_char_at` walks to the index -- where `ends_with` compares from the end.
+        ends_with_slash = if byte_len(appended) == 0 { !first } else { ends_with(appended, "/") }
     }
     return snapshot(out)
 }

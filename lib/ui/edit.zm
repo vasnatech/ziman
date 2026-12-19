@@ -76,6 +76,16 @@ pub fn selected_text(e: Editor) -> string {
 // properly needs character property tables the language does not have yet, and a half-table that
 // claimed to be UAX #29 would be worse than a rule that says what it is.
 pub fn cluster_before(text: string, at: int) -> int {
+    // **Why the `char_at` walks below are left alone**, since the lint reports them and a marker on
+    // one line cannot say this much. The walk is bounded by the caret's position, and the cost was
+    // measured rather than assumed: 200 caret moves with the caret at the end of a
+    // 20,000-character non-ASCII buffer took 42 ms, which is 0.21 ms per keystroke against 0.005 ms
+    // in ASCII. Linear per keystroke rather than quadratic, and imperceptible at the size a text
+    // field holds.
+    //
+    // Converting to an array would not help: `chars(text)` per call is the same walk. The fix, if
+    // one is ever wanted, is for `Editor` to hold its text as characters and hand that in -- its
+    // shape rather than this loop. docs/reviews/tasks/string-rescan-triage.md carries the rest.
     if at <= 0 {
         return 0
     }
@@ -94,7 +104,7 @@ pub fn cluster_before(text: string, at: int) -> int {
         if i < 0 {
             return 0
         }
-        while i > 0 && is_extend(code_of(char_at(text, i))) {
+        while i > 0 && is_extend(code_of(char_at(text, i))) {  // lint-ok: bounded by the caret; 200 moves at 20k characters measured 42 ms, 0.21 ms per keystroke
             i = i - 1
         }
     }
@@ -107,6 +117,16 @@ pub fn cluster_before(text: string, at: int) -> int {
 
 // Where a forward delete at `at` should delete up to: the end of the cluster that starts there.
 pub fn cluster_after(text: string, at: int) -> int {
+    // **Why the `char_at` walks below are left alone**, since the lint reports them and a marker on
+    // one line cannot say this much. The walk is bounded by the caret's position, and the cost was
+    // measured rather than assumed: 200 caret moves with the caret at the end of a
+    // 20,000-character non-ASCII buffer took 42 ms, which is 0.21 ms per keystroke against 0.005 ms
+    // in ASCII. Linear per keystroke rather than quadratic, and imperceptible at the size a text
+    // field holds.
+    //
+    // Converting to an array would not help: `chars(text)` per call is the same walk. The fix, if
+    // one is ever wanted, is for `Editor` to hold its text as characters and hand that in -- its
+    // shape rather than this loop. docs/reviews/tasks/string-rescan-triage.md carries the rest.
     val n = len(text)
     if at >= n {
         return n
@@ -124,7 +144,7 @@ pub fn cluster_after(text: string, at: int) -> int {
     // A joiner takes the next cluster with it.
     while i + 1 < n && code_of(char_at(text, i)) == 8205 {
         i = i + 2
-        while i < n && is_extend(code_of(char_at(text, i))) {
+        while i < n && is_extend(code_of(char_at(text, i))) {  // lint-ok: bounded by the caret; 200 moves at 20k characters measured 42 ms, 0.21 ms per keystroke
             i = i + 1
         }
     }

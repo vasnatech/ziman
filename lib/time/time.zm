@@ -850,8 +850,13 @@ fn parse_fields_prefix(s: string, fmt: DateTimeFormat, l: Locale) -> Result<Pars
                 // `si` is a character position -- `is_char_at` below reads one and the final check
                 // compares it against `len(s)` -- so the literal advances it by characters. Bytes
                 // until 2026-10-23, which desynchronised the scan on any non-ASCII separator.
+                //
+                // lint-ok: `s` is a formatted date, time or offset being read back against a
+                // pattern, so its length is the pattern's and not a caller's -- the longest this
+                // module writes is on the order of thirty characters. The walk `is_char_at` does to
+                // reach `si` is therefore bounded by that, not by anything that grows.
                 val llen = len(lit)
-                if !is_char_at(s, si, lit) {
+                if !is_char_at(s, si, lit) {  // lint-ok: a formatted date being read back, so its length is the pattern's and not a caller's
                     return err(prelude.format("'{}' does not match expected literal '{}' at position {}", s, lit, si))
                 }
                 si = si + llen

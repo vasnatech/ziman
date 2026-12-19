@@ -353,8 +353,10 @@ fn check_name(f: meta.Field, wire: string) -> Result<unit, string> {
     if len(wire) == 0 {
         return err(prelude.format("derive(Xml): '{}' has an empty #[xml(name: \"\")]", f.name))
     }
-    for i in 0..len(wire) {
-        val c = char_at(wire, i)
+    // The position is carried because the refusal names it; the first character has its own rule,
+    // which is what `i == 0` answered and the counter answers now.
+    var i = 0
+    for c in wire {
         var fine = is_alpha(c) || c == "_"
         if i > 0 {
             fine = fine || is_digit(c) || c == "-" || c == "."
@@ -369,6 +371,7 @@ fn check_name(f: meta.Field, wire: string) -> Result<unit, string> {
                 str(i)
             ))
         }
+        i = i + 1
     }
     return unit
 }
@@ -760,10 +763,12 @@ fn nested_call(t: meta.Type, suffix: string) -> Option<string> {
 
 fn last_dot(name: string) -> int {
     var at = -1
-    for i in 0..len(name) {
-        if char_at(name, i) == "." {
+    var i = 0
+    for c in name {
+        if c == "." {
             at = i
         }
+        i = i + 1
     }
     return at
 }

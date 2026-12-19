@@ -357,23 +357,30 @@ pub fn key(prefix: string, name: string) -> string {
 // The edit distance between two strings (single-character inserts, deletes and substitutions),
 // for "did you mean" hints.
 fn distance(a: string, b: string) -> int {
+    // **Both strings' characters are taken once, outside both loops.** The cell comparison read
+    // `is_char_at(a, i, char_at(b, j))`, and each of those walks to its index on text that is not
+    // all ASCII -- so the n*m cells paid two walks apiece and the whole thing was cubic. The inputs
+    // are identifier-sized here, which is the only reason it never showed; the fix costs two arrays
+    // and removes a term.
+    val ac = chars(a)
+    val bc = chars(b)
     val first_row = mutable_array_new<int>()
-    for j in 0..len(b) + 1 {
+    for j in 0..len(bc) + 1 {
         push(first_row, j)
     }
     var prev = snapshot(first_row)
-    for i in 0..len(a) {
+    for i in 0..len(ac) {
         val row = mutable_array_new<int>()
         push(row, i + 1)
         var left = i + 1
-        for j in 0..len(b) {
-            val cost = if is_char_at(a, i, char_at(b, j)) { 0 } else { 1 }
+        for j in 0..len(bc) {
+            val cost = if ac[i] == bc[j] { 0 } else { 1 }
             left = math.min(math.min(left + 1, prev[j + 1] + 1), prev[j] + cost)
             push(row, left)
         }
         prev = snapshot(row)
     }
-    return prev[len(b)]
+    return prev[len(bc)]
 }
 
 fn suggestion(key: string, known: [string]) -> string {

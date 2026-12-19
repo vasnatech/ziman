@@ -114,28 +114,59 @@ because these are 23 of the 76 and a reader counting findings would reach for th
   `len(s) == byte_len(s)`. Linear there by construction; the byte path beside it is what runs
   otherwise (see 6fc19c95).
 
-## Not yet assessed
+## Assessed and done
 
-13 sites whose subjects are short or whose cost has not been measured: `core/encoding.zm:175`
-`base32_decode` (1), `core/derive_xml.zm` (2), `core/fs.zm` (1), `core/number.zm` (1),
-`core/properties.zm` (1), `core/regex.zm:278` `escape` (1), `http/http.zm` `all_hex`/`all_zeros` (2),
-`time/time.zm` (1), `time/zone.zm` (1), `ui/edit.zm` (2).
+All 13 measured. **Eight fixed**, the largest being `regex.escape` -- **237 ms against 2 ms** over
+8,000 characters, a public function over arbitrary text, now equal to ASCII. Then
+`encoding.base32_decode` (25 -> 5 ms, and public, so the length is the caller's),
+`properties.distance` (the inner loop indexed *both* strings, so each of the n*m cells paid two
+walks -- cubic, not quadratic; the characters are now taken once outside both loops),
+`number.insert_thousands`, `derive_xml`'s two, `zone.valid_zone_name`, and `fs.path_join`, where
+`is_char_at(appended, len(appended) - 1, ..)` walked the whole piece to read its last character and
+is now `ends_with`.
 
-Two of these are the ones to measure first, and for the same reason as the fix list: their subject
-arrives from outside. `http.zm`'s `all_hex` and `all_zeros` read chunked-encoding sizes off the
-network, and `base32_decode` decodes whatever its caller was given.
+**Five marked**, each with the bound it relies on: `http.zm`'s two are pinned at 32 characters by
+`all_hex`'s own length check (`all_hex(trace_id, 32) || all_zeros(trace_id)` short-circuits, so the
+second never runs on a length the sender still chooses); `time.zm`'s subject is a formatted date read
+back against a pattern; and `ui/edit.zm`'s two are bounded by the caret -- **200 caret moves at the
+end of a 20,000-character non-ASCII buffer took 42 ms, 0.21 ms per keystroke** against 0.005 ms in
+ASCII. Linear per keystroke rather than quadratic, and converting to an array would not help, since
+`chars(text)` per call is the same walk; the fix, if ever wanted, is for `Editor` to hold its text as
+characters.
 
-    fix        29   sql 11, mysql 11, multipart 7
-    leave      23   yaml 10, toml 7, migrate 6          measured clean
-    declined    6   regex expand 4, template 2          measured; see above
-    lint-ok     5   encoding 2, random 1, string 2
-    unassessed 13
+**A defect found by doing this**: two of the eight report a *position* in their refusal
+(`derive_xml.check_name`, `encoding.base32_decode`), and replacing the index with a cursor dropped
+the variable they named it with. `check_name` failed to build; `base32_decode` did not, because
+**`make` does not typecheck `lib/` at all** -- a bundled module is checked when a program uses it, so
+the build said 0 errors and 31 fixtures failed. Both now carry the position explicitly, and
+`base32_decode` advances it before the `continue` that skips ignored characters, exactly where the
+index form advanced.
+
+    fixed      37   sql 11, mysql 11, multipart 7, and the eight above
+    marked     39   every line the lint still reports, each with its reason
     ----------------
-                76
+                76   (the two overlap: a file may hold both)
 
-## Why the lint is not shipped
+    of the marked: 23 measured clean (yaml, toml, migrate -- a line at a time)
+                    6 declined with measurements (regex expand, template)
+                    5 lookups into a constant alphabet, or the ASCII path
+                    5 bounded by a guard the function itself makes
 
-`tools/lint_lib.py` exits 1 on any finding and `make lint-lib-check` runs it inside `check-fast`, so
-committing the corrected rule turns the gate red until every row above is either fixed or marked.
-The rule itself is kept, with its fixture, at the end of this programme rather than at the start of
-it -- the same reason the first version stayed parked.
+    lint_lib.py: 0 findings, exit 0. With regex.escape put back: 1 finding, exit 1.
+
+## The lint ships
+
+`tools/lint_lib.py` reports **no findings across 126 files under `lib/`, 48 suppressed**, and exits
+0; with the regression put back into `regex.escape` it reports one and exits **1**. So
+`make lint-lib-check`, which runs inside `check-fast`, now holds this line.
+
+The marker goes **on the line the finding points at** -- `lint_lib.py` reads it there and nowhere
+else, which is how a first attempt at marking these failed: the reasoning was written in the block
+comment above each function, the lint went on reporting all 40, and only running it showed why. Each
+of the 39 lines therefore carries its own short reason naming the group it is in, so a reader meeting
+one knows whether it was measured or assumed. The long form stays here.
+
+`tests/lang/lint_string_indexed_in_a_loop.diag` pins all three spellings at their exact positions --
+`.diag` rather than `.err`, because a warning exits 0 and `.err` requires a failure, and because
+asserting *where* each one lands is the point when the rule's whole history is that it missed two of
+the three.

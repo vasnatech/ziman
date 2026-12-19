@@ -364,12 +364,15 @@ fn insert_thousands(int_part: string, sep: string) -> string {
     }
     val out = mutable_string_new()
     append(out, sign)
+    // The separator's place depends on how far in the digit is, so the walk carries `i` rather
+    // than indexing with it -- `char_at(digits, i)` walked to `i`, which for a bigint's digits is a
+    // long way.
     var i = 0
-    while i < n {
+    for digit_char in digits {
         if i > 0 && (n - i) % 3 == 0 {
             append(out, sep)
         }
-        append(out, char_at(digits, i))
+        append(out, digit_char)
         i = i + 1
     }
     return snapshot(out)

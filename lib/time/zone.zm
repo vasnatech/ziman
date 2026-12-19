@@ -468,8 +468,7 @@ fn valid_zone_name(name: string) -> bool {
     if byte_len(name) == 0 || byte_len(name) > 64 || starts_with(name, "/") || contains(name, "..") {
         return false
     }
-    for i in 0..len(name) {
-        val c = char_at(name, i)
+    for c in name {
         val ok_char = (c >= "A" && c <= "Z") || (c >= "a" && c <= "z") || (c >= "0" && c <= "9") || c == "_" || c == "+" || c == "-" || c == "/"
         if !ok_char {
             return false
