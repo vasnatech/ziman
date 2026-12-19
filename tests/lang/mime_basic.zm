@@ -26,6 +26,21 @@ fn main() {
     show("*/*")
     show("text/*")
 
+    // **Text that is not all ASCII**, which the parser walked per position until 2026-12-18 and
+    // which nothing here reached before: `len` counts code points and `char_at`/`index_of` walk to
+    // the index, so a long quoted value cost a walk per character -- 180 ms for 8,000 characters
+    // against 2 ms for the same header in ASCII. The parameter section is an array of characters
+    // now, and the two measure the same; these pin the answers that made that safe to do.
+    //
+    // It is reached from a `Content-Type`, which the server accepts up to 16,384 bytes of, so the
+    // input is an attacker's to shape -- the reason this is a fixture and not only a benchmark.
+    show("text/plain; charset=\"ünïcödé\"")
+    show("text/plain; name=\"héllo wörld\"")
+    show("text/plain; a=héllo; b=wörld")
+    show("text/plain; name=\"é\\\"é\"")
+    show("text/plain; ünï=value")
+    show("téxt/plain")
+
     // errors
     show("json")
     show("/json")

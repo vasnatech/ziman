@@ -8,6 +8,12 @@ application/vnd.api+json; version=2
 text/html
 */*
 text/*
+text/plain; charset="ünïcödé"
+text/plain; name="héllo wörld"
+text/plain; a="héllo"; b="wörld"
+text/plain; name="é\"é"
+invalid media type 'text/plain; ünï=value': 'ünï' is not a valid parameter name
+invalid media type 'téxt/plain': the type and the subtype must each be a token
 invalid media type 'json': there is no '/' between the type and the subtype
 invalid media type '/json': the type and the subtype must each be a token
 invalid media type 'application/': the type and the subtype must each be a token
