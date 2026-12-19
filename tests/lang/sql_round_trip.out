@@ -1,5 +1,5 @@
 -- the shapes the module claims to read --
-126 of 126 round-trip
+130 of 130 round-trip
 -- what it writes --
   in:  select  name ,age from patient where age>30 order by name
   out: SELECT name, age FROM patient WHERE age > 30 ORDER BY name

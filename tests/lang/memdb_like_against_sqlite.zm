@@ -17,9 +17,20 @@
 // non-ASCII in neither, and `memdb`'s header already records case-folding as a place the two are
 // allowed to differ -- so a pattern relying on it would be testing the divergence, not the matcher.
 //
-// Not here, and deliberately: `LIKE ... ESCAPE '!'`, which `memdb` refuses to parse while SQLite
-// answers it. That is a real gap, but it is a missing feature rather than a difference in this
-// function, and a test that fails for a reason it is not about is a test nobody can read.
+// **`ESCAPE` is here as of 2026-12-19, and finding it missing found a bug behind it.** `memdb`
+// refused to parse the clause at all, and the matcher meanwhile read `\` as an escape
+// unconditionally -- which the standard and SQLite do not: without `ESCAPE` there is no escape
+// character, so a `\` is ordinary and a `%` after it is still a wildcard. Three patterns measured
+// the divergence and are kept below:
+//
+//     'a\%b'    matched `a%b` here, and `a\b` and `a\%b` in SQLite
+//     'a\_b'    matched `a_b` here, and `a\%b` in SQLite
+//     'a\\b'   matched `a\b` here, and nothing in SQLite
+//
+// It was a divergence `memdb`'s own header did not list, which is what this kind of file exists to
+// find. The clause now parses, carries through subquery folding, evaluates its argument (so a
+// parameter or a column works, and a NULL one makes the predicate NULL), and refuses anything that
+// is not a single character -- which SQLite also refuses, in different words.
 use datasource
 use db
 use db.SqlValue
@@ -49,7 +60,12 @@ val data: [string] = [
     "INSERT INTO t (id, s) VALUES (12, 'hllo wrld')",
     "INSERT INTO t (id, s) VALUES (13, 'ünïcödé')",
     "INSERT INTO t (id, s) VALUES (14, 'xyz')",
-    "INSERT INTO t (id, s) VALUES (15, NULL)"
+    "INSERT INTO t (id, s) VALUES (15, NULL)",
+    "INSERT INTO t (id, s) VALUES (16, 'a%b')",
+    "INSERT INTO t (id, s) VALUES (17, 'a_b')",
+    "INSERT INTO t (id, s) VALUES (18, 'aXb')",
+    "INSERT INTO t (id, s) VALUES (19, 'a\\b')",
+    "INSERT INTO t (id, s) VALUES (20, 'a\\%b')"
 ]
 
 val queries: [string] = [
@@ -87,7 +103,23 @@ val queries: [string] = [
     "SELECT id FROM t WHERE s LIKE '%zzz%' ORDER BY id",
     // NULL is not a match and not an error, in either engine
     "SELECT id FROM t WHERE s LIKE '%' OR s IS NULL ORDER BY id",
-    "SELECT id FROM t WHERE NOT s LIKE 'h%' ORDER BY id"
+    "SELECT id FROM t WHERE NOT s LIKE 'h%' ORDER BY id",
+    // Does a backslash mean anything in a pattern without ESCAPE? SQLite says no -- it is an
+    // ordinary character and `%` after it is still a wildcard.
+    "SELECT id FROM t WHERE s LIKE 'a\\%b' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'a\\_b' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'a\\\\b' ORDER BY id",
+    // ESCAPE: the named character makes the next `%`, `_` or itself literal.
+    "SELECT id FROM t WHERE s LIKE 'a!%b' ESCAPE '!' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'a!_b' ESCAPE '!' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'a!!b' ESCAPE '!' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '%100!%%' ESCAPE '!' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'a\\%b' ESCAPE '\\' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'h%' ESCAPE '!' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE '!%' ESCAPE '!' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'héllo!%' ESCAPE '!' ORDER BY id",
+    "SELECT id FROM t WHERE s LIKE 'é%' ESCAPE 'é' ORDER BY id",
+    "SELECT name FROM t WHERE s LIKE 'a!%b' ESCAPE NULL ORDER BY id"
 ]
 
 fn seed(url: string) -> datasource.Connection {

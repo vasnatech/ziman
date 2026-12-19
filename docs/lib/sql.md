@@ -398,6 +398,12 @@ pub struct LikeNode {
     subject: Expr
     pattern: Expr
     negated: bool
+    // `LIKE pattern ESCAPE 'c'`: the character that makes the next `%`, `_` or itself literal.
+    // **`None` means there is no escape character at all**, which is the standard's reading and
+    // SQLite's -- a `\` in a pattern without `ESCAPE` is an ordinary character, and the `%` after
+    // it is still a wildcard. `memdb` read `\` as an escape unconditionally until 2026-12-19,
+    // which disagreed with SQLite on three patterns its own differential test now carries.
+    escape: Option<Expr>
 }
 ```
 

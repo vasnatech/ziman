@@ -641,10 +641,23 @@ fn eval_expr(e: Expr, cx: Ctx) -> Result<SqlValue, DbError> {
         Like(node) {
             val subject = try eval_expr(node.subject, cx)
             val pattern = try eval_expr(node.pattern, cx)
+            // The escape is an expression, so it may be a parameter or a column; a NULL one makes
+            // the whole predicate NULL, as a NULL subject or pattern does.
+            var escape = ""
+            if Some(e) = node.escape {
+                val value = try eval_expr(e, cx)
+                if is_null(value) {
+                    return ok(SqlValue.Null)
+                }
+                escape = text_of(value)
+                if len(escape) != 1 {
+                    return err(DbError.Sql("ESCAPE expects a single character"))
+                }
+            }
             if is_null(subject) || is_null(pattern) {
                 ok(SqlValue.Null)
             } else {
-                val hit = like_matches(text_of(subject), text_of(pattern), cx.strict)
+                val hit = like_matches(text_of(subject), text_of(pattern), escape, cx.strict)
                 ok(SqlValue.Bool(if node.negated { !hit } else { hit }))
             }
         }
@@ -711,19 +724,32 @@ fn eval_expr(e: Expr, cx: Ctx) -> Result<SqlValue, DbError> {
     }
 }
 
-// SQL's `LIKE`: `%` stands for any run of characters, `_` for exactly one, and `\` escapes either.
+// SQL's `LIKE`: `%` stands for any run of characters and `_` for exactly one.
+//
+// **There is no escape character unless `ESCAPE` gives one**, which is the standard's reading and
+// SQLite's. This read `\` as an escape unconditionally until 2026-12-19, and that disagreed with
+// SQLite on three patterns now carried by `memdb_like_against_sqlite.zm`: `'a\%b'` matched `a%b`
+// here and `a\b`/`a\%b` there, `'a\_b'` matched `a_b` here and `a\%b` there, and `'a\\b'`
+// matched `a\b` here and nothing there. It was a divergence the module's own header did not list,
+// which is exactly what its differential against the real engine exists to find.
 //
 // **Case-insensitive for ASCII, which is SQLite's rule and not PostgreSQL's** (there, `LIKE` is
 // case-sensitive and `ILIKE` is the other one). The two real engines already disagree here, so a
 // test that depends on it is engine-specific whatever this does; matching SQLite keeps `memdb`
 // shadowing the engine it stands in for.
-fn like_matches(subject: string, pattern: string, strict: bool) -> bool {
+fn like_matches(subject: string, pattern: string, escape: string, strict: bool) -> bool {
     if strict {
         // The standard compares characters under the collation, which for these purposes means
         // case-sensitively -- PostgreSQL's reading, and `ILIKE` is its separate insensitive form.
-        return like_from(chars(subject), 0, chars(pattern), 0)
+        return like_from(chars(subject), 0, chars(pattern), 0, escape)
     }
-    return like_from(chars(to_lower(subject, invariant)), 0, chars(to_lower(pattern, invariant)), 0)
+    return like_from(
+        chars(to_lower(subject, invariant)),
+        0,
+        chars(to_lower(pattern, invariant)),
+        0,
+        to_lower(escape, invariant)
+    )
 }
 
 // **Takes the characters as arrays, because this is the one matcher that genuinely needs random
@@ -733,7 +759,7 @@ fn like_matches(subject: string, pattern: string, strict: bool) -> bool {
 // the subject on text that is not all ASCII. `chars` pays that walk once per call from
 // `like_matches`; indexing an array is O(1), so the backtracking costs what LIKE's own
 // backtracking costs and nothing more.
-fn like_from(s: [string], si: int, p: [string], pi: int) -> bool {
+fn like_from(s: [string], si: int, p: [string], pi: int, escape: string) -> bool {
     var i = si
     var j = pi
     while j < len(p) {
@@ -743,7 +769,7 @@ fn like_from(s: [string], si: int, p: [string], pi: int) -> bool {
             // the backtracking only pays where a `%` is followed by something real.
             var k = i
             while k <= len(s) {
-                if like_from(s, k, p, j + 1) {
+                if like_from(s, k, p, j + 1, escape) {
                     return true
                 }
                 k = k + 1
@@ -758,7 +784,10 @@ fn like_from(s: [string], si: int, p: [string], pi: int) -> bool {
             j = j + 1
             continue
         }
-        if pc == "\\" && j + 1 < len(p) {
+        // **Only the character `ESCAPE` named, and only when one was named.** `escape` is empty
+        // when the clause was absent, and `pc` is never empty, so the test is false throughout a
+        // pattern that has no escape -- which is what makes `\` ordinary there.
+        if escape != "" && pc == escape && j + 1 < len(p) {
             if s[i] != p[j + 1] {
                 return false
             }
@@ -3454,10 +3483,17 @@ fn fold_subqueries(
             }))
         }
         Like(node) {
+            // The escape is folded through a `var` rather than inside the literal: an arm used as
+            // an expression may not `try`, and folding a subquery can fail.
+            var folded_escape = Option<Expr>.None
+            if Some(e) = node.escape {
+                folded_escape = Option<Expr>.Some(try fold_subqueries(e, database, params, strict, outer))
+            }
             ok(Expr.Like(LikeNode {
                 subject: try fold_subqueries(node.subject, database, params, strict, outer),
                 pattern: try fold_subqueries(node.pattern, database, params, strict, outer),
-                negated: node.negated
+                negated: node.negated,
+                escape: folded_escape
             }))
         }
         Between(node) {

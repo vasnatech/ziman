@@ -477,6 +477,12 @@ pub struct LikeNode {
     subject: Expr
     pattern: Expr
     negated: bool
+    // `LIKE pattern ESCAPE 'c'`: the character that makes the next `%`, `_` or itself literal.
+    // **`None` means there is no escape character at all**, which is the standard's reading and
+    // SQLite's -- a `\` in a pattern without `ESCAPE` is an ordinary character, and the `%` after
+    // it is still a wildcard. `memdb` read `\` as an escape unconditionally until 2026-12-19,
+    // which disagreed with SQLite on three patterns its own differential test now carries.
+    escape: Option<Expr>
 }
 
 pub struct InNode {
@@ -1137,10 +1143,19 @@ fn parse_predicates(c: Cursor, positional: Mutable<int>, subject: Expr) -> Resul
         val negated = accept(c, "NOT")
         if sees(c, "LIKE") {
             set(c.at, get(c.at) + 1)
+            val pattern = try parse_at(c, positional, precedence_sum)
+            // `ESCAPE` binds to the `LIKE` before it and takes one expression, so it is read here
+            // rather than as an operator of its own.
+            var escape = Option<Expr>.None
+            if sees(c, "ESCAPE") {
+                set(c.at, get(c.at) + 1)
+                escape = Option<Expr>.Some(try parse_at(c, positional, precedence_sum))
+            }
             left = Expr.Like(LikeNode {
                 subject: left,
-                pattern: try parse_at(c, positional, precedence_sum),
-                negated: negated
+                pattern: pattern,
+                negated: negated,
+                escape: escape
             })
             continue
         }
@@ -2281,7 +2296,11 @@ pub fn format_expr(e: Expr) -> string {
             concat(
                 bracketed(format_expr(node.subject), strength(node.subject), precedence_predicate + 1),
                 if node.negated { " NOT LIKE " } else { " LIKE " },
-                bracketed(format_expr(node.pattern), strength(node.pattern), precedence_predicate + 1)
+                bracketed(format_expr(node.pattern), strength(node.pattern), precedence_predicate + 1),
+                switch node.escape {
+                    Some(e) { concat(" ESCAPE ", bracketed(format_expr(e), strength(e), precedence_predicate + 1)) }
+                    None { "" }
+                }
             )
         }
         Between(node) {

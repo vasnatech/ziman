@@ -24,4 +24,17 @@ agree    SELECT id FROM t WHERE s LIKE 'nothing here%' ORDER BY id
 agree    SELECT id FROM t WHERE s LIKE '%zzz%' ORDER BY id
 agree    SELECT id FROM t WHERE s LIKE '%' OR s IS NULL ORDER BY id
 agree    SELECT id FROM t WHERE NOT s LIKE 'h%' ORDER BY id
-26 of 26 LIKE queries agree
+agree    SELECT id FROM t WHERE s LIKE 'a\%b' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'a\_b' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'a\\b' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'a!%b' ESCAPE '!' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'a!_b' ESCAPE '!' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'a!!b' ESCAPE '!' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '%100!%%' ESCAPE '!' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'a\%b' ESCAPE '\' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'h%' ESCAPE '!' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE '!%' ESCAPE '!' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'héllo!%' ESCAPE '!' ORDER BY id
+agree    SELECT id FROM t WHERE s LIKE 'é%' ESCAPE 'é' ORDER BY id
+agree    SELECT name FROM t WHERE s LIKE 'a!%b' ESCAPE NULL ORDER BY id
+39 of 39 LIKE queries agree

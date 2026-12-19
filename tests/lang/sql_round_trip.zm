@@ -34,6 +34,13 @@ val samples: [string] = [
     "SELECT id, name FROM patient WHERE age >= 18 AND age < 65 ORDER BY name DESC, id LIMIT 10 OFFSET 5",
     "SELECT name FROM patient WHERE note IS NULL OR note = ''",
     "SELECT name FROM patient WHERE name LIKE 'A%' AND name NOT LIKE '%z'",
+    // `ESCAPE` binds to the `LIKE` before it and takes one expression, so it has to survive the
+    // round trip attached to the right predicate -- including on the negated form, and when the
+    // escape is a parameter rather than a literal.
+    "SELECT name FROM patient WHERE name LIKE 'a!%b' ESCAPE '!'",
+    "SELECT name FROM patient WHERE name NOT LIKE 'a!%b' ESCAPE '!'",
+    "SELECT name FROM patient WHERE name LIKE $1 ESCAPE $2",
+    "SELECT name FROM patient WHERE name LIKE 'a' ESCAPE '!' AND age > 3",
     "SELECT id FROM patient WHERE id IN (1, 2, 3) AND age NOT IN (0)",
     "SELECT id FROM patient WHERE age BETWEEN 18 AND 65",
     "SELECT id FROM patient WHERE age NOT BETWEEN 18 AND 65",
