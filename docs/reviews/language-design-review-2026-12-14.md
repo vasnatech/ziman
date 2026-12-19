@@ -865,7 +865,7 @@ Effort: **S** = a day or less, **M** = a few days, **L** = a week or more.
 |---|---|---|---|
 | **P2-1** | **Reopen the no-default-arm decision: allow `_` but keep warning when a new variant would reach it.** | 328 constant switch arms in `lib/ui` + `lib/graphics`; `a11y.role_for` is 13 identical arms (§1.8). Keeps the guarantee, retires ~300 lines. | M |
 | **P2-2** | **Mark handle-bearing structs in `--api`, hover and a lint.** | The checker already computes `type_holds_thread_bound` over exactly this set (§2.1). Makes the documented exception visible instead of conventional. | M |
-| **P2-3** | **Add the `Row` bound (or user-definable bounds).** | Asked for by the last review; `crud.zm`'s hand-rolled trait and the 19 handler constructors are both still there (§1.8). | M–L |
+| **P2-3** | **Add the `Row` bound (or user-definable bounds).** ~~Asked for by the last review; `crud.zm`'s hand-rolled trait and the 19 handler constructors are both still there (§1.8).~~ **Already decided and withdrawn before this review — see the note below the table.** | M–L |
 | **P2-4** | **Let `mod.NAME` reach a global `val`.** | The only `pub` thing `mod.` cannot reach, with no stated reason (§1.6). | S |
 | **P2-5** | **Let `x / 0.0` be `±inf`.** | NaN and inf arrive by five other routes; trapping the one IEEE-defined route buys nothing and costs the numeric idioms (§2.3). | S |
 | **P2-6** | **Split `check_call`.** | 1,042 lines with 41 builtin-name `strcmp`s, touched by every language change (§4.4). | M |
@@ -876,6 +876,37 @@ Effort: **S** = a day or less, **M** = a few days, **L** = a week or more.
 | **P2-11** | **Fix the lambda `try` message (L5) and reach array-literal elements with the expected type (L6b).** | Both carried over from 2026-10-05 (§"Still holds"). | S each |
 | **P2-12** | **LSP: keep a last-good tree so hover and definition survive a parse error.** | Currently null for every position in a file with any syntax error (§4.3). | M |
 | **P2-13** | **Add a two-argument `index_of`.** | The commonest string operation must always pass `0` (§3.7). | S |
+
+**P2-3 was answered before this review asked it, and asking again is the finding.** `Row` was
+withdrawn in `49c19f28` ("C18: the Row bound does not work, and F1's decision to add it is
+withdrawn"), with the design pass at
+[docs/design/journal/part-06.md:377-400](../design/journal/part-06.md) and the reversal conditions
+beside it. The reason is mechanical, not a matter of taste: `Ord` works because dispatch reads a
+*value's* own type, and generics are erased -- `call_function` takes no type arguments. So
+`to_params: fn(E) -> [SqlValue]` fits a bound exactly, because `E` is an argument, and
+`from_row: fn(Row) -> Result<E, DbError>` cannot, because `E` appears only in the return. Making it
+work needs a per-parameter witness (dictionary passing) or monomorphisation, which is the general
+trait machinery the original entry's own first paragraph refuses; and covering `to_params` alone
+would be worse than covering neither, since "a bound named after a derive pair that supplies one of
+its two functions is a feature whose name lies".
+
+The two supporting costs cited above do not survive checking either, and both were checked rather
+than argued. **`crud.zm` no longer exists** -- the file is deleted. **The handler constructors are
+18, not 19**, and they are combinatorial over slots rather than over a missing bound. The third
+cost, five "byte-identical" `value_or_blank` functions, is also wrong: they differ in *what they
+produce* (`Text`, `Number`, `Exact`, `Date`, `Flag`), and the mapping from payload type to variant
+is the whole body. There are five rather than ten because the library deliberately refuses to guess
+where the type cannot answer -- `Option<int>` has no overload precisely because an `int` does not
+say whether it is a `Whole` (grouped) or a `Code` (not), which this review quotes as evidence of a
+workaround while reading past the reason.
+
+**What would reverse the withdrawal**, cheapest first, is recorded with the pass: monomorphisation
+arriving for the bytecode interpreter's sake, struct-field defaults arriving independently, or the
+original entry's own deferral expiring. None is "add a bound", which is why re-filing it under that
+name will keep producing this answer.
+
+*(Annotated 2026-12-19, after the question was raised a fourth time. The withdrawal was recorded in
+three places and this review still asked for it, so the pointer now sits where the request is.)*
 
 ---
 

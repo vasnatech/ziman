@@ -411,6 +411,22 @@ rather than eighteen lines in one place. None of the three has happened; (c) is 
 because it is the test F1 itself set and it is about real programs rather than about implementation
 convenience.
 
+**Asked again on 2026-12-14, and the re-asking is itself worth recording.** That review's P2-3 filed
+`Row` once more, citing `crud.zm`'s hand-rolled trait and nineteen handler constructors. This
+withdrawal was recorded in three places and the review reached none of them, so on 2026-12-19 the
+pointer was put where the request is -- an annotation under that review's P2 table, linking back
+here. Two of its three supporting costs had also gone stale: `crud.zm` is **deleted**, and the
+handler constructors are **18**, combinatorial over slots rather than over a missing bound. Its
+third, five "byte-identical" `value_or_blank` functions, was never a duplication -- each maps its
+payload type to a *different* `Value` variant, and the five exist rather than ten because the
+library refuses to guess where the type cannot answer, which is the `Option<int>` comment that
+review quotes as evidence of a workaround.
+
+The lesson for the next withdrawal: recording a decision in three places it belongs does not stop it
+being re-filed, because a reviewer reads the code and the roadmap, not the journal of why something
+was not done. A withdrawn decision needs a pointer **at the place the request will be made again**,
+which for a recurring review means its own report.
+
 
 ## Pattern matching, measured rather than argued (2026-10-11, F67)
 
