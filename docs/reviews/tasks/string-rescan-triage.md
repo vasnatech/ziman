@@ -170,3 +170,33 @@ one knows whether it was measured or assumed. The long form stays here.
 `.diag` rather than `.err`, because a warning exits 0 and `.err` requires a failure, and because
 asserting *where* each one lands is the point when the rule's whole history is that it missed two of
 the three.
+
+## The sibling pass, and the shape the lint cannot see
+
+Two fixes in this series landed on one of a pair and left the other: `encoding`'s group decoder was
+fixed while `base32_decode` beside it was not (caught later, and only because the corrected lint
+could see its range form), and `mime`'s `read_value` was reported while `is_token` in the same file
+was not. So the sites were searched again for untouched siblings.
+
+**The literal siblings turned out to be safe, and the search found something larger.** The lint keys
+on `char_at`/`is_char_at` -- a loop that *reads* a position. A loop that *jumps* between positions
+reads none and is just as quadratic, because `index_of(s, needle, from)` and `substring(s, from, to)`
+each walk to `from` first. **36 functions under `lib/` have that shape and the lint reports none of
+them.** `regex.expand`, `template.parse_line` and `properties.resolve` are all of them, and all three
+were found by hand rather than by the rule.
+
+| candidate | verdict |
+|---|---|
+| `http/server/read.zm` `read_chunked`, `http/client/read.zm` `read_chunked` | **safe** -- `buf` is `[byte]`; `index_of` over bytes needs no character walk. A real sibling pair, and neither carries the defect. |
+| `http/server/multipart.zm` `part_header` | **safe** -- scans from position 0 once per line; O(block) in total. The untouched sibling of `disposition_param`, which did carry it. |
+| `core/properties.zm` `resolve` | **declined** -- 4 to 8 placeholders in a line measures 0-1 ms either way; 19x appears only at 200 placeholders in 7.4 KB, which a properties value does not have. |
+| `db/db.zm` `parse_url`, `core/yaml.zm` `inline_value`, `core/template.zm` `parse_block`, the rest | bounded by a line, or by a connection string nobody types at length. |
+
+**No lint is proposed for the second shape**, and the reason is the measurements above rather than
+difficulty. Every instance found is either on bytes, bounded by a line, or immaterial at the size its
+input actually reaches -- and two attempts to fix one of them (`regex.expand`, twice) made the common
+path **1.48x slower**, because `substring` returns a *view* where slicing a character array
+allocates. A rule over this shape would therefore emit 36 findings that nearly all want marking,
+which is a marker-generator and not a defect-finder. What is worth keeping is this paragraph: the
+shape exists, the lint does not see it, and anyone adding a scan in it should measure rather than
+assume the gate has an opinion.
