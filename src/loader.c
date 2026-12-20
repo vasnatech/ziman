@@ -93,9 +93,10 @@ static char *resolve_file_path(const char *project_root, const char *use_path) {
  * here rather than next to the project root. One mechanism, two ways to point it at a directory --
  * an environment variable for a harness, a file in the tree for everyone else.
  *
- * **Its contents are not read.** `ziman.toml` is the name the roadmap reserved for a manifest that
- * does not exist yet; naming the marker now means that manifest later lands in the file already
- * marking the root instead of a second file appearing beside it. An empty file is the usual case. */
+ * **Its contents were not read until 2026-12-19**, when two keys moved into it -- see
+ * `read_project_paths` below. `ziman.toml` is the name the roadmap reserved for a manifest, and
+ * naming the marker first meant those keys landed in the file already marking the root instead of a
+ * second file appearing beside it. An empty file is still a perfectly good marker. */
 static char *find_project_marker(const char *start) {
     char *dir = ziman_xstrdup(start);
     for (int level = 0; level < 8; level++) {
@@ -151,7 +152,103 @@ static char *find_project_marker(const char *start) {
  *
  * Returns a readable path from the list, or NULL when none of them is readable (the caller then reports
  * using the project-relative name, which is the one the author wrote and expects to see). */
-static char *resolve_via_module_path(const char *use_path, const char *marker_dir) {
+/* The `module_path` and `resource_path` of the nearest `ziman.toml`, as colon-separated lists made
+ * absolute against the project root, or NULL for a key the file does not set.
+ *
+ * **Two keys and not a manifest.** `ZIMAN_MODULE_PATH` appeared 64 times across this project and its
+ * two sibling applications, 11 of them in a single shell script, saying the same thing each time: a
+ * project's sources live at `src/main/ziman`. That is a fact about the tree, so it belongs in the
+ * file that marks the tree. Dependencies, versions and a package name are deliberately **not** here:
+ * nothing can resolve them, and a field a tool ignores is a field that lies -- docs/roadmap/ keeps
+ * them sequenced behind a registry.
+ *
+ * **The parser is as small as the job.** `key = "value"`, optional whitespace, `#` to end of line, and
+ * every other line ignored -- including `[table]` headers, so a later manifest can add sections
+ * without this misreading them. It is not a TOML parser and does not pretend to be one: `lib/core/
+ * toml.zm` is, and cannot be used here because this runs before any Ziman does.
+ *
+ * **A path is relative to the marker's own directory**, which is the only reading that makes sense
+ * for a file whose purpose is to mark that directory, and is what makes the same `ziman.toml` work
+ * from a harness in `src/test` and from the project root. */
+static char *read_project_key(const char *marker_dir, const char *want) {
+    if (marker_dir == NULL) return NULL;
+    size_t probe_len = strlen(marker_dir) + sizeof "/ziman.toml";
+    char *probe = ziman_xmalloc(probe_len);
+    snprintf(probe, probe_len, "%s/ziman.toml", marker_dir);
+    FILE *f = fopen(probe, "rb");
+    free(probe);
+    if (f == NULL) return NULL;
+
+    char line[1024];
+    char *found = NULL;
+    size_t want_len = strlen(want);
+    while (found == NULL && fgets(line, sizeof line, f) != NULL) {
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '#' || *p == '\n' || *p == '\0') continue;
+        if (strncmp(p, want, want_len) != 0) continue;
+        p += want_len;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p != '=') continue;
+        p++;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p != '"') continue;
+        p++;
+        char *end = strchr(p, '"');
+        if (end == NULL) continue;   /* an unterminated string is not a value */
+        *end = '\0';
+        found = ziman_xstrdup(p);
+    }
+    fclose(f);
+    if (found == NULL) return NULL;
+
+    /* Each entry joined to the marker's directory, so what comes back is usable from any cwd. */
+    size_t out_cap = strlen(found) + (strlen(marker_dir) + 2) * 8 + 2;
+    char *out = ziman_xmalloc(out_cap);
+    out[0] = '\0';
+    const char *q = found;
+    while (*q != '\0') {
+        const char *colon = strchr(q, ':');
+        size_t seg = colon != NULL ? (size_t)(colon - q) : strlen(q);
+        if (seg > 0) {
+            if (out[0] != '\0') strncat(out, ":", out_cap - strlen(out) - 1);
+            size_t at = strlen(out);
+            snprintf(out + at, out_cap - at, "%s/%.*s", marker_dir, (int)seg, q);
+        }
+        if (colon == NULL) break;
+        q = colon + 1;
+    }
+    free(found);
+    if (out[0] == '\0') { free(out); return NULL; }
+    return out;
+}
+
+/* The first readable `<dir>/<use_path>.zm` for a colon-separated `dirs`, or NULL. Shared by the
+ * file and the environment so the two cannot drift apart in how they read a list. */
+static char *search_path_for(const char *dirs, const char *use_path) {
+    const char *p = dirs;
+    while (*p != '\0') {
+        const char *colon = strchr(p, ':');
+        size_t dir_len = colon != NULL ? (size_t)(colon - p) : strlen(p);
+        if (dir_len > 0) {
+            size_t len = dir_len + strlen(use_path) + 6;
+            char *candidate = ziman_xmalloc(len);
+            snprintf(candidate, len, "%.*s/%s.zm", (int)dir_len, p, use_path);
+            FILE *f = fopen(candidate, "rb");
+            if (f != NULL) {
+                fclose(f);
+                return candidate;
+            }
+            free(candidate);
+        }
+        if (colon == NULL) break;
+        p = colon + 1;
+    }
+    return NULL;
+}
+
+static char *resolve_via_module_path(const char *use_path, const char *marker_dir,
+                                     const char *file_module_path) {
     /* The project marker's own directory is tried first, before anything ZIMAN_MODULE_PATH names:
      * a file committed in the tree describes that tree better than an environment variable a
      * harness happened to export, and a harness that wants to win can still point the entry file
@@ -167,6 +264,13 @@ static char *resolve_via_module_path(const char *use_path, const char *marker_di
             return candidate;
         }
         free(candidate);
+    }
+    /* Then what `ziman.toml` itself says, before the environment and for the same reason the marker's
+     * own directory comes first: a file committed in the tree describes that tree better than a
+     * variable a harness happened to export. */
+    if (file_module_path != NULL) {
+        char *hit = search_path_for(file_module_path, use_path);
+        if (hit != NULL) return hit;
     }
     const char *env = getenv("ZIMAN_MODULE_PATH");
     if (env == NULL || env[0] == '\0') return NULL;
@@ -214,6 +318,9 @@ typedef struct {
     /* The nearest `ziman.toml`'s directory, or NULL -- see find_project_marker. Computed once per
      * load rather than per `use`, since it cannot change while a graph is loading. */
     char *marker_dir;
+    /* That file's `module_path`, absolute and colon-separated, or NULL. Read once for the same
+     * reason: a file cannot change while a graph is loading, and `use` is the hot path. */
+    char *marker_module_path;
     LoadedEntry *loaded;
     int loaded_count;
     int loaded_cap;
@@ -1956,7 +2063,7 @@ static int module_file_exists(Loader *ldr, const char *use_path) {
         fclose(f);
         return 1;
     }
-    char *from_path = resolve_via_module_path(use_path, ldr->marker_dir);
+    char *from_path = resolve_via_module_path(use_path, ldr->marker_dir, ldr->marker_module_path);
     if (from_path != NULL) {
         free(from_path);
         return 1;
@@ -2218,7 +2325,7 @@ static Module *load_module(Loader *ldr, const char *use_path, int ref_line, int 
     char *source = read_all(file_path);
     if (source == NULL) {
         /* Beside the importing file wins; ZIMAN_MODULE_PATH is only consulted when that misses. */
-        char *from_path = resolve_via_module_path(use_path, ldr->marker_dir);
+        char *from_path = resolve_via_module_path(use_path, ldr->marker_dir, ldr->marker_module_path);
         if (from_path != NULL) {
             source = read_all(from_path);
             if (source != NULL) {
@@ -2348,6 +2455,28 @@ Module *load_module_graph(const char *entry_path, const char *project_root_overr
     Loader ldr = {0};
     ldr.project_root = project_root_override != NULL ? ziman_xstrdup(project_root_override) : dirname_of(entry_path);
     ldr.marker_dir = find_project_marker(ldr.project_root);
+    ldr.marker_module_path = read_project_key(ldr.marker_dir, "module_path");
+
+    /* **`resource_path` is prepended to the environment rather than read where resources are.**
+     * `ZIMAN_RESOURCE_PATH` is consumed in Ziman -- `fs.resolve`, and through it `properties.load`
+     * and `migrate.apply` -- not in C, and the project root is not reachable from Ziman at all. So
+     * the loader, which has just read the file and knows the root, puts the file's paths in front of
+     * whatever the environment already held: every existing consumer then works unchanged, and the
+     * precedence matches `module_path`'s (the file first, the environment after). */
+    char *file_resources = read_project_key(ldr.marker_dir, "resource_path");
+    if (file_resources != NULL) {
+        const char *env_resources = getenv("ZIMAN_RESOURCE_PATH");
+        if (env_resources != NULL && env_resources[0] != '\0') {
+            size_t len = strlen(file_resources) + 1 + strlen(env_resources) + 1;
+            char *joined = ziman_xmalloc(len);
+            snprintf(joined, len, "%s:%s", file_resources, env_resources);
+            setenv("ZIMAN_RESOURCE_PATH", joined, 1);
+            free(joined);
+        } else {
+            setenv("ZIMAN_RESOURCE_PATH", file_resources, 1);
+        }
+        free(file_resources);
+    }
 
     /* Parsed and resolved before anything else, and stashed on `ldr`
      * itself (not just merged in later, see the merge site below) --

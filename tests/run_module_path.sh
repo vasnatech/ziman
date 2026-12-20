@@ -133,5 +133,100 @@ case "$out" in
     *) check "directory module: refused when nothing names it" yes "no ($out)" ;;
 esac
 
+# --- the marker's own contents, added 2026-12-19 -------------------------------------------------
+#
+# `ziman.toml` was a marker whose contents were not read until two keys moved into it: `module_path`
+# and `resource_path`, the two facts that were otherwise repeated as environment variables 64 times
+# across this project and its two sibling applications -- 11 of them in one shell script.
+#
+# The marker's *directory* joining the search path (tested above) is not the same thing: it says
+# where the root is, and these say where the sources and resources are under it. A project with code
+# in `src/main/ziman` still had to repeat that on every invocation.
+
+cat > "$work/ziman.toml" <<'TOML'
+# A comment, which the reader must skip.
+module_path = "src"
+TOML
+check "module_path from ziman.toml" "$want" \
+    "$("$BIN" "$work/test/dir_module_test.zm" 2>&1 | head -1)"
+
+# **The file beats the environment**, the same precedence the marker's own directory already has and
+# for the same reason: a file committed in the tree describes that tree better than a variable a
+# harness happened to export. `$work/nowhere` holds no module, so if the environment won this fails.
+check "module_path in the file beats ZIMAN_MODULE_PATH" "$want" \
+    "$(ZIMAN_MODULE_PATH=$work/nowhere "$BIN" "$work/test/dir_module_test.zm" 2>&1 | head -1)"
+
+# A key the file does not set changes nothing: the environment is still read.
+cat > "$work/ziman.toml" <<'TOML'
+resource_path = "res"
+TOML
+check "a file without module_path leaves ZIMAN_MODULE_PATH working" "$want" \
+    "$(ZIMAN_MODULE_PATH=$work/src "$BIN" "$work/test/dir_module_test.zm" 2>&1 | head -1)"
+
+# **`resource_path` takes the other route.** `ZIMAN_RESOURCE_PATH` is read in Ziman (`fs.resolve`,
+# and through it `properties.load` and `migrate.apply`), not in C, and the project root is not
+# reachable from Ziman at all -- so the loader prepends the file's paths to that variable and every
+# existing consumer works unchanged. Prepended, not replaced, so the precedence matches `module_path`.
+mkdir -p "$work/res"
+printf 'from the project file\n' > "$work/res/marker.txt"
+cat > "$work/ziman.toml" <<'TOML'
+resource_path = "res"
+TOML
+cat > "$work/test/res_test.zm" <<'ZM'
+use fs
+
+fn main() {
+    if Some(p) = fs.resolve("marker.txt") {
+        print(p)
+    } else {
+        print("not resolved")
+    }
+}
+ZM
+out="$("$BIN" "$work/test/res_test.zm" 2>&1 | head -1)"
+case "$out" in
+    */res/marker.txt) check "resource_path from ziman.toml" yes yes ;;
+    *) check "resource_path from ziman.toml" yes "no ($out)" ;;
+esac
+
+# **Prepended and not appended**, which needs a competing file to test at all: the first version of
+# this check pointed the environment at a directory holding no `marker.txt`, so either order resolved
+# to the file's copy and reversing the join in loader.c left it green. A guard that cannot fail is
+# worse than none, so both directories hold one and the order decides which is found.
+mkdir -p "$work/env-res"
+printf 'from the environment\n' > "$work/env-res/marker.txt"
+out="$(ZIMAN_RESOURCE_PATH=$work/env-res "$BIN" "$work/test/res_test.zm" 2>&1 | head -1)"
+case "$out" in
+    */res/marker.txt) check "resource_path is prepended, not appended" yes yes ;;
+    *) check "resource_path is prepended, not appended" yes "no ($out)" ;;
+esac
+
+# And the environment is still reachable behind it rather than dropped.
+rm "$work/res/marker.txt"
+out="$(ZIMAN_RESOURCE_PATH=$work/env-res "$BIN" "$work/test/res_test.zm" 2>&1 | head -1)"
+case "$out" in
+    */env-res/marker.txt) check "the environment survives behind the file's paths" yes yes ;;
+    *) check "the environment survives behind the file's paths" yes "no ($out)" ;;
+esac
+printf 'from the project file\n' > "$work/res/marker.txt"
+
+# An unterminated string is not a value, and must not take the rest of the file with it.
+cat > "$work/ziman.toml" <<'TOML'
+module_path = "src
+TOML
+check "an unterminated value is ignored, not guessed at" "$want" \
+    "$(ZIMAN_MODULE_PATH=$work/src "$BIN" "$work/test/dir_module_test.zm" 2>&1 | head -1)"
+
+# A `[table]` header is skipped, so a later manifest can add sections without this misreading them.
+cat > "$work/ziman.toml" <<'TOML'
+[package]
+name = "whatever"
+module_path = "src"
+TOML
+check "a [table] header does not stop the keys being read" "$want" \
+    "$("$BIN" "$work/test/dir_module_test.zm" 2>&1 | head -1)"
+rm -f "$work/ziman.toml" "$work/test/res_test.zm"
+rm -rf "$work/res" "$work/env-res"
+
 echo "--- $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

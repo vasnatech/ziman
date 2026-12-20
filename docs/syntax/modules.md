@@ -163,8 +163,9 @@ fn main() {
   itself a `use` target, so a program with no `use` at all behaves exactly as before modules
   existed.
 - **Where `use foo` looks**: `foo.zm` beside the importing file first, then the directory of the
-  nearest `ziman.toml` at or above it, then each directory in `ZIMAN_MODULE_PATH` (colon-separated,
-  in order, first match winning), then the bundled core modules. Beside the file always wins, so
+  nearest `ziman.toml` at or above it, then each directory that file's own `module_path` names, then
+  each directory in `ZIMAN_MODULE_PATH` (both colon-separated, in order, first match winning), then
+  the bundled core modules. Beside the file always wins, so
   nothing that resolved before either of the middle two resolves differently now. Both exist for the
   same reason -- letting tests live in a directory of their own -- and are two ways to point one
   search path at a directory, not two mechanisms: `ZIMAN_MODULE_PATH=src/main/ziman` makes
@@ -173,11 +174,28 @@ fn main() {
   the same path a file beside the subject would use. A module found either way resolves its own
   `use` lines the same way, so it may import too. `ZIMAN_MODULE_PATH` has the same shape and
   spelling as `ZIMAN_RESOURCE_PATH`, which does this for resources.
-- **`ziman.toml`** marks a project's root and **nothing reads its contents** -- an empty file is the
-  usual case. It is the name reserved for a manifest that does not exist yet, taken now so that
-  manifest later lands in the file already marking the root rather than a second file appearing
-  beside it. The search for it stops after eight levels, so a stray one in a home directory cannot
-  quietly claim every file beneath it.
+- **`ziman.toml`** marks a project's root, and since 2026-12-19 carries **two keys** -- an empty file
+  is still a perfectly good marker. The search for it stops after eight levels, so a stray one in a
+  home directory cannot quietly claim every file beneath it.
+
+      module_path   = "src/main/ziman"
+      resource_path = "src/main/resources"
+
+  Both are colon-separated lists, both relative to the file's own directory, and both are **tried
+  before their environment variable** for the same reason the marker's directory already is: a file
+  committed in the tree describes that tree better than a variable a harness happened to export. A
+  key the file omits changes nothing. `resource_path` reaches `fs.resolve` (and through it
+  `properties.load` and `migrate.apply`) by being **prepended** to `ZIMAN_RESOURCE_PATH`, since that
+  variable is read in Ziman rather than in C -- so the environment survives behind it rather than
+  being replaced.
+
+  **Only those two**, and deliberately. They are facts about the tree, which is what the file marks;
+  a name, a version and a dependency list are not here because nothing can resolve them, and a field
+  a tool ignores is a field that lies. `docs/roadmap/` keeps those sequenced behind a registry. The
+  reader is correspondingly small -- `key = "value"`, `#` to end of line, every other line ignored
+  including `[table]` headers, so a later manifest can add sections without this misreading them. It
+  is not a TOML parser; `lib/core/toml.zm` is, and cannot be used here because this runs before any
+  Ziman does.
 - **`native fn name[<TypeParams>](params) -> type`** declares a function with no body — its
   implementation is a C function registered under its exact fully-qualified name, looked up at
   call time; calling one with nothing registered is a runtime error. A generic native fn takes
