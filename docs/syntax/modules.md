@@ -181,13 +181,18 @@ fn main() {
       module_path   = "src/main/ziman"
       resource_path = "src/main/resources"
 
-  Both are colon-separated lists, both relative to the file's own directory, and both are **tried
-  before their environment variable** for the same reason the marker's directory already is: a file
-  committed in the tree describes that tree better than a variable a harness happened to export. A
-  key the file omits changes nothing. `resource_path` reaches `fs.resolve` (and through it
-  `properties.load` and `migrate.apply`) by being **prepended** to `ZIMAN_RESOURCE_PATH`, since that
-  variable is read in Ziman rather than in C -- so the environment survives behind it rather than
-  being replaced.
+  Both are colon-separated lists and both are relative to the file's own directory. A key the file
+  omits changes nothing. **They differ in which wins, and the difference is deliberate:**
+
+  - `module_path` is searched **before** `ZIMAN_MODULE_PATH`, for the reason the marker's own
+    directory already is: a file committed in the tree describes that tree better than a variable a
+    harness happened to export, and nothing overrides a project's source layout at run time.
+  - `resource_path` is **appended** to `ZIMAN_RESOURCE_PATH` -- that variable is read in Ziman
+    (`fs.resolve`, and through it `properties.load` and `migrate.apply`) rather than in C, so the
+    loader puts the file's paths there, *after* anything already set. Overriding a resource path **is
+    a designed use**: a test that writes a modified `application.properties` into a temp directory and
+    points a forked server at it means exactly that, and a project file must not countermand it. The
+    file is the baseline; an explicit path takes precedence.
 
   **Only those two**, and deliberately. They are facts about the tree, which is what the file marks;
   a name, a version and a dependency list are not here because nothing can resolve them, and a field

@@ -189,25 +189,32 @@ case "$out" in
     *) check "resource_path from ziman.toml" yes "no ($out)" ;;
 esac
 
-# **Prepended and not appended**, which needs a competing file to test at all: the first version of
-# this check pointed the environment at a directory holding no `marker.txt`, so either order resolved
-# to the file's copy and reversing the join in loader.c left it green. A guard that cannot fail is
-# worse than none, so both directories hold one and the order decides which is found.
+# **Appended and not prepended -- the opposite of `module_path`, and a real failure settled it.**
+# `health-record-backend-ziman`'s `auth_test.zm` writes a modified `application.properties` into a
+# temp directory and points the server it forks at `<tempdir>:src/main/resources` so the modified
+# copy is found first. Prepending broke that: the forked server is itself a ziman process, finds the
+# same `ziman.toml`, and put `src/main/resources` back in front -- so the unmodified file won,
+# startup succeeded, and the case hung to its 20-second timeout.
+#
+# For modules the file wins, because nothing overrides a project's source layout at run time. For
+# resources, overriding is a designed use, so the file is the baseline and an explicit path takes
+# precedence. Testing it needs a competing file in both directories, or either order passes.
 mkdir -p "$work/env-res"
 printf 'from the environment\n' > "$work/env-res/marker.txt"
 out="$(ZIMAN_RESOURCE_PATH=$work/env-res "$BIN" "$work/test/res_test.zm" 2>&1 | head -1)"
 case "$out" in
-    */res/marker.txt) check "resource_path is prepended, not appended" yes yes ;;
-    *) check "resource_path is prepended, not appended" yes "no ($out)" ;;
+    */env-res/marker.txt) check "an explicit resource path beats the file's" yes yes ;;
+    *) check "an explicit resource path beats the file's" yes "no ($out)" ;;
 esac
 
-# And the environment is still reachable behind it rather than dropped.
-rm "$work/res/marker.txt"
+# And the file's own paths are still reachable behind an explicit one rather than dropped.
+rm "$work/env-res/marker.txt"
 out="$(ZIMAN_RESOURCE_PATH=$work/env-res "$BIN" "$work/test/res_test.zm" 2>&1 | head -1)"
 case "$out" in
-    */env-res/marker.txt) check "the environment survives behind the file's paths" yes yes ;;
-    *) check "the environment survives behind the file's paths" yes "no ($out)" ;;
+    */res/marker.txt) check "the file's paths survive behind an explicit one" yes yes ;;
+    *) check "the file's paths survive behind an explicit one" yes "no ($out)" ;;
 esac
+printf 'from the environment\n' > "$work/env-res/marker.txt"
 printf 'from the project file\n' > "$work/res/marker.txt"
 
 # An unterminated string is not a value, and must not take the rest of the file with it.

@@ -2457,19 +2457,31 @@ Module *load_module_graph(const char *entry_path, const char *project_root_overr
     ldr.marker_dir = find_project_marker(ldr.project_root);
     ldr.marker_module_path = read_project_key(ldr.marker_dir, "module_path");
 
-    /* **`resource_path` is prepended to the environment rather than read where resources are.**
-     * `ZIMAN_RESOURCE_PATH` is consumed in Ziman -- `fs.resolve`, and through it `properties.load`
-     * and `migrate.apply` -- not in C, and the project root is not reachable from Ziman at all. So
-     * the loader, which has just read the file and knows the root, puts the file's paths in front of
-     * whatever the environment already held: every existing consumer then works unchanged, and the
-     * precedence matches `module_path`'s (the file first, the environment after). */
+    /* **`resource_path` goes into the environment rather than being read where resources are**, and
+     * **after** what is already there rather than before it. `ZIMAN_RESOURCE_PATH` is consumed in
+     * Ziman -- `fs.resolve`, and through it `properties.load` and `migrate.apply` -- not in C, and
+     * the project root is not reachable from Ziman at all, so the loader puts the file's paths in
+     * the variable every existing consumer already reads.
+     *
+     * **The order is the opposite of `module_path`'s, which took a real failure to establish.** For
+     * modules the file wins, because nothing overrides a project's source layout at run time. For
+     * resources, overriding is a *designed* use: `health-record-backend-ziman`'s `auth_test.zm`
+     * writes a modified `application.properties` into a temp directory and points the server it
+     * forks at `<tempdir>:src/main/resources` so the modified copy is found first. Prepending broke
+     * exactly that -- the forked server is itself a ziman process, finds the same `ziman.toml`, and
+     * put `src/main/resources` back in front, so the unmodified file won, startup succeeded and the
+     * case hung to its 20-second timeout. The test's own comment had predicted the failure mode
+     * ("the child gets both otherwise and the earlier one wins") for a different cause.
+     *
+     * So the file is the baseline and an explicit path takes precedence: a caller naming an exact
+     * resource directory means it. */
     char *file_resources = read_project_key(ldr.marker_dir, "resource_path");
     if (file_resources != NULL) {
         const char *env_resources = getenv("ZIMAN_RESOURCE_PATH");
         if (env_resources != NULL && env_resources[0] != '\0') {
             size_t len = strlen(file_resources) + 1 + strlen(env_resources) + 1;
             char *joined = ziman_xmalloc(len);
-            snprintf(joined, len, "%s:%s", file_resources, env_resources);
+            snprintf(joined, len, "%s:%s", env_resources, file_resources);
             setenv("ZIMAN_RESOURCE_PATH", joined, 1);
             free(joined);
         } else {
