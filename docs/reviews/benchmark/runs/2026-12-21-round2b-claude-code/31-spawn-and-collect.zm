@@ -1,0 +1,16 @@
+fn worker(ch: Channel<int>, n: int) {
+    send(ch, n * n)
+}
+
+fn main() {
+    val ch: Channel<int> = channel_new()
+    for n in [2, 3, 4] {
+        spawn worker(ch, n)
+    }
+    val a: int = receive(ch)
+    val b = receive(ch)
+    val c = receive(ch)
+    for r in sort([a, b, c]) {
+        print(r)
+    }
+}

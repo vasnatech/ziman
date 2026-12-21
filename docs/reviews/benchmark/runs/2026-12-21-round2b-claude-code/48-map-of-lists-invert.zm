@@ -1,0 +1,26 @@
+struct Teaching {
+    teacher: string
+    subjects: [string]
+}
+
+fn main() {
+    val teachings = [
+        Teaching { teacher: "Ada", subjects: ["maths", "logic"] },
+        Teaching { teacher: "Alan", subjects: ["logic", "crypto"] }
+    ]
+    var inverted = Map<string, string>{}
+    for t in teachings {
+        for s in t.subjects {
+            val prev = get_or(inverted, s, "")
+            if prev == "" {
+                inverted = set(inverted, s, t.teacher)
+            } else {
+                inverted = set(inverted, s, format("{}, {}", prev, t.teacher))
+            }
+        }
+    }
+    val inv = inverted
+    for s in sort(keys(inv)) {
+        print(format("{}: {}", s, get_or(inv, s, "")))
+    }
+}

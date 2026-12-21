@@ -1,0 +1,46 @@
+fn encode(s: string) -> string {
+    var out = ""
+    val cs = chars(s)
+    var i = 0
+    while i < len(cs) {
+        val c = cs[i]
+        var j = i
+        while j < len(cs) && cs[j] == c {
+            j = j + 1
+        }
+        out = format("{}{}{}", out, c, j - i)
+        i = j
+    }
+    return out
+}
+
+fn decode(s: string) -> string {
+    var out = ""
+    val cs = chars(s)
+    var i = 0
+    while i < len(cs) {
+        val c = cs[i]
+        i = i + 1
+        var n = 0
+        var done = false
+        while i < len(cs) && !done {
+            switch parse_int(format("{}", cs[i])) {
+                Ok(d) {
+                    n = n * 10 + d
+                    i = i + 1
+                }
+                Err(e) { done = true }
+            }
+        }
+        for k in 0..n {
+            out = format("{}{}", out, c)
+        }
+    }
+    return out
+}
+
+fn main() {
+    val encoded = encode("aaabccddddbbb")
+    print(encoded)
+    print(decode(encoded))
+}

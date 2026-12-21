@@ -1,0 +1,14 @@
+fn main() {
+    val text = "the quick brown fox jumps over the lazy dog the fox"
+    var counts = Map<string, int>{}
+    val words = split(text, " ")
+    for word in words {
+        counts = set(counts, word, get_or(counts, word, 0) + 1)
+    }
+    val c = counts
+    val ks = sort(keys(c))
+    val sorted = sort_by(ks, fn(a: string) -> int { return 0 - get_or(c, a, 0) })
+    for k in sorted {
+        print(format("{}: {}", k, get_or(c, k, 0)))
+    }
+}

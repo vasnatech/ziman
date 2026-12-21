@@ -1,0 +1,16 @@
+fn main() {
+    val size = 3
+    var page = 1
+    var start = 1
+    while start <= 10 {
+        var line = format("{}", start)
+        var i = start + 1
+        while i < start + size && i <= 10 {
+            line = format("{}, {}", line, i)
+            i = i + 1
+        }
+        print(format("page {}: {}", page, line))
+        page = page + 1
+        start = start + size
+    }
+}

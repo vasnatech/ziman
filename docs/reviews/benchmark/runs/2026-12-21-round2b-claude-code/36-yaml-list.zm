@@ -1,0 +1,39 @@
+use yaml
+use json
+
+fn run() -> Result<int, string> {
+    val text = "names:\n  - Ada\n  - Alan\n  - Grace\n"
+    val doc = try yaml.parse(text)
+    switch json.get(doc, "names") {
+        Some(names) {
+            switch names {
+                JArray(items) {
+                    for item in items {
+                        switch item {
+                            JString(s) { print(s) }
+                            JNull { }
+                            JBool(b) { }
+                            JNumber(n) { }
+                            JArray(a) { }
+                            JObject(o) { }
+                        }
+                    }
+                }
+                JNull { }
+                JBool(b) { }
+                JNumber(n) { }
+                JString(s) { }
+                JObject(o) { }
+            }
+        }
+        None { return err("no names") }
+    }
+    return ok(0)
+}
+
+fn main() {
+    switch run() {
+        Ok(n) { }
+        Err(e) { print(e) }
+    }
+}

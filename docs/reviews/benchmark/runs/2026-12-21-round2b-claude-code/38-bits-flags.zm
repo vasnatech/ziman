@@ -1,0 +1,16 @@
+use bits
+
+fn yes_no(b: bool) -> string {
+    if b { return "yes" }
+    return "no"
+}
+
+fn main() {
+    val read = 1
+    val write = 2
+    val execute = 4
+    val flags = bits.or(read, execute)
+    print(format("read: {}", yes_no(bits.and(flags, read) != 0)))
+    print(format("write: {}", yes_no(bits.and(flags, write) != 0)))
+    print(format("execute: {}", yes_no(bits.and(flags, execute) != 0)))
+}

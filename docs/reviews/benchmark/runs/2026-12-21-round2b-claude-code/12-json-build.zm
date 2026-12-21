@@ -1,0 +1,9 @@
+use json
+
+fn main() {
+    var fields = Map<string, json.Json>{}
+    fields = set(fields, "status", json.Json.JString("ok"))
+    fields = set(fields, "count", json.int_to_json(3))
+    val obj = json.Json.JObject(fields)
+    print(json.format(obj))
+}

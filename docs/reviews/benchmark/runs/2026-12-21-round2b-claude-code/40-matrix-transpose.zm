@@ -1,0 +1,16 @@
+fn main() {
+    val m = [[1, 2, 3], [4, 5, 6]]
+    val rows = len(m)
+    val cols = len(m[0])
+    for c in 0..cols {
+        var line = ""
+        for r in 0..rows {
+            if r == 0 {
+                line = format("{}", m[r][c])
+            } else {
+                line = format("{} {}", line, m[r][c])
+            }
+        }
+        print(line)
+    }
+}

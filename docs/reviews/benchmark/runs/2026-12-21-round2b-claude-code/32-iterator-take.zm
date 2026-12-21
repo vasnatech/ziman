@@ -1,0 +1,12 @@
+fn main() {
+    val arr = [10, 20, 30, 40, 50]
+    val it = iter(arr)
+    var count = 0
+    for v in it {
+        if count == 3 {
+            break
+        }
+        print(v)
+        count = count + 1
+    }
+}

@@ -1,0 +1,21 @@
+fn validate(name: string, age: int, email: string) -> int {
+    var count = 0
+    if len(name) == 0 {
+        print("name must not be empty")
+        count = count + 1
+    }
+    if age < 18 || age > 120 {
+        print("age must be between 18 and 120")
+        count = count + 1
+    }
+    if !contains(email, "@") {
+        print("email must contain @")
+        count = count + 1
+    }
+    return count
+}
+
+fn main() {
+    val problems = validate("", 15, "nope")
+    print(format("problems: {}", problems))
+}

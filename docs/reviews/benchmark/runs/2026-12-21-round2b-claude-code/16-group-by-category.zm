@@ -1,0 +1,27 @@
+struct Product {
+    name: string
+    category: string
+}
+
+fn main() {
+    val products = [
+        Product { name: "apple", category: "fruit" },
+        Product { name: "carrot", category: "veg" },
+        Product { name: "banana", category: "fruit" },
+        Product { name: "leek", category: "veg" },
+        Product { name: "cherry", category: "fruit" }
+    ]
+    var groups = Map<string, string>{}
+    for p in products {
+        val prev = get_or(groups, p.category, "")
+        if prev == "" {
+            groups = set(groups, p.category, p.name)
+        } else {
+            groups = set(groups, p.category, format("{}, {}", prev, p.name))
+        }
+    }
+    val g = groups
+    for k in sort(keys(g)) {
+        print(format("{}: {}", k, get_or(g, k, "")))
+    }
+}

@@ -1,0 +1,24 @@
+use json
+
+fn run() -> Result<int, string> {
+    val text = "{\"name\": \"Ada\", \"age\": 36, \"address\": {\"city\": \"London\"}}"
+    val doc = try json.parse(text)
+    val name = try json.require_string(doc, "name")
+    val age = try json.require_int(doc, "age")
+    var city = ""
+    switch json.get(doc, "address") {
+        Some(address) { city = try json.require_string(address, "city") }
+        None { return err("no address") }
+    }
+    print(name)
+    print(age)
+    print(city)
+    return ok(0)
+}
+
+fn main() {
+    switch run() {
+        Ok(n) { }
+        Err(e) { print(e) }
+    }
+}

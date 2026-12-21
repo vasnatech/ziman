@@ -1,0 +1,34 @@
+fn has(xs: [int], v: int) -> bool {
+    for x in xs {
+        if x == v { return true }
+    }
+    return false
+}
+
+fn append(line: string, v: int) -> string {
+    if line == "" { return format("{}", v) }
+    return format("{}, {}", line, v)
+}
+
+fn main() {
+    val a = [1, 2, 3, 4, 5]
+    val b = [4, 5, 6, 7]
+    var both = ""
+    var only_a = ""
+    var only_b = ""
+    for x in a {
+        if has(b, x) {
+            both = append(both, x)
+        } else {
+            only_a = append(only_a, x)
+        }
+    }
+    for x in b {
+        if !has(a, x) {
+            only_b = append(only_b, x)
+        }
+    }
+    print(format("both: {}", both))
+    print(format("only first: {}", only_a))
+    print(format("only second: {}", only_b))
+}

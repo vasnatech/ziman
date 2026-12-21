@@ -1,0 +1,21 @@
+use toml
+use json
+
+fn run() -> Result<int, string> {
+    val text = "host = \"localhost\"\nport = 8080\ndebug = true\n"
+    val cfg = try toml.parse(text)
+    val host = try json.require_string(cfg, "host")
+    val port = try json.require_int(cfg, "port")
+    val debug = try json.require_bool(cfg, "debug")
+    print(host)
+    print(port)
+    print(debug)
+    return ok(0)
+}
+
+fn main() {
+    switch run() {
+        Ok(n) { }
+        Err(e) { print(e) }
+    }
+}

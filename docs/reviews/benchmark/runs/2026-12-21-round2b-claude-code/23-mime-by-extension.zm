@@ -1,0 +1,22 @@
+fn media_type(ext: string) -> Option<string> {
+    var types = Map<string, string>{}
+    types = set(types, "json", "application/json")
+    types = set(types, "png", "image/png")
+    types = set(types, "html", "text/html")
+    types = set(types, "txt", "text/plain")
+    types = set(types, "css", "text/css")
+    types = set(types, "js", "text/javascript")
+    types = set(types, "jpg", "image/jpeg")
+    val t = get_or(types, ext, "")
+    if t == "" { return None }
+    return Some(t)
+}
+
+fn main() {
+    for ext in ["json", "png", "html", "zzz"] {
+        switch media_type(ext) {
+            Some(t) { print(format("{} -> {}", ext, t)) }
+            None { print(format("{} -> unknown", ext)) }
+        }
+    }
+}

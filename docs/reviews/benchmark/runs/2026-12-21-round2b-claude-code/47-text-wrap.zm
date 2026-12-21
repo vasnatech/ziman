@@ -1,0 +1,18 @@
+fn main() {
+    val text = "the quick brown fox jumps over the lazy dog"
+    val width = 16
+    var line = ""
+    for word in split(text, " ") {
+        if line == "" {
+            line = word
+        } else if len(line) + 1 + len(word) <= width {
+            line = format("{} {}", line, word)
+        } else {
+            print(line)
+            line = word
+        }
+    }
+    if line != "" {
+        print(line)
+    }
+}

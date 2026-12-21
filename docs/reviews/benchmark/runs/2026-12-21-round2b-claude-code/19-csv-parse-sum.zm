@@ -1,0 +1,19 @@
+fn main() {
+    val text = "name,age\nAda,36\nAlan,41\nGrace,45"
+    val lines = split(text, "\n")
+    var total = 0
+    var count = 0
+    for i in 1..len(lines) {
+        val fields = split(lines[i], ",")
+        val name = fields[0]
+        switch parse_int(fields[1]) {
+            Ok(age) {
+                print(format("{} is {}", name, age))
+                total = total + age
+                count = count + 1
+            }
+            Err(e) { print(e) }
+        }
+    }
+    print(format("average: {}", total / count))
+}

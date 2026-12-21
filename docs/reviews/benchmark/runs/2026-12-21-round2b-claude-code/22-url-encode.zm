@@ -1,0 +1,11 @@
+use url
+
+fn main() {
+    val original = "name=Ada Lovelace&role=pioneer"
+    val encoded = replace(url.percent_encode(original, true), "%20", "+")
+    print(encoded)
+    switch url.percent_decode(encoded, true) {
+        Ok(s) { print(s) }
+        Err(e) { print(e) }
+    }
+}

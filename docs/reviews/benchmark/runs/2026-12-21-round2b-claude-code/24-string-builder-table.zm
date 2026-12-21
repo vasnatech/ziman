@@ -1,0 +1,14 @@
+fn pad_right(s: string, width: int) -> string {
+    var out = s
+    while len(out) < width {
+        out = format("{} ", out)
+    }
+    return out
+}
+
+fn main() {
+    for n in 1..6 {
+        val left = pad_right(format("{}", n), 2)
+        print(format("{} | {}", left, n * n * n))
+    }
+}

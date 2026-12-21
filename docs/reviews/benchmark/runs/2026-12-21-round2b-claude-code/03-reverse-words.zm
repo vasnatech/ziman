@@ -1,0 +1,5 @@
+fn main() {
+    val s = "hello world from ziman"
+    val words = reverse(split(s, " "))
+    print(join(separator: " ", pieces: words))
+}

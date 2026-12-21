@@ -1,0 +1,15 @@
+use encoding
+
+fn main() {
+    val encoded = encoding.base64_encode(to_bytes("ziman benchmark"))
+    print(encoded)
+    switch encoding.base64_decode(encoded) {
+        Ok(decoded) {
+            switch bytes_to_string(decoded) {
+                Ok(s) { print(s) }
+                Err(e2) { print(e2) }
+            }
+        }
+        Err(e) { print(e) }
+    }
+}

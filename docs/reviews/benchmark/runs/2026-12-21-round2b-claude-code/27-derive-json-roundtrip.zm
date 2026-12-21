@@ -1,0 +1,23 @@
+use json
+
+#[derive(Json)]
+struct User {
+    id: int
+    name: string
+    active: bool
+}
+
+fn main() {
+    val user = User { id: 7, name: "Ada", active: true }
+    val text = json.format(user_to_json(user))
+    print(text)
+    switch json.parse(text) {
+        Ok(j) {
+            switch user_from_json(j) {
+                Ok(back) { print(back.name) }
+                Err(e) { print(e) }
+            }
+        }
+        Err(e) { print(e) }
+    }
+}
