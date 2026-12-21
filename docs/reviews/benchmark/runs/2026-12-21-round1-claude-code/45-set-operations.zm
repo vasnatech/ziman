@@ -1,0 +1,16 @@
+import std.collections.Set
+
+fn show(label: string, s: Set<int>) {
+    var items = s.to_array()
+    items.sort()
+    let parts = items.map(fn(n) { n.to_string() })
+    println("{label}: {parts.join(", ")}")
+}
+
+fn main() {
+    let a = Set.from([1, 2, 3, 4, 5])
+    let b = Set.from([4, 5, 6, 7])
+    show("both", a.intersection(b))
+    show("only first", a.difference(b))
+    show("only second", b.difference(a))
+}

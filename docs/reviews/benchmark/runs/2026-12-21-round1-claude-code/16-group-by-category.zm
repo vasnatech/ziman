@@ -1,0 +1,28 @@
+import std.collections.Map
+
+struct Product {
+    name: string
+    category: string
+}
+
+fn main() {
+    let products = [
+        Product { name: "apple", category: "fruit" },
+        Product { name: "carrot", category: "veg" },
+        Product { name: "banana", category: "fruit" },
+        Product { name: "leek", category: "veg" },
+        Product { name: "cherry", category: "fruit" },
+    ]
+    var groups = Map<string, []string>.new()
+    for p in products {
+        if !groups.contains(p.category) {
+            groups[p.category] = []
+        }
+        groups[p.category].push(p.name)
+    }
+    var keys = groups.keys().to_array()
+    keys.sort()
+    for k in keys {
+        println("{k}: {groups[k].join(", ")}")
+    }
+}

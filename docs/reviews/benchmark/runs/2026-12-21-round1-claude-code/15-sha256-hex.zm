@@ -1,0 +1,7 @@
+import std.crypto.sha256
+import std.encoding.hex
+
+fn main() {
+    let digest = sha256.hash("ziman".bytes())
+    println(hex.encode(digest))
+}

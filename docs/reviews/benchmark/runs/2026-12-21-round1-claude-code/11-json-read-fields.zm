@@ -1,0 +1,9 @@
+import std.json
+
+fn main() {
+    let text = "{\"name\": \"Ada\", \"age\": 36, \"address\": {\"city\": \"London\"}}"
+    let doc = json.parse(text).unwrap()
+    println(doc["name"].as_string())
+    println(doc["age"].as_int())
+    println(doc["address"]["city"].as_string())
+}

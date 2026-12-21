@@ -1,0 +1,8 @@
+fn main() {
+    let nums = [4, 8, 15, 16, 23, 42]
+    let total = nums.fold(0, fn(acc, n) { acc + n })
+    let mean = total.to_float() / nums.len().to_float()
+    println(mean)
+    let above = nums.filter(fn(n) { n.to_float() > mean }).len()
+    println(above)
+}

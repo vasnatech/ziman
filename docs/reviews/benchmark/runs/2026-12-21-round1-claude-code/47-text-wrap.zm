@@ -1,0 +1,18 @@
+fn main() {
+    let text = "the quick brown fox jumps over the lazy dog"
+    let width = 16
+    var line = ""
+    for word in text.split(" ") {
+        if line.is_empty() {
+            line = word
+        } else if line.len() + 1 + word.len() <= width {
+            line = line + " " + word
+        } else {
+            println(line)
+            line = word
+        }
+    }
+    if !line.is_empty() {
+        println(line)
+    }
+}

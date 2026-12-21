@@ -1,0 +1,8 @@
+import std.encoding.base64
+
+fn main() {
+    let encoded = base64.encode("ziman benchmark".bytes())
+    println(encoded)
+    let decoded = base64.decode(encoded).unwrap()
+    println(string.from_utf8(decoded).unwrap())
+}

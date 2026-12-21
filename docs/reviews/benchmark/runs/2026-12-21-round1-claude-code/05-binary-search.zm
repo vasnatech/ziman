@@ -1,0 +1,22 @@
+fn binary_search(arr: []int, target: int) -> int {
+    var lo = 0
+    var hi = arr.len() - 1
+    while lo <= hi {
+        let mid = lo + (hi - lo) / 2
+        if arr[mid] == target {
+            return mid
+        } else if arr[mid] < target {
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return -1
+}
+
+fn main() {
+    let arr = [2, 3, 5, 7, 11, 13, 17, 19, 23]
+    for t in [2, 11, 23, 4] {
+        println(binary_search(arr, t))
+    }
+}

@@ -1,0 +1,11 @@
+fn run() {
+    println("start")
+    defer println("first")
+    defer println("second")
+    defer println("third")
+    println("end")
+}
+
+fn main() {
+    run()
+}

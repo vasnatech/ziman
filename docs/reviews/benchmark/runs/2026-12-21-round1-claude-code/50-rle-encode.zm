@@ -1,0 +1,38 @@
+fn encode(s: string) -> string {
+    var out = ""
+    let chars = s.chars()
+    var i = 0
+    while i < chars.len() {
+        let c = chars[i]
+        var j = i
+        while j < chars.len() && chars[j] == c {
+            j += 1
+        }
+        out += "{c}{j - i}"
+        i = j
+    }
+    return out
+}
+
+fn decode(s: string) -> string {
+    var out = ""
+    let chars = s.chars()
+    var i = 0
+    while i < chars.len() {
+        let c = chars[i]
+        i += 1
+        var n = 0
+        while i < chars.len() && chars[i].is_digit() {
+            n = n * 10 + chars[i].to_digit()
+            i += 1
+        }
+        out += c.to_string().repeat(n)
+    }
+    return out
+}
+
+fn main() {
+    let encoded = encode("aaabccddddbbb")
+    println(encoded)
+    println(decode(encoded))
+}

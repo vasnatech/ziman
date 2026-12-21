@@ -1,0 +1,12 @@
+import std.strings.Builder
+
+fn main() {
+    var sb = Builder.new()
+    for n in 1..=5 {
+        sb.write(n.to_string().pad_right(2, ' '))
+        sb.write(" | ")
+        sb.write((n * n * n).to_string())
+        sb.write("\n")
+    }
+    print(sb.to_string())
+}

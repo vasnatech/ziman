@@ -1,0 +1,7 @@
+import std.process
+
+fn main() {
+    let out = process.Command.new("echo").arg("hello from a child").output().unwrap()
+    print(out.stdout_text())
+    println("exit: {out.status.code()}")
+}

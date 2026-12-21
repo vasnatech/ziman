@@ -1,0 +1,8 @@
+import std.time.Date
+
+fn main() {
+    let start = Date.new(2024, 2, 28).unwrap()
+    println(start.format("%Y-%m-%d"))
+    println(start.add_days(1).format("%Y-%m-%d"))
+    println(start.add_days(30).format("%Y-%m-%d"))
+}

@@ -1,0 +1,9 @@
+import std.math.BigInt
+
+fn main() {
+    var result = BigInt.from(1)
+    for i in 2..=25 {
+        result = result * BigInt.from(i)
+    }
+    println(result)
+}

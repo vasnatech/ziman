@@ -1,0 +1,7 @@
+fn main() {
+    let arr = [10, 20, 30, 40, 50]
+    var it = arr.iter()
+    for v in it.take(3) {
+        println(v)
+    }
+}

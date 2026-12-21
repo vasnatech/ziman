@@ -1,0 +1,13 @@
+fn sum(nums: ...int) -> int {
+    var total = 0
+    for n in nums {
+        total += n
+    }
+    return total
+}
+
+fn main() {
+    println(sum())
+    println(sum(5))
+    println(sum(1, 2, 3, 4))
+}

@@ -1,0 +1,22 @@
+import std.collections.Map
+
+fn main() {
+    let teaches = [
+        ("Ada", ["maths", "logic"]),
+        ("Alan", ["logic", "crypto"]),
+    ]
+    var inverted = Map<string, []string>.new()
+    for (teacher, subjects) in teaches {
+        for subject in subjects {
+            if !inverted.contains(subject) {
+                inverted[subject] = []
+            }
+            inverted[subject].push(teacher)
+        }
+    }
+    var keys = inverted.keys().to_array()
+    keys.sort()
+    for k in keys {
+        println("{k}: {inverted[k].join(", ")}")
+    }
+}

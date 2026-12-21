@@ -1,0 +1,9 @@
+import std.net.url
+
+fn main() {
+    let original = "name=Ada Lovelace&role=pioneer"
+    let encoded = url.query_escape(original)
+    println(encoded)
+    let decoded = url.query_unescape(encoded).unwrap()
+    println(decoded)
+}

@@ -1,0 +1,50 @@
+01-word-frequency.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+02-sum-even-squares.zm:3:15 lexical: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+03-reverse-words.zm:3:30 syntax: Ziman has no methods, so '.reversed(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'array_reverse(v) for an array, or reverse_string(v) for text', or nest the calls directly. (If 'reversed' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+04-fizzbuzz.zm:2:15 lexical: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+05-binary-search.zm:1:24 syntax: expected a type, found ']'
+06-struct-total.zm:10:43 syntax: a trailing comma is not allowed before ']' -- remove it
+07-enum-area.zm:8:5 syntax: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+08-safe-divide.zm:1:35 syntax: expected a type, found '?'
+09-parse-and-add.zm:2:5 syntax: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+10-palindrome.zm:2:32 syntax: Ziman has no methods, so '.replace(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'replace(v, ...)', or nest the calls directly. (If 'replace' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+11-json-read-fields.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+12-json-build.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+13-regex-extract.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+14-base64-roundtrip.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+15-sha256-hex.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+16-group-by-category.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+17-bigint-factorial.zm:5:15 lexical: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+18-money-decimal.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+19-csv-parse-sum.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+20-date-arithmetic.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+21-file-write-read.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+22-url-encode.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+23-mime-by-extension.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+24-string-builder-table.zm:5:15 lexical: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+25-variadic-sum.zm:1:8 syntax: '...' does not mark a parameter variadic -- the keyword does, before the type: 'nums: variadic int'
+26-defer-order.zm:2:5 type: call to undefined function 'println' -- did you mean 'print'?
+27-derive-json-roundtrip.zm:3:1 lexical: unexpected character '@'
+28-derive-ord-sort.zm:1:1 lexical: unexpected character '@'
+29-named-and-optional.zm:3:38 lexical: unexpected character '''
+30-closure-counter.zm:6:5 syntax: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+31-spawn-and-collect.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+32-iterator-take.zm:2:5 syntax: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+33-toml-config.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+34-running-max.zm:2:5 syntax: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+35-sqlite-crud.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+36-yaml-list.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+37-run-a-command.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+38-bits-flags.zm:10:22 lexical: unexpected character '|' -- Ziman has no single-'|' operator: '||' is boolean or, bitwise or is 'bits.or(a, b)' after 'use bits' (one name for byte, int and bigint), a variant type is 'enum Name { A, B }', and there is no '|>' pipeline
+39-number-format.zm:7:18 syntax: expected an expression, found '='
+40-matrix-transpose.zm:4:21 syntax: Ziman has no methods, so '.len(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'len(v)', or nest the calls directly. (If 'len' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+41-validate-collect-errors.zm:1:56 syntax: expected a type, found ']'
+42-paginate.zm:2:18 lexical: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+43-error-enum-message.zm:8:5 syntax: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+44-try-chain.zm:2:5 syntax: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+45-set-operations.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+46-fold-average.zm:4:46 syntax: Ziman has no methods, so '.to_float(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'to_float' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'to_float' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.to_float(...)'
+47-text-wrap.zm:2:5 syntax: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+48-map-of-lists-invert.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+49-struct-update-with.zm:13:52 syntax: expected a field name, found '..'
+50-rle-encode.zm:9:16 syntax: expected an expression, found '='

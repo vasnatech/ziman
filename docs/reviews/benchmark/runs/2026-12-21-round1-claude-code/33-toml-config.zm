@@ -1,0 +1,9 @@
+import std.toml
+
+fn main() {
+    let text = "host = \"localhost\"\nport = 8080\ndebug = true\n"
+    let cfg = toml.parse(text).unwrap()
+    println(cfg["host"].as_string())
+    println(cfg["port"].as_int())
+    println(cfg["debug"].as_bool())
+}

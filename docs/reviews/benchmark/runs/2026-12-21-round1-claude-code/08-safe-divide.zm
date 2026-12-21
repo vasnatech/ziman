@@ -1,0 +1,19 @@
+fn safe_divide(a: int, b: int) -> ?int {
+    if b == 0 {
+        return none
+    }
+    return a / b
+}
+
+fn show(r: ?int) {
+    match r {
+        some(v) => println(v)
+        none => println("undefined")
+    }
+}
+
+fn main() {
+    show(safe_divide(10, 2))
+    show(safe_divide(7, 3))
+    show(safe_divide(5, 0))
+}

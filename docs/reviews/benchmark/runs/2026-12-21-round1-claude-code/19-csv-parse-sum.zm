@@ -1,0 +1,16 @@
+import std.csv
+
+fn main() {
+    let text = "name,age\nAda,36\nAlan,41\nGrace,45\n"
+    let rows = csv.parse(text).unwrap()
+    var total = 0
+    var count = 0
+    for row in rows[1..] {
+        let name = row[0]
+        let age = row[1].parse_int().unwrap()
+        println("{name} is {age}")
+        total += age
+        count += 1
+    }
+    println("average: {total / count}")
+}

@@ -1,0 +1,19 @@
+import std.collections.Map
+
+fn main() {
+    let text = "the quick brown fox jumps over the lazy dog the fox"
+    var counts = Map<string, int>.new()
+    for word in text.split(" ") {
+        counts[word] = counts.get(word).unwrap_or(0) + 1
+    }
+    var entries = counts.entries().to_array()
+    entries.sort_by(fn(a, b) {
+        if a.value != b.value {
+            return b.value.compare(a.value)
+        }
+        return a.key.compare(b.key)
+    })
+    for e in entries {
+        println("{e.key}: {e.value}")
+    }
+}

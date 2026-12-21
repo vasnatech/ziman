@@ -1,0 +1,19 @@
+import std.sync.Channel
+
+fn main() {
+    let ch = Channel<int>.new()
+    for n in [2, 3, 4] {
+        let tx = ch.sender()
+        spawn fn() {
+            tx.send(n * n)
+        }
+    }
+    var results: []int = []
+    for _ in 0..3 {
+        results.push(ch.recv().unwrap())
+    }
+    results.sort()
+    for r in results {
+        println(r)
+    }
+}

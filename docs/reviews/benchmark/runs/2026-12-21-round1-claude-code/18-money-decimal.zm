@@ -1,0 +1,9 @@
+import std.math.Decimal
+
+fn main() {
+    let a = Decimal.parse("19.99").unwrap()
+    let b = Decimal.parse("5.01").unwrap()
+    let c = Decimal.parse("0.50").unwrap()
+    let total = a + b + c
+    println(total)
+}

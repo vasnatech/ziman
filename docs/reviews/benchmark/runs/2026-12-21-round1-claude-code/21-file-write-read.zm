@@ -1,0 +1,12 @@
+import std.fs
+
+fn main() {
+    let path = "/tmp/ziman_bench_21.txt"
+    fs.write_text(path, "alpha\nbeta\ngamma\n").unwrap()
+    let content = fs.read_text(path).unwrap()
+    var n = 1
+    for line in content.lines() {
+        println("{n}: {line}")
+        n += 1
+    }
+}

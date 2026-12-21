@@ -1,0 +1,10 @@
+fn multiplier(n: int) -> fn(int) -> int {
+    return fn(x: int) -> int { x * n }
+}
+
+fn main() {
+    let doubler = multiplier(2)
+    let tripler = multiplier(3)
+    println(doubler(5))
+    println(tripler(5))
+}

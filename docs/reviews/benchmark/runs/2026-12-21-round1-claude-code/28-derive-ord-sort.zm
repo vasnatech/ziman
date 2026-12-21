@@ -1,0 +1,19 @@
+@derive(Eq, Ord)
+struct Score {
+    points: int
+    player: string
+}
+
+fn main() {
+    var scores = [
+        Score { points: 40, player: "Ada" },
+        Score { points: 55, player: "Alan" },
+        Score { points: 55, player: "Grace" },
+        Score { points: 10, player: "Bob" },
+        Score { points: 70, player: "Eve" },
+    ]
+    scores.sort()
+    for s in scores {
+        println(s.player)
+    }
+}

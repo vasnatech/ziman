@@ -1,0 +1,9 @@
+import std.yaml
+
+fn main() {
+    let text = "names:\n  - Ada\n  - Alan\n  - Grace\n"
+    let doc = yaml.parse(text).unwrap()
+    for name in doc["names"].as_array() {
+        println(name.as_string())
+    }
+}

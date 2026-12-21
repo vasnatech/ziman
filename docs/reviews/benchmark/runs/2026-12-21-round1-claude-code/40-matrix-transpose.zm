@@ -1,0 +1,12 @@
+fn main() {
+    let m = [[1, 2, 3], [4, 5, 6]]
+    let rows = m.len()
+    let cols = m[0].len()
+    for c in 0..cols {
+        var line: []string = []
+        for r in 0..rows {
+            line.push(m[r][c].to_string())
+        }
+        println(line.join(" "))
+    }
+}

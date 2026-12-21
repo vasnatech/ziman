@@ -1,0 +1,11 @@
+fn label(text: string, width: ?int = none) -> string {
+    match width {
+        some(w) => text.pad_right(w, '.')
+        none => text
+    }
+}
+
+fn main() {
+    println(label(text: "ok", width: 6))
+    println(label(text: "ok"))
+}

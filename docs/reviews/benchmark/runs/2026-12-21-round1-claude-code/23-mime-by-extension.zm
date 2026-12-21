@@ -1,0 +1,10 @@
+import std.mime
+
+fn main() {
+    for ext in ["json", "png", "html", "zzz"] {
+        match mime.type_by_extension(ext) {
+            some(t) => println("{ext} -> {t}")
+            none => println("{ext} -> unknown")
+        }
+    }
+}

@@ -1,0 +1,19 @@
+enum Shape {
+    Circle(float)
+    Square(float)
+    Point
+}
+
+fn area(s: Shape) -> float {
+    match s {
+        Shape.Circle(r) => 3.14159 * r * r
+        Shape.Square(side) => side * side
+        Shape.Point => 0.0
+    }
+}
+
+fn main() {
+    println(area(Shape.Circle(2.0)))
+    println(area(Shape.Square(3.0)))
+    println(area(Shape.Point))
+}

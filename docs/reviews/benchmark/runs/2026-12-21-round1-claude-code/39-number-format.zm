@@ -1,0 +1,16 @@
+fn with_commas(n: int) -> string {
+    let digits = n.to_string()
+    var out = ""
+    let len = digits.len()
+    for i in 0..len {
+        if i > 0 && (len - i) % 3 == 0 {
+            out += ","
+        }
+        out += digits[i].to_string()
+    }
+    return out
+}
+
+fn main() {
+    println(with_commas(1234567))
+}

@@ -1,0 +1,11 @@
+fn is_palindrome(s: string) -> bool {
+    let cleaned = s.to_lower().replace(" ", "")
+    return cleaned == cleaned.reversed()
+}
+
+fn main() {
+    for text in ["racecar", "A man a plan a canal Panama", "ziman"] {
+        let answer = if is_palindrome(text) { "yes" } else { "no" }
+        println("{text}: {answer}")
+    }
+}

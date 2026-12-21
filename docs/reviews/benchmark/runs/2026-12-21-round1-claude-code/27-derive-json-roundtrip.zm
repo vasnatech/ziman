@@ -1,0 +1,16 @@
+import std.json
+
+@derive(Json)
+struct User {
+    id: int
+    name: string
+    active: bool
+}
+
+fn main() {
+    let user = User { id: 7, name: "Ada", active: true }
+    let text = json.encode(user)
+    println(text)
+    let back = json.decode<User>(text).unwrap()
+    println(back.name)
+}

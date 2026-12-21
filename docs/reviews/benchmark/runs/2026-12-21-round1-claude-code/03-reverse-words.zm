@@ -1,0 +1,5 @@
+fn main() {
+    let s = "hello world from ziman"
+    let words = s.split(" ").reversed()
+    println(words.join(" "))
+}

@@ -1,0 +1,14 @@
+const READ = 1 << 0
+const WRITE = 1 << 1
+const EXECUTE = 1 << 2
+
+fn yes_no(b: bool) -> string {
+    if b { "yes" } else { "no" }
+}
+
+fn main() {
+    let flags = READ | EXECUTE
+    println("read: {yes_no(flags & READ != 0)}")
+    println("write: {yes_no(flags & WRITE != 0)}")
+    println("execute: {yes_no(flags & EXECUTE != 0)}")
+}

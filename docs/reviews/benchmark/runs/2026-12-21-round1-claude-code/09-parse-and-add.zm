@@ -1,0 +1,22 @@
+fn parse(s: string) -> Result<int, string> {
+    match s.parse_int() {
+        some(n) => ok(n)
+        none => err("not a number: {s}")
+    }
+}
+
+fn parse_and_add(a: string, b: string) -> Result<int, string> {
+    let x = parse(a)?
+    let y = parse(b)?
+    return ok(x + y)
+}
+
+fn main() {
+    let pairs = [("12", "30"), ("7", "x"), ("abc", "1")]
+    for (a, b) in pairs {
+        match parse_and_add(a, b) {
+            ok(n) => println(n)
+            err(msg) => println("error: {msg}")
+        }
+    }
+}

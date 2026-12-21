@@ -1,0 +1,9 @@
+fn main() {
+    let nums = (1..=10).to_array()
+    var page = 1
+    for chunk in nums.chunks(3) {
+        let parts = chunk.map(fn(n) { n.to_string() })
+        println("page {page}: {parts.join(", ")}")
+        page += 1
+    }
+}
