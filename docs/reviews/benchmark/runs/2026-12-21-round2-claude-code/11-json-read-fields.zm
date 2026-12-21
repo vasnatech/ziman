@@ -1,0 +1,42 @@
+use json
+
+fn field(j: json.Json, key: string) -> json.Json {
+    switch j {
+        JNull { return j }
+        JBool(b) { return j }
+        JNumber(n) { return j }
+        JString(s) { return j }
+        JArray(a) { return j }
+        JObject(o) { return get_or(o, key, json.Json.JNull) }
+    }
+}
+
+fn show(j: json.Json) -> string {
+    switch j {
+        JNull { return "null" }
+        JBool(b) { return format("{}", b) }
+        JNumber(n) {
+            switch n {
+                Int(i) { return format("{}", i) }
+                Float(f) { return format("{}", f) }
+                Bigint(b) { return format("{}", b) }
+                Decimal(d) { return format("{}", d) }
+            }
+        }
+        JString(s) { return s }
+        JArray(a) { return "array" }
+        JObject(o) { return "object" }
+    }
+}
+
+fn main() {
+    val text = "{\"name\": \"Ada\", \"age\": 36, \"address\": {\"city\": \"London\"}}"
+    switch json.parse(text) {
+        Ok(doc) {
+            print(show(field(doc, "name")))
+            print(show(field(doc, "age")))
+            print(show(field(field(doc, "address"), "city")))
+        }
+        Err(e) { print(e) }
+    }
+}

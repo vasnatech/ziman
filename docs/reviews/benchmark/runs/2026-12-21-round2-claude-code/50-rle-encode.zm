@@ -1,0 +1,50 @@
+fn text_of(bs: [byte]) -> string {
+    switch bytes_to_string(bs) {
+        Ok(t) { return t }
+        Err(e) { return e }
+    }
+}
+
+fn encode(s: string) -> string {
+    val bs = to_bytes(s)
+    var out: [byte] = []
+    var i = 0
+    while i < len(bs) {
+        val c = bs[i]
+        var j = i
+        while j < len(bs) && bs[j] == c {
+            j = j + 1
+        }
+        out = push(out, c)
+        for d in to_bytes(format("{}", j - i)) {
+            out = push(out, d)
+        }
+        i = j
+    }
+    return text_of(out)
+}
+
+fn decode(s: string) -> string {
+    val bs = to_bytes(s)
+    var out: [byte] = []
+    var i = 0
+    while i < len(bs) {
+        val c = bs[i]
+        i = i + 1
+        var n = 0
+        while i < len(bs) && (bs[i] as int) >= 48 && (bs[i] as int) <= 57 {
+            n = n * 10 + ((bs[i] as int) - 48)
+            i = i + 1
+        }
+        for k in 0..n {
+            out = push(out, c)
+        }
+    }
+    return text_of(out)
+}
+
+fn main() {
+    val encoded = encode("aaabccddddbbb")
+    print(encoded)
+    print(decode(encoded))
+}

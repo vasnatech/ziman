@@ -1,0 +1,10 @@
+fn main() {
+    val arr = [10, 20, 30, 40, 50]
+    var it = iter(arr)
+    for i in 0..3 {
+        switch iter_next(it) {
+            Some(v) { print(v) }
+            None { }
+        }
+    }
+}

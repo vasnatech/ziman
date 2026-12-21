@@ -1,0 +1,38 @@
+use sqlite
+
+#[derive(Row)]
+struct Task {
+    id: int
+    title: string
+}
+
+fn run(conn: sqlite.Connection, sql: string) {
+    switch sqlite.execute(conn, sql) {
+        Ok(n) { }
+        Err(e) { print("statement failed") }
+    }
+}
+
+fn main() {
+    switch sqlite.open("/tmp/ziman_bench_35.db") {
+        Ok(conn) {
+            run(conn, "DROP TABLE IF EXISTS task")
+            run(conn, "CREATE TABLE task (id INTEGER PRIMARY KEY, title TEXT)")
+            run(conn, "INSERT INTO task (id, title) VALUES (1, 'write')")
+            run(conn, "INSERT INTO task (id, title) VALUES (2, 'review')")
+            run(conn, "INSERT INTO task (id, title) VALUES (3, 'ship')")
+            switch sqlite.query(conn, "SELECT id, title FROM task ORDER BY id") {
+                Ok(rows) {
+                    for r in rows {
+                        switch task_from_row(r) {
+                            Ok(t) { print(format("{}: {}", t.id, t.title)) }
+                            Err(e) { print("bad row") }
+                        }
+                    }
+                }
+                Err(e) { print("query failed") }
+            }
+        }
+        Err(e) { print("open failed") }
+    }
+}

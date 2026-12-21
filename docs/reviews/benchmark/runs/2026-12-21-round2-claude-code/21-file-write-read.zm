@@ -1,0 +1,20 @@
+use fs
+
+fn main() {
+    val path = "/tmp/ziman_bench_21.txt"
+    val w = fs.write_text(path, "alpha\nbeta\ngamma")
+    switch w {
+        Ok(n) { }
+        Err(e) { print("write failed") }
+    }
+    switch fs.read_text(path) {
+        Ok(content) {
+            var n = 1
+            for line in split(content, "\n") {
+                print(format("{}: {}", n, line))
+                n = n + 1
+            }
+        }
+        Err(e) { print(e) }
+    }
+}

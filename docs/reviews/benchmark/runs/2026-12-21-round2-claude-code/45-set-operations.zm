@@ -1,0 +1,44 @@
+fn has(xs: [int], x: int) -> bool {
+    for y in xs {
+        if y == x {
+            return true
+        }
+    }
+    return false
+}
+
+fn show(label: string, xs: [int]) {
+    var line = ""
+    var first = true
+    for x in sort(xs) {
+        if !first {
+            line = concat(line, ", ")
+        }
+        line = concat(line, format("{}", x))
+        first = false
+    }
+    print(format("{}: {}", label, line))
+}
+
+fn main() {
+    val a = [1, 2, 3, 4, 5]
+    val b = [4, 5, 6, 7]
+    var both: [int] = []
+    var only_a: [int] = []
+    var only_b: [int] = []
+    for x in a {
+        if has(b, x) {
+            both = push(both, x)
+        } else {
+            only_a = push(only_a, x)
+        }
+    }
+    for x in b {
+        if !has(a, x) {
+            only_b = push(only_b, x)
+        }
+    }
+    show("both", both)
+    show("only first", only_a)
+    show("only second", only_b)
+}

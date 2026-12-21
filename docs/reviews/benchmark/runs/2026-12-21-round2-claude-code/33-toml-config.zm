@@ -1,0 +1,43 @@
+use toml
+use json
+
+fn field(j: json.Json, key: string) -> json.Json {
+    switch j {
+        JNull { return j }
+        JBool(b) { return j }
+        JNumber(n) { return j }
+        JString(s) { return j }
+        JArray(a) { return j }
+        JObject(o) { return get_or(o, key, json.Json.JNull) }
+    }
+}
+
+fn show(j: json.Json) -> string {
+    switch j {
+        JNull { return "null" }
+        JBool(b) { return format("{}", b) }
+        JNumber(n) {
+            switch n {
+                Int(i) { return format("{}", i) }
+                Float(f) { return format("{}", f) }
+                Bigint(b) { return format("{}", b) }
+                Decimal(d) { return format("{}", d) }
+            }
+        }
+        JString(s) { return s }
+        JArray(a) { return "array" }
+        JObject(o) { return "object" }
+    }
+}
+
+fn main() {
+    val text = "host = \"localhost\"\nport = 8080\ndebug = true\n"
+    switch toml.parse(text) {
+        Ok(cfg) {
+            print(show(field(cfg, "host")))
+            print(show(field(cfg, "port")))
+            print(show(field(cfg, "debug")))
+        }
+        Err(e) { print(e) }
+    }
+}

@@ -1,0 +1,8 @@
+use process
+
+fn main() {
+    switch process.run(program: "echo", args: ["hello from a child"]) {
+        Ok(code) { print(format("exit: {}", code)) }
+        Err(e) { print(e) }
+    }
+}

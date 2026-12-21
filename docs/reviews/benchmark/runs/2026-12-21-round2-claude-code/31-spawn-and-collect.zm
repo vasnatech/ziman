@@ -1,0 +1,17 @@
+fn square(ch: Channel<int>, n: int) {
+    send(ch, n * n)
+}
+
+fn main() {
+    val ch: Channel<int> = channel_new()
+    for n in [2, 3, 4] {
+        spawn square(ch, n)
+    }
+    var results: [int] = []
+    for i in 0..3 {
+        results = push(results, receive(ch))
+    }
+    for r in sort(results) {
+        print(r)
+    }
+}

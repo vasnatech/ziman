@@ -1,0 +1,14 @@
+fn is_palindrome(s: string) -> bool {
+    val cleaned = replace(to_lower(s), " ", "")
+    return cleaned == reverse(cleaned)
+}
+
+fn main() {
+    for text in ["racecar", "A man a plan a canal Panama", "ziman"] {
+        if is_palindrome(text) {
+            print(format("{}: yes", text))
+        } else {
+            print(format("{}: no", text))
+        }
+    }
+}

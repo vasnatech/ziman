@@ -1,0 +1,9 @@
+fn main() {
+    var sum = 0
+    for i in 1..21 {
+        if i % 2 == 0 {
+            sum = sum + i * i
+        }
+    }
+    print(sum)
+}

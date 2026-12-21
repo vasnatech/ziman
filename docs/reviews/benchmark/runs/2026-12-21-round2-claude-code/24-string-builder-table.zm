@@ -1,0 +1,13 @@
+fn pad2(s: string) -> string {
+    var r = s
+    while len(r) < 2 {
+        r = concat(r, " ")
+    }
+    return r
+}
+
+fn main() {
+    for n in 1..6 {
+        print(format("{} | {}", pad2(format("{}", n)), n * n * n))
+    }
+}

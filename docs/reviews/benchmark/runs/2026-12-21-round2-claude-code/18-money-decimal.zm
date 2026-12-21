@@ -1,0 +1,11 @@
+fn dec(s: string) -> decimal {
+    switch parse_decimal(s) {
+        Ok(d) { return d }
+        Err(e) { return 0 as decimal }
+    }
+}
+
+fn main() {
+    val total = dec("19.99") + dec("5.01") + dec("0.50")
+    print(total)
+}

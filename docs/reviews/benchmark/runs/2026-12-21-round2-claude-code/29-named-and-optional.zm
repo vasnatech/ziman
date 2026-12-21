@@ -1,0 +1,17 @@
+fn label(text: string, width: Option<int>) -> string {
+    switch width {
+        Some(w) {
+            var r = text
+            while len(r) < w {
+                r = concat(r, ".")
+            }
+            return r
+        }
+        None { return text }
+    }
+}
+
+fn main() {
+    print(label(text: "ok", width: 6))
+    print(label(text: "ok"))
+}

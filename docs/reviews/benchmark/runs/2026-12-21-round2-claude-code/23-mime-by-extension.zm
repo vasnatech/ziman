@@ -1,0 +1,10 @@
+use mime
+
+fn main() {
+    for ext in ["json", "png", "html", "zzz"] {
+        switch mime.of_extension(ext) {
+            Some(t) { print(format("{} -> {}", ext, mime.format(t))) }
+            None { print(format("{} -> unknown", ext)) }
+        }
+    }
+}

@@ -1,0 +1,20 @@
+fn main() {
+    val total = 10
+    val size = 3
+    var page = 1
+    var start = 1
+    while start <= total {
+        var line = ""
+        var n = start
+        while n < start + size && n <= total {
+            if n > start {
+                line = concat(line, ", ")
+            }
+            line = concat(line, format("{}", n))
+            n = n + 1
+        }
+        print(format("page {}: {}", page, line))
+        page = page + 1
+        start = start + size
+    }
+}
