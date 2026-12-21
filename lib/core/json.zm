@@ -81,6 +81,7 @@ native fn to_string_native(j: Json) -> string
 // the position of the first. Errors say what was expected and the byte position
 // (`expected ',' or ']' at position 12`); nesting deeper than 512 levels is an error. The whole
 // input must be one value: `trailing content at position N` otherwise.
+// Also called: loads, load, unmarshal, decode, deserialize, from_str, from_string.
 pub fn parse(s: string) -> Result<Json, string> {
     return parse_native(charset.without_mark(s), Json.JNull, Number.Int(0), false, false)
 }
@@ -196,6 +197,7 @@ pub fn to_bytes(j: Json) -> [byte] {
 // characters (2026-10-23), and which it accepts on purpose so that text can be assembled from a
 // decoder -- is replaced by U+FFFD rather than copied through, so the output is always valid UTF-8
 // and so always parses elsewhere.
+// Also called: stringify, dumps, dump, marshal, encode, serialize, generate, to_string.
 pub fn format(j: Json) -> string {
     return to_string_native(j)
 }

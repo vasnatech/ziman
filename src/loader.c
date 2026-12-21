@@ -1192,6 +1192,55 @@ void ziman_report_method_chain_call(const char *member, int line, int col) {
                 member, hint, member);
 }
 
+/* **A name the library says it is also called.** A function's doc comment may end with one line,
+ *
+ *     // Also called: stringify, dumps, marshal.
+ *
+ * directly above its `pub fn`, listing names other languages give the same operation. The 2026-12-21
+ * rounds 2 and 2b (docs/reviews/benchmark/runs/) lost 17 and 13 calls to `json.stringify`,
+ * `dumps`, `serialize` and the like for `json.format` -- names no prefix, misspelling or shared word
+ * can reach, because what the reader knows is another language's vocabulary, not this library's.
+ * Only the library's author can say that two names are the same operation, so the library says it,
+ * in the place `--api` and the generated reference already print. Bundled modules only; the answer
+ * is the function's bare name, or NULL. */
+static char *declared_alias(const char *module, const char *name) {
+    char *src = corelib_whole_source_for(module);
+    if (src == NULL) return NULL;
+    char *answer = NULL;
+    size_t name_len = strlen(name);
+    static const char marker[] = "// Also called: ";
+    for (const char *hit = strstr(src, marker); hit != NULL && answer == NULL; hit = strstr(hit + 1, marker)) {
+        if (hit != src && hit[-1] != '\n') continue;
+        const char *eol = strchr(hit, '\n');
+        if (eol == NULL) break;
+        /* The very next line must declare the function, or the line belongs to nothing. */
+        const char *decl = eol + 1;
+        if (strncmp(decl, "pub ", 4) != 0) continue;
+        decl += 4;
+        if (strncmp(decl, "native ", 7) == 0) decl += 7;
+        if (strncmp(decl, "fn ", 3) != 0) continue;
+        decl += 3;
+        size_t fn_len = 0;
+        while (decl[fn_len] == '_' || (decl[fn_len] >= 'a' && decl[fn_len] <= 'z') || (decl[fn_len] >= 'A' && decl[fn_len] <= 'Z') ||
+               (decl[fn_len] >= '0' && decl[fn_len] <= '9'))
+            fn_len++;
+        for (const char *w = hit + sizeof marker - 1; w < eol;) {
+            while (w < eol && (*w == ' ' || *w == ',' || *w == '.')) w++;
+            const char *e = w;
+            while (e < eol && *e != ',' && *e != '.' && *e != ' ') e++;
+            if ((size_t)(e - w) == name_len && strncmp(w, name, name_len) == 0 && fn_len > 0) {
+                answer = ziman_xmalloc(fn_len + 1);
+                memcpy(answer, decl, fn_len);
+                answer[fn_len] = '\0';
+                break;
+            }
+            w = e;
+        }
+    }
+    free(src);
+    return answer;
+}
+
 /* Whether two names share one whole `_`-separated word, connectives aside. For the module-function
  * "did you mean": `encode` and `query_encode` share `encode` with `percent_encode`. */
 static int is_connective(const char *w, size_t n) {
@@ -1355,6 +1404,13 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
                         rest, u->path, u->path, rest);
         }
 
+        /* A declared alias first: it is the library's own statement, so it outranks every guess
+         * below -- `json.to_string` would otherwise be offered `to_string_map` by prefix. */
+        char *alias = declared_alias(u->path, rest);
+        if (alias != NULL) {
+            ziman_error("module", line, col, "module '%s' has no function '%s' -- this module calls it '%s'", u->path, rest,
+                        alias);
+        }
         const char *prefixed[4];
         int n_prefixed = 0;
         const char *best = NULL;

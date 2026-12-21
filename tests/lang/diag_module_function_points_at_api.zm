@@ -1,8 +1,9 @@
-// Nothing matched, and the module is too big to list: point at --api. `json.dumps`, `stringify`,
-// `serialize` for `json.format` were 17 of the 2026-12-21 round 2's misses, and share no shape a
-// rule can match.
+// Nothing matched, and the module is too big to list: point at --api. `json.render` was one of the
+// 2026-12-21 rounds' misses for `json.format`, and is deliberately NOT among format's declared
+// aliases (diag_module_function_declared_alias) -- `render` is a template's word, not a JSON
+// library's, so no alias claims it and the message has only the pointer to give.
 use json
 
 fn main() {
-    val s = json.stringify(1)
+    val s = json.render(1)
 }

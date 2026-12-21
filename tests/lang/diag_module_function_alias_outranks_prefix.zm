@@ -1,0 +1,7 @@
+// A declared alias outranks the prefix match: `json.to_string` is Rust's name for `format`, and
+// without the alias it was offered `to_string_map` because that name starts with it.
+use json
+
+fn main() {
+    val s = json.to_string(json.int_to_json(1))
+}

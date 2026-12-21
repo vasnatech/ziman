@@ -1,0 +1,8 @@
+// A name the library declares it is also called (`// Also called:` above `json.format`). The
+// 2026-12-21 rounds 2 and 2b lost 17 and 13 calls to `stringify`, `dumps`, `serialize` for
+// `format` -- other languages' vocabulary, which no prefix, misspelling or shared word reaches.
+use json
+
+fn main() {
+    val s = json.stringify(json.int_to_json(1))
+}

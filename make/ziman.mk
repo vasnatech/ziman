@@ -141,6 +141,11 @@ perf-guards: $(BIN)
 # is wrong rather than the declaration, and that has to be noticed before a later stage leans on
 # it. Cheap -- one --check of one fixture, since the sets live in the prelude that every program
 # merges.
+# A library function's `// Also called: a, b.` line is read by the compiler as text, so one in the
+# wrong place or shape is silently never consulted. tools/check_also_called.py says why each rule.
+also-called-check:
+	@python3 tools/check_also_called.py lib
+
 overload-sets-check: $(BIN)
 	@./tools/overload_sets.sh ./$(BIN)
 	@python3 tools/check_set_adjacency.py

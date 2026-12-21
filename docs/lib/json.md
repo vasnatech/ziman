@@ -139,6 +139,7 @@ Parses one JSON document. A repeated key in an object is allowed: the last one w
 the position of the first. Errors say what was expected and the byte position
 (`expected ',' or ']' at position 12`); nesting deeper than 512 levels is an error. The whole
 input must be one value: `trailing content at position N` otherwise.
+Also called: loads, load, unmarshal, decode, deserialize, from_str, from_string.
 
 ### `default_charset`
 
@@ -246,6 +247,7 @@ is not valid UTF-8 -- which only `append_byte` can produce now that the read fam
 characters (2026-10-23), and which it accepts on purpose so that text can be assembled from a
 decoder -- is replaced by U+FFFD rather than copied through, so the output is always valid UTF-8
 and so always parses elsewhere.
+Also called: stringify, dumps, dump, marshal, encode, serialize, generate, to_string.
 
 ## Reading a tree
 

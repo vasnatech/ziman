@@ -255,6 +255,36 @@ name), each with a rule the bundled modules follow and new ones should too:
 The thing to avoid: a short generic verb also meant for bare import — the collision the two
 modes are otherwise designed around.
 
+### What other languages call it: `// Also called:`
+
+A function whose job other languages name differently may say so in the **last line of its doc
+comment**, directly above the `pub fn`:
+
+```ziman
+// A money module's formatter, which other libraries call `to_string` or `display`.
+// Also called: to_string, display.
+pub fn format(cents: int) -> string {
+    // `prelude.` because this file has taken the name `format` -- the one place it is needed.
+    return prelude.format("{} cents", cents)
+}
+```
+
+`json.format` carries the real one: `stringify, dumps, dump, marshal, encode, serialize, generate,
+to_string`.
+
+A call to one of those names is then answered with the real one -- `module 'json' has no function
+'stringify' -- this module calls it 'format'` -- ahead of every guess the message would otherwise
+make. It exists because the 2026-12-21 benchmark rounds 2 and 2b lost 17 and 13 compiler calls to
+exactly these names for `json.format`: what a newcomer knows is another language's vocabulary, no
+prefix, misspelling or shared word reaches `format` from `stringify`, and only the library's author
+can say the two are the same operation. `--api` and the generated reference print the line too.
+
+List names other languages' libraries actually use, not every synonym: an alias is a claim that a
+reader reaching for that name wants this function. `make also-called-check` holds the line to the
+shape the compiler reads -- directly above a `pub fn`, plain names ending in a full stop, none of
+them a function in the same file and none claimed twice -- because the compiler reads it as text
+and would otherwise ignore a misplaced one without a word.
+
 ### `{ .. }` blocks as values
 
 A `{ .. }` block is an expression: its statements run, and its **last expression is its value**.
