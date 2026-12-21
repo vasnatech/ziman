@@ -1,0 +1,7 @@
+// A whole word of the name, when neither a prefix nor a misspelling matches (2026-12-21 round 2:
+// `mime.from_extension` for `of_extension`, `url.query_encode` for `percent_encode`).
+use mime
+
+fn main() {
+    val t = mime.from_extension("png")
+}

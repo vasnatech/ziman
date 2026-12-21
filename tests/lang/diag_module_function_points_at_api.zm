@@ -1,0 +1,8 @@
+// Nothing matched, and the module is too big to list: point at --api. `json.dumps`, `stringify`,
+// `serialize` for `json.format` were 17 of the 2026-12-21 round 2's misses, and share no shape a
+// rule can match.
+use json
+
+fn main() {
+    val s = json.stringify(1)
+}

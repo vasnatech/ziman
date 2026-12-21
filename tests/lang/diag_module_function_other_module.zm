@@ -1,0 +1,9 @@
+// The right name in the wrong module (2026-12-21 benchmark round 2): the agent wrote
+// `encoding.percent_encode`, was told only that `encoding` lacks it, never tried `url`, and
+// hand-wrote 66 lines of percent-encoding. The exact name in another bundled module is named, and
+// outranks `encoding`'s base2_encode..base32_encode, which share only the word `encode`.
+use encoding
+
+fn main() {
+    val q = encoding.percent_encode("a b", true)
+}

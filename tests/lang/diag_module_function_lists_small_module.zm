@@ -1,0 +1,7 @@
+// Nothing matched: a module this small is listed outright. `url` has two functions, and four
+// guesses at it in the 2026-12-21 round 2 got no hint at all.
+use url
+
+fn main() {
+    val q = url.query_escape("a b")
+}

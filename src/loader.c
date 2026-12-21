@@ -1192,6 +1192,74 @@ void ziman_report_method_chain_call(const char *member, int line, int col) {
                 member, hint, member);
 }
 
+/* Whether two names share one whole `_`-separated word, connectives aside. For the module-function
+ * "did you mean": `encode` and `query_encode` share `encode` with `percent_encode`. */
+static int is_connective(const char *w, size_t n) {
+    static const char *const words[] = {"to", "of", "from", "by", "as", "is", "a", "an", "the", "get", "set",
+                                        "new", "with", "for", "in", "and", "or", "on", "at", "into"};
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; i++) {
+        if (strlen(words[i]) == n && strncmp(words[i], w, n) == 0) return 1;
+    }
+    return 0;
+}
+
+static int shares_a_word(const char *a, const char *b) {
+    const char *p = a;
+    while (*p) {
+        const char *q = strchr(p, '_');
+        size_t n = q != NULL ? (size_t)(q - p) : strlen(p);
+        if (n > 1 && !is_connective(p, n)) {
+            const char *r = b;
+            while (*r) {
+                const char *t = strchr(r, '_');
+                size_t m = t != NULL ? (size_t)(t - r) : strlen(r);
+                if (m == n && strncmp(p, r, n) == 0) return 1;
+                if (t == NULL) break;
+                r = t + 1;
+            }
+        }
+        if (q == NULL) break;
+        p = q + 1;
+    }
+    return 0;
+}
+
+/* Appends " -- 'NAME' is in module 'M'" (up to three modules) when another bundled module declares
+ * `pub fn NAME`. A text search over the embedded sources: it runs only on the way to an error. */
+static int name_in_other_modules(const char *name, const char *except, char *out, size_t room) {
+    const char *found[3];
+    int n = 0;
+    size_t name_len = strlen(name);
+    for (int i = 0; i < corelib_module_count() && n < 3; i++) {
+        const char *m = corelib_module_name(i);
+        if (strcmp(m, except) == 0) continue;
+        char *src = corelib_whole_source_for(m);
+        if (src == NULL) continue;
+        /* `pub fn NAME` or `pub native fn NAME` at the start of a line -- `encoding.base64_encode`
+         * is native, and the first version of this search, reading `pub fn ` only, named `crypto`
+         * for it and missed `encoding`. */
+        for (const char *hit = strstr(src, "pub "); hit != NULL; hit = strstr(hit + 1, "pub ")) {
+            if (hit != src && hit[-1] != '\n') continue;
+            const char *nm = hit + 4;
+            if (strncmp(nm, "native ", 7) == 0) nm += 7;
+            if (strncmp(nm, "fn ", 3) != 0) continue;
+            nm += 3;
+            if (strncmp(nm, name, name_len) == 0 && (nm[name_len] == '(' || nm[name_len] == '<')) {
+                found[n++] = m;
+                break;
+            }
+        }
+        free(src);
+    }
+    if (n == 0) return 0;
+    int at = snprintf(out, room, " -- '%s' is in %s ", name, n == 1 ? "module" : "modules");
+    for (int i = 0; i < n && at < (int)room; i++) {
+        const char *sep = i == 0 ? "" : (i == n - 1 ? " and " : ", ");
+        at += snprintf(out + at, room - at, "%s'%s'", sep, found[i]);
+    }
+    return at < (int)room ? at : (int)room - 1;
+}
+
 void ziman_report_unknown_module_call(const char *qualifier, const char *member, int line, int col) {
     char hint[160];
     if (!method_call_hint(member, qualifier, hint, sizeof hint)) {
@@ -1292,9 +1360,11 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
         const char *best = NULL;
         int best_distance = 3;
         size_t rest_len = strlen(rest);
+        int n_visible = 0;
         for (int i = 0; i < target->functions.count; i++) {
             FunctionDecl *cand = target->functions.items[i];
             if (!visibility_allows(cand->visibility, ctx->mod, target)) continue;
+            n_visible++;
             const char *bare = strstr(cand->name, "::");
             bare = bare != NULL ? bare + 2 : cand->name;
             if (rest_len > 1 && strncmp(bare, rest, rest_len) == 0 && n_prefixed < 4) {
@@ -1307,31 +1377,81 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
                 best = bare;
             }
         }
-        if (n_prefixed == 1) {
-            ziman_error("module", line, col, "module '%s' has no function '%s' -- did you mean '%s'?", u->path, rest, prefixed[0]);
+        /* **A shared whole word, when neither a prefix nor a misspelling matched.** The 2026-12-21
+         * round 2 (docs/reviews/benchmark/runs/2026-12-21-round2-claude-code/) met this message 36
+         * times and it offered something 4 times. The misses were not misspellings: `url.encode`,
+         * `url.query_encode` and `url.encode_query` for `percent_encode`, `mime.from_extension` for
+         * `of_extension`. What the reader had right was a WORD of the name, so a candidate sharing
+         * one whole `_`-separated word is offered -- connectives like `to` and `of` excepted, since
+         * sharing one of those says nothing. Only when nothing closer matched, so the prefix and
+         * misspelling answers above stay exactly as they were. */
+        /* **The other modules are asked only when this one had no close match**: `fs.write` offers
+         * `write_text` and the rest, and adding "'write' is in module 'log' and 'net'" to that
+         * would be true and useless. And **an exact compound name elsewhere outranks a shared
+         * word here**: `encoding.percent_encode` is answered by `url`, not by `encoding`'s
+         * `base2_encode` .. `base32_encode`, which share only the word `encode`. */
+        char elsewhere[512];
+        elsewhere[0] = '\0';
+        /* **Compound names only.** Replaying round 2's 35 misses, every useful hit from the other
+         * modules was a compound name (`percent_encode`, `base64_encode`) and every misleading one a
+         * single word: `json.render` was answered "'render' is in modules 'template', 'metrics' and
+         * 'pdf'", `json.write` with `log` and `net`. A one-word name is in many modules for
+         * unrelated reasons, and a pointer at the wrong module is worse than none. */
+        if (n_prefixed == 0 && best == NULL && strchr(rest, '_') != NULL) {
+            name_in_other_modules(rest, u->path, elsewhere, sizeof elsewhere);
         }
-        if (n_prefixed == 2) {
-            ziman_error("module", line, col, "module '%s' has no function '%s' -- did you mean '%s' or '%s'?", u->path, rest,
-                        prefixed[0], prefixed[1]);
+        if (n_prefixed == 0 && best == NULL && elsewhere[0] == '\0') {
+            for (int i = 0; i < target->functions.count && n_prefixed < 4; i++) {
+                FunctionDecl *cand = target->functions.items[i];
+                if (!visibility_allows(cand->visibility, ctx->mod, target)) continue;
+                const char *bare = strstr(cand->name, "::");
+                bare = bare != NULL ? bare + 2 : cand->name;
+                if (shares_a_word(rest, bare)) prefixed[n_prefixed++] = bare;
+            }
         }
-        /* **Four and not three**, because three stopped spanning the kinds. The list is the first
-         * matches in declaration order, so adding `fs.write_text_private` pushed `write_bytes` off
-         * the end and `fs.write` began offering three ways to write text and no way to write
-         * bytes -- which is the one choice tests/lang/diag_module_function_suffix exists to put in
-         * front of a reader. Four is still a short list. */
-        if (n_prefixed >= 4) {
-            ziman_error("module", line, col,
-                        "module '%s' has no function '%s' -- did you mean '%s', '%s', '%s' or '%s'?",
-                        u->path, rest, prefixed[0], prefixed[1], prefixed[2], prefixed[3]);
+
+        /* One message, built up, so the in-module suggestion and the other-module one can stand
+         * together. The in-module wording is unchanged from before this was a buffer. */
+        char msg[1024];
+        int at = snprintf(msg, sizeof msg, "module '%s' has no function '%s'", u->path, rest);
+        if (n_prefixed > 0) {
+            at += snprintf(msg + at, sizeof msg - at, " -- did you mean ");
+            for (int i = 0; i < n_prefixed && at < (int)sizeof msg; i++) {
+                const char *sep = i == 0 ? "" : (i == n_prefixed - 1 ? " or " : ", ");
+                at += snprintf(msg + at, sizeof msg - at, "%s'%s'", sep, prefixed[i]);
+            }
+            if (at < (int)sizeof msg) at += snprintf(msg + at, sizeof msg - at, "?");
+        } else if (best != NULL) {
+            at += snprintf(msg + at, sizeof msg - at, " -- did you mean '%s'?", best);
         }
-        if (n_prefixed == 3) {
-            ziman_error("module", line, col, "module '%s' has no function '%s' -- did you mean '%s', '%s' or '%s'?", u->path,
-                        rest, prefixed[0], prefixed[1], prefixed[2]);
+        /* **The right name in the wrong module** (computed above). Round 2's agent wrote
+         * `encoding.percent_encode` -- the exact name -- when the function is `url.percent_encode`,
+         * was told only that `encoding` lacks it, never tried `url`, and hand-wrote 66 lines of
+         * percent-encoding instead. Every bundled module's source is in the binary, so this is a
+         * text search, done only on the way to an error. Up to three modules are named. */
+        if (at < (int)sizeof msg) at += snprintf(msg + at, sizeof msg - at, "%s", elsewhere);
+        /* **Nothing matched at all**: say where the names are instead of stopping. A small module
+         * is listed outright (`url` has two functions, and four guesses there got no hint); a large
+         * one is pointed at `--api`, because `json.dumps`/`stringify`/`serialize` for `json.format`
+         * -- 17 of round 2's misses -- share no shape a rule can match. */
+        if (n_prefixed == 0 && best == NULL && elsewhere[0] == '\0' && at < (int)sizeof msg) {
+            if (n_visible > 0 && n_visible <= 8) {
+                at += snprintf(msg + at, sizeof msg - at, " -- it has ");
+                int k = 0;
+                for (int i = 0; i < target->functions.count && at < (int)sizeof msg; i++) {
+                    FunctionDecl *cand = target->functions.items[i];
+                    if (!visibility_allows(cand->visibility, ctx->mod, target)) continue;
+                    const char *bare = strstr(cand->name, "::");
+                    bare = bare != NULL ? bare + 2 : cand->name;
+                    const char *sep = k == 0 ? "" : (k == n_visible - 1 ? " and " : ", ");
+                    at += snprintf(msg + at, sizeof msg - at, "%s'%s'", sep, bare);
+                    k++;
+                }
+            } else if (n_visible > 8) {
+                at += snprintf(msg + at, sizeof msg - at, " -- `ziman --api %s` lists the %d it has", u->path, n_visible);
+            }
         }
-        if (best != NULL) {
-            ziman_error("module", line, col, "module '%s' has no function '%s' -- did you mean '%s'?", u->path, rest, best);
-        }
-        ziman_error("module", line, col, "module '%s' has no function '%s'", u->path, rest);
+        ziman_error("module", line, col, "%s", msg);
     }
     if (!visibility_allows(found->visibility, ctx->mod, target)) {
         ziman_error("module", line, col, "function '%s' in module '%s' is %s", rest, u->path, visibility_violation_reason(found->visibility));
