@@ -760,8 +760,15 @@ A value as bytes, in a named media type, and back: the typed `Encoder`/`Decoder`
 ```
 pub struct Decoder<I> {
     media: mime.MediaType
-    decode: fn([byte]) -> Result<I, string>
+    decode: fn([byte]) -> Result<I, BadInput>
 }
+
+pub enum BadInput {
+    Refused(string)
+    Fields([json.FieldProblem])
+}
+
+pub fn bad_input_text(b: BadInput) -> string
 
 pub struct Encoder<O> {
     media: mime.MediaType
@@ -811,7 +818,7 @@ pub fn encoder_of<O>(f: TreeFormat, to_json: fn(O) -> Json) -> Encoder<O>
 
 pub fn list_encoder_of<O>(f: TreeFormat, to_json: fn(O) -> Json) -> Encoder<[O]>
 
-pub fn decoder_of<I>(f: TreeFormat, from_json: fn(Json) -> Result<I, string>) -> Decoder<I>
+pub fn decoder_of<I>(f: TreeFormat, from_json_all: fn(Json) -> Result<I, [json.FieldProblem]>) -> Decoder<I>
 
 pub fn encoders_of<O>(to_json: fn(O) -> Json) -> [Encoder<O>]
 
@@ -4278,6 +4285,15 @@ pub fn format(j: Json) -> string
 pub fn get(j: Json, key: string) -> Option<Json>
 
 pub fn get_path(j: Json, path: variadic string) -> Option<Json>
+
+pub struct FieldProblem {
+    field: string
+    problem: string
+}
+
+pub fn field_problem(field: string, problem: string) -> FieldProblem
+
+pub fn field_problem_text(p: FieldProblem) -> string
 
 pub fn require(j: Json, key: string) -> Result<Json, string>
 

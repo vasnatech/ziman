@@ -122,30 +122,30 @@ pub fn wide_from_json(j: Json) -> Result<Wide, string> {
     }
 }
 
-pub fn wide_from_json_all(j: Json) -> Result<Wide, [string]> {
-    if !Json.is_JObject(j) { return err(["expected a JSON object for Wide"]) }
-    val problems = mutable_array_new<string>()
+pub fn wide_from_json_all(j: Json) -> Result<Wide, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for Wide")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
     val get_id = fn() -> Result<uuid.Uuid, string> {
     val field_id_raw = try json.require(j, "id")
     val field_id = try uuid.uuid_from_json(field_id_raw)
     return ok(field_id)
     }
     val got_id = get_id()
-    if Err(problem_id) = got_id { push(problems, concat("id: ", problem_id)) }
+    if Err(problem_id) = got_id { push(problems, json.field_problem("id", problem_id)) }
     val get_count = fn() -> Result<int, string> {
     val field_count_raw = try json.require(j, "count")
     val field_count = try int_from_json(field_count_raw)
     return ok(field_count)
     }
     val got_count = get_count()
-    if Err(problem_count) = got_count { push(problems, concat("count: ", problem_count)) }
+    if Err(problem_count) = got_count { push(problems, json.field_problem("count", problem_count)) }
     val get_ratio = fn() -> Result<float, string> {
     val field_ratio_raw = try json.require(j, "ratio")
     val field_ratio = try float_from_json(field_ratio_raw)
     return ok(field_ratio)
     }
     val got_ratio = get_ratio()
-    if Err(problem_ratio) = got_ratio { push(problems, concat("ratio: ", problem_ratio)) }
+    if Err(problem_ratio) = got_ratio { push(problems, json.field_problem("ratio", problem_ratio)) }
     val get_ok = fn() -> Result<bool, string> {
     val field_ok_raw = try json.require(j, "ok")
     if !Json.is_JBool(field_ok_raw) { return err("expected a boolean") }
@@ -153,7 +153,7 @@ pub fn wide_from_json_all(j: Json) -> Result<Wide, [string]> {
     return ok(field_ok)
     }
     val got_ok = get_ok()
-    if Err(problem_ok) = got_ok { push(problems, concat("ok: ", problem_ok)) }
+    if Err(problem_ok) = got_ok { push(problems, json.field_problem("ok", problem_ok)) }
     val get_label = fn() -> Result<string, string> {
     val field_label_raw = try json.require(j, "label")
     if !Json.is_JString(field_label_raw) { return err("expected a string") }
@@ -161,14 +161,14 @@ pub fn wide_from_json_all(j: Json) -> Result<Wide, [string]> {
     return ok(field_label)
     }
     val got_label = get_label()
-    if Err(problem_label) = got_label { push(problems, concat("label: ", problem_label)) }
+    if Err(problem_label) = got_label { push(problems, json.field_problem("label", problem_label)) }
     val get_at = fn() -> Result<time.Instant, string> {
     val field_at_raw = try json.require(j, "at")
     val field_at = try to_instant(field_at_raw)
     return ok(field_at)
     }
     val got_at = get_at()
-    if Err(problem_at) = got_at { push(problems, concat("at: ", problem_at)) }
+    if Err(problem_at) = got_at { push(problems, json.field_problem("at", problem_at)) }
     val get_tags = fn() -> Result<[string], string> {
     val field_tags_raw = try json.require(j, "tags")
     if !Json.is_JArray(field_tags_raw) { return err("expected an array") }
@@ -182,7 +182,7 @@ pub fn wide_from_json_all(j: Json) -> Result<Wide, [string]> {
     return ok(field_tags)
     }
     val got_tags = get_tags()
-    if Err(problem_tags) = got_tags { push(problems, concat("tags: ", problem_tags)) }
+    if Err(problem_tags) = got_tags { push(problems, json.field_problem("tags", problem_tags)) }
     val get_scores = fn() -> Result<Map<string, int>, string> {
     val field_scores_raw = try json.require(j, "scores")
     if !Json.is_JObject(field_scores_raw) { return err("expected an object") }
@@ -195,7 +195,7 @@ pub fn wide_from_json_all(j: Json) -> Result<Wide, [string]> {
     return ok(field_scores)
     }
     val got_scores = get_scores()
-    if Err(problem_scores) = got_scores { push(problems, concat("scores: ", problem_scores)) }
+    if Err(problem_scores) = got_scores { push(problems, json.field_problem("scores", problem_scores)) }
     val get_middle_name = fn() -> Result<Option<string>, string> {
     val field_middle_name_found = json.get(j, "middleName")
     var field_middle_name = Option<string>.None
@@ -210,7 +210,7 @@ pub fn wide_from_json_all(j: Json) -> Result<Wide, [string]> {
     return ok(field_middle_name)
     }
     val got_middle_name = get_middle_name()
-    if Err(problem_middle_name) = got_middle_name { push(problems, concat("middleName: ", problem_middle_name)) }
+    if Err(problem_middle_name) = got_middle_name { push(problems, json.field_problem("middleName", problem_middle_name)) }
     val get_seen = fn() -> Result<Option<time.Instant>, string> {
     val field_seen_found = json.get(j, "seen")
     var field_seen = Option<time.Instant>.None
@@ -224,7 +224,7 @@ pub fn wide_from_json_all(j: Json) -> Result<Wide, [string]> {
     return ok(field_seen)
     }
     val got_seen = get_seen()
-    if Err(problem_seen) = got_seen { push(problems, concat("seen: ", problem_seen)) }
+    if Err(problem_seen) = got_seen { push(problems, json.field_problem("seen", problem_seen)) }
     if len(problems) > 0 { return err(snapshot(problems)) }
     return ok(Wide {
         id: unwrap(got_id),
@@ -274,6 +274,13 @@ pub fn shape_from_json(j: Json) -> Result<Shape, string> {
         return Shape.Point
     } else {
         return err(concat("unknown variant tag for Shape: ", __derive_tag))
+    }
+}
+
+pub fn shape_from_json_all(j: Json) -> Result<Shape, [json.FieldProblem]> {
+    return switch shape_from_json(j) {
+        Ok(value) { ok(value) }
+        Err(problem) { err([json.field_problem("", problem)]) }
     }
 }
 

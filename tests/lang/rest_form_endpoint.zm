@@ -33,7 +33,11 @@ fn fault(status: int, message: string) -> http.Response {
     return server.text_response(status, message)
 }
 
-val api: rest.Api<string> = rest.Api<string> { failure: failure, fault: fault }
+val api: rest.Api<string> = rest.Api<string> {
+    failure: failure,
+    fault: fault,
+    bad_fields: rest.bad_fields_as_fault(fault)
+}
 
 fn authenticated(ctx: Ctx, req: http.Request) -> Result<Principal, rest.Denied> {
     if Some(_) = http.header_value(req.headers, "Authorization") {

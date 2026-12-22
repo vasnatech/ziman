@@ -171,7 +171,7 @@ fn main() {
     val text_in = codec.text_decoder<Item>(mime.text_plain(), read_item)
     val csv_in = codec.text_decoder<Item>(mime.text_csv(), read_csv_item)
     val caller_out = codec.text_encoder<Caller>(mime.text_plain(), me_as_text)
-    val api = rest.Api<string> { failure: failure, fault: fault }
+    val api = rest.Api<string> { failure: failure, fault: fault, bad_fields: rest.bad_fields_as_fault(fault) }
     val endpoints = [
         rest.Endpoint<Ctx> {
             method: http.HttpMethod.Get,

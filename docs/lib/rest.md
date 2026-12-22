@@ -77,13 +77,28 @@ allowed (`Forbidden`, 403), or identifying them failed for a reason that is the 
 pub struct Api<E> {
     failure: fn(E) -> Response
     fault: fn(int, string) -> Response
+    bad_fields: fn([json.FieldProblem]) -> Response
 }
 ```
 
 How an application answers what goes wrong, given once and passed to every builder below as `api:`. `failure(e)` builds
 the response for an `Err` of the endpoint's own error type `E`, and `fault(status, message)` the one for what the library
 itself rejects (400, 404, 405, 406, 415), so an application's error bodies have one shape:
-`val api = server.Api<ApiError> { failure: failure, fault: fault }`.
+`val api = server.Api<ApiError> { failure: failure, fault: fault, bad_fields: bad_fields }`.
+
+`bad_fields(problems)` is the 400 for a request body that parsed but whose fields did not fit: one
+`json.FieldProblem` per field, every one of them, so the body can name each (Spring's shape is
+`{"errors": {"<field>": "<message>"}}`). `rest.bad_fields_as_fault(fault)` is the answer for an
+application with no such shape: the problems joined into one `fault(400, ..)`.
+
+### `bad_fields_as_fault`
+
+```
+pub fn bad_fields_as_fault(fault: fn(int, string) -> Response) -> fn([json.FieldProblem]) -> Response
+```
+
+A `bad_fields` for an application whose error bodies are all `fault`'s: every problem, `key: problem`,
+joined with "; " into one 400.
 
 ### `secure_handler`
 

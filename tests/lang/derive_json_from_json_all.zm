@@ -34,7 +34,7 @@ fn main() {
         Err(problems) {
             printf("{} problems\n", len(problems))
             for problem in problems {
-                print(problem)
+                print(json.field_problem_text(problem))
             }
         }
     }
@@ -50,12 +50,19 @@ fn main() {
     // a missing required field is reported like any other problem
     switch patient_from_json_all(unwrap(json.parse("{\"name\": \"Ada\"}"))) {
         Ok(p) { print("unexpectedly decoded") }
-        Err(problems) { printf("missing fields: {}\n", len(problems)) }
+        // every one of them, by key -- what a server's 400 names, one entry per field
+        Err(problems) {
+            printf("missing fields: {}\n", len(problems))
+            for problem in problems {
+                printf("  {} -> {}\n", problem.field, problem.problem)
+            }
+        }
     }
 
     // not an object at all
     switch patient_from_json_all(unwrap(json.parse("[1]"))) {
         Ok(p) { print("unexpectedly decoded") }
-        Err(problems) { print(problems[0]) }
+        // about the value as a whole, so no field is blamed
+        Err(problems) { printf("[{}] {}\n", problems[0].field, problems[0].problem) }
     }
 }

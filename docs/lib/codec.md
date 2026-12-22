@@ -28,12 +28,37 @@ is the interface; `TreeFormat` is a shortcut for the four formats it happens to 
 ```
 pub struct Decoder<I> {
     media: mime.MediaType
-    decode: fn([byte]) -> Result<I, string>
+    decode: fn([byte]) -> Result<I, BadInput>
 }
 ```
 
-How to decode bytes of type `media` into an `I`. An `Err` message is for whoever asked -- the
-HTTP server answers it 400 -- so it names what was wrong with the input rather than how.
+How to decode bytes of type `media` into an `I`. An `Err` is for whoever asked -- the HTTP server
+answers it 400 -- so it names what was wrong with the input rather than how.
+
+### `BadInput`
+
+```
+pub enum BadInput {
+    Refused(string)
+    Fields([json.FieldProblem])
+}
+```
+
+Why input was refused, in one of two shapes. **`Fields` exists so a request body with five
+missing fields is answered with five**, one per key, rather than with the first: a decoder built
+from a type's derived `_from_json_all` reports every field it could not read (2026-12-22, when
+the health-record backend answered `missing field 'title'` where its Spring twin named all three).
+Everything else -- not text, not this format, not an object, a hand-written reader's one message --
+is `Refused`.
+
+### `bad_input_text`
+
+```
+pub fn bad_input_text(b: BadInput) -> string
+```
+
+The refusal as one message, for a caller that has nowhere to put a field list: the problems
+joined with "; ", each as `key: problem`.
 
 ### `Encoder`
 
@@ -240,10 +265,12 @@ The same for a list, which is what a collection endpoint answers.
 ### `decoder_of`
 
 ```
-pub fn decoder_of<I>(f: TreeFormat, from_json: fn(Json) -> Result<I, string>) -> Decoder<I>
+pub fn decoder_of<I>(f: TreeFormat, from_json_all: fn(Json) -> Result<I, [json.FieldProblem]>) -> Decoder<I>
 ```
 
-A decoder from a type's own derived `from_json`.
+A decoder from a type's own derived `from_json_all`, so a body is refused with **every** field it
+got wrong (`BadInput.Fields`). It took `from_json`, and so the first, until 2026-12-22; nothing
+but `#[derive(Routes)]` calls it, and every derived type has `_from_json_all`.
 
 ### `encoders_of`
 
@@ -269,6 +296,9 @@ The same for a list: NDJSON and CSV join, TOML drops out.
 ```
 pub fn json_decoder<I>(from_json: fn(Json) -> Result<I, string>) -> Decoder<I>
 ```
+
+From a one-message `from_json`, for a hand-written reader; a derived type's `_from_json_all` goes
+to `decoder_of(json_format(), ..)` and names every bad field.
 
 ### `json_encoder`
 

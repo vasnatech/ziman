@@ -31,9 +31,9 @@ pub fn account_from_json(j: Json) -> Result<Account, string> {
     }
 }
 
-pub fn account_from_json_all(j: Json) -> Result<Account, [string]> {
-    if !Json.is_JObject(j) { return err(["expected a JSON object for Account"]) }
-    val problems = mutable_array_new<string>()
+pub fn account_from_json_all(j: Json) -> Result<Account, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for Account")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
     val get_login = fn() -> Result<string, string> {
     val field_login_raw = try json.require(j, "loginName")
     if !Json.is_JString(field_login_raw) { return err("expected a string") }
@@ -41,13 +41,13 @@ pub fn account_from_json_all(j: Json) -> Result<Account, [string]> {
     return ok(field_login)
     }
     val got_login = get_login()
-    if Err(problem_login) = got_login { push(problems, concat("loginName: ", problem_login)) }
+    if Err(problem_login) = got_login { push(problems, json.field_problem("loginName", problem_login)) }
     val get_cached_at = fn() -> Result<Option<string>, string> {
     val field_cached_at: Option<string> = Option<string>.None
     return ok(field_cached_at)
     }
     val got_cached_at = get_cached_at()
-    if Err(problem_cached_at) = got_cached_at { push(problems, concat("cachedAt: ", problem_cached_at)) }
+    if Err(problem_cached_at) = got_cached_at { push(problems, json.field_problem("cachedAt", problem_cached_at)) }
     val get_new_password = fn() -> Result<string, string> {
     val field_new_password_raw = try json.require(j, "newPassword")
     if !Json.is_JString(field_new_password_raw) { return err("expected a string") }
@@ -55,13 +55,13 @@ pub fn account_from_json_all(j: Json) -> Result<Account, [string]> {
     return ok(field_new_password)
     }
     val got_new_password = get_new_password()
-    if Err(problem_new_password) = got_new_password { push(problems, concat("newPassword: ", problem_new_password)) }
+    if Err(problem_new_password) = got_new_password { push(problems, json.field_problem("newPassword", problem_new_password)) }
     val get_roles = fn() -> Result<[string], string> {
     val field_roles: [string] = []
     return ok(field_roles)
     }
     val got_roles = get_roles()
-    if Err(problem_roles) = got_roles { push(problems, concat("roles: ", problem_roles)) }
+    if Err(problem_roles) = got_roles { push(problems, json.field_problem("roles", problem_roles)) }
     if len(problems) > 0 { return err(snapshot(problems)) }
     return ok(Account {
         login: unwrap(got_login),

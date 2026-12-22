@@ -63,7 +63,7 @@ fn getted(target: string) -> http.Request {
 }
 
 fn main() {
-    val api = rest.Api<string> { failure: failure, fault: fault }
+    val api = rest.Api<string> { failure: failure, fault: fault, bad_fields: rest.bad_fields_as_fault(fault) }
     val table = rest.routes<Ctx>([
         rest.Endpoint<Ctx> {
             method: http.HttpMethod.Post,

@@ -1,0 +1,15 @@
+-- an application's own bad_fields
+{}  ->  400 bad fields:
+title = missing field 'title'
+body = missing field 'body'
+pages = missing field 'pages'
+{"title": 7}  ->  400 bad fields:
+title = expected a string
+body = missing field 'body'
+pages = missing field 'pages'
+{"title": "a", "body": "b", "pages": 2}  ->  200 {"title":"a","body":"b","pages":2,"tag":null}
+-- rest.bad_fields_as_fault
+{}  ->  400 fault: title: missing field 'title'; body: missing field 'body'; pages: missing field 'pages'
+-- the value as a whole: one fault
+not json  ->  400 fault: malformed JSON: invalid value 'not' at position 0
+[1, 2]  ->  400 fault: expected a JSON object for Note

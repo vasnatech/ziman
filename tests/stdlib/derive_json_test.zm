@@ -90,15 +90,15 @@ fn skip_read_builds_the_field_empty_whatever_the_body_says() {
 // `from_json_all` needed no special case of its own: a skipped field's read is an assignment that
 // cannot fail, so its generated lambda always succeeds and nothing is reported for it. What this
 // asserts is that the *other* fields' problems still accumulate, with the renamed key in the
-// message rather than the field name.
+// problem rather than the field name.
 #[test]
 fn from_json_all_reports_the_renamed_key_and_nothing_for_a_skipped_field() {
     val problems = test.assert_err(account_from_json_all(test.assert_ok(json.parse("{}"))))
     test.assert_len(2, problems)
-    test.assert_any_match(problems, fn(p: string) -> bool { return contains(p, "loginName: ") })
-    test.assert_any_match(problems, fn(p: string) -> bool { return contains(p, "newPassword: ") })
-    test.assert_none_match(problems, fn(p: string) -> bool { return contains(p, "cachedAt") })
-    test.assert_none_match(problems, fn(p: string) -> bool { return contains(p, "roles") })
+    test.assert_any_match(problems, fn(p: json.FieldProblem) -> bool { return p.field == "loginName" })
+    test.assert_any_match(problems, fn(p: json.FieldProblem) -> bool { return p.field == "newPassword" })
+    test.assert_none_match(problems, fn(p: json.FieldProblem) -> bool { return p.field == "cachedAt" })
+    test.assert_none_match(problems, fn(p: json.FieldProblem) -> bool { return p.field == "roles" })
 }
 
 // ---- `#[properties(..)]` ---------------------------------------------------------------------

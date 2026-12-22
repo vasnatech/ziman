@@ -37,6 +37,14 @@ fn shown(r: Result<json.Json, string>) -> string {
     }
 }
 
+// A decoder's refusal, which is a `codec.BadInput` rather than a message.
+fn shown(r: Result<json.Json, codec.BadInput>) -> string {
+    return switch r {
+        Ok(j) { json.format(j) }
+        Err(why) { concat("REFUSED: ", codec.bad_input_text(why)) }
+    }
+}
+
 // The bytes of a document in a single-byte set, which is what a file written by something else is.
 fn in_set(text: string, set: charset.Charset) -> [byte] {
     return switch charset.encode(text, set) {

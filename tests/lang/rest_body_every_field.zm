@@ -1,0 +1,102 @@
+// A request body missing three fields is refused with all three. A derived decoder is built from
+// `<type>_from_json_all` (2026-12-22): `codec.decoder_of` hands back `BadInput.Fields`, one
+// `json.FieldProblem` per field, and the builder gives them to the application's `Api.bad_fields`,
+// which can write one entry per key -- Spring's `{"errors": {"title": ".."}}` -- rather than the
+// first field's message alone, which is all a client was told before.
+//
+// What this pins, in order: a `bad_fields` that writes one line per field sees every missing key; the
+// stock `rest.bad_fields_as_fault` joins them into one 400; a body with one wrong type and two missing
+// fields reports all three; and a body that is not JSON, or not an object, is still a single
+// `fault` -- a refusal of the whole value has no field to blame.
+use codec
+use http
+use json
+use rest
+use server
+
+#[derive(Json)]
+struct Note {
+    title: string
+    body: string
+    pages: int
+    tag: Option<string>
+}
+
+struct Ctx {
+    name: string
+}
+
+fn failure(e: string) -> http.Response {
+    return server.text_response(500, e)
+}
+
+fn fault(status: int, message: string) -> http.Response {
+    return server.text_response(status, concat("fault: ", message))
+}
+
+// One line per field, the way an application with an `errors` map writes it.
+fn per_field(problems: [json.FieldProblem]) -> http.Response {
+    val lines = mutable_array_new<string>()
+    for p in problems {
+        push(lines, prelude.format("{} = {}", p.field, p.problem))
+    }
+    return server.text_response(400, concat("bad fields:\n", join(separator: "\n", pieces: lines)))
+}
+
+fn handle(ctx: Ctx, n: Note) -> Result<Note, string> {
+    return ok(n)
+}
+
+fn table_with(api: rest.Api<string>) -> rest.Routes<Ctx> {
+    return rest.routes<Ctx>([
+        rest.Endpoint<Ctx> {
+            method: http.HttpMethod.Post,
+            pattern: "/notes",
+            handler: rest.public_body_handler(
+                decoders: [codec.decoder_of<Note>(codec.json_format(), note_from_json_all)],
+                encoders: [codec.json_encoder<Note>(note_to_json)],
+                run: handle,
+                api: api
+            )
+        }
+    ])
+}
+
+fn posted(body: string) -> http.Request {
+    return http.request(
+        http.method_parse("POST"),
+        "/notes",
+        [http.Header { name: "Content-Type", value: "application/json" }],
+        to_bytes(body)
+    )
+}
+
+fn show(table: rest.Routes<Ctx>, body: string) {
+    val answer = rest.dispatch<Ctx>(table, Ctx { name: "x" }, posted(body), fault)
+    val text = switch bytes_to_string(answer.body) {
+        Ok(t) { t }
+        Err(_) { "<not text>" }
+    }
+    print(prelude.format("{}  ->  {} {}", body, str(answer.status), text))
+}
+
+fn main() {
+    val own = table_with(rest.Api<string> { failure: failure, fault: fault, bad_fields: per_field })
+    val stock = table_with(rest.Api<string> {
+        failure: failure,
+        fault: fault,
+        bad_fields: rest.bad_fields_as_fault(fault)
+    })
+
+    print("-- an application's own bad_fields")
+    show(own, "{}")
+    show(own, "{\"title\": 7}")
+    show(own, "{\"title\": \"a\", \"body\": \"b\", \"pages\": 2}")
+
+    print("-- rest.bad_fields_as_fault")
+    show(stock, "{}")
+
+    print("-- the value as a whole: one fault")
+    show(own, "not json")
+    show(own, "[1, 2]")
+}

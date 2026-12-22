@@ -26,23 +26,23 @@ pub fn import_result_from_json(j: Json) -> Result<ImportResult, string> {
     }
 }
 
-pub fn import_result_from_json_all(j: Json) -> Result<ImportResult, [string]> {
-    if !Json.is_JObject(j) { return err(["expected a JSON object for ImportResult"]) }
-    val problems = mutable_array_new<string>()
+pub fn import_result_from_json_all(j: Json) -> Result<ImportResult, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for ImportResult")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
     val get_imported = fn() -> Result<int, string> {
     val field_imported_raw = try json.require(j, "imported")
     val field_imported = try int_from_json(field_imported_raw)
     return ok(field_imported)
     }
     val got_imported = get_imported()
-    if Err(problem_imported) = got_imported { push(problems, concat("imported: ", problem_imported)) }
+    if Err(problem_imported) = got_imported { push(problems, json.field_problem("imported", problem_imported)) }
     val get_skipped = fn() -> Result<int, string> {
     val field_skipped_raw = try json.require(j, "skipped")
     val field_skipped = try int_from_json(field_skipped_raw)
     return ok(field_skipped)
     }
     val got_skipped = get_skipped()
-    if Err(problem_skipped) = got_skipped { push(problems, concat("skipped: ", problem_skipped)) }
+    if Err(problem_skipped) = got_skipped { push(problems, json.field_problem("skipped", problem_skipped)) }
     if len(problems) > 0 { return err(snapshot(problems)) }
     return ok(ImportResult {
         imported: unwrap(got_imported),

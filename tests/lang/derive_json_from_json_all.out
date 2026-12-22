@@ -9,4 +9,7 @@ scores: expected a number
 agree: true true true
 absent Option: false
 missing fields: 3
-expected a JSON object for Patient
+  age -> missing field 'age'
+  email -> missing field 'email'
+  scores -> missing field 'scores'
+[] expected a JSON object for Patient

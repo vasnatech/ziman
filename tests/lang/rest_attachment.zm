@@ -31,7 +31,11 @@ fn fault(status: int, message: string) -> http.Response {
     return server.text_response(status, message)
 }
 
-val api: rest.Api<string> = rest.Api<string> { failure: failure, fault: fault }
+val api: rest.Api<string> = rest.Api<string> {
+    failure: failure,
+    fault: fault,
+    bad_fields: rest.bad_fields_as_fault(fault)
+}
 
 fn report(ctx: Ctx) -> Result<string, string> {
     return ok("the report")

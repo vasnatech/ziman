@@ -106,16 +106,16 @@ pub fn @{snake}_from_json@{params}(j: Json@{converters}) -> Result<@{self}, stri
 @end
 
 @template from_json_all
-pub fn @{snake}_from_json_all@{params}(j: Json@{converters}) -> Result<@{self}, [string]> {
-    if !Json.is_JObject(j) { return err(["expected a JSON object for @{name}"]) }
-    val problems = mutable_array_new<string>()
+pub fn @{snake}_from_json_all@{params}(j: Json@{converters}) -> Result<@{self}, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for @{name}")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
 @for f in fields
     val get_@{f.name} = fn() -> Result<@{f.type}, string> {
 @yield f.read
     return ok(field_@{f.name})
     }
     val got_@{f.name} = get_@{f.name}()
-    if Err(problem_@{f.name}) = got_@{f.name} { push(problems, concat("@{f.key}: ", problem_@{f.name})) }
+    if Err(problem_@{f.name}) = got_@{f.name} { push(problems, json.field_problem("@{f.key}", problem_@{f.name})) }
 @end
     if len(problems) > 0 { return err(snapshot(problems)) }
     return ok(@{self} {
@@ -256,6 +256,13 @@ pub fn @{snake}_from_json@{params}(j: Json@{converters}) -> Result<@{self}, stri
 @end
     } else {
         return err(concat("unknown variant tag for @{name}: ", __derive_tag))
+    }
+}
+
+pub fn @{snake}_from_json_all@{params}(j: Json@{converters}) -> Result<@{self}, [json.FieldProblem]> {
+    return switch @{snake}_from_json@{call_params}(j@{converter_args}) {
+        Ok(value) { ok(value) }
+        Err(problem) { err([json.field_problem("", problem)]) }
     }
 }
 
@@ -490,6 +497,15 @@ fn converter_params(d: meta.Decl, is_to: bool) -> string {
         } else {
             push(out, concat(", ", converter_param(p, false), ": fn(Json) -> Result<", p, ", string>"))
         }
+    }
+    return concat(pieces: snapshot(out))
+}
+
+// The decoding converters passed on, in `converter_params`' order: `, a_from_json`.
+fn converter_args(d: meta.Decl) -> string {
+    val out = mutable_array_new<string>()
+    for p in d.type_params {
+        push(out, concat(", ", converter_param(p, false)))
     }
     return concat(pieces: snapshot(out))
 }
@@ -896,11 +912,16 @@ pub fn enum_from_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, 
         template.text("self", self_text(d)),
         template.text("name", d.name),
         template.text("converters", converter_params(d, false)),
+        template.text("call_params", decl_params(d)),
+        template.text("converter_args", converter_args(d)),
         template.rows("variants", snapshot(rows))
     ])
 }
 
-// Three functions for a struct, two for an enum -- the order `src/derive.c` spliced them in.
+// Three functions for a struct and three for an enum: every derived type has `_from_json_all`, so
+// a caller that wants every problem -- `#[derive(Routes)]`, decoding a request body -- need not know
+// which kind of type it holds. An enum's calls its `_from_json` and has one problem at most, about
+// the whole value: a tag selects one variant, so there is nothing else to report.
 pub fn generate(d: meta.Decl) -> Result<string, string> {
     switch d.body {
         Struct(fields) {

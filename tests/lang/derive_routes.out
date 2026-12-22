@@ -16,9 +16,9 @@ pub fn order_request_from_json(j: Json) -> Result<OrderRequest, string> {
     }
 }
 
-pub fn order_request_from_json_all(j: Json) -> Result<OrderRequest, [string]> {
-    if !Json.is_JObject(j) { return err(["expected a JSON object for OrderRequest"]) }
-    val problems = mutable_array_new<string>()
+pub fn order_request_from_json_all(j: Json) -> Result<OrderRequest, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for OrderRequest")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
     val get_item = fn() -> Result<string, string> {
     val field_item_raw = try json.require(j, "item")
     if !Json.is_JString(field_item_raw) { return err("expected a string") }
@@ -26,7 +26,7 @@ pub fn order_request_from_json_all(j: Json) -> Result<OrderRequest, [string]> {
     return ok(field_item)
     }
     val got_item = get_item()
-    if Err(problem_item) = got_item { push(problems, concat("item: ", problem_item)) }
+    if Err(problem_item) = got_item { push(problems, json.field_problem("item", problem_item)) }
     if len(problems) > 0 { return err(snapshot(problems)) }
     return ok(OrderRequest {
         item: unwrap(got_item)
@@ -95,16 +95,16 @@ pub fn order_response_from_json(j: Json) -> Result<OrderResponse, string> {
     }
 }
 
-pub fn order_response_from_json_all(j: Json) -> Result<OrderResponse, [string]> {
-    if !Json.is_JObject(j) { return err(["expected a JSON object for OrderResponse"]) }
-    val problems = mutable_array_new<string>()
+pub fn order_response_from_json_all(j: Json) -> Result<OrderResponse, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for OrderResponse")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
     val get_id = fn() -> Result<int, string> {
     val field_id_raw = try json.require(j, "id")
     val field_id = try int_from_json(field_id_raw)
     return ok(field_id)
     }
     val got_id = get_id()
-    if Err(problem_id) = got_id { push(problems, concat("id: ", problem_id)) }
+    if Err(problem_id) = got_id { push(problems, json.field_problem("id", problem_id)) }
     val get_item = fn() -> Result<string, string> {
     val field_item_raw = try json.require(j, "item")
     if !Json.is_JString(field_item_raw) { return err("expected a string") }
@@ -112,7 +112,7 @@ pub fn order_response_from_json_all(j: Json) -> Result<OrderResponse, [string]> 
     return ok(field_item)
     }
     val got_item = get_item()
-    if Err(problem_item) = got_item { push(problems, concat("item: ", problem_item)) }
+    if Err(problem_item) = got_item { push(problems, json.field_problem("item", problem_item)) }
     if len(problems) > 0 { return err(snapshot(problems)) }
     return ok(OrderResponse {
         id: unwrap(got_id),
@@ -190,8 +190,8 @@ pub val main_routes: [rest.Endpoint<Ctx>] = [
         handler: rest.secure_body_handler(
             who: authenticated,
             decoders: [
-                decoder_of(json_format(), model.order_request_from_json),
-                decoder_of(yaml_format(), model.order_request_from_json),
+                decoder_of(json_format(), model.order_request_from_json_all),
+                decoder_of(yaml_format(), model.order_request_from_json_all),
                 xml_decoder(model.order_request_from_xml)
             ],
             encoders: [

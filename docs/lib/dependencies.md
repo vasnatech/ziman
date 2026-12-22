@@ -348,6 +348,7 @@ flowchart LR
     rest --> codec
     rest --> http
     rest --> io
+    rest --> json
     rest --> metrics
     rest --> mime
     rest --> server
@@ -504,7 +505,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `image` | `bits`, `compress`, `math`, `number`, `paint` | `pdf`, `raster` |
 | `ini` | `charset`, `locale` | `icons` |
 | `io` | `charset` | `client`, `csv`, `fs`, `http`, `rest`, `server`, `terminal`, `xml` |
-| `json` | `charset`, `math`, `number` | `codec`, `csv`, `expr`, `jwt`, `log`, `ndjson`, `paging`, `server`, `template`, `time`, `toml`, `uuid`, `yaml` |
+| `json` | `charset`, `math`, `number` | `codec`, `csv`, `expr`, `jwt`, `log`, `ndjson`, `paging`, `rest`, `server`, `template`, `time`, `toml`, `uuid`, `yaml` |
 | `jwt` | `clock`, `crypto`, `encoding`, `json`, `number` | - |
 | `layout` | `font`, `geom`, `paint`, `scene`, `shape` | - |
 | `locale` | - | `client`, `controls`, `encoding`, `eql`, `http`, `ini`, `log`, `memdb`, `mime`, `number`, `paint`, `pg`, `properties`, `schedule`, `server`, `sql`, `svg`, `time`, `toml`, `url`, `xml`, `yaml` |
@@ -533,7 +534,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `random` | - | `client`, `crypto`, `http`, `otp`, `pg`, `process`, `uuid` |
 | `raster` | `font`, `geom`, `image`, `math`, `paint`, `scene`, `shape`, `stroker`, `truetype` | `desktop` |
 | `regex` | - | `expr`, `test`, `validate` |
-| `rest` | `clock`, `codec`, `http`, `io`, `metrics`, `mime`, `server`, `url`, `uuid` | - |
+| `rest` | `clock`, `codec`, `http`, `io`, `json`, `metrics`, `mime`, `server`, `url`, `uuid` | - |
 | `scene` | `geom`, `paint`, `shape` | `chart`, `controls`, `desktop`, `layout`, `pdf`, `raster`, `widget` |
 | `schedule` | `clock`, `locale`, `time` | - |
 | `server` | `clock`, `compress`, `fs`, `http`, `io`, `json`, `locale`, `metrics`, `mime`, `net`, `number`, `os`, `uuid` | `rest` |

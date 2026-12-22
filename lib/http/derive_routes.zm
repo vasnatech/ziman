@@ -116,8 +116,8 @@ use template
 //             handler: rest.secure_body_handler(
 //                 who: authenticated,
 //                 decoders: [
-//                     decoder_of(json_format(), model.order_request_from_json),
-//                     decoder_of(yaml_format(), model.order_request_from_json),
+//                     decoder_of(json_format(), model.order_request_from_json_all),
+//                     decoder_of(yaml_format(), model.order_request_from_json_all),
 //                     xml_decoder(model.order_request_from_xml)
 //                 ],
 //                 encoders: [
@@ -1457,10 +1457,11 @@ fn only_json(f: meta.Function, builder: string) -> Result<unit, string> {
 // to an array and NDJSON to a sequence, neither of which is a lone model.
 fn decoders_for(f: meta.Function, body: string) -> Result<string, string> {
     val names = try formats_named(arg_or(f, "consumes", "json"), tree_names(), "consumes", f.name)
-    return ok(as_list(built(names, "decoder_of", body, "_from_json")))
+    // `_from_json_all`, so a body is refused with every field it got wrong (codec.BadInput.Fields).
+    return ok(as_list(built(names, "decoder_of", body, "_from_json_all")))
 }
 
-// `decoder_of(json_format(), model.order_request_from_json)`, one per format named -- except XML,
+// `decoder_of(json_format(), model.order_request_from_json_all)`, one per format named -- except XML,
 // which is reached by its own builder.
 fn built(names: [string], builder: string, type_name: string, suffix: string) -> [string] {
     val out = mutable_array_new<string>()

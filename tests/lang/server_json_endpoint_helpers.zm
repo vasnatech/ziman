@@ -24,7 +24,7 @@ fn main() {
     val dec = codec.json_decoder<Point>(point_from_json)
     print(switch dec.decode(one) {
         Ok(p) { format("{},{}", str(p.x), str(p.y)) }
-        Err(e) { concat("rejected: ", e) }
+        Err(e) { concat("rejected: ", codec.bad_input_text(e)) }
     })
 
     val list = codec.json_list_encoder<Point>(point_to_json)
@@ -35,11 +35,11 @@ fn main() {
     // this model. Only the first carries the parser's own message.
     print(switch dec.decode(to_bytes("not json")) {
         Ok(p) { "accepted" }
-        Err(e) { e }
+        Err(e) { codec.bad_input_text(e) }
     })
     print(switch dec.decode(to_bytes("{\"x\":1}")) {
         Ok(p) { "accepted" }
-        Err(e) { e }
+        Err(e) { codec.bad_input_text(e) }
     })
 
     // And the media type both sides declare, which is why it is not an argument.

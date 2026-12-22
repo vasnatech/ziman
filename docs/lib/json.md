@@ -272,6 +272,37 @@ Follows `path` down from `j`: each segment is an object key, or -- when the curr
 value is an array -- a decimal index. None if any step is missing or of the wrong
 kind: `get_path(j, "items", "0", "name")`.
 
+### `FieldProblem`
+
+```
+pub struct FieldProblem {
+    field: string
+    problem: string
+}
+```
+
+One thing a value got wrong, as `<type>_from_json_all` reports them: the field's key on the wire
+and what was wrong with it. `field` is empty when the value as a whole was wrong -- not an object,
+or an enum's tag that names no variant -- since there is no field to blame.
+
+**A pair rather than the `"key: problem"` line it was until 2026-12-22**, because a server answers
+a bad request body with one entry per field (`{"errors": {"title": "missing field 'title'"}}`) and
+splitting a line back into its key is guessing. `field_problem_text` is the line, for a person.
+
+### `field_problem`
+
+```
+pub fn field_problem(field: string, problem: string) -> FieldProblem
+```
+
+### `field_problem_text`
+
+```
+pub fn field_problem_text(p: FieldProblem) -> string
+```
+
+`key: problem`, or the problem alone when it is about the whole value.
+
 ### `require`
 
 ```

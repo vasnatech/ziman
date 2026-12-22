@@ -40,10 +40,10 @@ fn main() {
 
     // And back: a decoder for a format reads that format's text into the model.
     print("-- decoding, through the same Format")
-    val yaml_in = codec.decoder_of<Order>(codec.yaml_format(), order_from_json)
+    val yaml_in = codec.decoder_of<Order>(codec.yaml_format(), order_from_json_all)
     switch yaml_in.decode(to_bytes("id: 9\nitem: chair\n")) {
         Ok(o) { print(prelude.format("yaml  ->  {} {}", str(o.id), o.item)) }
-        Err(message) { print(concat("refused: ", message)) }
+        Err(bad) { print(concat("refused: ", codec.bad_input_text(bad))) }
     }
     // A media type names its tree format, which is what content negotiation needs. XML is
     // deliberately not one: `xml.parse` answers a `Document` and not a `Json`, so it joins the

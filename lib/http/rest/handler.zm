@@ -137,10 +137,25 @@ fn anyone<C>(ctx: C, req: Request) -> Result<Anonymous, Denied> {
 // How an application answers what goes wrong, given once and passed to every builder below as `api:`. `failure(e)` builds
 // the response for an `Err` of the endpoint's own error type `E`, and `fault(status, message)` the one for what the library
 // itself rejects (400, 404, 405, 406, 415), so an application's error bodies have one shape:
-// `val api = server.Api<ApiError> { failure: failure, fault: fault }`.
+// `val api = server.Api<ApiError> { failure: failure, fault: fault, bad_fields: bad_fields }`.
+//
+// `bad_fields(problems)` is the 400 for a request body that parsed but whose fields did not fit: one
+// `json.FieldProblem` per field, every one of them, so the body can name each (Spring's shape is
+// `{"errors": {"<field>": "<message>"}}`). `rest.bad_fields_as_fault(fault)` is the answer for an
+// application with no such shape: the problems joined into one `fault(400, ..)`.
 pub struct Api<E> {
     failure: fn(E) -> Response
     fault: fn(int, string) -> Response
+    bad_fields: fn([json.FieldProblem]) -> Response
+}
+
+// A `bad_fields` for an application whose error bodies are all `fault`'s: every problem, `key: problem`,
+// joined with "; " into one 400.
+pub fn bad_fields_as_fault(fault: fn(int, string) -> Response) -> fn([json.FieldProblem]) -> Response {
+    val answer = fault
+    return fn(problems: [json.FieldProblem]) -> Response {
+        return answer(status_bad_request, codec.bad_input_text(codec.BadInput.Fields(problems)))
+    }
 }
 
 // Where an endpoint's input value comes from, which is one thing rather than a combination of
@@ -208,6 +223,7 @@ fn endpoint_core<C, U, P, Q, I, O, E>(
     api: Api<E>
 ) -> fn(C, Request, Params) -> Response {
     val fault = api.fault
+    val bad_fields = api.bad_fields
     return fn(ctx: C, req: Request, params: Params) -> Response {
         val identify = who
         val caller = identify(ctx, req)
@@ -267,8 +283,11 @@ fn endpoint_core<C, U, P, Q, I, O, E>(
             }
             val decode = chosen.decode
             val decoded = decode(unwrap(raw))
-            if Err(message) = decoded {
-                return fault(status_bad_request, message)
+            if Err(bad) = decoded {
+                return switch bad {
+                    Refused(message) { fault(status_bad_request, message) }
+                    Fields(problems) { bad_fields(problems) }
+                }
             }
             held = Option<I>.Some(unwrap(decoded))
         }

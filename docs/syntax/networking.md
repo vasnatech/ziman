@@ -157,9 +157,13 @@ below (`open_session`, `read_request`, `write_response`) when `serve` doesn't fi
   `path_body_handler` (both, for `PUT /things/{id}`), `*query_handler` (the query string,
   `query_param` the tool) -- crossed with who may call, `public_` or `secure_`. Every builder
   takes `encoders:`, `run:`, `api:`, and optional `status:` (default 200). `api:` is one
-  `rest.Api<E> { failure, fault }` per application: `failure(e)` renders an `Err` of the
+  `rest.Api<E> { failure, fault, bad_fields }` per application: `failure(e)` renders an `Err` of the
   endpoint's own error type `E`, `fault(status, message)` renders what the library itself
-  rejects. A `secure_` builder also takes `who: fn(C, Request) -> Result<U, Denied>`
+  rejects, and `bad_fields(problems)` renders the 400 for a body that parsed but whose fields did not
+  fit -- one `json.FieldProblem { field, problem }` per bad field, *every* one of them, so an error
+  body can name each (`{"errors": {"title": "missing field 'title'"}}`).
+  `rest.bad_fields_as_fault(fault)` joins them into one `fault(400, ..)` for an application with no
+  such shape. A `secure_` builder also takes `who: fn(C, Request) -> Result<U, Denied>`
   identifying the caller, passed to `run` as its second argument (`public_`'s `run` has no
   caller parameter); `Denied` is `Unauthenticated`/`Forbidden`/`Failed` (401/403/500),
   answered before the body is read, the path decoded, or a format negotiated. `run` returns

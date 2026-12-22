@@ -66,7 +66,10 @@ pub fn enum_from_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, 
 pub fn generate(d: meta.Decl) -> Result<string, string>
 ```
 
-Three functions for a struct, two for an enum -- the order `src/derive.c` spliced them in.
+Three functions for a struct and three for an enum: every derived type has `_from_json_all`, so
+a caller that wants every problem -- `#[derive(Routes)]`, decoding a request body -- need not know
+which kind of type it holds. An enum's calls its `_from_json` and has one problem at most, about
+the whole value: a tag selects one variant, so there is nothing else to report.
 
 ## `#[json(..)]`
 

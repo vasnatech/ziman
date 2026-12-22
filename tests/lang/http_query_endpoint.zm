@@ -51,7 +51,7 @@ fn request(target: string, headers: [http.Header]) -> http.Request {
 
 fn main() {
     val out = codec.text_encoder<string>(mime.text_plain(), show)
-    val api = rest.Api<string> { failure: failure, fault: fault }
+    val api = rest.Api<string> { failure: failure, fault: fault, bad_fields: rest.bad_fields_as_fault(fault) }
     val endpoints = [
         rest.Endpoint<Ctx> {
             method: http.HttpMethod.Get,
