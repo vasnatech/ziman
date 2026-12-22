@@ -1,0 +1,35 @@
+// Chaining fallible steps: the first failure stops the chain.
+
+fn parse(s: String) -> Result<Int, String> {
+    match s.to_int() {
+        Some(n) => Ok(n),
+        None => Err("not a number: " + s),
+    }
+}
+
+fn double(n: Int) -> Result<Int, String> {
+    if n < 0 {
+        return Err("negative numbers are not allowed")
+    }
+    Ok(n * 2)
+}
+
+fn format(n: Int) -> Result<String, String> {
+    Ok("value is " + n.to_string())
+}
+
+fn run(s: String) -> Result<String, String> {
+    let n = parse(s)?
+    let d = double(n)?
+    format(d)
+}
+
+fn main() {
+    let inputs = ["21", "-3", "x"]
+    for s in inputs {
+        match run(s) {
+            Ok(msg) => print(msg),
+            Err(e) => print("failed: " + e),
+        }
+    }
+}

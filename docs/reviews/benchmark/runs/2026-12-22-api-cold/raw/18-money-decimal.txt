@@ -1,0 +1,16 @@
+```
+// Add exact monetary amounts using a decimal type (no binary floating point)
+import std.decimal (Decimal)
+import std.io (println)
+
+fn main() {
+    let a: Decimal = Decimal.parse("19.99")
+    let b: Decimal = Decimal.parse("5.01")
+    let c: Decimal = Decimal.parse("0.50")
+
+    let total: Decimal = a + b + c
+
+    // Expected output: 25.50
+    println("Total: " + total.to_string_scaled(2))
+}
+```

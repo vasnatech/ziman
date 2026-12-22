@@ -1,0 +1,21 @@
+```
+// Compute the mean of a list and count the values above it
+
+let values = [4, 8, 15, 16, 23, 42]
+
+let sum = 0
+for v in values {
+    sum = sum + v
+}
+
+let mean = float(sum) / float(len(values))
+print(mean)
+
+let count = 0
+for v in values {
+    if float(v) > mean {
+        count = count + 1
+    }
+}
+print(count)
+```

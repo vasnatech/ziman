@@ -1,0 +1,11 @@
+fn make_multiplier(n) {
+    return fn(x) {
+        return x * n
+    }
+}
+
+let doubler = make_multiplier(2)
+let tripler = make_multiplier(3)
+
+print(doubler(5))
+print(tripler(5))

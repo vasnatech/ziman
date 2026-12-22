@@ -1,0 +1,8 @@
+let numbers = [10, 20, 30, 40, 50]
+let it = numbers.iter()
+
+// Take exactly three values. The remaining two are never pulled from the iterator.
+for i in 0..3 {
+    let value = it.next()
+    print(value)
+}

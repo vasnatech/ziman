@@ -190,6 +190,13 @@ def main():
                                      "fenced" if entry["fenced"] else "bare"))
         time.sleep(0.2)
 
+    # Summed here so a run states its own size: the per-task figures were always recorded, but
+    # 2026-12-22's report went looking in raw/ (reply text only) and called them missing.
+    usages = [t["usage"] for t in manifest["tasks"].values() if "usage" in t]
+    manifest["usage_total"] = {
+        "input_tokens": sum(u["input_tokens"] for u in usages),
+        "output_tokens": sum(u["output_tokens"] for u in usages),
+    }
     manifest["written"] = written
     manifest["refusals"] = refusals
     manifest["errors"] = errors
@@ -202,7 +209,9 @@ def main():
         print("\ndry run: %d request bodies and a manifest written to %s, nothing called"
               % (len(names), args.attempts))
     else:
-        print("\n%d written, %d refused, %d errored" % (written, refusals, errors))
+        print("\n%d written, %d refused, %d errored; %d input and %d output tokens"
+              % (written, refusals, errors, manifest["usage_total"]["input_tokens"],
+                 manifest["usage_total"]["output_tokens"]))
 
 
 main()

@@ -1,0 +1,23 @@
+// Permission flags stored as bits in an int
+const READ: int = 1 << 0
+const WRITE: int = 1 << 1
+const EXECUTE: int = 1 << 2
+
+fn has_flag(value: int, flag: int) -> bool {
+    return (value & flag) != 0
+}
+
+fn yes_no(b: bool) -> string {
+    if b {
+        return "yes"
+    }
+    return "no"
+}
+
+fn main() {
+    let perms: int = READ | EXECUTE
+
+    println("read: " + yes_no(has_flag(perms, READ)))
+    println("write: " + yes_no(has_flag(perms, WRITE)))
+    println("execute: " + yes_no(has_flag(perms, EXECUTE)))
+}

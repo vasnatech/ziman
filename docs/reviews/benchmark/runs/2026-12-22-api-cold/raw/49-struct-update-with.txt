@@ -1,0 +1,27 @@
+```
+// Declare the Config struct with three fields
+struct Config {
+    host: String,
+    port: Int,
+    debug: Bool,
+}
+
+fn main() {
+    // Default configuration
+    let base = Config {
+        host: "localhost",
+        port: 80,
+        debug: false,
+    }
+
+    // Second value: copy everything from base, override only port and debug
+    let secure = Config {
+        ..base,
+        port: 8443,
+        debug: true,
+    }
+
+    println("{base.host}:{base.port} {base.debug}")
+    println("{secure.host}:{secure.port} {secure.debug}")
+}
+```

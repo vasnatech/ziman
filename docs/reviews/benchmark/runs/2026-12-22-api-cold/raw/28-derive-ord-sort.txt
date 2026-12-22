@@ -1,0 +1,27 @@
+```
+// Ziman: derive an ordering on a struct and sort a list of them.
+// The derived ordering compares fields in declaration order,
+// so scores sort by points first, then by player name.
+
+@derive(Eq, Ord)
+struct Score {
+    points: int,
+    player: string,
+}
+
+fn main() {
+    let scores: list[Score] = [
+        Score { points: 40, player: "Ada" },
+        Score { points: 55, player: "Alan" },
+        Score { points: 55, player: "Grace" },
+        Score { points: 10, player: "Bob" },
+        Score { points: 70, player: "Eve" },
+    ];
+
+    let sorted = scores.sorted();
+
+    for s in sorted {
+        println(s.player);
+    }
+}
+```

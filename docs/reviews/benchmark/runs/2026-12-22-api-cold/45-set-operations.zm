@@ -1,0 +1,48 @@
+// Set comparison of two groups in Ziman
+
+let first = [1, 2, 3, 4, 5]
+let second = [4, 5, 6, 7]
+
+fn contains(list, value) {
+    for item in list {
+        if item == value {
+            return true
+        }
+    }
+    return false
+}
+
+fn join(list) {
+    let text = ""
+    let index = 0
+    for item in list {
+        if index > 0 {
+            text = text + ", "
+        }
+        text = text + str(item)
+        index = index + 1
+    }
+    return text
+}
+
+let both = []
+let onlyFirst = []
+let onlySecond = []
+
+for n in first {
+    if contains(second, n) {
+        push(both, n)
+    } else {
+        push(onlyFirst, n)
+    }
+}
+
+for n in second {
+    if not contains(first, n) {
+        push(onlySecond, n)
+    }
+}
+
+print("both: " + join(both))
+print("only first: " + join(onlyFirst))
+print("only second: " + join(onlySecond))

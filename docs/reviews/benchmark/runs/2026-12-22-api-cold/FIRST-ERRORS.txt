@@ -1,0 +1,49 @@
+01-word-frequency.zm:4:73 lexical: unexpected character ';' -- Ziman statements end at a newline; loops are 'for i in 0..n' (which stops before n) and 'while cond'
+02-sum-even-squares.zm:1:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+03-reverse-words.zm:15:1 syntax: expected 'fn', found identifier
+04-fizzbuzz.zm:2:1 syntax: expected 'fn', found 'for'
+05-binary-search.zm:4:5 type: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), e.g. 'val x = 1' or 'var x = 1'
+06-struct-total.zm:11:6 lexical: unexpected character ';' -- Ziman statements end at a newline; loops are 'for i in 0..n' (which stops before n) and 'while cond'
+07-enum-area.zm:22:6 lexical: unexpected character ';' -- Ziman statements end at a newline; loops are 'for i in 0..n' (which stops before n) and 'while cond'
+08-safe-divide.zm:2:33 syntax: expected '{', found '?'
+09-parse-and-add.zm:4:17 syntax: a struct or enum name must start with an uppercase letter -- but the built-in types are lowercase (int, float, bool, string, byte, bigint, decimal), so 'str' may just need one of those instead
+10-palindrome.zm:3:16 syntax: a struct or enum name must start with an uppercase letter -- but the built-in types are lowercase (int, float, bool, string, byte, bigint, decimal), so 'str' may just need one of those instead
+11-json-read-fields.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+12-json-build.zm:1:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+13-regex-extract.zm:8:18 lexical: unexpected character '''
+14-base64-roundtrip.zm:16:33 lexical: unexpected character '|' -- Ziman has no single-'|' operator: '||' is boolean or, bitwise or is 'bits.or(a, b)' after 'use bits' (one name for byte, int and bigint), a variant type is 'enum Name { A, B }', and there is no '|>' pipeline
+15-sha256-hex.zm:17:22 lexical: unexpected character '|' -- Ziman has no single-'|' operator: '||' is boolean or, bitwise or is 'bits.or(a, b)' after 'use bits' (one name for byte, int and bigint), a variant type is 'enum Name { A, B }', and there is no '|>' pipeline
+16-group-by-category.zm:12:54 syntax: a trailing comma is not allowed before ']' -- remove it
+17-bigint-factorial.zm:2:11 lexical: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+18-money-decimal.zm:2:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+19-csv-parse-sum.zm:3:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+20-date-arithmetic.zm:18:20 syntax: a struct or enum name must start with an uppercase letter -- but the built-in types are lowercase (int, float, bool, string, byte, bigint, decimal), so 'str' may just need one of those instead
+21-file-write-read.zm:4:41 lexical: unexpected character ';' -- Ziman statements end at a newline; loops are 'for i in 0..n' (which stops before n) and 'while cond'
+22-url-encode.zm:7:18 lexical: unexpected character '''
+23-mime-by-extension.zm:1:3 syntax: expected '[', found 'Map'
+24-string-builder-table.zm:15:15 lexical: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+25-variadic-sum.zm:1:8 syntax: '...' does not mark a parameter variadic -- the keyword does, before the type: 'nums: variadic int'
+27-derive-json-roundtrip.zm:5:1 lexical: unexpected character '@'
+28-derive-ord-sort.zm:5:1 lexical: unexpected character '@'
+29-named-and-optional.zm:2:34 syntax: expected ')', found '?'
+30-closure-counter.zm:1:21 syntax: expected ':', found ')'
+31-spawn-and-collect.zm:3:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+32-iterator-take.zm:1:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+33-toml-config.zm:3:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+34-running-max.zm:2:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+35-sqlite-crud.zm:3:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+36-yaml-list.zm:3:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+37-run-a-command.zm:2:1 syntax: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+38-bits-flags.zm:7:19 lexical: unexpected character '&' (did you mean '&&'?)
+39-number-format.zm:2:5 syntax: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+40-matrix-transpose.zm:1:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+41-validate-collect-errors.zm:3:53 syntax: a type's arguments go in angle brackets, not '[' -- write 'List<...>'; and there is no List/Array/Vec type, because an array of T is written '[T]' (so '[int]', not 'List(int)')
+42-paginate.zm:27:1 syntax: expected 'fn', found identifier
+43-error-enum-message.zm:22:6 lexical: unexpected character ';' -- Ziman statements end at a newline; loops are 'for i in 0..n' (which stops before n) and 'while cond'
+44-try-chain.zm:4:5 syntax: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+45-set-operations.zm:3:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+46-fold-average.zm:3:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+47-text-wrap.zm:3:1 syntax: Ziman has no 'let' -- a top-level value is declared with 'val' ('pub val' to export it), and there are no mutable globals, so no 'var' out here: 'val top = 1'
+48-map-of-lists-invert.zm:1:3 syntax: expected '[', found identifier
+49-struct-update-with.zm:3:17 syntax: expected a field name, found ','
+50-rle-encode.zm:3:14 syntax: a struct or enum name must start with an uppercase letter -- but the built-in types are lowercase (int, float, bool, string, byte, bigint, decimal), so 'str' may just need one of those instead

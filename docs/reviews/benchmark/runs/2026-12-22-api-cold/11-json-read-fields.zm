@@ -1,0 +1,9 @@
+import json
+
+let text = "{\"name\": \"Ada\", \"age\": 36, \"address\": {\"city\": \"London\"}}"
+
+let data = json.parse(text)
+
+print(data["name"])
+print(data["age"])
+print(data["address"]["city"])

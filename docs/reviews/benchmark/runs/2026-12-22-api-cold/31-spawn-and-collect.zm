@@ -1,0 +1,43 @@
+// Ziman: concurrent squaring workers communicating over a channel
+
+import std.io
+import std.sync
+
+fn worker(n: Int, out: Chan<Int>) {
+    out.send(n * n)
+}
+
+fn main() {
+    let results: Chan<Int> = Chan.new(3)
+    let inputs = [2, 3, 4]
+
+    // Start one concurrent worker per input number
+    for n in inputs {
+        spawn worker(n, results)
+    }
+
+    // Collect all three results
+    var collected: List<Int> = []
+    for i in 0..3 {
+        collected.push(results.recv())
+    }
+    results.close()
+
+    // Sort ascending (simple insertion sort to avoid relying on library order)
+    var i = 1
+    while i < collected.len() {
+        let key = collected[i]
+        var j = i - 1
+        while j >= 0 && collected[j] > key {
+            collected[j + 1] = collected[j]
+            j = j - 1
+        }
+        collected[j + 1] = key
+        i = i + 1
+    }
+
+    // Print one per line
+    for v in collected {
+        io.println(v)
+    }
+}

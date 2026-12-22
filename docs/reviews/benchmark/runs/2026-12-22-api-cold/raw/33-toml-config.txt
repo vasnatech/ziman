@@ -1,0 +1,46 @@
+```
+// Parse a small TOML configuration and print host, port, and debug flag.
+
+let config = """
+host = "localhost"
+port = 8080
+debug = true
+"""
+
+fn trim(s: str) -> str {
+    return s.strip()
+}
+
+fn parse_toml(text: str) -> map[str, str] {
+    let result = map[str, str]{}
+    for line in text.lines() {
+        let l = trim(line)
+        if l == "" or l.starts_with("#") {
+            continue
+        }
+        let parts = l.split_once("=")
+        if parts == none {
+            continue
+        }
+        let key = trim(parts.0)
+        var value = trim(parts.1)
+        if value.starts_with("\"") and value.ends_with("\"") {
+            value = value.slice(1, value.len() - 1)
+        }
+        result[key] = value
+    }
+    return result
+}
+
+fn main() {
+    let cfg = parse_toml(config)
+
+    let host = cfg["host"]
+    let port = int(cfg["port"])
+    let debug = cfg["debug"] == "true"
+
+    print(host)
+    print(port)
+    print(debug)
+}
+```

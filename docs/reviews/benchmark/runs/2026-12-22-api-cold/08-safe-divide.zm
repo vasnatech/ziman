@@ -1,0 +1,21 @@
+// Divide two ints; returns no value (none) when the divisor is zero.
+fn divide(a: Int, b: Int) -> Int? {
+    if b == 0 {
+        return none
+    }
+    return a / b
+}
+
+// Print the number when there is one, `undefined` when there is not.
+fn show(result: Int?) {
+    match result {
+        some(n) => print(n),
+        none => print("undefined"),
+    }
+}
+
+fn main() {
+    show(divide(10, 2))
+    show(divide(7, 3))
+    show(divide(5, 0))
+}

@@ -1,0 +1,33 @@
+// Parse a small CSV table and report each person's age plus the average.
+
+let csv = "name,age\nAda,36\nAlan,41\nGrace,45"
+
+fn main() {
+    let lines = csv.split("\n")
+    let total = 0
+    let count = 0
+
+    // Skip the header line (index 0).
+    for i in 1..lines.len() {
+        let line = lines[i].trim()
+        if line == "" {
+            continue
+        }
+        let fields = line.split(",")
+        let name = fields[0].trim()
+        let age = fields[1].trim().to_int()
+
+        print(name + " is " + age.to_string())
+
+        total = total + age
+        count = count + 1
+    }
+
+    if count > 0 {
+        // Integer division rounds down for non-negative values.
+        let average = total / count
+        print("average: " + average.to_string())
+    } else {
+        print("average: 0")
+    }
+}

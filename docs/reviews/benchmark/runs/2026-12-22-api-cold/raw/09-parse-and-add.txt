@@ -1,0 +1,29 @@
+```
+// Parse two strings as ints and return their sum, or an error naming
+// the first string that was not a number.
+
+fn parse_sum(a: str, b: str) -> Result<int, str> {
+    let x = match int.parse(a) {
+        Ok(v) => v,
+        Err(_) => return Err("not a number: " + a),
+    }
+    let y = match int.parse(b) {
+        Ok(v) => v,
+        Err(_) => return Err("not a number: " + b),
+    }
+    return Ok(x + y)
+}
+
+fn report(a: str, b: str) {
+    match parse_sum(a, b) {
+        Ok(sum) => println(sum.to_str()),
+        Err(msg) => println("error: " + msg),
+    }
+}
+
+fn main() {
+    report("12", "30")
+    report("7", "x")
+    report("abc", "1")
+}
+```

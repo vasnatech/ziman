@@ -1,0 +1,25 @@
+// Ziman: JSON derivation for a struct
+
+import std.json
+
+@derive(Json)
+struct User {
+    id: int
+    name: string
+    active: bool
+}
+
+fn main() {
+    let user = User { id: 7, name: "Ada", active: true }
+
+    // Serialize using the derived JSON encoder
+    let text: string = json.encode(user)
+    print(text)
+
+    // Parse the text back into a User using the derived decoder
+    let parsed: User = json.decode<User>(text) or {
+        print("failed to parse user JSON")
+        return
+    }
+    print(parsed.name)
+}

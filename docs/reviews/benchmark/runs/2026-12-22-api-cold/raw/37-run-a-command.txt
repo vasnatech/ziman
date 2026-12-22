@@ -1,0 +1,18 @@
+```
+// Run `echo` as a child process, wait for it, then report its output and exit status.
+import process
+
+fn main() {
+    // Spawn the child with a single argument and capture its standard output.
+    let child = process.spawn("echo", ["hello from a child"], capture: true)
+
+    // Block until the child terminates.
+    let result = child.wait()
+
+    // echo's output already ends with a newline, so print it as-is.
+    print(result.stdout)
+
+    // Report the exit status.
+    println("exit: " + str(result.status))
+}
+```

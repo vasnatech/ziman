@@ -1,0 +1,28 @@
+// Write three lines to a file, read them back, and print them with line numbers.
+
+fn main() {
+    let path = "/tmp/ziman_bench_21.txt";
+    let lines = ["alpha", "beta", "gamma"];
+
+    // Write the lines to the file
+    let out = fs.open(path, "w");
+    for line in lines {
+        out.write(line + "\n");
+    }
+    out.close();
+
+    // Read the file back
+    let inp = fs.open(path, "r");
+    let content = inp.read_all();
+    inp.close();
+
+    // Print each line with its 1-based line number
+    let n = 1;
+    for line in content.split("\n") {
+        if line == "" {
+            continue;
+        }
+        print(str(n) + ": " + line);
+        n = n + 1;
+    }
+}

@@ -1,0 +1,18 @@
+// Format a label: pad `text` on the right with dots up to `width`, if given.
+fn label(text: String, width: Int? = none) -> String {
+    match width {
+        none => return text,
+        some(w) => {
+            let mut result = text
+            while result.len() < w {
+                result = result + "."
+            }
+            return result
+        }
+    }
+}
+
+fn main() {
+    print(label("ok", width: 6))
+    print(label("ok"))
+}

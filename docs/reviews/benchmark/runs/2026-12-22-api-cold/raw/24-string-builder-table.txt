@@ -1,0 +1,25 @@
+```
+// Build and print a table of the numbers 1 to 5 and their cubes.
+// Each number is padded on the right with spaces to width 2,
+// followed by " | " and the cube.
+
+fn pad_right(s: str, width: int) -> str {
+    let result = s
+    while len(result) < width {
+        result = result + " "
+    }
+    return result
+}
+
+fn main() {
+    let lines = []
+    for n in 1..=5 {
+        let cube = n * n * n
+        let line = pad_right(str(n), 2) + " | " + str(cube)
+        lines.push(line)
+    }
+    for line in lines {
+        print(line)
+    }
+}
+```

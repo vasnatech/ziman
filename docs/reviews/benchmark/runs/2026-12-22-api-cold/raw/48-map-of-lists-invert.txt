@@ -1,0 +1,23 @@
+```
+# Invert a teacher -> subjects mapping into subject -> teachers
+
+let teachers = {
+    "Ada": ["maths", "logic"],
+    "Alan": ["logic", "crypto"],
+}
+
+let subjects = {}
+
+for teacher in sort(keys(teachers)) {
+    for subject in teachers[teacher] {
+        if not has(subjects, subject) {
+            subjects[subject] = []
+        }
+        push(subjects[subject], teacher)
+    }
+}
+
+for subject in sort(keys(subjects)) {
+    print(subject + ": " + join(subjects[subject], ", "))
+}
+```

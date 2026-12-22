@@ -1,0 +1,29 @@
+// Registration validation in Ziman
+
+fn validate(name: Str, age: Int, email: Str) -> List[Str] {
+    let mut problems: List[Str] = []
+
+    if name.len() == 0 {
+        problems.push("name must not be empty")
+    }
+
+    if age < 18 or age > 120 {
+        problems.push("age must be between 18 and 120")
+    }
+
+    if not email.contains("@") {
+        problems.push("email must contain @")
+    }
+
+    return problems
+}
+
+fn main() {
+    let problems = validate("", 15, "nope")
+
+    for p in problems {
+        print(p)
+    }
+
+    print("problems: " + str(problems.len()))
+}

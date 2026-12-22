@@ -1,0 +1,57 @@
+struct Product {
+    name: string
+    category: string
+}
+
+fn main() {
+    let products: [Product] = [
+        Product { name: "apple",  category: "fruit" },
+        Product { name: "carrot", category: "veg" },
+        Product { name: "banana", category: "fruit" },
+        Product { name: "leek",   category: "veg" },
+        Product { name: "cherry", category: "fruit" },
+    ]
+
+    // Collect distinct categories in order of first appearance
+    let mut categories: [string] = []
+    for p in products {
+        let mut seen = false
+        for c in categories {
+            if c == p.category {
+                seen = true
+            }
+        }
+        if !seen {
+            categories.push(p.category)
+        }
+    }
+
+    // Sort categories alphabetically (simple insertion sort)
+    let mut i = 1
+    while i < categories.len() {
+        let key = categories[i]
+        let mut j = i - 1
+        while j >= 0 && categories[j] > key {
+            categories[j + 1] = categories[j]
+            j = j - 1
+        }
+        categories[j + 1] = key
+        i = i + 1
+    }
+
+    // Print each category with its names in original order
+    for c in categories {
+        let mut line = c + ": "
+        let mut first = true
+        for p in products {
+            if p.category == c {
+                if !first {
+                    line = line + ", "
+                }
+                line = line + p.name
+                first = false
+            }
+        }
+        print(line)
+    }
+}

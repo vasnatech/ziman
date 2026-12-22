@@ -1,0 +1,27 @@
+fn main() {
+    let total = 10
+    let size = 3
+    let page = 1
+    let start = 1
+
+    while start <= total {
+        let line = "page " + str(page) + ": "
+        let i = start
+        let end = start + size - 1
+        if end > total {
+            end = total
+        }
+        while i <= end {
+            line = line + str(i)
+            if i < end {
+                line = line + ", "
+            }
+            i = i + 1
+        }
+        print(line)
+        start = start + size
+        page = page + 1
+    }
+}
+
+main()

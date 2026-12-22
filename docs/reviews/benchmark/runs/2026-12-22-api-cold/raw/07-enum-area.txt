@@ -1,0 +1,29 @@
+```
+// Shapes and their areas in Ziman
+
+enum Shape {
+    Circle(radius: float),
+    Square(side: float),
+    Point,
+}
+
+fn area(s: Shape) -> float {
+    match s {
+        Shape.Circle(r) => 3.14159 * r * r,
+        Shape.Square(side) => side * side,
+        Shape.Point => 0.0,
+    }
+}
+
+fn main() {
+    let shapes = [
+        Shape.Circle(2.0),
+        Shape.Square(3.0),
+        Shape.Point,
+    ];
+
+    for s in shapes {
+        print(area(s));
+    }
+}
+```

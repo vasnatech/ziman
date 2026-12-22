@@ -1,0 +1,22 @@
+```
+# Map file extensions to media types and print each lookup result.
+
+let types = {
+    "json": "application/json",
+    "png":  "image/png",
+    "html": "text/html",
+    "txt":  "text/plain",
+    "css":  "text/css",
+    "js":   "application/javascript",
+}
+
+let exts = ["json", "png", "html", "zzz"]
+
+for ext in exts {
+    if types.has(ext) {
+        print(ext + " -> " + types[ext])
+    } else {
+        print(ext + " -> unknown")
+    }
+}
+```

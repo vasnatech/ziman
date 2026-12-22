@@ -1,0 +1,73 @@
+// Base64 encode and decode "ziman benchmark" in Ziman
+
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+fn encode(text: str) -> str {
+    let bytes = text.bytes()
+    let n = len(bytes)
+    let out = ""
+    let i = 0
+    while i < n {
+        let b0 = bytes[i]
+        let b1 = 0
+        let b2 = 0
+        if i + 1 < n { b1 = bytes[i + 1] }
+        if i + 2 < n { b2 = bytes[i + 2] }
+        let triple = (b0 << 16) | (b1 << 8) | b2
+
+        out = out + ALPHABET[(triple >> 18) & 63]
+        out = out + ALPHABET[(triple >> 12) & 63]
+        if i + 1 < n {
+            out = out + ALPHABET[(triple >> 6) & 63]
+        } else {
+            out = out + "="
+        }
+        if i + 2 < n {
+            out = out + ALPHABET[triple & 63]
+        } else {
+            out = out + "="
+        }
+        i = i + 3
+    }
+    return out
+}
+
+fn index_of(c: str) -> int {
+    let k = 0
+    while k < 64 {
+        if ALPHABET[k] == c { return k }
+        k = k + 1
+    }
+    return -1
+}
+
+fn decode(code: str) -> str {
+    let out = ""
+    let n = len(code)
+    let i = 0
+    while i < n {
+        let c0 = index_of(code[i])
+        let c1 = index_of(code[i + 1])
+        let c2 = 0
+        let c3 = 0
+        let pad = 0
+        if code[i + 2] == "=" { pad = pad + 1 } else { c2 = index_of(code[i + 2]) }
+        if code[i + 3] == "=" { pad = pad + 1 } else { c3 = index_of(code[i + 3]) }
+
+        let triple = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3
+
+        out = out + chr((triple >> 16) & 255)
+        if pad < 2 { out = out + chr((triple >> 8) & 255) }
+        if pad < 1 { out = out + chr(triple & 255) }
+        i = i + 4
+    }
+    return out
+}
+
+fn main() {
+    let text = "ziman benchmark"
+    let encoded = encode(text)
+    print(encoded)
+    let decoded = decode(encoded)
+    print(decoded)
+}

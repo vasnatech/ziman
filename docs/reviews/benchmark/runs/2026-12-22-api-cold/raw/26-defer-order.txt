@@ -1,0 +1,24 @@
+```
+// Deferred calls in Ziman run when the enclosing function returns,
+// in last-in, first-out order.
+
+fn demo() {
+    print("start")
+
+    defer print("first")
+    defer print("second")
+    defer print("third")
+
+    print("end")
+}
+
+fn main() {
+    demo()
+    // Expected output:
+    // start
+    // end
+    // third
+    // second
+    // first
+}
+```

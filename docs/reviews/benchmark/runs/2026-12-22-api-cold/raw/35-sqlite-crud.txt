@@ -1,0 +1,37 @@
+```
+// Ziman: open SQLite DB, create table, insert rows, query and print
+
+import sqlite
+
+fn main() {
+    let db = sqlite.open("/tmp/ziman_bench_35.db")
+
+    db.exec("DROP TABLE IF EXISTS task")
+    db.exec("CREATE TABLE task (id INTEGER PRIMARY KEY, title TEXT NOT NULL)")
+
+    let rows = [
+        (1, "write"),
+        (2, "review"),
+        (3, "ship"),
+    ]
+
+    let stmt = db.prepare("INSERT INTO task (id, title) VALUES (?, ?)")
+    for (id, title) in rows {
+        stmt.bind(1, id)
+        stmt.bind(2, title)
+        stmt.step()
+        stmt.reset()
+    }
+    stmt.finalize()
+
+    let query = db.prepare("SELECT id, title FROM task ORDER BY id")
+    while query.step() == sqlite.ROW {
+        let id = query.column_int(0)
+        let title = query.column_text(1)
+        print("{id}: {title}")
+    }
+    query.finalize()
+
+    db.close()
+}
+```

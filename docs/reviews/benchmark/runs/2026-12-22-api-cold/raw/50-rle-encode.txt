@@ -1,0 +1,52 @@
+```
+// Run-length encoding and decoding in Ziman
+
+fn encode(s: str) -> str {
+    let out = ""
+    let n = len(s)
+    let i = 0
+    while i < n {
+        let c = s[i]
+        let count = 1
+        while i + count < n and s[i + count] == c {
+            count = count + 1
+        }
+        out = out + c + to_str(count)
+        i = i + count
+    }
+    return out
+}
+
+fn is_digit(c: str) -> bool {
+    return c >= "0" and c <= "9"
+}
+
+fn decode(s: str) -> str {
+    let out = ""
+    let n = len(s)
+    let i = 0
+    while i < n {
+        let c = s[i]
+        i = i + 1
+        let count = 0
+        while i < n and is_digit(s[i]) {
+            count = count * 10 + to_int(s[i])
+            i = i + 1
+        }
+        let k = 0
+        while k < count {
+            out = out + c
+            k = k + 1
+        }
+    }
+    return out
+}
+
+fn main() {
+    let input = "aaabccddddbbb"
+    let encoded = encode(input)
+    print(encoded)
+    let decoded = decode(encoded)
+    print(decoded)
+}
+```

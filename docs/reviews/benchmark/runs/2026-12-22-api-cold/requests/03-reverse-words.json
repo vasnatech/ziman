@@ -1,0 +1,14 @@
+{
+  "max_tokens": 16000,
+  "messages": [
+    {
+      "content": "Write a Ziman program that takes the string \"hello world from ziman\" and prints its words in\nreverse order, separated by single spaces, on one line.\n",
+      "role": "user"
+    }
+  ],
+  "model": "claude-opus-5-5",
+  "output_config": {
+    "effort": "medium"
+  },
+  "system": "You are given a programming task. Write a complete program in the Ziman programming language that\nperforms it, and reply with nothing but the program.\n\nReply with the program only: no explanation before or after it, and no commentary inside it beyond\nordinary code comments. If you wrap the program in a Markdown code fence, that is fine and the fence\nwill be stripped.\n\nYou have no tools, no files and no documentation. Write what you believe Ziman looks like.\n"
+}

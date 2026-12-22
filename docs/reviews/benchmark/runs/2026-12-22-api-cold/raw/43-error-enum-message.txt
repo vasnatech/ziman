@@ -1,0 +1,29 @@
+```
+// Application errors and their human-readable sentences.
+
+enum AppError {
+    NotFound(String),
+    Conflict(String),
+    Timeout,
+}
+
+fn describe(err: AppError) -> String {
+    match err {
+        AppError::NotFound(name) => "no such " + name,
+        AppError::Conflict(name) => name + " already exists",
+        AppError::Timeout => "the request timed out",
+    }
+}
+
+fn main() {
+    let errors = [
+        AppError::NotFound("user"),
+        AppError::Conflict("email"),
+        AppError::Timeout,
+    ];
+
+    for err in errors {
+        println(describe(err));
+    }
+}
+```

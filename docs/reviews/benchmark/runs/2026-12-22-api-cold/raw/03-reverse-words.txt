@@ -1,0 +1,17 @@
+```
+// Reverse the order of words in a string and print them on one line
+
+fn main() {
+    let text = "hello world from ziman"
+    let words = split(text, " ")
+    let reversed = []
+    let i = len(words) - 1
+    while i >= 0 {
+        push(reversed, words[i])
+        i = i - 1
+    }
+    print(join(reversed, " "))
+}
+
+main()
+```

@@ -1,0 +1,43 @@
+// Parse a small YAML document and print each name on its own line.
+
+let yaml = """
+names:
+  - Ada
+  - Alan
+  - Grace
+"""
+
+fn parse_names(text: String) -> List<String> {
+    let names = []
+    let in_names = false
+
+    for line in text.lines() {
+        let trimmed = line.trim()
+
+        if trimmed == "" {
+            continue
+        }
+
+        if trimmed == "names:" {
+            in_names = true
+            continue
+        }
+
+        if in_names {
+            if trimmed.starts_with("- ") {
+                names.push(trimmed.slice(2).trim())
+            } else if !line.starts_with(" ") {
+                // A new top-level key ends the list
+                in_names = false
+            }
+        }
+    }
+
+    return names
+}
+
+fn main() {
+    for name in parse_names(yaml) {
+        print(name)
+    }
+}
