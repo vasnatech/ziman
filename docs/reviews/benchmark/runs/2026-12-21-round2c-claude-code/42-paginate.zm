@@ -1,0 +1,17 @@
+fn main() {
+    val total = 10
+    val size = 3
+    var page = 1
+    var start = 1
+    while start <= total {
+        var parts: [string] = []
+        var n = start
+        while n < start + size && n <= total {
+            parts = push(parts, str(n))
+            n = n + 1
+        }
+        print(format("page {}: {}", page, join(prefix: None, suffix: None, separator: Some(", "), pieces: parts)))
+        page = page + 1
+        start = start + size
+    }
+}

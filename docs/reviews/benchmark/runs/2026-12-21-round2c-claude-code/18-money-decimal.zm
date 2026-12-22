@@ -1,0 +1,6 @@
+fn main() {
+    val a: decimal = 19.99d
+    val b: decimal = 5.01d
+    val c: decimal = 0.50d
+    print(a + b + c)
+}

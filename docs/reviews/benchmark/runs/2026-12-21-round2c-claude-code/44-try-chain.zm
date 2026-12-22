@@ -1,0 +1,32 @@
+fn parse(s: string) -> Result<int, string> {
+    switch parse_int(s) {
+        Ok(n) { return ok(n) }
+        Err(e) { return err(concat("not a number: ", s)) }
+    }
+}
+
+fn double(n: int) -> Result<int, string> {
+    if n < 0 {
+        return err("negative numbers are not allowed")
+    }
+    return ok(n * 2)
+}
+
+fn describe(n: int) -> Result<string, string> {
+    return ok(format("value is {}", n))
+}
+
+fn pipeline(s: string) -> Result<string, string> {
+    val n = try parse(s)
+    val d = try double(n)
+    return describe(d)
+}
+
+fn main() {
+    for input in ["21", "-3", "x"] {
+        switch pipeline(input) {
+            Ok(text) { print(text) }
+            Err(msg) { print(concat("failed: ", msg)) }
+        }
+    }
+}

@@ -1,0 +1,37 @@
+struct Teacher {
+    name: string
+    subjects: [string]
+}
+
+fn has(xs: [string], v: string) -> bool {
+    for x in xs {
+        if x == v {
+            return true
+        }
+    }
+    return false
+}
+
+fn main() {
+    val teachers = [
+        Teacher { name: "Ada", subjects: ["maths", "logic"] },
+        Teacher { name: "Alan", subjects: ["logic", "crypto"] }
+    ]
+    var subjects: [string] = []
+    for t in teachers {
+        for s in t.subjects {
+            if !has(subjects, s) {
+                subjects = push(subjects, s)
+            }
+        }
+    }
+    for s in sort(subjects) {
+        var names: [string] = []
+        for t in teachers {
+            if has(t.subjects, s) {
+                names = push(names, t.name)
+            }
+        }
+        print(concat(s, ": ", join(prefix: None, suffix: None, separator: Some(", "), pieces: names)))
+    }
+}

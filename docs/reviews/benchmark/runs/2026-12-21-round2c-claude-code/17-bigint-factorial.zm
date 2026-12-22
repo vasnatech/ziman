@@ -1,0 +1,7 @@
+fn main() {
+    var result: bigint = 1n
+    for i in 2..26 {
+        result = result * (i as bigint)
+    }
+    print(result)
+}

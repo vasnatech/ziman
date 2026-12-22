@@ -1,0 +1,49 @@
+fn encode(s: string) -> string {
+    var out = ""
+    val cs = chars(s)
+    val n = len(cs)
+    var i = 0
+    while i < n {
+        val c = cs[i]
+        var j = i
+        while j < n && cs[j] == c {
+            j = j + 1
+        }
+        out = concat(out, c, str(j - i))
+        i = j
+    }
+    return out
+}
+
+fn is_digit_char(c: string) -> bool {
+    return c >= "0" && c <= "9"
+}
+
+fn decode(s: string) -> string {
+    var out = ""
+    val cs = chars(s)
+    val n = len(cs)
+    var i = 0
+    while i < n {
+        val c = cs[i]
+        i = i + 1
+        var count = 0
+        while i < n && is_digit_char(cs[i]) {
+            switch parse_int(cs[i]) {
+                Ok(d) { count = count * 10 + d }
+                Err(e) { }
+            }
+            i = i + 1
+        }
+        for k in 0..count {
+            out = concat(out, c)
+        }
+    }
+    return out
+}
+
+fn main() {
+    val encoded = encode("aaabccddddbbb")
+    print(encoded)
+    print(decode(encoded))
+}

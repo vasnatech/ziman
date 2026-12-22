@@ -1,0 +1,16 @@
+fn pad_right(s: string, width: int) -> string {
+    var out = s
+    while len(out) < width {
+        out = concat(out, " ")
+    }
+    return out
+}
+
+fn main() {
+    var lines: [string] = []
+    for n in 1..6 {
+        val left = pad_right(format("{}", n), 2)
+        lines = push(lines, format("{} | {}", left, n * n * n))
+    }
+    print(join(prefix: None, suffix: None, separator: Some("\n"), pieces: lines))
+}

@@ -1,0 +1,1385 @@
+=== 16:40:55 answers/02-sum-even-squares.zm exit=1
+ziman: lexical error at 3:15 in answers/02-sum-even-squares.zm: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+  |
+3 |     for i in 1..=20 {
+  |               ^
+=== 16:40:58 answers/01-word-frequency.zm exit=1
+ziman: syntax error at 1:1 in answers/01-word-frequency.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.collections.Map
+  | ^
+ziman: syntax error at 5:34 in answers/01-word-frequency.zm: expected '{', found '.'
+  |
+5 |     var counts = Map<string, int>.new()
+  |                                  ^
+ziman: syntax error at 7:41 in answers/01-word-frequency.zm: Ziman has no methods, so '.unwrap_or(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'unwrap_or' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'unwrap_or' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.unwrap_or(...)'
+  |
+7 |         counts[word] = counts.get(word).unwrap_or(0) + 1
+  |                                         ^
+ziman: syntax error at 9:36 in answers/01-word-frequency.zm: Ziman has no methods, so '.to_array(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'to_array(v, ...)', or nest the calls directly. (If 'to_array' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+9 |     var entries = counts.entries().to_array()
+  |                                    ^
+ziman: syntax error at 12:28 in answers/01-word-frequency.zm: Ziman has no methods, so '.compare(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'compare(v, ...)', or nest the calls directly. (If 'compare' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+   |
+12 |             return b.value.compare(a.value)
+   |                            ^
+ziman: syntax error at 14:22 in answers/01-word-frequency.zm: Ziman has no methods, so '.compare(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'compare(v, ...)', or nest the calls directly. (If 'compare' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+   |
+14 |         return a.key.compare(b.key)
+   |                      ^
+ziman: 6 errors
+=== 16:41:03 answers/01-word-frequency.zm exit=1
+ziman: syntax error at 2:17 in answers/01-word-frequency.zm: expected a field name, found ','
+  |
+2 |     word: string,
+  |                 ^
+ziman: syntax error at 14:17 in answers/01-word-frequency.zm: a field cannot be assigned: a struct is a value -- write 'p = with p { field: value }' to make a copy with that field changed
+   |
+14 |                 entries[i].count = entries[i].count + 1
+   |                 ^
+ziman: 2 errors
+=== 16:41:10 answers/01-word-frequency.zm exit=0
+answers/01-word-frequency.zm:35:15: warning: '{e.word}' in this string is not interpolation -- Ziman has none, so it prints as those characters; 'e' is in scope here, so you probably meant format("...{}...", e.word). A '{}' placeholder only means anything in the format string of 'format' or 'printf'; for the braces as text, split them from the name, as concat("{", "e.word}")
+answers/01-word-frequency.zm:35:15: warning: '{e.count}' in this string is not interpolation -- Ziman has none, so it prints as those characters; 'e' is in scope here, so you probably meant format("...{}...", e.count). A '{}' placeholder only means anything in the format string of 'format' or 'printf'; for the braces as text, split them from the name, as concat("{", "e.count}")
+=== 16:41:19 answers/01-word-frequency.zm exit=0
+
+=== 16:41:22 probes/01-try.zm exit=1
+ziman: type error at 2:5 in probes/01-try.zm: call to undefined function 'println' -- did you mean 'print'?
+  |
+2 |     println("a")
+  |     ^
+ziman: type error at 3:13 in probes/01-try.zm: call to undefined function 'map_new' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
+  |
+3 |     val m = map_new()
+  |             ^
+ziman: type error at 6:13 in probes/01-try.zm: call to undefined function 'to_string'
+  |
+6 |     val y = to_string(5)
+  |             ^
+ziman: type error at 7:13 in probes/01-try.zm: no declaration of 'join' takes 2 argument(s)
+  = join(prefix: Option<string>, suffix: Option<string>, separator: Option<string>, variadic pieces: string) -> string
+  = join(prefix: Option<string>, suffix: Option<string>, separator: Option<string>, pieces: MutableArray<string>) -> string
+  |
+7 |     val z = join(["a", "b"], ", ")
+  |             ^
+ziman: 4 errors
+=== 16:41:26 answers/02-sum-even-squares.zm exit=0
+
+=== 16:41:26 answers/03-reverse-words.zm exit=1
+ziman: syntax error at 3:30 in answers/03-reverse-words.zm: Ziman has no methods, so '.reversed(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'array_reverse(v) for an array, or reverse_string(v) for text', or nest the calls directly. (If 'reversed' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+3 |     let words = s.split(" ").reversed()
+  |                              ^
+=== 16:41:29 answers/03-reverse-words.zm exit=1
+ziman: syntax error at 4:32 in answers/03-reverse-words.zm: a call's arguments must be either all positional or all named, not a mix
+  |
+4 |     print(join(separator: " ", words))
+  |                                ^
+=== 16:41:32 answers/03-reverse-words.zm exit=1
+ziman: type error at 3:17 in answers/03-reverse-words.zm: call to undefined function 'array_reverse' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
+  |
+3 |     val words = array_reverse(split(s, " "))
+  |                 ^
+=== 16:41:36 answers/03-reverse-words.zm exit=0
+
+=== 16:41:38 answers/04-fizzbuzz.zm exit=1
+ziman: lexical error at 2:15 in answers/04-fizzbuzz.zm: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+  |
+2 |     for i in 1..=20 {
+  |               ^
+=== 16:41:41 answers/04-fizzbuzz.zm exit=0
+
+=== 16:41:41 answers/05-binary-search.zm exit=1
+ziman: syntax error at 1:24 in answers/05-binary-search.zm: expected a type, found ']'
+  |
+1 | fn binary_search(arr: []int, target: int) -> int {
+  |                        ^
+=== 16:41:45 answers/05-binary-search.zm exit=0
+
+=== 16:41:45 answers/06-struct-total.zm exit=1
+ziman: syntax error at 10:43 in answers/06-struct-total.zm: a trailing comma is not allowed before ']' -- remove it
+   |
+10 |         Item { name: "eraser", price: 95 },
+   |                                           ^
+ziman: syntax error at 15:16 in answers/06-struct-total.zm: expected an expression, found '='
+   |
+15 |         total += item.price
+   |                ^
+ziman: 2 errors
+=== 16:41:48 answers/06-struct-total.zm exit=0
+
+=== 16:41:48 answers/07-enum-area.zm exit=1
+ziman: syntax error at 8:5 in answers/07-enum-area.zm: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+  |
+8 |     match s {
+  |     ^
+ziman: syntax error at 9:9 in answers/07-enum-area.zm: left-hand side of assignment must be a variable name
+  |
+9 |         Shape.Circle(r) => 3.14159 * r * r
+  |         ^
+ziman: syntax error at 10:9 in answers/07-enum-area.zm: left-hand side of assignment must be a variable name
+   |
+10 |         Shape.Square(side) => side * side
+   |         ^
+ziman: syntax error at 11:9 in answers/07-enum-area.zm: left-hand side of assignment must be a variable name
+   |
+11 |         Shape.Point => 0.0
+   |         ^
+ziman: syntax error at 13:1 in answers/07-enum-area.zm: expected 'fn', found '}'
+   |
+13 | }
+   | ^
+ziman: 5 errors
+=== 16:41:52 answers/07-enum-area.zm exit=0
+
+=== 16:41:54 answers/08-safe-divide.zm exit=1
+ziman: syntax error at 1:35 in answers/08-safe-divide.zm: expected a type, found '?'
+  |
+1 | fn safe_divide(a: int, b: int) -> ?int {
+  |                                   ^
+ziman: syntax error at 8:12 in answers/08-safe-divide.zm: expected a type, found '?'
+  |
+8 | fn show(r: ?int) {
+  |            ^
+ziman: 2 errors
+=== 16:41:57 answers/08-safe-divide.zm exit=0
+
+=== 16:41:57 answers/09-parse-and-add.zm exit=1
+ziman: syntax error at 2:5 in answers/09-parse-and-add.zm: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+  |
+2 |     match s.parse_int() {
+  |     ^
+ziman: syntax error at 3:9 in answers/09-parse-and-add.zm: left-hand side of assignment must be a variable name
+  |
+3 |         some(n) => ok(n)
+  |         ^
+ziman: syntax error at 4:15 in answers/09-parse-and-add.zm: expected an expression, found '>'
+  |
+4 |         none => err("not a number: {s}")
+  |               ^
+ziman: syntax error at 6:1 in answers/09-parse-and-add.zm: expected 'fn', found '}'
+  |
+6 | }
+  | ^
+ziman: syntax error at 9:21 in answers/09-parse-and-add.zm: there is no postfix '?': write 'try <expression>' in front of the Option or Result instead (e.g. 'val x = try parse(s)')
+  |
+9 |     let x = parse(a)?
+  |                     ^
+ziman: syntax error at 10:21 in answers/09-parse-and-add.zm: there is no postfix '?': write 'try <expression>' in front of the Option or Result instead (e.g. 'val x = try parse(s)')
+   |
+10 |     let y = parse(b)?
+   |                     ^
+ziman: syntax error at 15:23 in answers/09-parse-and-add.zm: expected ')', found ','
+   |
+15 |     let pairs = [("12", "30"), ("7", "x"), ("abc", "1")]
+   |                       ^
+ziman: syntax error at 16:9 in answers/09-parse-and-add.zm: expected a loop variable name, found '('
+   |
+16 |     for (a, b) in pairs {
+   |         ^
+ziman: syntax error at 17:9 in answers/09-parse-and-add.zm: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+   |
+17 |         match parse_and_add(a, b) {
+   |         ^
+ziman: syntax error at 18:13 in answers/09-parse-and-add.zm: left-hand side of assignment must be a variable name
+   |
+18 |             ok(n) => println(n)
+   |             ^
+ziman: syntax error at 19:13 in answers/09-parse-and-add.zm: left-hand side of assignment must be a variable name
+   |
+19 |             err(msg) => println("error: {msg}")
+   |             ^
+ziman: syntax error at 21:5 in answers/09-parse-and-add.zm: expected 'fn', found '}'
+   |
+21 |     }
+   |     ^
+ziman: 12 errors
+=== 16:42:01 answers/09-parse-and-add.zm exit=1
+ziman: type error at 3:9 in answers/09-parse-and-add.zm: Result<int, string> has no variant 'Some' (its variants: Ok, Err)
+  |
+3 |         Some(n) { return Ok(n) }
+  |         ^
+ziman: type error at 11:12 in answers/09-parse-and-add.zm: call to undefined function 'Ok' -- did you mean 'ok'?
+   |
+11 |     return Ok(x + y)
+   |            ^
+ziman: 2 errors
+=== 16:42:06 answers/09-parse-and-add.zm exit=0
+
+=== 16:42:08 answers/10-palindrome.zm exit=1
+ziman: syntax error at 2:32 in answers/10-palindrome.zm: Ziman has no methods, so '.replace(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'replace(v, ...)', or nest the calls directly. (If 'replace' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+2 |     let cleaned = s.to_lower().replace(" ", "")
+  |                                ^
+=== 16:42:11 answers/10-palindrome.zm exit=1
+ziman: type error at 3:23 in answers/10-palindrome.zm: 'reverse_string' is now 'reverse': these names carried a word for the world their first argument comes from -- a prefix for most of them, a suffix for two -- and the argument says it
+  |
+3 |     return cleaned == reverse_string(cleaned)
+  |                       ^
+=== 16:42:14 answers/10-palindrome.zm exit=0
+
+=== 16:42:14 answers/11-json-read-fields.zm exit=1
+ziman: syntax error at 1:1 in answers/11-json-read-fields.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.json
+  | ^
+ziman: syntax error at 5:32 in answers/11-json-read-fields.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+5 |     let doc = json.parse(text).unwrap()
+  |                                ^
+ziman: syntax error at 6:25 in answers/11-json-read-fields.zm: Ziman has no methods, so '.as_string(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'as_string' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'as_string' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.as_string(...)'
+  |
+6 |     println(doc["name"].as_string())
+  |                         ^
+ziman: syntax error at 7:24 in answers/11-json-read-fields.zm: Ziman has no methods, so '.as_int(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'as_int' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'as_int' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.as_int(...)'
+  |
+7 |     println(doc["age"].as_int())
+  |                        ^
+ziman: syntax error at 8:36 in answers/11-json-read-fields.zm: Ziman has no methods, so '.as_string(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'as_string' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'as_string' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.as_string(...)'
+  |
+8 |     println(doc["address"]["city"].as_string())
+  |                                    ^
+ziman: 5 errors
+=== 16:42:17 answers/11-json-read-fields.zm exit=1
+ziman: type error at 5:15 in answers/11-json-read-fields.zm: no declaration of 'json::parse' takes 0 argument(s)
+  = json::parse(s: string) -> Result<json.Json, string>
+  = json::parse(data: [byte]) -> Result<json.Json, string>
+  = json::parse(data: [byte], set: charset.Charset) -> Result<json.Json, string>
+  |
+5 |     val doc = json.parse()
+  |               ^
+=== 16:42:21 answers/11-json-read-fields.zm exit=1
+ziman: type error at 8:17 in answers/11-json-read-fields.zm: json.Json has no variant 'Bogus' (its variants: JNull, JBool, JNumber, JString, JArray, JObject)
+  |
+8 |                 Bogus(x) { print(x) }
+  |                 ^
+ziman: type error at 10:21 in answers/11-json-read-fields.zm: function 'json::get' is missing required argument 'j'
+   |
+10 |             val n = json.get()
+   |                     ^
+ziman: 2 errors
+=== 16:42:25 answers/11-json-read-fields.zm exit=1
+ziman: module error at 8:26 in answers/11-json-read-fields.zm: module 'json' has no function 'as_string' -- did you mean 'require_string', 'to_string_map', 'string_to_json' or 'string_from_json'?
+  |
+8 |             val s: int = json.as_string()
+  |                          ^
+=== 16:42:28 answers/11-json-read-fields.zm exit=1
+ziman: type error at 7:26 in answers/11-json-read-fields.zm: cannot initialize 'n' of declared type int with a value of type Option<json.Json>
+  |
+7 |             val n: int = json.get(doc, "name")
+  |                          ^
+ziman: type error at 8:26 in answers/11-json-read-fields.zm: function 'json::require_string' is missing required argument 'j'
+  |
+8 |             val s: int = json.require_string()
+  |                          ^
+ziman: type error at 9:26 in answers/11-json-read-fields.zm: function 'json::require_int' is missing required argument 'j'
+  |
+9 |             val t: int = json.require_int()
+  |                          ^
+ziman: 3 errors
+=== 16:42:31 answers/11-json-read-fields.zm exit=1
+ziman: type error at 7:26 in answers/11-json-read-fields.zm: cannot initialize 's' of declared type int with a value of type Result<string, string>
+  |
+7 |             val s: int = json.require_string(doc, "name")
+  |                          ^
+ziman: type error at 8:26 in answers/11-json-read-fields.zm: cannot initialize 't' of declared type int with a value of type Result<int, string>
+  |
+8 |             val t: int = json.require_int(doc, "age")
+  |                          ^
+ziman: 2 errors
+=== 16:42:36 answers/11-json-read-fields.zm exit=0
+
+=== 16:42:38 answers/12-json-build.zm exit=1
+ziman: syntax error at 1:1 in answers/12-json-build.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.json
+  | ^
+=== 16:42:41 answers/12-json-build.zm exit=1
+ziman: module error at 6:13 in answers/12-json-build.zm: module 'json' has no function 'stringify' -- this module calls it 'format'
+  |
+6 |     val s = json.stringify()
+  |             ^
+=== 16:42:44 answers/12-json-build.zm exit=1
+ziman: type error at 4:13 in answers/12-json-build.zm: variant 'json::Json.JObject' takes exactly one payload value, e.g. json::Json.JObject(...)
+  |
+4 |     val a = json.Json.JObject()
+  |             ^
+ziman: type error at 5:13 in answers/12-json-build.zm: variant 'json::Json.JNumber' takes exactly one payload value, e.g. json::Json.JNumber(...)
+  |
+5 |     val b = json.Json.JNumber()
+  |             ^
+ziman: type error at 6:13 in answers/12-json-build.zm: no declaration of 'json::format' takes 0 argument(s)
+  = json::format(j: json.Json) -> string
+  = json::format(j: json.Json, indent: int) -> string
+  |
+6 |     val s = json.format()
+  |             ^
+ziman: 3 errors
+=== 16:42:46 answers/12-json-build.zm exit=1
+ziman: type error at 4:31 in answers/12-json-build.zm: variant 'json::Json.JObject' expects Map<string, json.Json>, found bool
+  |
+4 |     val a = json.Json.JObject(true)
+  |                               ^
+ziman: type error at 5:31 in answers/12-json-build.zm: variant 'json::Json.JNumber' expects json.Number, found bool
+  |
+5 |     val b = json.Json.JNumber(true)
+  |                               ^
+ziman: 2 errors
+=== 16:42:51 answers/12-json-build.zm exit=1
+ziman: syntax error at 10:37 in answers/12-json-build.zm: a map or set literal is written with its type arguments, as 'Map<string, int> { "a": 1 }' or 'Set<int> { 1, 2 }' (always written, since '{}' alone cannot say what an empty one holds). A '{' otherwise starts a block whose last expression is its value
+   |
+10 |     var m: Map<string, json.Json> = {}
+   |                                     ^
+ziman: syntax error at 12:5 in answers/12-json-build.zm: expected 'fn', found identifier
+   |
+12 |     print(json.format(a))
+   |     ^
+ziman: 2 errors
+=== 16:42:54 answers/12-json-build.zm exit=1
+ziman: type error at 5:9 in answers/12-json-build.zm: json.Number has no variant 'Bogus' (its variants: Int, Float, Bigint, Decimal)
+  |
+5 |         Bogus(x) { }
+  |         ^
+=== 16:42:56 answers/12-json-build.zm exit=0
+
+=== 16:42:58 answers/13-regex-extract.zm exit=1
+ziman: syntax error at 1:1 in answers/13-regex-extract.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.regex
+  | ^
+ziman: syntax error at 4:38 in answers/13-regex-extract.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+4 |     let re = regex.compile("[0-9]+").unwrap()
+  |                                      ^
+ziman: 2 errors
+=== 16:43:01 answers/13-regex-extract.zm exit=1
+ziman: type error at 4:14 in answers/13-regex-extract.zm: function 'regex::compile' is missing required argument 'pattern'
+  |
+4 |     val re = regex.compile()
+  |              ^
+ziman: type error at 5:13 in answers/13-regex-extract.zm: function 'regex::find_all' is missing required argument 're'
+  |
+5 |     val x = regex.find_all()
+  |             ^
+ziman: 2 errors
+=== 16:43:04 answers/13-regex-extract.zm exit=1
+ziman: type error at 4:19 in answers/13-regex-extract.zm: cannot initialize 're' of declared type int with a value of type Result<regex.Regex, string>
+  |
+4 |     val re: int = regex.compile("[0-9]+")
+  |                   ^
+=== 16:43:07 answers/13-regex-extract.zm exit=1
+ziman: type error at 6:26 in answers/13-regex-extract.zm: cannot initialize 'x' of declared type int with a value of type [regex.Match]
+  |
+6 |             val x: int = regex.find_all(re, "order 12 has 3 items costing 450")
+  |                          ^
+=== 16:43:10 answers/13-regex-extract.zm exit=0
+
+=== 16:43:12 answers/14-base64-roundtrip.zm exit=1
+ziman: syntax error at 1:1 in answers/14-base64-roundtrip.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.encoding.base64
+  | ^
+ziman: syntax error at 4:51 in answers/14-base64-roundtrip.zm: Ziman has no methods, so '.bytes(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'bytes' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'bytes' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.bytes(...)'
+  |
+4 |     let encoded = base64.encode("ziman benchmark".bytes())
+  |                                                   ^
+ziman: syntax error at 6:42 in answers/14-base64-roundtrip.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+6 |     let decoded = base64.decode(encoded).unwrap()
+  |                                          ^
+ziman: syntax error at 7:13 in answers/14-base64-roundtrip.zm: expected an expression, found 'string'
+  |
+7 |     println(string.from_utf8(decoded).unwrap())
+  |             ^
+ziman: 4 errors
+=== 16:43:14 answers/14-base64-roundtrip.zm exit=1
+ziman: module error at 1:1 in answers/14-base64-roundtrip.zm: cannot find module 'base64' (looked for answers/base64.zm, and it's not a bundled core module)
+  |
+1 | use base64
+  | ^
+=== 16:43:17 answers/14-base64-roundtrip.zm exit=1
+ziman: type error at 4:13 in answers/14-base64-roundtrip.zm: function 'encoding::base64_encode' is missing required argument 'data'
+  |
+4 |     val e = encoding.base64_encode()
+  |             ^
+=== 16:43:20 answers/14-base64-roundtrip.zm exit=1
+ziman: type error at 4:41 in answers/14-base64-roundtrip.zm: argument 1 of 'encoding::base64_encode' expects [byte], found bool
+  |
+4 |     val e: int = encoding.base64_encode(true)
+  |                                         ^
+ziman: type error at 5:41 in answers/14-base64-roundtrip.zm: argument 1 of 'encoding::base64_decode' expects string, found bool
+  |
+5 |     val d: int = encoding.base64_decode(true)
+  |                                         ^
+ziman: 2 errors
+=== 16:43:23 answers/14-base64-roundtrip.zm exit=1
+ziman: type error at 5:18 in answers/14-base64-roundtrip.zm: cannot initialize 'e' of declared type int with a value of type string
+  |
+5 |     val e: int = encoding.base64_encode(b)
+  |                  ^
+ziman: type error at 6:18 in answers/14-base64-roundtrip.zm: cannot initialize 'd' of declared type int with a value of type Result<[byte], string>
+  |
+6 |     val d: int = encoding.base64_decode("x")
+  |                  ^
+ziman: type error at 7:13 in answers/14-base64-roundtrip.zm: call to undefined function 'from_bytes' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
+  |
+7 |     val s = from_bytes(b)
+  |             ^
+ziman: 3 errors
+=== 16:43:27 answers/14-base64-roundtrip.zm exit=1
+ziman: type error at 5:14 in answers/14-base64-roundtrip.zm: call to undefined function 'from_utf8' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
+  |
+5 |     val s1 = from_utf8(b)
+  |              ^
+ziman: type error at 6:14 in answers/14-base64-roundtrip.zm: call to undefined function 'utf8_decode'
+  |
+6 |     val s2 = utf8_decode(b)
+  |              ^
+ziman: type error at 8:14 in answers/14-base64-roundtrip.zm: call to undefined function 'to_text' -- did you mean 'to_set'?
+  |
+8 |     val s4 = to_text(b)
+  |              ^
+ziman: type error at 9:14 in answers/14-base64-roundtrip.zm: call to undefined function 'decode'
+  |
+9 |     val s5 = decode(b)
+  |              ^
+ziman: 4 errors
+=== 16:43:31 answers/14-base64-roundtrip.zm exit=1
+ziman: type error at 7:24 in answers/14-base64-roundtrip.zm: cannot initialize 'text' of declared type string with a value of type Result<string, string>
+  |
+7 |     val text: string = bytes_to_string(decoded)
+  |                        ^
+=== 16:43:34 answers/14-base64-roundtrip.zm exit=0
+
+=== 16:43:34 answers/15-sha256-hex.zm exit=1
+ziman: syntax error at 1:1 in answers/15-sha256-hex.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.crypto.sha256
+  | ^
+ziman: syntax error at 5:38 in answers/15-sha256-hex.zm: Ziman has no methods, so '.bytes(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'bytes' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'bytes' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.bytes(...)'
+  |
+5 |     let digest = sha256.hash("ziman".bytes())
+  |                                      ^
+ziman: 2 errors
+=== 16:43:37 answers/15-sha256-hex.zm exit=1
+ziman: module error at 6:18 in answers/15-sha256-hex.zm: module 'encoding' has no function 'hex_encode' -- did you mean 'base2_encode', 'base8_encode', 'base16_encode' or 'base32_encode'?
+  |
+6 |     val h: int = encoding.hex_encode(true)
+  |                  ^
+=== 16:43:39 answers/15-sha256-hex.zm exit=1
+ziman: type error at 5:23 in answers/15-sha256-hex.zm: cannot initialize 'digest' of declared type int with a value of type [byte]
+  |
+5 |     val digest: int = crypto.sha256(to_bytes("ziman"))
+  |                       ^
+ziman: type error at 6:41 in answers/15-sha256-hex.zm: argument 1 of 'encoding::base16_encode' expects [byte], found bool
+  |
+6 |     val h: int = encoding.base16_encode(true)
+  |                                         ^
+ziman: 2 errors
+=== 16:43:42 answers/15-sha256-hex.zm exit=0
+
+=== 16:43:42 answers/16-group-by-category.zm exit=1
+ziman: syntax error at 1:1 in answers/16-group-by-category.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.collections.Map
+  | ^
+ziman: syntax error at 14:54 in answers/16-group-by-category.zm: a trailing comma is not allowed before ']' -- remove it
+   |
+14 |         Product { name: "cherry", category: "fruit" },
+   |                                                      ^
+ziman: syntax error at 16:31 in answers/16-group-by-category.zm: expected a type, found ']'
+   |
+16 |     var groups = Map<string, []string>.new()
+   |                               ^
+ziman: syntax error at 21:28 in answers/16-group-by-category.zm: Ziman has no methods, so '.push(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'v = push(v, item)', or nest the calls directly. (If 'push' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+   |
+21 |         groups[p.category].push(p.name)
+   |                            ^
+ziman: syntax error at 23:30 in answers/16-group-by-category.zm: Ziman has no methods, so '.to_array(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'to_array(v, ...)', or nest the calls directly. (If 'to_array' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+   |
+23 |     var keys = groups.keys().to_array()
+   |                              ^
+ziman: 5 errors
+=== 16:43:48 answers/16-group-by-category.zm exit=0
+
+=== 16:43:50 answers/17-bigint-factorial.zm exit=1
+ziman: lexical error at 5:15 in answers/17-bigint-factorial.zm: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+  |
+5 |     for i in 2..=25 {
+  |               ^
+=== 16:43:53 answers/17-bigint-factorial.zm exit=1
+ziman: type error at 2:26 in answers/17-bigint-factorial.zm: call to undefined function 'to_bigint' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
+  |
+2 |     var result: bigint = to_bigint(1)
+  |                          ^
+=== 16:43:56 answers/17-bigint-factorial.zm exit=1
+ziman: syntax error at 4:27 in answers/17-bigint-factorial.zm: expected an expression, found 'bigint'
+  |
+4 |         result = result * bigint(i)
+  |                           ^
+=== 16:43:58 answers/17-bigint-factorial.zm exit=1
+ziman: type error at 2:26 in answers/17-bigint-factorial.zm: cannot initialize 'result' of declared type bigint with a value of type int -- bare digits mean 'int', so write the literal with its suffix, as '1n'
+  |
+2 |     var result: bigint = 1
+  |                          ^
+=== 16:44:01 answers/17-bigint-factorial.zm exit=0
+
+=== 16:44:03 answers/18-money-decimal.zm exit=1
+ziman: syntax error at 1:1 in answers/18-money-decimal.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.math.Decimal
+  | ^
+ziman: syntax error at 4:36 in answers/18-money-decimal.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+4 |     let a = Decimal.parse("19.99").unwrap()
+  |                                    ^
+ziman: syntax error at 5:35 in answers/18-money-decimal.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+5 |     let b = Decimal.parse("5.01").unwrap()
+  |                                   ^
+ziman: syntax error at 6:35 in answers/18-money-decimal.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+6 |     let c = Decimal.parse("0.50").unwrap()
+  |                                   ^
+ziman: 4 errors
+=== 16:44:06 answers/18-money-decimal.zm exit=1
+ziman: type error at 2:22 in answers/18-money-decimal.zm: cannot initialize 'a' of declared type decimal with a value of type float -- a decimal literal is written with a 'd' suffix, as '19.99d'; to convert a float you already have, write 'as decimal'
+  |
+2 |     val a: decimal = 19.99
+  |                      ^
+ziman: type error at 3:22 in answers/18-money-decimal.zm: cannot initialize 'b' of declared type decimal with a value of type float -- a decimal literal is written with a 'd' suffix, as '19.99d'; to convert a float you already have, write 'as decimal'
+  |
+3 |     val b: decimal = 5.01
+  |                      ^
+ziman: type error at 4:22 in answers/18-money-decimal.zm: cannot initialize 'c' of declared type decimal with a value of type float -- a decimal literal is written with a 'd' suffix, as '19.99d'; to convert a float you already have, write 'as decimal'
+  |
+4 |     val c: decimal = 0.50
+  |                      ^
+ziman: 3 errors
+=== 16:44:08 answers/18-money-decimal.zm exit=0
+
+=== 16:44:08 answers/19-csv-parse-sum.zm exit=1
+ziman: syntax error at 1:1 in answers/19-csv-parse-sum.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.csv
+  | ^
+ziman: syntax error at 5:32 in answers/19-csv-parse-sum.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+5 |     let rows = csv.parse(text).unwrap()
+  |                                ^
+ziman: syntax error at 8:22 in answers/19-csv-parse-sum.zm: expected ']', found '..'
+  |
+8 |     for row in rows[1..] {
+  |                      ^
+ziman: syntax error at 10:26 in answers/19-csv-parse-sum.zm: Ziman has no methods, so '.parse_int(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'parse_int(v, ...)', or nest the calls directly. (If 'parse_int' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+   |
+10 |         let age = row[1].parse_int().unwrap()
+   |                          ^
+ziman: syntax error at 12:16 in answers/19-csv-parse-sum.zm: expected an expression, found '='
+   |
+12 |         total += age
+   |                ^
+ziman: syntax error at 13:16 in answers/19-csv-parse-sum.zm: expected an expression, found '='
+   |
+13 |         count += 1
+   |                ^
+ziman: syntax error at 15:5 in answers/19-csv-parse-sum.zm: expected 'fn', found identifier
+   |
+15 |     println("average: {total / count}")
+   |     ^
+ziman: 7 errors
+=== 16:44:13 answers/19-csv-parse-sum.zm exit=0
+
+=== 16:44:13 answers/20-date-arithmetic.zm exit=1
+ziman: syntax error at 1:1 in answers/20-date-arithmetic.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.time.Date
+  | ^
+ziman: syntax error at 4:39 in answers/20-date-arithmetic.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+4 |     let start = Date.new(2024, 2, 28).unwrap()
+  |                                       ^
+ziman: syntax error at 6:31 in answers/20-date-arithmetic.zm: Ziman has no methods, so '.format(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'format' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'format' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.format(...)'
+  |
+6 |     println(start.add_days(1).format("%Y-%m-%d"))
+  |                               ^
+ziman: syntax error at 7:32 in answers/20-date-arithmetic.zm: Ziman has no methods, so '.format(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'format' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'format' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.format(...)'
+  |
+7 |     println(start.add_days(30).format("%Y-%m-%d"))
+  |                                ^
+ziman: 4 errors
+=== 16:44:16 answers/20-date-arithmetic.zm exit=1
+ziman: module error at 4:13 in answers/20-date-arithmetic.zm: module 'time' has no function 'date' -- did you mean 'datetime_format_of'?
+  |
+4 |     val d = time.date()
+  |             ^
+=== 16:44:19 answers/20-date-arithmetic.zm exit=1
+ziman: type error at 4:13 in answers/20-date-arithmetic.zm: function 'time::datetime_format_of' is missing required argument 'pattern'
+  |
+4 |     val f = time.datetime_format_of()
+  |             ^
+=== 16:44:23 answers/20-date-arithmetic.zm exit=1
+ziman: module error at 4:13 in answers/20-date-arithmetic.zm: module 'time' has no function 'local_date' -- did you mean 'http_date' or 'parse_http_date'?
+  |
+4 |     val f = time.local_date()
+  |             ^
+=== 16:44:29 answers/20-date-arithmetic.zm exit=0
+
+=== 16:44:29 answers/21-file-write-read.zm exit=1
+ziman: syntax error at 1:1 in answers/21-file-write-read.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.fs
+  | ^
+ziman: syntax error at 5:49 in answers/21-file-write-read.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+5 |     fs.write_text(path, "alpha\nbeta\ngamma\n").unwrap()
+  |                                                 ^
+ziman: syntax error at 6:38 in answers/21-file-write-read.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+6 |     let content = fs.read_text(path).unwrap()
+  |                                      ^
+ziman: syntax error at 10:12 in answers/21-file-write-read.zm: expected an expression, found '='
+   |
+10 |         n += 1
+   |            ^
+ziman: 4 errors
+=== 16:44:34 answers/21-file-write-read.zm exit=1
+ziman: type error at 5:5 in answers/21-file-write-read.zm: 'try' on a Result<T, E> value requires the enclosing function or lambda to return Result<..., fs.FsError>, found Result<int, string> -- give it that return type (a lambda needs it written out: 'fn(...) -> Result<T, fs.FsError> { ... }')
+  |
+5 |     try fs.write_text(path, "alpha\nbeta\ngamma")
+  |     ^
+ziman: type error at 6:19 in answers/21-file-write-read.zm: 'try' on a Result<T, E> value requires the enclosing function or lambda to return Result<..., fs.FsError>, found Result<int, string> -- give it that return type (a lambda needs it written out: 'fn(...) -> Result<T, fs.FsError> { ... }')
+  |
+6 |     val content = try fs.read_text(path)
+  |                   ^
+ziman: 2 errors
+=== 16:44:36 answers/21-file-write-read.zm exit=0
+
+=== 16:44:38 answers/22-url-encode.zm exit=1
+ziman: syntax error at 1:1 in answers/22-url-encode.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.net.url
+  | ^
+ziman: syntax error at 7:47 in answers/22-url-encode.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+7 |     let decoded = url.query_unescape(encoded).unwrap()
+  |                                               ^
+ziman: 2 errors
+=== 16:44:40 answers/22-url-encode.zm exit=1
+ziman: module error at 5:24 in answers/22-url-encode.zm: module 'url' has no function 'query_escape' -- it has 'percent_decode' and 'percent_encode'
+  |
+5 |     val encoded: int = url.query_escape(original)
+  |                        ^
+=== 16:44:43 answers/22-url-encode.zm exit=1
+ziman: type error at 4:24 in answers/22-url-encode.zm: function 'url::percent_encode' is missing required argument 's'
+  |
+4 |     val encoded: int = url.percent_encode()
+  |                        ^
+ziman: type error at 5:24 in answers/22-url-encode.zm: function 'url::percent_decode' is missing required argument 's'
+  |
+5 |     val decoded: int = url.percent_decode()
+  |                        ^
+ziman: 2 errors
+=== 16:44:46 answers/22-url-encode.zm exit=1
+ziman: type error at 4:24 in answers/22-url-encode.zm: function 'url::percent_encode' has no parameter named 'bogus'
+  |
+4 |     val encoded: int = url.percent_encode(s: "x", bogus: 1)
+  |                        ^
+ziman: type error at 5:24 in answers/22-url-encode.zm: function 'url::percent_decode' has no parameter named 'bogus'
+  |
+5 |     val decoded: int = url.percent_decode(s: "x", bogus: 1)
+  |                        ^
+ziman: 2 errors
+=== 16:44:49 answers/22-url-encode.zm exit=1
+ziman: module error at 4:24 in answers/22-url-encode.zm: module 'url' has no function 'form_encode' -- 'form_encode' is in module 'client'
+  |
+4 |     val encoded: int = url.form_encode("x")
+  |                        ^
+=== 16:44:53 answers/22-url-encode.zm exit=1
+ziman: type error at 5:24 in answers/22-url-encode.zm: function 'url::percent_encode' expects 2 argument(s), found 1
+  |
+5 |     val encoded: int = url.percent_encode(original)
+  |                        ^
+ziman: type error at 6:24 in answers/22-url-encode.zm: function 'url::percent_decode' expects 2 argument(s), found 1
+  |
+6 |     val decoded: int = url.percent_decode(original)
+  |                        ^
+ziman: 2 errors
+=== 16:44:55 answers/22-url-encode.zm exit=1
+ziman: type error at 5:53 in answers/22-url-encode.zm: argument 2 of 'url::percent_encode' expects bool, found float
+  |
+5 |     val encoded: int = url.percent_encode(original, 1.5)
+  |                                                     ^
+ziman: type error at 6:53 in answers/22-url-encode.zm: argument 2 of 'url::percent_decode' expects bool, found float
+  |
+6 |     val decoded: int = url.percent_decode(original, 1.5)
+  |                                                     ^
+ziman: 2 errors
+=== 16:44:58 answers/22-url-encode.zm exit=1
+ziman: type error at 5:24 in answers/22-url-encode.zm: cannot initialize 'encoded' of declared type int with a value of type string
+  |
+5 |     val encoded: int = url.percent_encode(original, true)
+  |                        ^
+ziman: type error at 6:24 in answers/22-url-encode.zm: cannot initialize 'decoded' of declared type int with a value of type Result<string, string>
+  |
+6 |     val decoded: int = url.percent_decode(original, true)
+  |                        ^
+ziman: 2 errors
+=== 16:45:04 answers/22-url-encode.zm exit=0
+
+=== 16:45:04 answers/23-mime-by-extension.zm exit=1
+ziman: syntax error at 1:1 in answers/23-mime-by-extension.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.mime
+  | ^
+ziman: syntax error at 5:9 in answers/23-mime-by-extension.zm: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+  |
+5 |         match mime.type_by_extension(ext) {
+  |         ^
+ziman: syntax error at 6:13 in answers/23-mime-by-extension.zm: left-hand side of assignment must be a variable name
+  |
+6 |             some(t) => println("{ext} -> {t}")
+  |             ^
+ziman: syntax error at 7:19 in answers/23-mime-by-extension.zm: expected an expression, found '>'
+  |
+7 |             none => println("{ext} -> unknown")
+  |                   ^
+ziman: syntax error at 10:1 in answers/23-mime-by-extension.zm: expected 'fn', found '}'
+   |
+10 | }
+   | ^
+ziman: 5 errors
+=== 16:45:07 answers/23-mime-by-extension.zm exit=1
+ziman: module error at 5:16 in answers/23-mime-by-extension.zm: module 'mime' has no function 'type_by_extension' -- did you mean 'of_extension'?
+  |
+5 |         switch mime.type_by_extension(ext) {
+  |                ^
+=== 16:45:10 answers/23-mime-by-extension.zm exit=1
+ziman: type error at 6:49 in answers/23-mime-by-extension.zm: argument 3 of 'concat' expects string, found mime.MediaType
+  |
+6 |             Some(t) { print(concat(ext, " -> ", t)) }
+  |                                                 ^
+=== 16:45:13 answers/23-mime-by-extension.zm exit=0
+
+=== 16:45:15 answers/24-string-builder-table.zm exit=1
+ziman: lexical error at 5:15 in answers/24-string-builder-table.zm: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+  |
+5 |     for n in 1..=5 {
+  |               ^
+=== 16:45:20 answers/24-string-builder-table.zm exit=0
+
+=== 16:45:20 answers/25-variadic-sum.zm exit=1
+ziman: syntax error at 1:8 in answers/25-variadic-sum.zm: '...' does not mark a parameter variadic -- the keyword does, before the type: 'nums: variadic int'
+  |
+1 | fn sum(nums: ...int) -> int {
+  |        ^
+=== 16:45:23 answers/25-variadic-sum.zm exit=0
+
+=== 16:45:23 answers/26-defer-order.zm exit=1
+ziman: type error at 2:5 in answers/26-defer-order.zm: call to undefined function 'println' -- did you mean 'print'?
+  |
+2 |     println("start")
+  |     ^
+ziman: type error at 3:11 in answers/26-defer-order.zm: call to undefined function 'println' -- did you mean 'print'?
+  |
+3 |     defer println("first")
+  |           ^
+ziman: type error at 4:11 in answers/26-defer-order.zm: call to undefined function 'println' -- did you mean 'print'?
+  |
+4 |     defer println("second")
+  |           ^
+ziman: type error at 5:11 in answers/26-defer-order.zm: call to undefined function 'println' -- did you mean 'print'?
+  |
+5 |     defer println("third")
+  |           ^
+ziman: type error at 6:5 in answers/26-defer-order.zm: call to undefined function 'println' -- did you mean 'print'?
+  |
+6 |     println("end")
+  |     ^
+ziman: 5 errors
+=== 16:45:26 answers/26-defer-order.zm exit=0
+
+=== 16:45:26 answers/27-derive-json-roundtrip.zm exit=1
+ziman: lexical error at 3:1 in answers/27-derive-json-roundtrip.zm: unexpected character '@'
+  |
+3 | @derive(Json)
+  | ^
+=== 16:45:30 answers/27-derive-json-roundtrip.zm exit=1
+ziman: syntax error at 3:13 in answers/27-derive-json-roundtrip.zm: expected '{', found identifier
+  |
+3 | struct User derive(Json) {
+  |             ^
+=== 16:45:33 answers/27-derive-json-roundtrip.zm exit=1
+ziman: syntax error at 3:1 in answers/27-derive-json-roundtrip.zm: expected 'fn', found identifier
+  |
+3 | derive(Json)
+  | ^
+=== 16:45:37 answers/27-derive-json-roundtrip.zm exit=1
+ziman: module error at 11:16 in answers/27-derive-json-roundtrip.zm: module 'json' has no function 'encode' -- this module calls it 'format'
+   |
+11 |     val text = json.encode(user)
+   |                ^
+=== 16:45:40 answers/27-derive-json-roundtrip.zm exit=1
+ziman: type error at 11:28 in answers/27-derive-json-roundtrip.zm: argument 1 of 'json::format' expects json.Json, found User
+   |
+11 |     val text = json.format(user)
+   |                            ^
+=== 16:45:44 answers/27-derive-json-roundtrip.zm exit=1
+ziman: module error at 11:28 in answers/27-derive-json-roundtrip.zm: module 'json' has no function 'to_json' -- 'to_json' is in modules 'derive_json' and 'time'
+   |
+11 |     val text = json.format(json.to_json(user))
+   |                            ^
+=== 16:45:47 answers/27-derive-json-roundtrip.zm exit=1
+ziman: type error at 12:13 in answers/27-derive-json-roundtrip.zm: function 'derive_json::to_json' expects 2 argument(s), found 1
+   |
+12 |     val j = derive_json.to_json(user)
+   |             ^
+ziman: type error at 13:13 in answers/27-derive-json-roundtrip.zm: function 'derive_json::from_json' is missing required argument 'd'
+   |
+13 |     val f = derive_json.from_json()
+   |             ^
+ziman: 2 errors
+=== 16:45:50 answers/27-derive-json-roundtrip.zm exit=1
+ziman: type error at 12:33 in answers/27-derive-json-roundtrip.zm: argument 1 of 'derive_json::to_json' expects meta.Decl, found float
+   |
+12 |     val j = derive_json.to_json(1.5, 1.5)
+   |                                 ^
+ziman: type error at 13:35 in answers/27-derive-json-roundtrip.zm: argument 1 of 'derive_json::from_json' expects meta.Decl, found float
+   |
+13 |     val f = derive_json.from_json(1.5, 1.5)
+   |                                   ^
+ziman: 2 errors
+=== 16:45:55 answers/27-derive-json-roundtrip.zm exit=1
+ziman: syntax error at 5:1 in answers/27-derive-json-roundtrip.zm: unknown derive target 'derive_json' on struct 'User' -- the compiler knows Json, Row, Properties, Ord, Entity, Reflect and Validate, and a target of your own is a module with '#![generator(derive_json)]' in this file's use list
+  |
+5 | struct User {
+  | ^
+=== 16:45:58 answers/27-derive-json-roundtrip.zm exit=0
+
+=== 16:46:02 answers/27-derive-json-roundtrip.zm exit=0
+
+=== 16:46:04 answers/28-derive-ord-sort.zm exit=1
+ziman: lexical error at 1:1 in answers/28-derive-ord-sort.zm: unexpected character '@'
+  |
+1 | @derive(Eq, Ord)
+  | ^
+=== 16:46:07 answers/28-derive-ord-sort.zm exit=0
+
+=== 16:46:09 answers/29-named-and-optional.zm exit=1
+ziman: lexical error at 3:38 in answers/29-named-and-optional.zm: unexpected character '''
+  |
+3 |         some(w) => text.pad_right(w, '.')
+  |                                      ^
+=== 16:46:13 answers/29-named-and-optional.zm exit=0
+
+=== 16:46:15 answers/30-closure-counter.zm exit=1
+ziman: syntax error at 6:5 in answers/30-closure-counter.zm: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+  |
+6 |     let doubler = multiplier(2)
+  |     ^
+ziman: syntax error at 7:5 in answers/30-closure-counter.zm: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+  |
+7 |     let tripler = multiplier(3)
+  |     ^
+ziman: type error at 8:5 in answers/30-closure-counter.zm: call to undefined function 'println' -- did you mean 'print'?
+  |
+8 |     println(doubler(5))
+  |     ^
+ziman: type error at 9:5 in answers/30-closure-counter.zm: call to undefined function 'println' -- did you mean 'print'?
+  |
+9 |     println(tripler(5))
+  |     ^
+ziman: 4 errors
+=== 16:46:18 answers/30-closure-counter.zm exit=0
+
+=== 16:46:18 answers/31-spawn-and-collect.zm exit=1
+ziman: syntax error at 1:1 in answers/31-spawn-and-collect.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.sync.Channel
+  | ^
+ziman: syntax error at 4:14 in answers/31-spawn-and-collect.zm: expected an expression, found 'Channel'
+  |
+4 |     let ch = Channel<int>.new()
+  |              ^
+ziman: syntax error at 7:15 in answers/31-spawn-and-collect.zm: expected a function name, found 'fn'
+  |
+7 |         spawn fn() {
+  |               ^
+ziman: syntax error at 11:5 in answers/31-spawn-and-collect.zm: expected 'fn', found 'var'
+   |
+11 |     var results: []int = []
+   |     ^
+ziman: 4 errors
+=== 16:46:21 answers/31-spawn-and-collect.zm exit=1
+ziman: type error at 6:14 in answers/31-spawn-and-collect.zm: call to undefined function 'channel' -- 'Channel' is a built-in generic type, not a function: make one with 'channel_new()', which takes its element type from the annotation, as in 'val ch: Channel<int> = channel_new()'
+  |
+6 |     val ch = channel()
+  |              ^
+ziman: type error at 12:33 in answers/31-spawn-and-collect.zm: call to undefined function 'recv' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
+   |
+12 |         results = push(results, recv(ch))
+   |                                 ^
+ziman: 2 errors
+=== 16:46:25 answers/31-spawn-and-collect.zm exit=0
+
+=== 16:46:26 answers/32-iterator-take.zm exit=1
+ziman: syntax error at 2:5 in answers/32-iterator-take.zm: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+  |
+2 |     let arr = [10, 20, 30, 40, 50]
+  |     ^
+=== 16:46:29 answers/32-iterator-take.zm exit=1
+ziman: type error at 4:14 in answers/32-iterator-take.zm: call to undefined function 'take' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
+  |
+4 |     for v in take(it, 3) {
+  |              ^
+=== 16:46:32 answers/32-iterator-take.zm exit=1
+ziman: type error at 5:16 in answers/32-iterator-take.zm: call to undefined function 'next' -- did you mean 'set'?
+  |
+5 |         switch next(it) {
+  |                ^
+=== 16:46:35 answers/32-iterator-take.zm exit=1
+ziman: type error at 3:19 in answers/32-iterator-take.zm: cannot initialize 'it' of declared type int with a value of type Iter<int>
+  |
+3 |     val it: int = iter(arr)
+  |                   ^
+=== 16:46:39 answers/32-iterator-take.zm exit=1
+ziman: type error at 5:13 in answers/32-iterator-take.zm: call to undefined function 'iter_take' -- 'ziman --api builtins' lists the names that need no 'use', and 'ziman --api' the modules that provide the rest
+  |
+5 |     val b = iter_take(it, 3)
+  |             ^
+=== 16:46:42 answers/32-iterator-take.zm exit=0
+
+=== 16:46:44 answers/33-toml-config.zm exit=1
+ziman: syntax error at 1:1 in answers/33-toml-config.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.toml
+  | ^
+ziman: syntax error at 5:32 in answers/33-toml-config.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+5 |     let cfg = toml.parse(text).unwrap()
+  |                                ^
+ziman: syntax error at 6:25 in answers/33-toml-config.zm: Ziman has no methods, so '.as_string(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'as_string' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'as_string' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.as_string(...)'
+  |
+6 |     println(cfg["host"].as_string())
+  |                         ^
+ziman: syntax error at 7:25 in answers/33-toml-config.zm: Ziman has no methods, so '.as_int(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'as_int' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'as_int' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.as_int(...)'
+  |
+7 |     println(cfg["port"].as_int())
+  |                         ^
+ziman: syntax error at 8:26 in answers/33-toml-config.zm: Ziman has no methods, so '.as_bool(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'as_bool' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'as_bool' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.as_bool(...)'
+  |
+8 |     println(cfg["debug"].as_bool())
+  |                          ^
+ziman: 5 errors
+=== 16:46:47 answers/33-toml-config.zm exit=1
+ziman: module error at 6:20 in answers/33-toml-config.zm: module 'toml' has no function 'require_string' -- 'require_string' is in module 'json'
+  |
+6 |     val host = try toml.require_string(cfg, "host")
+  |                    ^
+=== 16:46:50 answers/33-toml-config.zm exit=1
+ziman: module error at 6:13 in answers/33-toml-config.zm: module 'toml' has no function 'get' -- it has 'default_charset', 'parse', 'parse', 'parse' and 'format'
+  |
+6 |     val x = toml.get()
+  |             ^
+=== 16:46:53 answers/33-toml-config.zm exit=1
+ziman: type error at 5:20 in answers/33-toml-config.zm: cannot initialize 'cfg' of declared type int with a value of type Result<json.Json, string>
+  |
+5 |     val cfg: int = toml.parse(text)
+  |                    ^
+=== 16:46:57 answers/33-toml-config.zm exit=0
+
+=== 16:48:13 answers/34-running-max.zm exit=1
+ziman: syntax error at 2:5 in answers/34-running-max.zm: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+  |
+2 |     let arr = [3, 1, 4, 1, 5, 9, 2, 6]
+  |     ^
+=== 16:48:16 answers/34-running-max.zm exit=0
+
+=== 16:48:16 answers/35-sqlite-crud.zm exit=1
+ziman: syntax error at 1:1 in answers/35-sqlite-crud.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.db.sqlite
+  | ^
+ziman: syntax error at 4:52 in answers/35-sqlite-crud.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+4 |     let db = sqlite.open("/tmp/ziman_bench_35.db").unwrap()
+  |                                                    ^
+ziman: syntax error at 5:42 in answers/35-sqlite-crud.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+5 |     db.exec("DROP TABLE IF EXISTS task").unwrap()
+  |                                          ^
+ziman: syntax error at 6:71 in answers/35-sqlite-crud.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+6 |     db.exec("CREATE TABLE task (id INTEGER PRIMARY KEY, title TEXT)").unwrap()
+  |                                                                       ^
+ziman: syntax error at 7:19 in answers/35-sqlite-crud.zm: expected ')', found ','
+  |
+7 |     let rows = [(1, "write"), (2, "review"), (3, "ship")]
+  |                   ^
+ziman: syntax error at 8:9 in answers/35-sqlite-crud.zm: expected a loop variable name, found '('
+  |
+8 |     for (id, title) in rows {
+  |         ^
+ziman: syntax error at 9:74 in answers/35-sqlite-crud.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+9 |         db.exec("INSERT INTO task (id, title) VALUES (?, ?)", id, title).unwrap()
+  |                                                                          ^
+ziman: syntax error at 11:5 in answers/35-sqlite-crud.zm: expected 'fn', found 'for'
+   |
+11 |     for row in db.query("SELECT id, title FROM task ORDER BY id").unwrap() {
+   |     ^
+ziman: 8 errors
+=== 16:48:19 answers/35-sqlite-crud.zm exit=1
+ziman: module error at 5:13 in answers/35-sqlite-crud.zm: module 'sqlite' has no function 'exec' -- did you mean 'execute'?
+  |
+5 |     val e = sqlite.exec()
+  |             ^
+=== 16:48:21 answers/35-sqlite-crud.zm exit=1
+ziman: type error at 4:19 in answers/35-sqlite-crud.zm: cannot initialize 'db' of declared type int with a value of type Result<sqlite.Connection, db.DbError>
+  |
+4 |     val db: int = sqlite.open("/tmp/ziman_bench_35.db")
+  |                   ^
+ziman: type error at 5:13 in answers/35-sqlite-crud.zm: function 'sqlite::execute' is missing required argument 'conn'
+  |
+5 |     val e = sqlite.execute()
+  |             ^
+ziman: type error at 6:13 in answers/35-sqlite-crud.zm: function 'sqlite::query' is missing required argument 'conn'
+  |
+6 |     val q = sqlite.query()
+  |             ^
+ziman: 3 errors
+=== 16:48:26 answers/35-sqlite-crud.zm exit=1
+ziman: type error at 6:18 in answers/35-sqlite-crud.zm: cannot initialize 'e' of declared type int with a value of type Result<int, db.DbError>
+  |
+6 |     val e: int = sqlite.execute(conn, "CREATE TABLE task (id INTEGER, title TEXT)")
+  |                  ^
+ziman: type error at 7:18 in answers/35-sqlite-crud.zm: cannot initialize 'q' of declared type int with a value of type Result<[db.Row], db.DbError>
+  |
+7 |     val q: int = sqlite.query(conn, "SELECT id, title FROM task ORDER BY id")
+  |                  ^
+ziman: 2 errors
+=== 16:48:32 answers/35-sqlite-crud.zm exit=1
+ziman: module error at 13:23 in answers/35-sqlite-crud.zm: module 'db' has no function 'get_int' -- 'get_int' is in modules 'properties' and 'ini'
+   |
+13 |         val id: int = db.get_int(row, 0)
+   |                       ^
+=== 16:48:36 answers/35-sqlite-crud.zm exit=1
+ziman: module error at 14:26 in answers/35-sqlite-crud.zm: module 'db' has no function 'column' -- `ziman --api db` lists the 12 it has
+   |
+14 |         val title: int = db.column()
+   |                          ^
+=== 16:48:41 answers/35-sqlite-crud.zm exit=1
+ziman: type error at 13:26 in answers/35-sqlite-crud.zm: no field 'bogus' on struct 'db::Row'
+   |
+13 |         val id: int = row.bogus
+   |                          ^
+=== 16:48:45 answers/35-sqlite-crud.zm exit=1
+ziman: module error at 13:23 in answers/35-sqlite-crud.zm: module 'db' has no function 'get' -- `ziman --api db` lists the 12 it has
+   |
+13 |         val id: int = db.get(row, 0)
+   |                       ^
+=== 16:48:51 answers/35-sqlite-crud.zm exit=1
+ziman: type error at 19:22 in answers/35-sqlite-crud.zm: cannot initialize 't' of declared type int with a value of type Result<Task, db.DbError>
+   |
+19 |         val t: int = task_from_row(row)
+   |                      ^
+=== 16:48:54 answers/35-sqlite-crud.zm exit=0
+
+=== 16:48:55 answers/36-yaml-list.zm exit=1
+ziman: syntax error at 1:1 in answers/36-yaml-list.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.yaml
+  | ^
+ziman: syntax error at 5:32 in answers/36-yaml-list.zm: Ziman has no methods, so '.unwrap(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'unwrap(v, ...)', or nest the calls directly. (If 'unwrap' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+5 |     let doc = yaml.parse(text).unwrap()
+  |                                ^
+ziman: syntax error at 6:30 in answers/36-yaml-list.zm: Ziman has no methods, so '.as_array(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'as_array' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'as_array' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.as_array(...)'
+  |
+6 |     for name in doc["names"].as_array() {
+  |                              ^
+ziman: syntax error at 9:1 in answers/36-yaml-list.zm: expected 'fn', found '}'
+  |
+9 | }
+  | ^
+ziman: 4 errors
+=== 16:49:01 answers/36-yaml-list.zm exit=1
+ziman: module error at 7:21 in answers/36-yaml-list.zm: module 'json' has no function 'require_array' -- did you mean 'require', 'require_string', 'require_int' or 'require_float'?
+  |
+7 |     val names = try json.require_array(doc, "names")
+  |                     ^
+=== 16:49:06 answers/36-yaml-list.zm exit=0
+
+=== 16:49:08 answers/37-run-a-command.zm exit=1
+ziman: syntax error at 1:1 in answers/37-run-a-command.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.process
+  | ^
+ziman: syntax error at 4:43 in answers/37-run-a-command.zm: Ziman has no methods, so '.arg(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'arg' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'arg' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.arg(...)'
+  |
+4 |     let out = process.Command.new("echo").arg("hello from a child").output().unwrap()
+  |                                           ^
+ziman: 2 errors
+=== 16:49:10 answers/37-run-a-command.zm exit=1
+ziman: type error at 4:18 in answers/37-run-a-command.zm: function 'process::run' expects 6 argument(s), found 2 -- 'vars', 'out_path', 'err_path' and 'cwd' are Option, and an Option may be omitted only in a NAMED call: write 'process.run(program: .., args: ..)' with a label on every argument
+  |
+4 |     val r: int = process.run("echo", ["hello from a child"])
+  |                  ^
+=== 16:49:14 answers/37-run-a-command.zm exit=1
+ziman: type error at 4:18 in answers/37-run-a-command.zm: cannot initialize 'r' of declared type int with a value of type Result<int, string>
+  |
+4 |     val r: int = process.run(program: "echo", args: ["hello from a child"])
+  |                  ^
+=== 16:49:20 answers/37-run-a-command.zm exit=0
+
+=== 16:49:20 answers/38-bits-flags.zm exit=1
+ziman: lexical error at 10:22 in answers/38-bits-flags.zm: unexpected character '|' -- Ziman has no single-'|' operator: '||' is boolean or, bitwise or is 'bits.or(a, b)' after 'use bits' (one name for byte, int and bigint), a variant type is 'enum Name { A, B }', and there is no '|>' pipeline
+   |
+10 |     let flags = READ | EXECUTE
+   |                      ^
+=== 16:49:24 answers/38-bits-flags.zm exit=0
+
+=== 16:49:25 answers/39-number-format.zm exit=1
+ziman: syntax error at 7:18 in answers/39-number-format.zm: expected an expression, found '='
+  |
+7 |             out += ","
+  |                  ^
+ziman: syntax error at 9:14 in answers/39-number-format.zm: expected an expression, found '='
+  |
+9 |         out += digits[i].to_string()
+  |              ^
+ziman: 2 errors
+=== 16:49:30 answers/39-number-format.zm exit=0
+
+=== 16:49:30 answers/40-matrix-transpose.zm exit=1
+ziman: syntax error at 4:21 in answers/40-matrix-transpose.zm: Ziman has no methods, so '.len(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'len(v)', or nest the calls directly. (If 'len' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+4 |     let cols = m[0].len()
+  |                     ^
+ziman: syntax error at 6:20 in answers/40-matrix-transpose.zm: expected a type, found ']'
+  |
+6 |         var line: []string = []
+  |                    ^
+ziman: syntax error at 8:31 in answers/40-matrix-transpose.zm: Ziman has no methods, so '.to_string(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'str(v)', or nest the calls directly. (If 'to_string' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+8 |             line.push(m[r][c].to_string())
+  |                               ^
+ziman: 3 errors
+=== 16:49:35 answers/40-matrix-transpose.zm exit=0
+
+=== 16:49:36 answers/41-validate-collect-errors.zm exit=1
+ziman: syntax error at 1:56 in answers/41-validate-collect-errors.zm: expected a type, found ']'
+  |
+1 | fn validate(name: string, age: int, email: string) -> []string {
+  |                                                        ^
+=== 16:49:40 answers/41-validate-collect-errors.zm exit=0
+
+=== 16:49:40 answers/42-paginate.zm exit=1
+ziman: lexical error at 2:18 in answers/42-paginate.zm: Ziman has no '..=' -- a range is written 'a..b' and stops before 'b', so an inclusive end is written 'a..b + 1' ('for i in 0..n' runs n times, from 0 to n - 1)
+  |
+2 |     let nums = (1..=10).to_array()
+  |                  ^
+=== 16:49:45 answers/42-paginate.zm exit=0
+
+=== 16:49:45 answers/43-error-enum-message.zm exit=1
+ziman: syntax error at 8:5 in answers/43-error-enum-message.zm: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+  |
+8 |     match e {
+  |     ^
+ziman: syntax error at 9:9 in answers/43-error-enum-message.zm: left-hand side of assignment must be a variable name
+  |
+9 |         AppError.NotFound(name) => "no such {name}"
+  |         ^
+ziman: syntax error at 10:9 in answers/43-error-enum-message.zm: left-hand side of assignment must be a variable name
+   |
+10 |         AppError.Conflict(name) => "{name} already exists"
+   |         ^
+ziman: syntax error at 11:9 in answers/43-error-enum-message.zm: left-hand side of assignment must be a variable name
+   |
+11 |         AppError.Timeout => "the request timed out"
+   |         ^
+ziman: syntax error at 13:1 in answers/43-error-enum-message.zm: expected 'fn', found '}'
+   |
+13 | }
+   | ^
+ziman: 5 errors
+=== 16:49:49 answers/43-error-enum-message.zm exit=0
+
+=== 16:49:49 answers/44-try-chain.zm exit=1
+ziman: syntax error at 2:5 in answers/44-try-chain.zm: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+  |
+2 |     match s.parse_int() {
+  |     ^
+ziman: syntax error at 3:9 in answers/44-try-chain.zm: left-hand side of assignment must be a variable name
+  |
+3 |         some(n) => ok(n)
+  |         ^
+ziman: syntax error at 4:15 in answers/44-try-chain.zm: expected an expression, found '>'
+  |
+4 |         none => err("not a number: {s}")
+  |               ^
+ziman: syntax error at 6:1 in answers/44-try-chain.zm: expected 'fn', found '}'
+  |
+6 | }
+  | ^
+ziman: syntax error at 20:21 in answers/44-try-chain.zm: there is no postfix '?': write 'try <expression>' in front of the Option or Result instead (e.g. 'val x = try parse(s)')
+   |
+20 |     let n = parse(s)?
+   |                     ^
+ziman: syntax error at 21:22 in answers/44-try-chain.zm: there is no postfix '?': write 'try <expression>' in front of the Option or Result instead (e.g. 'val x = try parse(s)')
+   |
+21 |     let d = double(n)?
+   |                      ^
+ziman: syntax error at 27:9 in answers/44-try-chain.zm: Ziman has no 'match' -- use 'switch value { Variant(name) { ... } ... }' over an enum, an Option or a Result (one arm per variant, no default arm), or 'if Enum.is_Variant(v)' to test one variant
+   |
+27 |         match pipeline(input) {
+   |         ^
+ziman: syntax error at 28:13 in answers/44-try-chain.zm: left-hand side of assignment must be a variable name
+   |
+28 |             ok(text) => println(text)
+   |             ^
+ziman: syntax error at 29:13 in answers/44-try-chain.zm: left-hand side of assignment must be a variable name
+   |
+29 |             err(msg) => println("failed: {msg}")
+   |             ^
+ziman: syntax error at 32:1 in answers/44-try-chain.zm: expected 'fn', found '}'
+   |
+32 | }
+   | ^
+ziman: 10 errors
+=== 16:49:55 answers/44-try-chain.zm exit=0
+
+=== 16:49:55 answers/45-set-operations.zm exit=1
+ziman: syntax error at 1:1 in answers/45-set-operations.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.collections.Set
+  | ^
+ziman: syntax error at 11:16 in answers/45-set-operations.zm: expected '<', found '.'
+   |
+11 |     let a = Set.from([1, 2, 3, 4, 5])
+   |                ^
+ziman: syntax error at 12:16 in answers/45-set-operations.zm: expected '<', found '.'
+   |
+12 |     let b = Set.from([4, 5, 6, 7])
+   |                ^
+ziman: 3 errors
+=== 16:50:03 answers/45-set-operations.zm exit=0
+
+=== 16:50:03 answers/46-fold-average.zm exit=1
+ziman: syntax error at 4:46 in answers/46-fold-average.zm: Ziman has no methods, so '.to_float(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'to_float' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'to_float' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.to_float(...)'
+  |
+4 |     let mean = total.to_float() / nums.len().to_float()
+  |                                              ^
+ziman: syntax error at 6:60 in answers/46-fold-average.zm: Ziman has no methods, so '.len(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'len(v)', or nest the calls directly. (If 'len' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+  |
+6 |     let above = nums.filter(fn(n) { n.to_float() > mean }).len()
+  |                                                            ^
+ziman: 2 errors
+=== 16:50:07 answers/46-fold-average.zm exit=0
+
+=== 16:50:07 answers/47-text-wrap.zm exit=1
+ziman: syntax error at 2:5 in answers/47-text-wrap.zm: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+  |
+2 |     let text = "the quick brown fox jumps over the lazy dog"
+  |     ^
+ziman: syntax error at 3:5 in answers/47-text-wrap.zm: Ziman has no 'let' -- declare with 'val' (never reassigned) or 'var' (may be), and the type, when written, comes after the name: 'val x = 1', 'var total: int = 0'
+  |
+3 |     let width = 16
+  |     ^
+ziman: module error at 15:9 in answers/47-text-wrap.zm: 'line.is_empty(...)': 'line' is not an imported module, and Ziman has no methods -- if 'line' is a value, call a function on it instead, e.g. is_empty(line, ...) (if 'line' should be a module, add 'use line')
+   |
+15 |     if !line.is_empty() {
+   |         ^
+ziman: 3 errors
+=== 16:50:12 answers/47-text-wrap.zm exit=0
+
+=== 16:50:12 answers/48-map-of-lists-invert.zm exit=1
+ziman: syntax error at 1:1 in answers/48-map-of-lists-invert.zm: Ziman has no 'import' -- a bundled module is brought in with 'use fs' (or 'use fs.read_text' for one name), and the builtins like 'print' and 'len' need no 'use' at all
+  |
+1 | import std.collections.Map
+  | ^
+ziman: syntax error at 5:15 in answers/48-map-of-lists-invert.zm: expected ')', found ','
+  |
+5 |         ("Ada", ["maths", "logic"]),
+  |               ^
+ziman: syntax error at 6:16 in answers/48-map-of-lists-invert.zm: expected ')', found ','
+  |
+6 |         ("Alan", ["logic", "crypto"]),
+  |                ^
+ziman: syntax error at 6:38 in answers/48-map-of-lists-invert.zm: a trailing comma is not allowed before ']' -- remove it
+  |
+6 |         ("Alan", ["logic", "crypto"]),
+  |                                      ^
+ziman: syntax error at 8:33 in answers/48-map-of-lists-invert.zm: expected a type, found ']'
+  |
+8 |     var inverted = Map<string, []string>.new()
+  |                                 ^
+ziman: syntax error at 9:9 in answers/48-map-of-lists-invert.zm: expected a loop variable name, found '('
+  |
+9 |     for (teacher, subjects) in teaches {
+  |         ^
+ziman: syntax error at 14:31 in answers/48-map-of-lists-invert.zm: Ziman has no methods, so '.push(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'v = push(v, item)', or nest the calls directly. (If 'push' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+   |
+14 |             inverted[subject].push(teacher)
+   |                               ^
+ziman: syntax error at 17:5 in answers/48-map-of-lists-invert.zm: expected 'fn', found 'var'
+   |
+17 |     var keys = inverted.keys().to_array()
+   |     ^
+ziman: 8 errors
+=== 16:50:17 answers/48-map-of-lists-invert.zm exit=0
+
+=== 16:50:17 answers/49-struct-update-with.zm exit=1
+ziman: syntax error at 13:52 in answers/49-struct-update-with.zm: expected a field name, found '..'
+   |
+13 |     let secure = Config { port: 8443, debug: true, ..base }
+   |                                                    ^
+ziman: syntax error at 14:5 in answers/49-struct-update-with.zm: expected 'fn', found identifier
+   |
+14 |     show(base)
+   |     ^
+ziman: 2 errors
+=== 16:50:21 answers/49-struct-update-with.zm exit=0
+
+=== 16:50:21 answers/50-rle-encode.zm exit=1
+ziman: syntax error at 9:16 in answers/50-rle-encode.zm: expected an expression, found '='
+  |
+9 |             j += 1
+  |                ^
+ziman: syntax error at 11:14 in answers/50-rle-encode.zm: expected an expression, found '='
+   |
+11 |         out += "{c}{j - i}"
+   |              ^
+ziman: syntax error at 23:12 in answers/50-rle-encode.zm: expected an expression, found '='
+   |
+23 |         i += 1
+   |            ^
+ziman: syntax error at 25:43 in answers/50-rle-encode.zm: Ziman has no methods, so '.is_digit(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead: bind the inner expression with 'val v = ...' and write 'is_digit(v, ...)', or nest the calls directly. (If 'is_digit' is a struct field holding a function value, that is callable too, but only on a plain variable, so the same binding is the fix.)
+   |
+25 |         while i < chars.len() && chars[i].is_digit() {
+   |                                           ^
+ziman: syntax error at 26:35 in answers/50-rle-encode.zm: Ziman has no methods, so '.to_digit(...)' cannot be called on the result of an expression -- a function takes its receiver as an argument instead, and there is no function named 'to_digit' either ('ziman --api builtins' lists the ones that need no 'use', and 'ziman --api <module>' a module's own). If 'to_digit' is a struct field holding a function value, that is callable -- but only on a plain variable, so bind the inner expression with 'val v = ...' and write 'v.to_digit(...)'
+   |
+26 |             n = n * 10 + chars[i].to_digit()
+   |                                   ^
+ziman: syntax error at 27:16 in answers/50-rle-encode.zm: expected an expression, found '='
+   |
+27 |             i += 1
+   |                ^
+ziman: syntax error at 29:14 in answers/50-rle-encode.zm: expected an expression, found '='
+   |
+29 |         out += c.to_string().repeat(n)
+   |              ^
+ziman: syntax error at 31:5 in answers/50-rle-encode.zm: expected 'fn', found 'return'
+   |
+31 |     return out
+   |     ^
+ziman: 8 errors
+=== 16:50:25 answers/50-rle-encode.zm exit=1
+ziman: type error at 2:19 in answers/50-rle-encode.zm: cannot initialize 'cs' of declared type int with a value of type [string]
+  |
+2 |     val cs: int = chars("abc")
+  |                   ^
+=== 16:50:30 answers/50-rle-encode.zm exit=0
+

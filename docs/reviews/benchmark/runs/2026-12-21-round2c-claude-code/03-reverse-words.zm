@@ -1,0 +1,11 @@
+fn main() {
+    val s = "hello world from ziman"
+    val words = split(s, " ")
+    var out: [string] = []
+    var i = len(words) - 1
+    while i >= 0 {
+        out = push(out, words[i])
+        i = i - 1
+    }
+    print(join(prefix: None, suffix: None, separator: Some(" "), pieces: out))
+}

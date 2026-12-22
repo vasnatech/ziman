@@ -1,0 +1,39 @@
+struct Product {
+    name: string
+    category: string
+}
+
+fn contains_str(xs: [string], s: string) -> bool {
+    for x in xs {
+        if x == s {
+            return true
+        }
+    }
+    return false
+}
+
+fn main() {
+    val products = [
+        Product { name: "apple", category: "fruit" },
+        Product { name: "carrot", category: "veg" },
+        Product { name: "banana", category: "fruit" },
+        Product { name: "leek", category: "veg" },
+        Product { name: "cherry", category: "fruit" }
+    ]
+    var cats: [string] = []
+    for p in products {
+        if !contains_str(cats, p.category) {
+            cats = push(cats, p.category)
+        }
+    }
+    val sorted: [string] = sort(cats)
+    for c in sorted {
+        var names: [string] = []
+        for p in products {
+            if p.category == c {
+                names = push(names, p.name)
+            }
+        }
+        print(concat(c, ": ", join(prefix: None, suffix: None, separator: Some(", "), pieces: names)))
+    }
+}

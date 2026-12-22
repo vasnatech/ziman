@@ -1,0 +1,19 @@
+fn safe_divide(a: int, b: int) -> Option<int> {
+    if b == 0 {
+        return None
+    }
+    return Some(a / b)
+}
+
+fn show(r: Option<int>) {
+    switch r {
+        Some(v) { print(v) }
+        None { print("undefined") }
+    }
+}
+
+fn main() {
+    show(safe_divide(10, 2))
+    show(safe_divide(7, 3))
+    show(safe_divide(5, 0))
+}

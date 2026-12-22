@@ -1,0 +1,25 @@
+fn parse(s: string) -> Result<int, string> {
+    switch parse_int(s) {
+        Ok(n) { return ok(n) }
+        Err(e) { return err(concat("not a number: ", s)) }
+    }
+}
+
+fn parse_and_add(a: string, b: string) -> Result<int, string> {
+    val x = try parse(a)
+    val y = try parse(b)
+    return ok(x + y)
+}
+
+fn show(a: string, b: string) {
+    switch parse_and_add(a, b) {
+        Ok(n) { print(n) }
+        Err(msg) { print(concat("error: ", msg)) }
+    }
+}
+
+fn main() {
+    show("12", "30")
+    show("7", "x")
+    show("abc", "1")
+}

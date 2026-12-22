@@ -1,0 +1,7 @@
+use crypto
+use encoding
+
+fn main() {
+    val digest = crypto.sha256(to_bytes("ziman"))
+    print(to_lower(encoding.base16_encode(digest)))
+}

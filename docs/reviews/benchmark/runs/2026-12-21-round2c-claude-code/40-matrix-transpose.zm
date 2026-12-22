@@ -1,0 +1,25 @@
+fn transpose(m: [[int]]) -> [[int]] {
+    val rows = len(m)
+    val cols = len(m[0])
+    var out: [[int]] = []
+    for c in 0..cols {
+        var row: [int] = []
+        for r in 0..rows {
+            row = push(row, m[r][c])
+        }
+        out = push(out, row)
+    }
+    return out
+}
+
+fn main() {
+    val m = [[1, 2, 3], [4, 5, 6]]
+    val t = transpose(m)
+    for row in t {
+        var parts: [string] = []
+        for x in row {
+            parts = push(parts, str(x))
+        }
+        print(join(prefix: None, suffix: None, separator: Some(" "), pieces: parts))
+    }
+}

@@ -1,0 +1,20 @@
+fn pad3(n: int) -> string {
+    if n < 10 {
+        return format("00{}", n)
+    }
+    if n < 100 {
+        return format("0{}", n)
+    }
+    return format("{}", n)
+}
+
+fn with_commas(n: int) -> string {
+    if n < 1000 {
+        return format("{}", n)
+    }
+    return concat(with_commas(n / 1000), ",", pad3(n % 1000))
+}
+
+fn main() {
+    print(with_commas(1234567))
+}

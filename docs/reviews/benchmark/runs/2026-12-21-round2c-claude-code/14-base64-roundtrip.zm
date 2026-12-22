@@ -1,0 +1,17 @@
+use encoding
+
+fn run() -> Result<int, string> {
+    val encoded = encoding.base64_encode(to_bytes("ziman benchmark"))
+    print(encoded)
+    val decoded = try encoding.base64_decode(encoded)
+    val text = try bytes_to_string(decoded)
+    print(text)
+    return ok(0)
+}
+
+fn main() {
+    switch run() {
+        Ok(v) { }
+        Err(e) { print(e) }
+    }
+}

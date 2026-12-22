@@ -1,0 +1,37 @@
+struct Entry {
+    word: string
+    count: int
+}
+
+fn main() {
+    val text = "the quick brown fox jumps over the lazy dog the fox"
+    val words = split(text, " ")
+    var entries: [Entry] = []
+    for w in words {
+        var found = false
+        for i in 0..len(entries) {
+            if entries[i].word == w {
+                val e = entries[i]
+                entries[i] = with e { count: e.count + 1 }
+                found = true
+            }
+        }
+        if !found {
+            entries = push(entries, Entry { word: w, count: 1 })
+        }
+    }
+    val n = len(entries)
+    for i in 0..n {
+        for j in 0..n - 1 - i {
+            val a = entries[j]
+            val b = entries[j + 1]
+            if a.count < b.count || (a.count == b.count && a.word > b.word) {
+                entries[j] = b
+                entries[j + 1] = a
+            }
+        }
+    }
+    for e in entries {
+        print(format("{}: {}", e.word, e.count))
+    }
+}
