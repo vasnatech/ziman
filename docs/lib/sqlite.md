@@ -101,6 +101,7 @@ pub fn execute(conn: Connection, sql: string, params: variadic SqlValue) -> Resu
 
 Runs a statement, or a `;`-separated script of them, and returns the rows the last statement
 changed. `params` bind to the `?` placeholders.
+Also called: exec, run, execute_update.
 
 ### `query`
 

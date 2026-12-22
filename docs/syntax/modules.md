@@ -270,7 +270,9 @@ pub fn format(cents: int) -> string {
 ```
 
 `json.format` carries the real one: `stringify, dumps, dump, marshal, encode, serialize, generate,
-to_string`.
+to_string`. Since 2026-12-22 so do `url.percent_encode`/`percent_decode` (`encode`, `query_escape`,
+`url_encode`, ...), `mime.of_extension` (`from_extension`, `guess_type`, ...),
+`encoding.base16_encode`/`base16_decode` (`hex`, `to_hex`, ...) and `sqlite.execute` (`exec`, `run`).
 
 A call to one of those names is then answered with the real one -- `module 'json' has no function
 'stringify' -- this module calls it 'format'` -- ahead of every guess the message would otherwise
@@ -278,6 +280,11 @@ make. It exists because the 2026-12-21 benchmark rounds 2 and 2b lost 17 and 13 
 exactly these names for `json.format`: what a newcomer knows is another language's vocabulary, no
 prefix, misspelling or shared word reaches `format` from `stringify`, and only the library's author
 can say the two are the same operation. `--api` and the generated reference print the line too.
+
+Without an alias, the message's last guess before pointing at `--api` is a **shared word**: a
+call to `extension_type` in `mime` is offered `of_extension`. Only a word that at most two of the
+module's functions carry counts -- `encode` is in six of `encoding`'s twelve, and offering a guess
+of `query_encode` there four `base*_encode` functions sent the reader the wrong way.
 
 List names other languages' libraries actually use, not every synonym: an alias is a claim that a
 reader reaching for that name wants this function. `make also-called-check` holds the line to the

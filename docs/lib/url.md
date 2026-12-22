@@ -76,6 +76,8 @@ bad %-escape
 pub fn percent_decode(s: string, plus_is_space: bool) -> Result<string, string>
 ```
 
+Also called: decode, url_decode, urldecode, query_decode, query_unescape, unescape, unquote.
+
 ### `percent_encode`
 
 ```
@@ -85,3 +87,4 @@ pub fn percent_encode(s: string, plus_for_space: bool) -> string
 The inverse of `percent_decode`: every byte except the unreserved characters (letters, digits,
 `-` `_` `.` `~`) as `%XX` (uppercase hex). With `plus_for_space` a space is written `+` (form and query
 encoding) instead of `%20`.
+Also called: encode, url_encode, urlencode, query_encode, encode_query, query_escape, escape, quote.

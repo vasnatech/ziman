@@ -139,6 +139,27 @@ static void report_habit_token_pair(Parser *p, const char *what) {
                         "and there are no mutable globals, so no 'var' out here: 'val top = 1'", binding_kw);
         }
     }
+    /* A script: statements written where only declarations go. Found 2026-12-20 in an API run --
+     * 13 of 50 answers had no `main`, just statements at the top of the file -- and after the `let`
+     * message above sent them to `val`, the very next line met "expected 'fn', found identifier",
+     * which names neither the problem nor `fn main`. A call, an assignment, a member or index
+     * expression, or a statement keyword, at the top level, is a statement. */
+    if (strcmp(what, "'fn'") == 0) {
+        if (t->type == TOK_VAR) {
+            ziman_error("syntax", t->line, t->col,
+                        "there are no mutable globals, so no 'var' at the top level -- a top-level value is "
+                        "'val' ('val top = 1'), and a 'var' goes inside a function such as 'fn main() { ... }'");
+        }
+        int statement = t->type == TOK_FOR || t->type == TOK_IF || t->type == TOK_WHILE ||
+                         t->type == TOK_RETURN || t->type == TOK_SWITCH ||
+                         (t->type == TOK_IDENT && (next->type == TOK_LPAREN || next->type == TOK_EQ ||
+                                                  next->type == TOK_DOT || next->type == TOK_LBRACKET));
+        if (statement) {
+            ziman_error("syntax", t->line, t->col,
+                        "a statement cannot stand at the top level -- a program runs 'fn main() { ... }', so this "
+                        "goes inside it; only declarations (fn, val, struct, enum, use) go out here");
+        }
+    }
     if (t->type == TOK_MINUS && next->type == TOK_MINUS) {
         ziman_error("syntax", t->line, t->col,
                     "'--' does not start a comment in Ziman -- use '//' to the end of the line (there is no block "

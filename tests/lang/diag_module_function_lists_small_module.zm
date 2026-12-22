@@ -1,7 +1,9 @@
 // Nothing matched: a module this small is listed outright. `url` has two functions, and four
-// guesses at it in the 2026-12-21 round 2 got no hint at all.
+// guesses at it in the 2026-12-21 round 2 got no hint at all. Those four are declared aliases of
+// `percent_encode` now (diag_module_function_alias_names_other_vocabulary), so this is a guess none
+// of them covers.
 use url
 
 fn main() {
-    val q = url.query_escape("a b")
+    val q = url.slugify("a b")
 }

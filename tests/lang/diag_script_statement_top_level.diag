@@ -1,0 +1,2 @@
+# One diagnostic, on the call: it names fn main as where a statement goes.
+syntax 4:1 a statement cannot stand at the top level

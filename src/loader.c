@@ -1252,12 +1252,26 @@ static int is_connective(const char *w, size_t n) {
     return 0;
 }
 
-static int shares_a_word(const char *a, const char *b) {
+/* Whether `name` has the whole `_`-separated word `w` (`n` bytes). */
+static int has_word(const char *name, const char *w, size_t n) {
+    const char *r = name;
+    while (*r) {
+        const char *t = strchr(r, '_');
+        size_t m = t != NULL ? (size_t)(t - r) : strlen(r);
+        if (m == n && strncmp(w, r, n) == 0) return 1;
+        if (t == NULL) break;
+        r = t + 1;
+    }
+    return 0;
+}
+
+/* `rare(w, n, env)` decides whether a shared word is worth offering; NULL accepts every word. */
+static int shares_a_word(const char *a, const char *b, int (*rare)(const char *, size_t, void *), void *env) {
     const char *p = a;
     while (*p) {
         const char *q = strchr(p, '_');
         size_t n = q != NULL ? (size_t)(q - p) : strlen(p);
-        if (n > 1 && !is_connective(p, n)) {
+        if (n > 1 && !is_connective(p, n) && (rare == NULL || rare(p, n, env))) {
             const char *r = b;
             while (*r) {
                 const char *t = strchr(r, '_');
@@ -1349,6 +1363,32 @@ static int visibility_allows(Visibility v, Module *from, Module *target) {
 static const char *bare_name_of(const char *name) {
     const char *bare = strstr(name, "::");
     return bare != NULL ? bare + 2 : name;
+}
+
+typedef struct {
+    Module *target;
+    Module *from;
+} WordScope;
+
+/* **A shared word says something only when few names carry it** (2026-12-22, the "hint
+ * strictness" left open on 2026-12-21). `url.encode` -> `percent_encode` is right: `encode` is in
+ * one of `url`'s two names. `encoding.query_encode` was offered `base2_encode`, `base16_encode`,
+ * `base32_encode` and `base64_encode`, every one wrong: there `encode` is in half the module, so
+ * sharing it says nothing about which. A word carried by more than two of the module's visible
+ * functions is not offered, and the message falls through to the module's list or `--api`. */
+static int first_of_its_name(Module *target, Module *from, int idx);
+static int rare_in_module(const char *w, size_t n, void *env) {
+    WordScope *scope = env;
+    int carriers = 0;
+    for (int i = 0; i < scope->target->functions.count; i++) {
+        FunctionDecl *cand = scope->target->functions.items[i];
+        if (!visibility_allows(cand->visibility, scope->from, scope->target)) continue;
+        if (!first_of_its_name(scope->target, scope->from, i)) continue;
+        const char *bare = strstr(cand->name, "::");
+        bare = bare != NULL ? bare + 2 : cand->name;
+        if (has_word(bare, w, n) && ++carriers > 2) return 0;
+    }
+    return 1;
 }
 
 static int first_of_its_name(Module *target, Module *from, int idx) {
@@ -1483,7 +1523,8 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
                 if (!first_of_its_name(target, ctx->mod, i)) continue;
                 const char *bare = strstr(cand->name, "::");
                 bare = bare != NULL ? bare + 2 : cand->name;
-                if (shares_a_word(rest, bare)) prefixed[n_prefixed++] = bare;
+                WordScope scope = {target, ctx->mod};
+                if (shares_a_word(rest, bare, rare_in_module, &scope)) prefixed[n_prefixed++] = bare;
             }
         }
 

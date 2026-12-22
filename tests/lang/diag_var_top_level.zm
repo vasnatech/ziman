@@ -1,0 +1,6 @@
+// A mutable global: Ziman has none. Said "expected 'fn', found 'var'" until 2026-12-22.
+var count = 0
+
+fn main() {
+    print(count)
+}

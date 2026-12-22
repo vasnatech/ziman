@@ -147,6 +147,7 @@ pub fn close(conn: Connection) {
 
 // Runs a statement, or a `;`-separated script of them, and returns the rows the last statement
 // changed. `params` bind to the `?` placeholders.
+// Also called: exec, run, execute_update.
 pub fn execute(conn: Connection, sql: string, params: variadic SqlValue) -> Result<int, DbError> {
     return switch execute_raw(conn.handle, sql, encode_params(params)) {
         Ok(affected) { ok(affected) }

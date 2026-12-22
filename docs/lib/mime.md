@@ -315,6 +315,7 @@ pub fn of_extension(extension: string) -> Option<MediaType>
 
 The media type for a file extension (`json`, `.PNG`; case and a leading dot do not matter), or None when the
 extension is not one of the common ones this module knows.
+Also called: from_extension, by_extension, type_by_extension, for_extension, guess_type, lookup, type_of.
 
 ### `of_path`
 

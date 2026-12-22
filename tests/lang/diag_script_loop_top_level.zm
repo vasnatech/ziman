@@ -1,0 +1,5 @@
+// A loop at the top level is a statement too.
+val xs = [1, 2, 3]
+for x in xs {
+    print(x)
+}

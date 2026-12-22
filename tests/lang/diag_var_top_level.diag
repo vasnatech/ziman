@@ -1,0 +1,2 @@
+# No var at the top level, and where a var does go.
+syntax 2:1 there are no mutable globals, so no 'var' at the top level

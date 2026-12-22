@@ -130,6 +130,7 @@ pub fn base16_encode(data: [byte]) -> string
 Each byte as two lower-case hex digits: `[1b, 255b]` is `"01ff"`. The same bytes
 `number.to_hex` gives -- this is the base-N door to it, and `number`'s also does an `int`,
 a `bigint` and a single `byte`, which a byte-stream encoder has no business doing.
+Also called: hex, hex_encode, encode_hex, to_hex, hexlify.
 
 ### `base16_decode`
 
@@ -138,6 +139,7 @@ pub fn base16_decode(text: string) -> Result<[byte], string>
 ```
 
 Hex digits back to bytes, upper or lower case. An Err for an odd length or a non-hex character.
+Also called: hex_decode, decode_hex, from_hex, unhex, unhexlify.
 
 ## RFC 4648 bit packing
 

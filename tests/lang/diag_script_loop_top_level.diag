@@ -1,0 +1,2 @@
+# The loop keyword is where it stops.
+syntax 3:1 a statement cannot stand at the top level

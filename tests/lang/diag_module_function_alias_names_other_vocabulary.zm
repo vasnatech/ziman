@@ -1,0 +1,8 @@
+// The 2026-12-21 rounds' guesses for `url.percent_encode`, `mime.of_extension` and
+// `encoding.base16_encode` are the library's declared aliases now (2026-12-22): `url.query_escape`
+// shares no word with `percent_encode`, so no rule could reach it.
+use url
+
+fn main() {
+    val s = url.query_escape("a b", true)
+}
