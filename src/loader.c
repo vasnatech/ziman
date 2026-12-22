@@ -1342,6 +1342,25 @@ static int visibility_allows(Visibility v, Module *from, Module *target) {
     return same_package(from, target);
 }
 
+/* Whether `target->functions.items[idx]` is the first visible function with its bare name. A
+ * module's overloads are separate declarations of one name -- `toml` has three `parse` -- and the
+ * module-function message counts and lists NAMES: the 2026-12-21 round 2c met "it has
+ * 'default_charset', 'parse', 'parse', 'parse' and 'format'". */
+static const char *bare_name_of(const char *name) {
+    const char *bare = strstr(name, "::");
+    return bare != NULL ? bare + 2 : name;
+}
+
+static int first_of_its_name(Module *target, Module *from, int idx) {
+    const char *bare = bare_name_of(target->functions.items[idx]->name);
+    for (int j = 0; j < idx; j++) {
+        FunctionDecl *other = target->functions.items[j];
+        if (!visibility_allows(other->visibility, from, target)) continue;
+        if (strcmp(bare_name_of(other->name), bare) == 0) return 0;
+    }
+    return 1;
+}
+
 /* The tail of the "is private"/"is internal" error message, past "<kind> '<name>' in module
  * '<path>' is " -- only ever called once visibility_allows has already said no, so `v` is never
  * VIS_PUBLIC here. */
@@ -1420,6 +1439,7 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
         for (int i = 0; i < target->functions.count; i++) {
             FunctionDecl *cand = target->functions.items[i];
             if (!visibility_allows(cand->visibility, ctx->mod, target)) continue;
+            if (!first_of_its_name(target, ctx->mod, i)) continue;
             n_visible++;
             const char *bare = strstr(cand->name, "::");
             bare = bare != NULL ? bare + 2 : cand->name;
@@ -1460,6 +1480,7 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
             for (int i = 0; i < target->functions.count && n_prefixed < 4; i++) {
                 FunctionDecl *cand = target->functions.items[i];
                 if (!visibility_allows(cand->visibility, ctx->mod, target)) continue;
+                if (!first_of_its_name(target, ctx->mod, i)) continue;
                 const char *bare = strstr(cand->name, "::");
                 bare = bare != NULL ? bare + 2 : cand->name;
                 if (shares_a_word(rest, bare)) prefixed[n_prefixed++] = bare;
@@ -1497,6 +1518,7 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
                 for (int i = 0; i < target->functions.count && at < (int)sizeof msg; i++) {
                     FunctionDecl *cand = target->functions.items[i];
                     if (!visibility_allows(cand->visibility, ctx->mod, target)) continue;
+                    if (!first_of_its_name(target, ctx->mod, i)) continue;
                     const char *bare = strstr(cand->name, "::");
                     bare = bare != NULL ? bare + 2 : cand->name;
                     const char *sep = k == 0 ? "" : (k == n_visible - 1 ? " and " : ", ");
@@ -1504,7 +1526,7 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
                     k++;
                 }
             } else if (n_visible > 8) {
-                at += snprintf(msg + at, sizeof msg - at, " -- `ziman --api %s` lists the %d it has", u->path, n_visible);
+                at += snprintf(msg + at, sizeof msg - at, " -- `ziman --api %s` lists its %d functions", u->path, n_visible);
             }
         }
         ziman_error("module", line, col, "%s", msg);

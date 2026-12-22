@@ -1,0 +1,8 @@
+// A small module is listed by NAME, each once. `toml` declares `parse` three times (string, bytes,
+// bytes with a charset), and the 2026-12-21 round 2c was told "it has 'default_charset', 'parse',
+// 'parse', 'parse' and 'format'" -- the list counted declarations, not names.
+use toml
+
+fn main() {
+    val r = toml.get(1)
+}
