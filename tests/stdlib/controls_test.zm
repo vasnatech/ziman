@@ -6734,6 +6734,92 @@ fn a_chosen_tab_and_a_chosen_radio_do_the_same() {
     test.assert_eq(1, words_in(widget.paint(group, metrics()).ops, look.on_accent))
 }
 
+// --------------------------------------------- a list's own selection colour
+
+// Two colours no shipped look uses, so a count of either is a count of this list's own rows.
+fn own_face() -> paint.Color {
+    return paint.rgb8(255, 247, 237)
+}
+
+fn own_ink() -> paint.Color {
+    return paint.rgb8(146, 64, 14)
+}
+
+fn own_selection(l: controls.List) -> controls.List {
+    return with l { selection: Option<controls.Selection>.Some(controls.selection_of(own_face(), own_ink())) }
+}
+
+fn list_ops(l: controls.List, look: controls.Style) -> [scene.Op] {
+    val f = controls.frame_of(look, metrics())
+    return widget.paint(widget.layout(controls.list_widget(l, f), tall_list_box(), metrics()), metrics()).ops
+}
+
+// **A list that says nothing is drawn as every list was**: the look's selected row, face and words.
+#[test]
+fn a_list_without_its_own_selection_wears_the_looks() {
+    val look = accented_style()
+    val ops = list_ops(with five() { selected: 1 }, look)
+    test.assert(Option.is_None(five().selection))
+    test.assert_eq(1, fills_of(ops, look.accent))
+    test.assert_eq(1, words_in(ops, look.on_accent))
+    test.assert_eq(0, fills_of(ops, own_face()))
+    test.assert_eq(0, words_in(ops, own_ink()))
+}
+
+// **A list can colour its chosen row for itself**, because a window has more than one kind of list
+// and the look has one selected row: a sidebar whose second group marks its chosen row in a colour
+// of its own could not say so without changing every list in the window. Face and words both --
+// a face from the list over the look's ink is the half-coloured row F294 removed.
+#[test]
+fn a_list_can_colour_its_own_chosen_row() {
+    val look = accented_style()
+    val ops = list_ops(own_selection(with five() { selected: 1 }), look)
+    test.assert_eq(1, fills_of(ops, own_face()))
+    test.assert_eq(1, words_in(ops, own_ink()))
+    test.assert_eq(0, fills_of(ops, look.accent))
+    test.assert_eq(0, words_in(ops, look.on_accent))
+}
+
+// **And only its chosen row.** The other four are the look's resting rows, op for op.
+#[test]
+fn a_lists_own_selection_leaves_its_other_rows_alone() {
+    val look = accented_style()
+    val rest = paint.flat_of(look.states.rest.face)
+    val theirs = list_ops(with five() { selected: 1 }, look)
+    val ours = list_ops(own_selection(with five() { selected: 1 }), look)
+    test.assert_eq(fills_of(theirs, rest), fills_of(ours, rest))
+    test.assert_eq(words_in(theirs, look.states.rest.ink), words_in(ours, look.states.rest.ink))
+    test.assert_eq(4, words_in(ours, look.states.rest.ink))
+}
+
+// **Paint only**: a reader hears the same list, with the same row selected, either way.
+#[test]
+fn a_lists_own_selection_says_nothing_new_to_a_reader() {
+    val f = controls.frame_of(accented_style(), metrics())
+    val theirs = widget.layout(controls.list_widget(with five() { selected: 1 }, f), tall_list_box(), metrics())
+    val ours = widget.layout(
+        controls.list_widget(own_selection(with five() { selected: 1 }), f),
+        tall_list_box(),
+        metrics()
+    )
+    val heard = a11y.tree_of(theirs, "Records", "people").nodes
+    val said = a11y.tree_of(ours, "Records", "people").nodes
+    test.assert_eq(len(heard), len(said))
+    var i = 0
+    while i < len(heard) {
+        test.assert_eq(a11y.announce(heard[i]), a11y.announce(said[i]))
+        i = i + 1
+    }
+}
+
+// **The precedence still holds**: a disabled list's chosen row is disabled, whoever coloured it.
+#[test]
+fn a_disabled_lists_own_selection_gives_way() {
+    val ops = list_ops(own_selection(with five() { selected: 1, disabled: true }), accented_style())
+    test.assert_eq(0, fills_of(ops, own_face()))
+    test.assert_eq(0, words_in(ops, own_ink()))
+}
+
 // ------------------------------------------- the expansion invariant (F294)
 
 // A look whose every row expands, which no shipped look does: the invariant has to hold for the
@@ -8993,9 +9079,16 @@ fn took_hold(l: controls.List, n: int) -> controls.Carry {
         None {
             test.assert(false)
             controls.Carry {
-                from: "", index: -1, value: controls.Value.Blank, locale: locale.default(),
-                started: geom.point_of(0.0, 0.0), at: geom.point_of(0.0, 0.0),
-                grab: geom.point_of(0.0, 0.0), wide: 0.0, tall: 0.0, begun: false
+                from: "",
+                index: -1,
+                value: controls.Value.Blank,
+                locale: locale.default(),
+                started: geom.point_of(0.0, 0.0),
+                at: geom.point_of(0.0, 0.0),
+                grab: geom.point_of(0.0, 0.0),
+                wide: 0.0,
+                tall: 0.0,
+                begun: false
             }
         }
     }

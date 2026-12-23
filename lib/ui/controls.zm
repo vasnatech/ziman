@@ -3509,6 +3509,23 @@ pub struct List {
     // the control: the line is measured as before and only the air around it is the caller's. A
     // list that stored its height would be wrong the moment a look changed its type.
     air: Option<float>
+    // **How this list's chosen row is coloured, when the look's answer is not the right one.**
+    // `None` takes `Style.states.selected`, which is what every list did and most should.
+    //
+    // **For the same reason `air` is here**: a window has more than one kind of list, and the
+    // look's one selected row cannot tell two of them apart. A sidebar that draws one group's
+    // chosen row in a colour of its own -- to say that group is a different kind of place -- had
+    // no way to say so short of changing the selection of every list in the window.
+    //
+    // **The colours only, not the whole row.** The band's shape -- its corner, its expansion --
+    // stays the look's, so a list that sets this still changes with the look in every other way.
+    // And **the face and the ink travel together**, because a row's face and its words must come
+    // from the same place: a face from the list over an ink from the look is the half-coloured row
+    // F294 removed, and reads as nothing at all the first time the two are both dark.
+    //
+    // **Paint only.** A reader hears "selected" exactly as before; nothing here reaches the
+    // accessibility tree, the layout or a hit test.
+    selection: Option<Selection>
     // Whether a row of this list can be picked up and carried: with the pointer, which is a drag,
     // and with the keyboard, which is Ctrl and an arrow. Off, as every list was before `Carry`
     // existed.
@@ -3540,6 +3557,7 @@ pub fn list_of(name: string, label: string, items: [Value], l: Locale) -> List {
         item_role: widget.Role.ListItem,
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
         air: Option<float>.None,
+        selection: Option<Selection>.None,
         movable_rows: false
     }
 }
@@ -3550,6 +3568,24 @@ pub fn list_of(name: string, label: string, items: [Value], l: Locale) -> List {
 // before `Value` existed still compiles -- `table_of` keeps the same door for the same reason.
 pub fn list_of(name: string, label: string, items: [string]) -> List {
     return list_of(name, label, as_values(items))
+}
+
+// The colours a list's chosen row is drawn in, in place of the look's: see `List.selection`.
+//
+// **A face and an ink, and nothing else from `Parts`**, because those are the two a list has a
+// reason to differ from its look in. The face is a `Paint` for the reason a look's is -- a gradient
+// is a fill too -- and `selection_of` covers the usual case of one colour.
+pub struct Selection {
+    face: Paint
+    ink: Color
+}
+
+// A selection of one flat colour, with the colour its words are drawn in.
+//
+// **Both, always.** There is deliberately no form that takes only the face: whether the look's ink
+// reads on a colour the look never chose is a question only the caller can answer.
+pub fn selection_of(face: Color, ink: Color) -> Selection {
+    return Selection { face: paint.solid(face), ink: ink }
 }
 
 // What a row says, spelled in the list's own locale.
@@ -4008,7 +4044,8 @@ pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget {
         // answer a drag by reflowing, which is the thing the mark exists to avoid -- and leaving
         // it selected would draw the accent band under the one row that has left.
         val chosen = i == l.selected && !gone
-        val row_parts = faded_if(gone, parts_for(
+        val row_parts = faded_if(gone, list_parts(
+            l,
             style,
             mood_of(
                 l.disabled,
@@ -4063,6 +4100,19 @@ pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget {
             rows_marked(widget.column_of(0.0, snapshot(rows)), drag, tall, style)
         )
     })
+}
+
+// A row's parts in one mood: the look's, with the list's own selection laid over the chosen row.
+//
+// **Over the `Selected` row only, after `mood_of` has decided**, so the precedence is still the
+// one place it lives: a disabled list's chosen row is disabled and a pressed one is pressed, in
+// this list as in every other.
+fn list_parts(l: List, style: Style, mood: Mood) -> Parts {
+    val p = parts_for(style, mood)
+    if Some(own) = l.selection && Mood.is_Selected(mood) {
+        return with p { face: own.face, ink: own.ink }
+    }
+    return p
 }
 
 // The rows a row faded, for the one in the air.

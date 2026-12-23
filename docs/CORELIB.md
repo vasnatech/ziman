@@ -1350,6 +1350,23 @@ pub struct List {
     // the control: the line is measured as before and only the air around it is the caller's. A
     // list that stored its height would be wrong the moment a look changed its type.
     air: Option<float>
+    // **How this list's chosen row is coloured, when the look's answer is not the right one.**
+    // `None` takes `Style.states.selected`, which is what every list did and most should.
+    //
+    // **For the same reason `air` is here**: a window has more than one kind of list, and the
+    // look's one selected row cannot tell two of them apart. A sidebar that draws one group's
+    // chosen row in a colour of its own -- to say that group is a different kind of place -- had
+    // no way to say so short of changing the selection of every list in the window.
+    //
+    // **The colours only, not the whole row.** The band's shape -- its corner, its expansion --
+    // stays the look's, so a list that sets this still changes with the look in every other way.
+    // And **the face and the ink travel together**, because a row's face and its words must come
+    // from the same place: a face from the list over an ink from the look is the half-coloured row
+    // F294 removed, and reads as nothing at all the first time the two are both dark.
+    //
+    // **Paint only.** A reader hears "selected" exactly as before; nothing here reaches the
+    // accessibility tree, the layout or a hit test.
+    selection: Option<Selection>
     // Whether a row of this list can be picked up and carried: with the pointer, which is a drag,
     // and with the keyboard, which is Ctrl and an arrow. Off, as every list was before `Carry`
     // existed.
@@ -1369,6 +1386,13 @@ pub fn list_of(name: string, label: string, items: [Value]) -> List
 pub fn list_of(name: string, label: string, items: [Value], l: Locale) -> List
 
 pub fn list_of(name: string, label: string, items: [string]) -> List
+
+pub struct Selection {
+    face: Paint
+    ink: Color
+}
+
+pub fn selection_of(face: Color, ink: Color) -> Selection
 
 pub fn list_text_at(l: List, i: int) -> string
 
