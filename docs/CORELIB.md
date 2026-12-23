@@ -6208,6 +6208,100 @@ pub fn report(props: Properties, keys: variadic string) -> string
 
 ```
 
+## `qr`
+
+QR codes (ISO/IEC 18004, model 2): text or bytes in, a square of dark and light modules out, and that square drawn at any size.
+
+```
+pub enum Level {
+    Low
+    Medium
+    Quartile
+    High
+}
+
+pub enum Mode {
+    // Digits 0-9, three to ten bits.
+    Numeric
+    // Digits, upper-case A-Z and the nine characters ` $%*+-./:`, two to eleven bits. **Not lower
+    // case**: a lower-case URL goes in as bytes, and upper-casing it is the caller's decision to make,
+    // since a path or a query is case-sensitive even where the host is not.
+    Alphanumeric
+    // Any byte, eight bits each.
+    Byte
+}
+
+pub struct Options {
+    level: Level
+    // The smallest and largest version to consider, 1 to 40. The symbol is the smallest version in
+    // the range that holds the data. A fixed `min_version` keeps a symbol's size steady while the
+    // data it carries varies a little -- a code that changes size as the user types looks broken.
+    min_version: int
+    max_version: int
+    // `Some(m)` uses mask `m`, 0 to 7, instead of choosing by penalty. For reproducing a published
+    // symbol, and for tests; a chosen mask is never worse to read than a forced one.
+    mask: Option<int>
+    // `Some(mode)` writes the data in that mode, and fails if the data has a byte the mode cannot
+    // carry. `None` picks the most compact mode the data fits.
+    mode: Option<Mode>
+}
+
+pub struct Symbol {
+    version: int
+    level: Level
+    mode: Mode
+    mask: int
+    // 21 for version 1, four more per version: `17 + 4 * version`.
+    size: int
+    // Row by row, `size * size` of them, `true` where the module is dark. Read through `dark`, which
+    // also answers for the quiet zone around the symbol.
+    modules: [bool]
+}
+
+pub fn options(level: Level) -> Options
+
+pub fn encode(text: string, level: Level) -> Result<Symbol, string>
+
+pub fn encode_bytes(data: [byte], level: Level) -> Result<Symbol, string>
+
+pub fn encode_with(data: [byte], o: Options) -> Result<Symbol, string>
+
+pub fn dark(s: Symbol, x: int, y: int) -> bool
+
+pub fn size_of(version: int) -> int
+
+pub fn mode_for(data: [byte]) -> Mode
+
+pub fn fits(data: [byte], mode: Mode) -> bool
+
+pub fn capacity(version: int, level: Level, mode: Mode) -> int
+
+pub fn data_codewords(version: int, level: Level) -> int
+
+pub fn blocks(version: int, level: Level) -> [int]
+
+pub fn alignment_positions(version: int) -> [int]
+
+pub fn codewords(data: [byte], version: int, level: Level, mode: Mode) -> Result<[byte], string>
+
+pub fn error_correction(data: [byte], count: int) -> [byte]
+
+pub fn format_bits(level: Level, mask: int) -> int
+
+pub fn version_bits(version: int) -> int
+
+pub fn mask_flips(mask: int, x: int, y: int) -> bool
+
+pub fn penalty(s: Symbol) -> int
+
+pub fn unit_path(s: Symbol, quiet: int) -> shape.Path
+
+pub fn ops(s: Symbol, into: Rect, quiet: int, dark_ink: Color, light_ink: Color) -> [scene.Op]
+
+pub fn symbol_scene(s: Symbol, module: float, quiet: int) -> scene.Scene
+
+```
+
 ## `random`
 
 Randomness from the operating system.

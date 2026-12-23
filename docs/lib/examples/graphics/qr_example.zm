@@ -1,0 +1,42 @@
+use geom
+use paint
+use qr
+use raster
+
+// Encoding a link as a QR code, and drawing it three ways: as text, as pixels, and as scene
+// operations for a window or a PDF.
+fn demo() -> Result<unit, string> {
+    // The level is how much damage the symbol survives; the version (its size) is chosen for you.
+    val symbol = try qr.encode("https://ziman.dev", qr.Level.Medium)
+    printf("version {}, {} modules square, mask {}\n", symbol.version, symbol.size, symbol.mask)
+
+    // `dark` answers outside the symbol too, as light, so a quiet zone is just a loop that starts
+    // below zero -- one module of it here, where a reader wants four.
+    for y in -1..(symbol.size + 1) {
+        val row = mutable_array_new<string>()
+        for x in -1..(symbol.size + 1) {
+            push(row, if qr.dark(symbol, x, y) { "#" } else { "." })
+        }
+        print(join(pieces: row))
+    }
+
+    // Pixels: four a module with the standard four-module quiet zone, black on white, crisp because
+    // every module edge lands on a whole pixel.
+    val picture = try raster.render(qr.symbol_scene(symbol, 4.0, 4), raster.options())
+    printf("{} x {} pixels\n", picture.width, picture.height)
+
+    // Ops: a light square and the dark modules, centred in whatever box a layout hands over.
+    val ops = qr.ops(symbol, geom.rect_of(0.0, 0.0, 200.0, 120.0), 4, paint.black(), paint.white())
+    printf("{} ops\n", len(ops))
+
+    // Digits alone pack tighter than text: the mode is chosen from the data.
+    val digits = try qr.encode("123456789012", qr.Level.High)
+    printf("{} digits at level H: version {}\n", 12, digits.version)
+    return unit
+}
+
+fn main() {
+    if Err(e) = demo() {
+        printf("qr example failed: {}\n", e)
+    }
+}

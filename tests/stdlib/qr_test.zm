@@ -1,0 +1,425 @@
+// QR codes, held to published vectors and to an independent encoder.
+//
+// **Three kinds of evidence, each catching what the others cannot.** The codeword vectors are the
+// ISO/IEC 18004 worked example and the alphanumeric one every tutorial prints, so Reed-Solomon and
+// the bit stream answer to numbers nobody here computed. The format and version tables are the
+// standard's. And `tests/fixtures/qr/symbols.txt` is ten whole symbols written by libqrencode
+// (`generate.sh` beside it), versions 1 to 40, every level and mode, which pins placement, masking
+// and -- because the penalty decides it -- the mask each one chooses. A matrix that matches module
+// for module cannot be wrong anywhere the decoder looks.
+use fs
+use geom
+use image
+use math
+use paint
+use qr
+use raster
+use scene
+use shape
+use test
+
+fn bytes_of(values: [int]) -> [byte] {
+    return map(values, fn(v: int) -> byte { return v as byte })
+}
+
+fn ints_of(data: [byte]) -> [int] {
+    return map(data, fn(b: byte) -> int { return b as int })
+}
+
+fn level_named(name: string) -> qr.Level {
+    if name == "L" {
+        return qr.Level.Low
+    }
+    if name == "M" {
+        return qr.Level.Medium
+    }
+    if name == "Q" {
+        return qr.Level.Quartile
+    }
+    return qr.Level.High
+}
+
+fn rows_of(s: qr.Symbol) -> [string] {
+    val out = mutable_array_new<string>()
+    for y in 0..s.size {
+        val row = mutable_array_new<string>()
+        for x in 0..s.size {
+            push(row, if qr.dark(s, x, y) { "#" } else { "." })
+        }
+        push(out, join(pieces: row))
+    }
+    return snapshot(out)
+}
+
+fn symbol(text: string, level: qr.Level) -> qr.Symbol {
+    return test.assert_ok(qr.encode(text, level))
+}
+
+// ---- the codewords
+
+// **ISO/IEC 18004's own worked example**: "01234567" at version 1-M, numeric. Sixteen data
+// codewords -- mode, count, three groups of digits, terminator, then the `236, 17` padding -- and
+// the ten Reed-Solomon codewords the standard prints for them.
+#[test]
+fn the_iso_example_has_the_published_codewords() {
+    val got = test.assert_ok(qr.codewords(to_bytes("01234567"), 1, qr.Level.Medium, qr.Mode.Numeric))
+    test.assert_eq(
+        [16, 32, 12, 86, 97, 128, 236, 17, 236, 17, 236, 17, 236, 17, 236, 17,
+            165, 36, 212, 193, 237, 54, 199, 135, 44, 85],
+        ints_of(got)
+    )
+}
+
+// "HELLO WORLD" in alphanumeric mode at 1-M and 1-Q: the same eleven characters, two levels, so
+// the same bit stream padded to two lengths and protected by two different generators.
+#[test]
+fn hello_world_has_the_published_codewords_at_two_levels() {
+    val m = test.assert_ok(qr.codewords(to_bytes("HELLO WORLD"), 1, qr.Level.Medium, qr.Mode.Alphanumeric))
+    test.assert_eq(
+        [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17,
+            196, 35, 39, 119, 235, 215, 231, 226, 93, 23],
+        ints_of(m)
+    )
+    val q = test.assert_ok(qr.codewords(to_bytes("HELLO WORLD"), 1, qr.Level.Quartile, qr.Mode.Alphanumeric))
+    test.assert_eq(
+        [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236,
+            168, 72, 22, 82, 217, 54, 156, 0, 46, 15, 180, 122, 16],
+        ints_of(q)
+    )
+}
+
+// Reed-Solomon on its own, for a caller that wants the block arithmetic: the ISO example's data
+// codewords and the ten it is protected by.
+#[test]
+fn error_correction_of_a_known_block() {
+    val data = bytes_of([16, 32, 12, 86, 97, 128, 236, 17, 236, 17, 236, 17, 236, 17, 236, 17])
+    test.assert_eq([165, 36, 212, 193, 237, 54, 199, 135, 44, 85], ints_of(qr.error_correction(data, 10)))
+}
+
+// ---- the tables
+
+// All 32 entries of the standard's format information table, level by level, mask 0 to 7.
+#[test]
+fn format_bits_match_the_standard_table() {
+    val table = [
+        [0x77c4, 0x72f3, 0x7daa, 0x789d, 0x662f, 0x6318, 0x6c41, 0x6976],
+        [0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0],
+        [0x355f, 0x3068, 0x3f31, 0x3a06, 0x24b4, 0x2183, 0x2eda, 0x2bed],
+        [0x1689, 0x13be, 0x1ce7, 0x19d0, 0x0762, 0x0255, 0x0d0c, 0x083b]
+    ]
+    val levels = [qr.Level.Low, qr.Level.Medium, qr.Level.Quartile, qr.Level.High]
+    for l in 0..4 {
+        for mask in 0..8 {
+            test.assert_eq(table[l][mask], qr.format_bits(levels[l], mask))
+        }
+    }
+}
+
+// Version information: the first version that carries it, the next, one in the middle and the last.
+#[test]
+fn version_bits_match_the_standard_table() {
+    test.assert_eq(0x07c94, qr.version_bits(7))
+    test.assert_eq(0x085bc, qr.version_bits(8))
+    test.assert_eq(0x15683, qr.version_bits(21))
+    test.assert_eq(0x28c69, qr.version_bits(40))
+}
+
+// The capacity table's corners, and both versions where the count field widens.
+#[test]
+fn capacities_match_the_standard_table() {
+    val n = qr.Mode.Numeric
+    val a = qr.Mode.Alphanumeric
+    val b = qr.Mode.Byte
+    test.assert_eq(
+        [41, 25, 17],
+        [qr.capacity(1, qr.Level.Low, n), qr.capacity(1, qr.Level.Low, a), qr.capacity(1, qr.Level.Low, b)]
+    )
+    test.assert_eq(
+        [17, 10, 7],
+        [qr.capacity(1, qr.Level.High, n), qr.capacity(1, qr.Level.High, a), qr.capacity(1, qr.Level.High, b)]
+    )
+    test.assert_eq(
+        [652, 395, 271],
+        [qr.capacity(10, qr.Level.Low, n), qr.capacity(10, qr.Level.Low, a), qr.capacity(10, qr.Level.Low, b)]
+    )
+    test.assert_eq(
+        [1501, 910, 625],
+        [qr.capacity(27, qr.Level.High, n), qr.capacity(27, qr.Level.High, a), qr.capacity(27, qr.Level.High, b)]
+    )
+    test.assert_eq(
+        [7089, 4296, 2953],
+        [qr.capacity(40, qr.Level.Low, n), qr.capacity(40, qr.Level.Low, a), qr.capacity(40, qr.Level.Low, b)]
+    )
+    test.assert_eq(
+        [3057, 1852, 1273],
+        [qr.capacity(40, qr.Level.High, n), qr.capacity(40, qr.Level.High, a), qr.capacity(40, qr.Level.High, b)]
+    )
+    test.assert_eq(19, qr.data_codewords(1, qr.Level.Low))
+    test.assert_eq([81, 30], qr.blocks(40, qr.Level.High))
+}
+
+#[test]
+fn alignment_positions_match_the_standard_table() {
+    test.assert_empty(qr.alignment_positions(1))
+    test.assert_eq([6, 18], qr.alignment_positions(2))
+    test.assert_eq([6, 22, 38], qr.alignment_positions(7))
+    test.assert_eq([6, 34, 60, 86, 112, 138], qr.alignment_positions(32))
+    test.assert_eq([6, 24, 50, 76, 102, 128, 154], qr.alignment_positions(36))
+    test.assert_eq([6, 30, 58, 86, 114, 142, 170], qr.alignment_positions(40))
+}
+
+// ---- whole symbols
+
+// **Every module of ten symbols, against libqrencode.** Versions 1, 3, 6, 7, 10, 14, 27, 32 and 40,
+// all four levels, all three modes, text beyond ASCII. The mask is part of the matrix, so this
+// holds the penalty to the reference too.
+#[test]
+fn symbols_match_an_independent_encoder() {
+    val text = test.assert_ok(fs.read_text("tests/fixtures/qr/symbols.txt"))
+    val lines = split(text, "\n")
+    var i = 0
+    var cases = 0
+    while i < len(lines) {
+        if starts_with(lines[i], "== ") {
+            val head = split(lines[i], " ")
+            val version = test.assert_ok(parse_int(head[2]))
+            val input = lines[i + 1]
+            val size = qr.size_of(version)
+            val want = slice(lines, i + 2, i + 2 + size)
+            val o = with qr.options(level_named(head[1])) {
+                min_version: version,
+                mode: if head[3] == "byte" { Some(qr.Mode.Byte) } else { Option<qr.Mode>.None }
+            }
+            val got = test.assert_ok(qr.encode_with(to_bytes(input), o))
+            test.assert_eq(version, got.version)
+            val rows = rows_of(got)
+            for y in 0..size {
+                if rows[y] != want[y] {
+                    test.fail(format(
+                        "{} v{}: row {} differs\n want {}\n  got {}",
+                        head[1],
+                        version,
+                        y,
+                        want[y],
+                        rows[y]
+                    ))
+                }
+            }
+            cases = cases + 1
+            i = i + 2 + size
+        } else {
+            i = i + 1
+        }
+    }
+    test.assert_eq(10, cases)
+}
+
+// The mask each chooses, by name, so a penalty change reads as one rather than as a row that moved.
+// ISO's example comes out at mask 2, the mask libqrencode chooses for it.
+#[test]
+fn the_penalty_chooses_the_reference_masks() {
+    val iso = symbol("01234567", qr.Level.Medium)
+    test.assert_eq(2, iso.mask)
+    // libqrencode's scoring of the same matrix, computed outside this repository.
+    test.assert_eq(1037, qr.penalty(iso))
+    test.assert_eq(0, symbol("HELLO WORLD", qr.Level.Quartile).mask)
+    // A forced mask scores worse than the chosen one, or the choice was not a choice.
+    val forced = test.assert_ok(qr.encode_with(
+        to_bytes("01234567"),
+        with qr.options(qr.Level.Medium) { mask: Some(0) }
+    ))
+    test.assert_eq(0, forced.mask)
+    test.assert_gt(qr.penalty(forced), qr.penalty(iso))
+}
+
+// ---- structure, for versions the fixtures do not reach
+
+fn finder_at(s: qr.Symbol, left: int, top: int) -> bool {
+    // The 7x7 finder and its one-module light separator, which `dark` answers as light outside.
+    for dy in -1..8 {
+        for dx in -1..8 {
+            val ring = math.max(math.abs(dx - 3), math.abs(dy - 3))
+            val want = ring != 2 && ring <= 3
+            val x = left + dx
+            val y = top + dy
+            if x >= 0 && y >= 0 && x < s.size && y < s.size && qr.dark(s, x, y) != want {
+                return false
+            }
+        }
+    }
+    return true
+}
+
+// The 15 format bits as written beside the top-left finder, and as written split between the
+// other two -- read back the way a decoder reads them.
+fn format_near(s: qr.Symbol) -> int {
+    var v = 0
+    val spots = [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8], [7, 8], [5, 8], [4, 8], [3, 8], [2, 8],
+        [1, 8], [0, 8]]
+    var i = 0
+    for spot in spots {
+        if qr.dark(s, spot[0], spot[1]) {
+            v = v + bit(i)
+        }
+        i = i + 1
+    }
+    return v
+}
+
+fn format_far(s: qr.Symbol) -> int {
+    var v = 0
+    for i in 0..8 {
+        if qr.dark(s, s.size - 1 - i, 8) {
+            v = v + bit(i)
+        }
+    }
+    for i in 8..15 {
+        if qr.dark(s, 8, s.size - 15 + i) {
+            v = v + bit(i)
+        }
+    }
+    return v
+}
+
+fn bit(i: int) -> int {
+    var v = 1
+    for _ in 0..i {
+        v = v * 2
+    }
+    return v
+}
+
+// **Every structural part in place, across the range**: the three finders with their separators,
+// both timing patterns, every alignment pattern that should exist, the dark module, both copies of
+// the format information read back to the level and mask, and both version blocks from 7 up.
+#[test]
+fn the_function_patterns_are_in_place_for_every_version_tried() {
+    for version in [1, 2, 6, 7, 13, 21, 28, 34, 40] {
+        val o = with qr.options(qr.Level.Quartile) { min_version: version, mask: Some(version % 8) }
+        val s = test.assert_ok(qr.encode_with(to_bytes("ziman"), o))
+        test.assert_eq(version, s.version)
+        test.assert_eq(qr.size_of(version), s.size)
+        test.assert(finder_at(s, 0, 0))
+        test.assert(finder_at(s, s.size - 7, 0))
+        test.assert(finder_at(s, 0, s.size - 7))
+        for i in 8..(s.size - 8) {
+            test.assert_eq(i % 2 == 0, qr.dark(s, i, 6))
+            test.assert_eq(i % 2 == 0, qr.dark(s, 6, i))
+        }
+        val centres = qr.alignment_positions(version)
+        val last = len(centres) - 1
+        for i in 0..len(centres) {
+            for j in 0..len(centres) {
+                val corner = (i == 0 && j == 0) || (i == 0 && j == last) || (i == last && j == 0)
+                if !corner {
+                    val cx = centres[i]
+                    val cy = centres[j]
+                    test.assert(qr.dark(s, cx, cy))
+                    test.assert_false(qr.dark(s, cx + 1, cy))
+                    test.assert_false(qr.dark(s, cx, cy - 1))
+                    test.assert(qr.dark(s, cx + 2, cy + 2))
+                    test.assert(qr.dark(s, cx - 2, cy))
+                }
+            }
+        }
+        test.assert(qr.dark(s, 8, s.size - 8))
+        val want = qr.format_bits(qr.Level.Quartile, version % 8)
+        test.assert_eq(want, format_near(s))
+        test.assert_eq(want, format_far(s))
+        if version >= 7 {
+            val bits = qr.version_bits(version)
+            for i in 0..18 {
+                val on = (bits / bit(i)) % 2 == 1
+                test.assert_eq(on, qr.dark(s, s.size - 11 + i % 3, i / 3))
+                test.assert_eq(on, qr.dark(s, i / 3, s.size - 11 + i % 3))
+            }
+        }
+    }
+}
+
+// ---- choosing
+
+#[test]
+fn the_mode_is_the_most_compact_the_whole_input_fits() {
+    test.assert_eq(qr.Mode.Numeric, qr.mode_for(to_bytes("0123456789")))
+    test.assert_eq(qr.Mode.Alphanumeric, qr.mode_for(to_bytes("HTTPS://ZIMAN.DEV/$%*+-.:")))
+    test.assert_eq(qr.Mode.Byte, qr.mode_for(to_bytes("https://ziman.dev")))
+    test.assert_eq(qr.Mode.Byte, qr.mode_for(to_bytes("Ünal")))
+    test.assert_eq(qr.Mode.Alphanumeric, symbol("HELLO WORLD", qr.Level.Low).mode)
+}
+
+// The smallest version that holds the data, the last byte of a version and the first of the next,
+// and a requested minimum that holds a size steady.
+#[test]
+fn the_version_is_the_smallest_that_fits() {
+    test.assert_eq(1, symbol(repeat("a", 17), qr.Level.Low).version)
+    test.assert_eq(2, symbol(repeat("a", 18), qr.Level.Low).version)
+    test.assert_eq(40, symbol(repeat("7", 7089), qr.Level.Low).version)
+    val o = with qr.options(qr.Level.Medium) { min_version: 5 }
+    test.assert_eq(5, test.assert_ok(qr.encode_with(to_bytes("A"), o)).version)
+    // An empty message is still a symbol: mode, a count of zero, padding.
+    test.assert_eq(1, symbol("", qr.Level.High).version)
+}
+
+#[test]
+fn what_cannot_be_encoded_is_refused_with_the_reason() {
+    test.assert_contains(test.assert_err(qr.encode(repeat("a", 2954), qr.Level.Low)), "holds 2953")
+    test.assert_contains(test.assert_err(qr.encode(repeat("7", 7090), qr.Level.Low)), "holds 7089")
+    val tight = with qr.options(qr.Level.High) { max_version: 2 }
+    test.assert_contains(test.assert_err(qr.encode_with(to_bytes(repeat("a", 15)), tight)), "version 2")
+    val numeric = with qr.options(qr.Level.Low) { mode: Some(qr.Mode.Numeric) }
+    test.assert_contains(test.assert_err(qr.encode_with(to_bytes("12a"), numeric)), "numeric")
+    val mask = with qr.options(qr.Level.Low) { mask: Some(8) }
+    test.assert_contains(test.assert_err(qr.encode_with(to_bytes("1"), mask)), "mask 8")
+    val range = with qr.options(qr.Level.Low) { min_version: 0 }
+    test.assert_err(qr.encode_with(to_bytes("1"), range))
+}
+
+// ---- drawing
+
+// The unit-box path reaches exactly from the quiet zone's inner edge on the left and top (the
+// top-left finder) to its inner edge on the right and bottom (the other two finders).
+#[test]
+fn the_unit_path_sits_inside_its_quiet_zone() {
+    val s = symbol("01234567", qr.Level.Medium)
+    val path = qr.unit_path(s, 4)
+    val across = (s.size + 8) as float
+    val bounds = shape.path_bounds(path)
+    test.assert_near(4.0 / across, bounds.x, 0.000001)
+    test.assert_near(4.0 / across, bounds.y, 0.000001)
+    test.assert_near(21.0 / across, bounds.width, 0.000001)
+    test.assert_near(21.0 / across, bounds.height, 0.000001)
+}
+
+// **The ink, not the geometry**: rendered at three pixels a module, every module's centre pixel is
+// black exactly where the symbol is dark, and the quiet zone is white all round.
+#[test]
+fn the_rendered_symbol_has_ink_where_the_modules_are_dark() {
+    val s = symbol("otpauth://totp/Example:ada?secret=JBSWY3DPEHPK3PXP", qr.Level.Medium)
+    val picture = test.assert_ok(raster.render(qr.symbol_scene(s, 3.0, 4), raster.options()))
+    test.assert_eq((s.size + 8) * 3, picture.width)
+    for y in -4..(s.size + 4) {
+        for x in -4..(s.size + 4) {
+            val c = test.assert_ok(image.pixel_at(picture, (x + 4) * 3 + 1, (y + 4) * 3 + 1))
+            if qr.dark(s, x, y) != (c.red < 0.5) {
+                test.fail(format("module ({}, {}) has the wrong ink", x, y))
+            }
+        }
+    }
+}
+
+// In a box that is not square, the symbol is the largest square centred in it, on a light ground.
+#[test]
+fn ops_draw_a_centred_square_on_a_light_ground() {
+    val s = symbol("1", qr.Level.Low)
+    val ops = qr.ops(s, geom.rect_of(10.0, 20.0, 300.0, 100.0), 4, paint.black(), paint.white())
+    test.assert_len(2, ops)
+    if Fill(ground) = ops[0] {
+        test.assert_near(110.0, ground.path.bounds.x, 0.000001)
+        test.assert_near(20.0, ground.path.bounds.y, 0.000001)
+        test.assert_near(100.0, ground.path.bounds.width, 0.000001)
+        test.assert_eq(scene.fill(ground.path, paint.solid(paint.white())), ops[0])
+    } else {
+        test.fail("the first op is not the light square")
+    }
+}

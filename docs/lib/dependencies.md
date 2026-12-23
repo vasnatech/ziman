@@ -79,6 +79,7 @@ flowchart LR
         paint["graphics.paint"]
         pdf["graphics.pdf"]
         pdfobj["graphics.pdfobj"]
+        qr["graphics.qr"]
         raster["graphics.raster"]
         scene["graphics.scene"]
         shape["graphics.shape"]
@@ -335,6 +336,12 @@ flowchart LR
     properties --> locale
     properties --> math
     properties --> os
+    qr --> bits
+    qr --> geom
+    qr --> math
+    qr --> paint
+    qr --> scene
+    qr --> shape
     raster --> font
     raster --> geom
     raster --> image
@@ -453,7 +460,7 @@ otherwise: everything on a layer depends only on lower layers.
 | 1 | `derive_reflect`, `geom`, `ini`, `io`, `markdown`, `mime`, `number`, `os`, `pdfobj`, `test`, `validate`, `window` |
 | 2 | `encoding`, `fs`, `ibus`, `json`, `metrics`, `paint`, `shape`, `terminal`, `url`, `xml` |
 | 3 | `crypto`, `csv`, `db`, `expr`, `http`, `image`, `log`, `ndjson`, `process`, `properties`, `scene`, `stroker`, `truetype`, `yaml`, `zone` |
-| 4 | `chart`, `datasource`, `font`, `jwt`, `mysql`, `otp`, `pg`, `sql`, `sqlite`, `svg`, `template`, `time`, `uuid` |
+| 4 | `chart`, `datasource`, `font`, `jwt`, `mysql`, `otp`, `pg`, `qr`, `sql`, `sqlite`, `svg`, `template`, `time`, `uuid` |
 | 5 | `batch`, `client`, `derive_entity`, `derive_json`, `derive_ord`, `derive_properties`, `derive_routes`, `derive_row`, `derive_validate`, `derive_xml`, `eql`, `icons`, `layout`, `memdb`, `migrate`, `pdf`, `raster`, `schedule`, `server`, `toml`, `widget` |
 | 6 | `a11y`, `codec`, `derive_repository`, `focus` |
 | 7 | `atspi`, `controls`, `paging`, `rest` |
@@ -466,7 +473,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `a11y` | `geom`, `widget` | `atspi`, `controls`, `navigate` |
 | `atspi` | `a11y`, `widget` | - |
 | `batch` | `datasource`, `db`, `time`, `uuid` | - |
-| `bits` | - | `image` |
+| `bits` | - | `image`, `qr` |
 | `charset` | - | `codec`, `csv`, `font`, `fs`, `ini`, `io`, `json`, `ndjson`, `pdf`, `properties`, `terminal`, `toml`, `truetype`, `url`, `window`, `xml`, `yaml` |
 | `chart` | `geom`, `math`, `paint`, `scene`, `shape` | `controls` |
 | `chooser` | `controls`, `fs`, `geom`, `math`, `os`, `widget` | - |
@@ -498,7 +505,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `focus` | `geom`, `widget` | `controls`, `navigate` |
 | `font` | `charset`, `truetype` | `layout`, `pdf`, `raster`, `widget` |
 | `fs` | `charset`, `io`, `os` | `chooser`, `csv`, `http`, `icons`, `log`, `migrate`, `process`, `properties`, `server`, `sql`, `zone` |
-| `geom` | `math` | `a11y`, `chart`, `chooser`, `chrome`, `controls`, `desktop`, `focus`, `layout`, `paint`, `pdf`, `raster`, `scene`, `shape`, `stroker`, `svg`, `theme`, `truetype`, `widget` |
+| `geom` | `math` | `a11y`, `chart`, `chooser`, `chrome`, `controls`, `desktop`, `focus`, `layout`, `paint`, `pdf`, `qr`, `raster`, `scene`, `shape`, `stroker`, `svg`, `theme`, `truetype`, `widget` |
 | `http` | `fs`, `io`, `locale`, `mime`, `number`, `random`, `url` | `client`, `rest`, `server` |
 | `ibus` | `window` | - |
 | `icons` | `fs`, `ini`, `math`, `os`, `shape`, `svg` | - |
@@ -511,7 +518,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `locale` | - | `client`, `controls`, `encoding`, `eql`, `http`, `ini`, `log`, `memdb`, `mime`, `number`, `paint`, `pg`, `properties`, `schedule`, `server`, `sql`, `svg`, `time`, `toml`, `url`, `xml`, `yaml` |
 | `log` | `clock`, `fs`, `json`, `locale`, `number`, `os` | - |
 | `markdown` | `math` | - |
-| `math` | - | `chart`, `chooser`, `chrome`, `controls`, `geom`, `icons`, `image`, `json`, `markdown`, `paint`, `properties`, `raster`, `shape`, `stroker`, `svg`, `theme` |
+| `math` | - | `chart`, `chooser`, `chrome`, `controls`, `geom`, `icons`, `image`, `json`, `markdown`, `paint`, `properties`, `qr`, `raster`, `shape`, `stroker`, `svg`, `theme` |
 | `memdb` | `db`, `locale`, `sql` | - |
 | `meta` | - | `derive_entity`, `derive_json`, `derive_ord`, `derive_properties`, `derive_reflect`, `derive_repository`, `derive_routes`, `derive_row`, `derive_validate`, `derive_xml` |
 | `metrics` | `os` | `rest`, `server` |
@@ -525,20 +532,21 @@ otherwise: everything on a layer depends only on lower layers.
 | `os` | `clock` | `chooser`, `client`, `desktop`, `fs`, `icons`, `log`, `metrics`, `migrate`, `process`, `properties`, `server`, `zone` |
 | `otp` | `crypto`, `encoding`, `random`, `url` | - |
 | `paging` | `codec`, `json`, `mime` | - |
-| `paint` | `geom`, `locale`, `math` | `chart`, `chrome`, `controls`, `image`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `theme`, `widget` |
+| `paint` | `geom`, `locale`, `math` | `chart`, `chrome`, `controls`, `image`, `layout`, `pdf`, `qr`, `raster`, `scene`, `stroker`, `svg`, `theme`, `widget` |
 | `pdf` | `charset`, `font`, `geom`, `image`, `paint`, `pdfobj`, `scene`, `shape`, `truetype` | - |
 | `pdfobj` | `compress` | `pdf` |
 | `pg` | `crypto`, `db`, `encoding`, `locale`, `net`, `number`, `random` | - |
 | `process` | `encoding`, `fs`, `os`, `random` | `desktop` |
 | `properties` | `charset`, `fs`, `locale`, `math`, `os` | `derive_properties` |
+| `qr` | `bits`, `geom`, `math`, `paint`, `scene`, `shape` | - |
 | `random` | - | `client`, `crypto`, `http`, `otp`, `pg`, `process`, `uuid` |
 | `raster` | `font`, `geom`, `image`, `math`, `paint`, `scene`, `shape`, `stroker`, `truetype` | `desktop` |
 | `regex` | - | `expr`, `test`, `validate` |
 | `rest` | `clock`, `codec`, `http`, `io`, `json`, `metrics`, `mime`, `server`, `url`, `uuid` | - |
-| `scene` | `geom`, `paint`, `shape` | `chart`, `controls`, `desktop`, `layout`, `pdf`, `raster`, `widget` |
+| `scene` | `geom`, `paint`, `shape` | `chart`, `controls`, `desktop`, `layout`, `pdf`, `qr`, `raster`, `widget` |
 | `schedule` | `clock`, `locale`, `time` | - |
 | `server` | `clock`, `compress`, `fs`, `http`, `io`, `json`, `locale`, `metrics`, `mime`, `net`, `number`, `os`, `uuid` | `rest` |
-| `shape` | `geom`, `math` | `chart`, `chrome`, `controls`, `icons`, `layout`, `pdf`, `raster`, `scene`, `stroker`, `svg`, `truetype`, `widget` |
+| `shape` | `geom`, `math` | `chart`, `chrome`, `controls`, `icons`, `layout`, `pdf`, `qr`, `raster`, `scene`, `stroker`, `svg`, `truetype`, `widget` |
 | `sql` | `db`, `fs`, `locale`, `number` | `eql`, `memdb` |
 | `sqlite` | `db`, `number` | - |
 | `stroker` | `geom`, `math`, `paint`, `shape` | `raster`, `svg` |
