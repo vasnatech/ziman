@@ -7876,15 +7876,22 @@ pub fn chart_slot_at(v: ChartView, p: Point, bounds: Rect, f: Frame) -> int {
 // The look's own colours and sizes, as a chart wants them.
 pub fn chart_style_of(f: Frame) -> chart.ChartStyle {
     val style = f.style
+    val metrics = f.metrics
+    val face = style.text.caption.face
     return chart.ChartStyle {
         ink: style.states.disabled.ink,
         grid: style.grid,
         text_size: style.text.caption.size,
-        font: style.text.caption.face,
+        font: face,
         line_width: style.stroke.line,
         bar_fill: 0.62,
         left_gutter: style.text.caption.size * 2.6,
-        bottom_gutter: style.text.caption.size * 1.9
+        bottom_gutter: style.text.caption.size * 1.9,
+        // **The window's own measurement of the face the labels are drawn in**, so the labels a
+        // chart decides there is room for are the ones that fit on this screen.
+        text_width: fn(text: string, size: float) -> float {
+            return widget.width_in(metrics, face, text, size)
+        }
     }
 }
 

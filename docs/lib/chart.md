@@ -82,6 +82,14 @@ pub struct ChartStyle {
     // Room for the y labels on the left and the x labels below.
     left_gutter: float
     bottom_gutter: float
+    // How wide a string is in `font` at a size, in the units of the box -- what decides which x
+    // labels there is room to draw (see `labels_shown`).
+    //
+    // **A function and not a font**, for the reason `widget.FaceMetrics` gives: `font` is an index
+    // into a table only the caller holds, and `font.advance` answers a `Result` that a drawing
+    // should not have to carry. A window passes its own metrics; an export passes the face it
+    // embeds.
+    text_width: fn(string, float) -> float
 }
 ```
 
@@ -173,3 +181,33 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 ```
 
 The whole chart, as ops.
+
+### `labels_shown`
+
+```
+pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int]
+```
+
+Which x labels are drawn, by index, left to right.
+
+**Every one of them when they fit, and otherwise the last and every `k`th before it**, with `k`
+the smallest step at which no drawn label reaches the next. Thirty dates across a card drew
+thirty labels each from its slot's centre, and they overwrote one another into a grey bar; the
+first application to draw one blanked all but every few labels itself, guessing at the width
+it would be given -- and blanked them in the chart's table too, which is its accessible form.
+`recharts` does this by default (`interval="preserveEnd"`), and this is that, kept evenly
+spaced so a reader can count along the axis.
+
+**The last one is the one kept** because on a chart of readings over time it is the newest, and
+the newest is what a reader looks for first.
+
+**Only the drawing thins.** `labels` is untouched, so the table a reader hears names every
+position, and the slots do not move: a point still stands where it always did.
+
+**An empty label occupies nothing**, so a caller that already left some blank is measured by
+the ones it did name rather than thinned a second time against gaps that hold no ink.
+
+**No `interval` option, deliberately.** The box arrives only when the chart is drawn -- inside a
+window's canvas, after layout -- so a caller choosing a step is guessing at a width it has not
+been given, which is exactly the workaround this replaces. A step larger than the one that fits
+would be a matter of taste with no caller asking for it.

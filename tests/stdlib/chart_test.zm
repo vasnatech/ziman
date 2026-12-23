@@ -15,7 +15,9 @@ fn style() -> chart.ChartStyle {
         line_width: 2.0,
         bar_fill: 0.6,
         left_gutter: 30.0,
-        bottom_gutter: 20.0
+        bottom_gutter: 20.0,
+        // Six units a character, so a test can say how wide a label is.
+        text_width: fn(text: string, size: float) -> float { return (len(text) as float) * 6.0 }
     }
 }
 
@@ -207,4 +209,117 @@ fn a_chart_draws_its_parts_in_order() {
     val drawn = chart.chart_scene(both, box(), style())
     // One band, five grid lines, three bars, one line, three x labels, five y labels.
     test.assert_eq(scene.op_count(drawn), 18)
+}
+
+// --- the x labels, when there are more than fit
+
+// Thirty days, labelled by month and day: `12-01` to `12-30`.
+fn thirty_days() -> chart.Chart {
+    val labels = mutable_array_new<string>()
+    val points = mutable_array_new<float>()
+    var d = 1
+    while d <= 30 {
+        push(labels, if d < 10 { concat("12-0", str(d)) } else { concat("12-", str(d)) })
+        push(points, (d % 7) as float)
+        d = d + 1
+    }
+    return chart.chart_of(snapshot(labels), [chart.line_series("Sign-ins", snapshot(points), ink())])
+}
+
+// The x labels a scene actually draws: the text runs on the x axis's baseline, left to right.
+fn x_labels_drawn(c: chart.Chart, area: Rect) -> [scene.TextRun] {
+    val plot = chart.plot_box(c, area, style())
+    val baseline = plot.y + plot.height + style().text_size
+    val out = mutable_array_new<scene.TextRun>()
+    for op in chart.chart_scene(c, area, style()).ops {
+        if Text(run) = op {
+            if run.at.y == baseline {
+                push(out, run)
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+// **Labels that fit are all drawn, exactly where they always were.** Thinning is for labels that
+// would collide; a chart whose labels already fit must not change at all.
+#[test]
+fn labels_that_fit_are_all_drawn() {
+    val c = readings()
+    val plot = chart.plot_box(c, box(), style())
+    test.assert_eq(chart.labels_shown(c, plot, style()), [0, 1, 2, 3])
+    val drawn = x_labels_drawn(c, box())
+    test.assert_eq(len(drawn), 4)
+    var i = 0
+    while i < 4 {
+        test.assert_eq(drawn[i].text, c.labels[i])
+        test.assert_eq(drawn[i].at.x, chart.x_at(c, i, plot, style()))
+        i = i + 1
+    }
+}
+
+// **Thirty dates in a narrow chart draw a subset that does not overlap**, where every label used to
+// be drawn from its slot's centre and thirty of them overwrote one another into a grey bar. The
+// newest is kept, and the rest are evenly spaced back from it.
+#[test]
+fn too_many_labels_are_thinned_until_none_overlap() {
+    val c = thirty_days()
+    val narrow = geom.rect_of(0.0, 0.0, 300.0, 160.0)
+    val drawn = x_labels_drawn(c, narrow)
+    test.assert(len(drawn) > 1)
+    test.assert(len(drawn) < 30)
+    // The last day is one of them.
+    test.assert_eq(drawn[len(drawn) - 1].text, "12-30")
+    // No drawn label's box reaches the next one's.
+    var i = 1
+    while i < len(drawn) {
+        val before = drawn[i - 1]
+        val measure = style().text_width
+        test.assert(before.at.x + measure(before.text, style().text_size) < drawn[i].at.x)
+        i = i + 1
+    }
+    // Evenly spaced: the same number of slots between every pair.
+    val plot = chart.plot_box(c, narrow, style())
+    val shown = chart.labels_shown(c, plot, style())
+    test.assert_eq(len(shown), len(drawn))
+    val step = shown[1] - shown[0]
+    var j = 1
+    while j < len(shown) {
+        test.assert_eq(shown[j] - shown[j - 1], step)
+        j = j + 1
+    }
+    test.assert_eq(shown[len(shown) - 1], 29)
+    // **And the chart itself still holds all thirty**, which is what its table is built from.
+    test.assert_eq(len(c.labels), 30)
+}
+
+// **The same thirty in a chart wide enough for them are all drawn.** The thinning answers to the
+// width the chart is given, not to how many labels there are.
+#[test]
+fn the_same_labels_in_a_wide_chart_are_all_drawn() {
+    val c = thirty_days()
+    test.assert_eq(len(x_labels_drawn(c, geom.rect_of(0.0, 0.0, 1400.0, 160.0))), 30)
+}
+
+// **Labels a caller left blank occupy nothing**, so a chart that names every fifth day itself is
+// measured by the days it named and is not thinned a second time -- measured as though the blanks
+// held ink, every fourth slot would be drawn and only two of the six named days would land on one.
+#[test]
+fn a_blank_label_takes_no_room() {
+    val days = thirty_days()
+    val labels = mutable_array_new<string>()
+    var i = 0
+    for label in days.labels {
+        push(labels, if (29 - i) % 5 == 0 { label } else { "" })
+        i = i + 1
+    }
+    val c = with days { labels: snapshot(labels) }
+    val named = mutable_array_new<string>()
+    for run in x_labels_drawn(c, geom.rect_of(0.0, 0.0, 300.0, 160.0)) {
+        if run.text != "" {
+            push(named, run.text)
+        }
+    }
+    test.assert_eq(len(named), 6)
+    test.assert_eq(named[5], "12-30")
 }

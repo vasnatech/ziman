@@ -82,6 +82,14 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 - **The y range is computed from the data and the bands together.** A band outside the data's range
   that got clipped would silently redraw the chart's meaning -- a reading inside a normal range,
   drawn as though the range were not there.
+- **The x labels thin themselves when they would collide** (`labels_shown`, added 2026-12-23):
+  every label when they fit, otherwise the last and every `k`th before it, `k` the smallest step at
+  which each drawn label clears the next by half an em -- `recharts`' default
+  `interval="preserveEnd"`, kept evenly spaced. It measures with `ChartStyle.text_width`, a
+  function rather than a font for the reason `widget.FaceMetrics` is one. **No `interval` option**:
+  the box is known only when the chart is drawn, so a caller choosing a step is guessing at a width
+  it has not been given. Only the drawing thins; `labels`, and so the accessible table, keeps every
+  one.
 
 ## 5. Not in scope
 

@@ -483,6 +483,14 @@ pub struct ChartStyle {
     // Room for the y labels on the left and the x labels below.
     left_gutter: float
     bottom_gutter: float
+    // How wide a string is in `font` at a size, in the units of the box -- what decides which x
+    // labels there is room to draw (see `labels_shown`).
+    //
+    // **A function and not a font**, for the reason `widget.FaceMetrics` gives: `font` is an index
+    // into a table only the caller holds, and `font.advance` answers a `Result` that a drawing
+    // should not have to carry. A window passes its own metrics; an export passes the face it
+    // embeds.
+    text_width: fn(string, float) -> float
 }
 
 pub fn chart_of(labels: [string], series: [Series]) -> Chart
@@ -504,6 +512,8 @@ pub fn y_at(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float
 pub fn x_at(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float
 
 pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
+
+pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int]
 
 ```
 

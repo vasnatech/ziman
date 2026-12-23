@@ -8242,6 +8242,49 @@ fn the_pointer_names_the_slot_it_stands_over() {
     }
 }
 
+// **Only the drawing thins its labels; the table keeps every one.** Thirty dates across a narrow
+// chart draw a subset that fits -- the last among them -- while the rows a reader walks still name
+// all thirty days. The first application to draw one thinned the labels itself, and so blanked the
+// days in its table too.
+#[test]
+fn a_charts_table_names_every_day_its_axis_has_no_room_for() {
+    val labels = mutable_array_new<string>()
+    val points = mutable_array_new<float>()
+    var d = 1
+    while d <= 30 {
+        push(labels, if d < 10 { concat("12-0", str(d)) } else { concat("12-", str(d)) })
+        push(points, (d % 5) as float)
+        d = d + 1
+    }
+    val v = controls.chart_view_of(
+        "signins",
+        "Day",
+        chart.chart_of(snapshot(labels), [chart.line_series("Sign-ins", snapshot(points), paint.rgb8(0, 0, 0))])
+    )
+    val drawn = widget.paint(
+        widget.layout(controls.chart_widget(v, frame()), geom.rect_of(0.0, 0.0, 400.0, 160.0), metrics()),
+        metrics()
+    )
+    val dates = mutable_array_new<string>()
+    for op in drawn.ops {
+        if Text(run) = op {
+            if starts_with(run.text, "12-") {
+                push(dates, run.text)
+            }
+        }
+    }
+    test.assert(len(dates) > 1)
+    test.assert(len(dates) < 30)
+    test.assert_eq(dates[len(dates) - 1], "12-30")
+    val rows = controls.chart_rows(v)
+    test.assert_eq(len(rows), 30)
+    var i = 0
+    while i < 30 {
+        test.assert_eq(controls.value_text(rows[i][0], locale.of("en-GB")), labels[i])
+        i = i + 1
+    }
+}
+
 // --- scrolling to the end
 
 fn long_list() -> controls.List {

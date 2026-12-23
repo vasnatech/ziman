@@ -64,6 +64,14 @@ pub struct ChartStyle {
     // Room for the y labels on the left and the x labels below.
     left_gutter: float
     bottom_gutter: float
+    // How wide a string is in `font` at a size, in the units of the box -- what decides which x
+    // labels there is room to draw (see `labels_shown`).
+    //
+    // **A function and not a font**, for the reason `widget.FaceMetrics` gives: `font` is an index
+    // into a table only the caller holds, and `font.advance` answers a `Result` that a drawing
+    // should not have to carry. A window passes its own metrics; an export passes the face it
+    // embeds.
+    text_width: fn(string, float) -> float
 }
 
 pub fn chart_of(labels: [string], series: [Series]) -> Chart {
@@ -445,8 +453,7 @@ fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
         ))
         g = g + 1
     }
-    var i = 0
-    while i < len(c.labels) {
+    for i in labels_shown(c, plot, style) {
         push(ops, scene.text_of(
             c.labels[i],
             geom.point_of(x_at(c, i, plot, style), plot.y + plot.height + style.text_size),
@@ -454,9 +461,76 @@ fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
             style.font,
             paint.solid(style.ink)
         ))
-        i = i + 1
     }
     return snapshot(ops)
+}
+
+// Which x labels are drawn, by index, left to right.
+//
+// **Every one of them when they fit, and otherwise the last and every `k`th before it**, with `k`
+// the smallest step at which no drawn label reaches the next. Thirty dates across a card drew
+// thirty labels each from its slot's centre, and they overwrote one another into a grey bar; the
+// first application to draw one blanked all but every few labels itself, guessing at the width
+// it would be given -- and blanked them in the chart's table too, which is its accessible form.
+// `recharts` does this by default (`interval="preserveEnd"`), and this is that, kept evenly
+// spaced so a reader can count along the axis.
+//
+// **The last one is the one kept** because on a chart of readings over time it is the newest, and
+// the newest is what a reader looks for first.
+//
+// **Only the drawing thins.** `labels` is untouched, so the table a reader hears names every
+// position, and the slots do not move: a point still stands where it always did.
+//
+// **An empty label occupies nothing**, so a caller that already left some blank is measured by
+// the ones it did name rather than thinned a second time against gaps that hold no ink.
+//
+// **No `interval` option, deliberately.** The box arrives only when the chart is drawn -- inside a
+// window's canvas, after layout -- so a caller choosing a step is guessing at a width it has not
+// been given, which is exactly the workaround this replaces. A step larger than the one that fits
+// would be a matter of taste with no caller asking for it.
+pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int] {
+    val n = len(c.labels)
+    if n == 0 {
+        return []
+    }
+    val widths = mutable_array_new<float>()
+    val measure = style.text_width
+    for label in c.labels {
+        push(widths, if label == "" { 0.0 } else { measure(label, style.text_size) })
+    }
+    var step = 1
+    while step < n && !labels_fit(c, snapshot(widths), step, plot, style) {
+        step = step + 1
+    }
+    val shown = mutable_array_new<int>()
+    var i = n - 1 - ((n - 1) / step) * step
+    while i < n {
+        push(shown, i)
+        i = i + step
+    }
+    return snapshot(shown)
+}
+
+// Whether the labels `step` apart, counting back from the last, are clear of one another.
+//
+// **Clear by half an em, not merely not touching.** Two dates with no space between them read as
+// one string; `recharts` keeps the same margin as `minTickGap`.
+fn labels_fit(c: Chart, widths: [float], step: int, plot: Rect, style: ChartStyle) -> bool {
+    val n = len(c.labels)
+    val gap = style.text_size * 0.5
+    // The nearest named label to the right of the one being checked, as a position and an index.
+    var next = 0 - 1
+    var i = n - 1
+    while i >= 0 {
+        if widths[i] > 0.0 {
+            if next >= 0 && x_at(c, i, plot, style) + widths[i] + gap > x_at(c, next, plot, style) {
+                return false
+            }
+            next = i
+        }
+        i = i - step
+    }
+    return true
 }
 
 // A number on an axis.
