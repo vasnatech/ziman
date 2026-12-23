@@ -211,3 +211,21 @@ the ones it did name rather than thinned a second time against gaps that hold no
 window's canvas, after layout -- so a caller choosing a step is guessing at a width it has not
 been given, which is exactly the workaround this replaces. A step larger than the one that fits
 would be a matter of taste with no caller asking for it.
+
+### `label_start`
+
+```
+pub fn label_start(c: Chart, index: int, width: float, plot: Rect, style: ChartStyle) -> float
+```
+
+Where an x label of `width` starts: centred under its slot, and held inside the plot.
+
+**Centred, because a label names the point above it.** Started at the slot's centre, every date
+sat half its width to the right of its point and the last one hung off the chart's edge.
+
+**Held inside the plot's left and right**, as charting libraries hold their end ticks: the first
+label is pushed right until it starts at the plot's left, the last pushed left until it ends at
+the plot's right. The plot and not the chart's whole box, because the box's only extra room is
+the y labels' gutter on the left -- a date drawn into it would sit under the axis's numbers and
+read as one of them -- and on the right the two edges are the same. A label wider than the whole
+plot starts at its left.

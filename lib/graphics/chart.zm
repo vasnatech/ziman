@@ -453,10 +453,12 @@ fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
         ))
         g = g + 1
     }
+    val measure = style.text_width
     for i in labels_shown(c, plot, style) {
+        val width = label_width(c.labels[i], measure, style.text_size)
         push(ops, scene.text_of(
             c.labels[i],
-            geom.point_of(x_at(c, i, plot, style), plot.y + plot.height + style.text_size),
+            geom.point_of(label_start(c, i, width, plot, style), plot.y + plot.height + style.text_size),
             style.text_size,
             style.font,
             paint.solid(style.ink)
@@ -496,7 +498,7 @@ pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int] {
     val widths = mutable_array_new<float>()
     val measure = style.text_width
     for label in c.labels {
-        push(widths, if label == "" { 0.0 } else { measure(label, style.text_size) })
+        push(widths, label_width(label, measure, style.text_size))
     }
     var step = 1
     while step < n && !labels_fit(c, snapshot(widths), step, plot, style) {
@@ -513,24 +515,53 @@ pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int] {
 
 // Whether the labels `step` apart, counting back from the last, are clear of one another.
 //
+// **Judged on the boxes that are drawn** -- centred and held inside the plot by `label_start` --
+// so a label pushed in from an edge is measured where it ends up, not where its slot would put it.
+//
 // **Clear by half an em, not merely not touching.** Two dates with no space between them read as
 // one string; `recharts` keeps the same margin as `minTickGap`.
 fn labels_fit(c: Chart, widths: [float], step: int, plot: Rect, style: ChartStyle) -> bool {
     val n = len(c.labels)
     val gap = style.text_size * 0.5
-    // The nearest named label to the right of the one being checked, as a position and an index.
+    // The nearest named label to the right of the one being checked, by index.
     var next = 0 - 1
     var i = n - 1
     while i >= 0 {
         if widths[i] > 0.0 {
-            if next >= 0 && x_at(c, i, plot, style) + widths[i] + gap > x_at(c, next, plot, style) {
-                return false
+            if next >= 0 {
+                val end = label_start(c, i, widths[i], plot, style) + widths[i]
+                if end + gap > label_start(c, next, widths[next], plot, style) {
+                    return false
+                }
             }
             next = i
         }
         i = i - step
     }
     return true
+}
+
+// How much room a label takes on the axis: none at all when it is blank.
+fn label_width(label: string, measure: fn(string, float) -> float, size: float) -> float {
+    return if label == "" { 0.0 } else { measure(label, size) }
+}
+
+// Where an x label of `width` starts: centred under its slot, and held inside the plot.
+//
+// **Centred, because a label names the point above it.** Started at the slot's centre, every date
+// sat half its width to the right of its point and the last one hung off the chart's edge.
+//
+// **Held inside the plot's left and right**, as charting libraries hold their end ticks: the first
+// label is pushed right until it starts at the plot's left, the last pushed left until it ends at
+// the plot's right. The plot and not the chart's whole box, because the box's only extra room is
+// the y labels' gutter on the left -- a date drawn into it would sit under the axis's numbers and
+// read as one of them -- and on the right the two edges are the same. A label wider than the whole
+// plot starts at its left.
+pub fn label_start(c: Chart, index: int, width: float, plot: Rect, style: ChartStyle) -> float {
+    val centred = x_at(c, index, plot, style) - width / 2.0
+    val latest = plot.x + plot.width - width
+    val held = if centred > latest { latest } else { centred }
+    return if held < plot.x { plot.x } else { held }
 }
 
 // A number on an axis.

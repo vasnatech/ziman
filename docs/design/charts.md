@@ -90,6 +90,12 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
   the box is known only when the chart is drawn, so a caller choosing a step is guessing at a width
   it has not been given. Only the drawing thins; `labels`, and so the accessible table, keeps every
   one.
+- **An x label is centred under its slot and held inside the plot** (`label_start`, 2026-12-23):
+  it used to start at the slot's centre, so every date sat half its width right of its point and
+  the last hung off the chart's edge. The first and last are pushed in to the plot's left and
+  right, as charting libraries hold their end ticks -- the plot and not the whole box, because the
+  box's only extra room is the y labels' gutter, where a date would read as one of the axis's
+  numbers. The thinning is judged on these drawn boxes.
 
 ## 5. Not in scope
 

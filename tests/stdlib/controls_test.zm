@@ -8266,16 +8266,23 @@ fn a_charts_table_names_every_day_its_axis_has_no_room_for() {
         metrics()
     )
     val dates = mutable_array_new<string>()
+    // Where the last date's box ends, measured as the window measures the caption face.
+    var last_end = 0.0
+    val caption = frame().style.text.caption
     for op in drawn.ops {
         if Text(run) = op {
             if starts_with(run.text, "12-") {
                 push(dates, run.text)
+                last_end = run.at.x + widget.width_in(metrics(), caption.face, run.text, caption.size)
             }
         }
     }
     test.assert(len(dates) > 1)
     test.assert(len(dates) < 30)
     test.assert_eq(dates[len(dates) - 1], "12-30")
+    // **And the newest date stays inside the chart**, where it used to start at its slot's centre
+    // and hang half its width past the right edge.
+    test.assert(last_end <= 400.0)
     val rows = controls.chart_rows(v)
     test.assert_eq(len(rows), 30)
     var i = 0

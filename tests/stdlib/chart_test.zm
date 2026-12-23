@@ -241,8 +241,20 @@ fn x_labels_drawn(c: chart.Chart, area: Rect) -> [scene.TextRun] {
     return snapshot(out)
 }
 
-// **Labels that fit are all drawn, exactly where they always were.** Thinning is for labels that
-// would collide; a chart whose labels already fit must not change at all.
+// How wide a drawn label is, by the style's own measure.
+fn width_of(run: scene.TextRun) -> float {
+    val measure = style().text_width
+    return measure(run.text, style().text_size)
+}
+
+// Equal to within rounding: a centre is a start plus half a width, which need not come back exact.
+fn near(a: float, b: float) -> bool {
+    return a - b < 0.000001 && b - a < 0.000001
+}
+
+// **Labels that fit are all drawn, each centred under its slot.** Thinning is for labels that
+// would collide; a chart whose labels already fit draws every one. Centred, not started at the
+// slot's centre: started there, every label sat half its width to the right of its point.
 #[test]
 fn labels_that_fit_are_all_drawn() {
     val c = readings()
@@ -253,8 +265,42 @@ fn labels_that_fit_are_all_drawn() {
     var i = 0
     while i < 4 {
         test.assert_eq(drawn[i].text, c.labels[i])
-        test.assert_eq(drawn[i].at.x, chart.x_at(c, i, plot, style()))
+        // `Mon` is 18 wide: its slot's centre is 76.25, so it starts at 67.25.
+        test.assert(near(drawn[i].at.x + width_of(drawn[i]) / 2.0, chart.x_at(c, i, plot, style())))
         i = i + 1
+    }
+    test.assert(near(drawn[0].at.x, 67.25))
+}
+
+// **The first and last labels stay inside the plot**, pushed in from the edge as charting
+// libraries push their end ticks; every label between stays centred. Centred on its slot,
+// `January` would start 1 left of the plot, under the y axis's numbers, and `December` would end 4
+// past the chart's right edge. A bar chart labels its slots by the same path as a line chart.
+#[test]
+fn the_end_labels_are_held_inside_the_plot() {
+    // A plot 120 wide from x = 30: three slots of 40, centred at 50, 90 and 130.
+    val area = geom.rect_of(0.0, 0.0, 150.0, 160.0)
+    val labels = ["January", "", "December"]
+    val points = [1.0, 2.0, 3.0]
+    for c in [
+        chart.chart_of(labels, [chart.line_series("Weight", points, ink())]),
+        chart.chart_of(labels, [chart.bar_series("Weight", points, ink())])
+    ] {
+        val plot = chart.plot_box(c, area, style())
+        val named = mutable_array_new<scene.TextRun>()
+        for run in x_labels_drawn(c, area) {
+            if run.text != "" {
+                push(named, run)
+            }
+        }
+        test.assert_eq(len(named), 2)
+        // `January` (42 wide) starts at the plot's left rather than at 29.
+        test.assert_eq(named[0].text, "January")
+        test.assert_eq(named[0].at.x, plot.x)
+        // `December` (48 wide) ends at the plot's right -- the chart's right -- rather than at 154.
+        test.assert_eq(named[1].text, "December")
+        test.assert_eq(named[1].at.x + width_of(named[1]), plot.x + plot.width)
+        test.assert(named[1].at.x + width_of(named[1]) <= area.x + area.width)
     }
 }
 
@@ -274,14 +320,28 @@ fn too_many_labels_are_thinned_until_none_overlap() {
     var i = 1
     while i < len(drawn) {
         val before = drawn[i - 1]
-        val measure = style().text_width
-        test.assert(before.at.x + measure(before.text, style().text_size) < drawn[i].at.x)
+        test.assert(before.at.x + width_of(before) < drawn[i].at.x)
         i = i + 1
     }
     // Evenly spaced: the same number of slots between every pair.
     val plot = chart.plot_box(c, narrow, style())
     val shown = chart.labels_shown(c, plot, style())
     test.assert_eq(len(shown), len(drawn))
+    // Every one inside the plot, and every one centred under its slot unless held in at an edge:
+    // `12-30`, centred at 295.5, would end at 310.5 in a chart 300 wide, so it ends at 300.
+    var k = 0
+    while k < len(drawn) {
+        val run = drawn[k]
+        val start = run.at.x
+        val end = run.at.x + width_of(run)
+        test.assert(start >= plot.x)
+        test.assert(end <= plot.x + plot.width)
+        if start > plot.x && end < plot.x + plot.width {
+            test.assert(near(start + width_of(run) / 2.0, chart.x_at(c, shown[k], plot, style())))
+        }
+        k = k + 1
+    }
+    test.assert_eq(drawn[len(drawn) - 1].at.x + width_of(drawn[len(drawn) - 1]), 300.0)
     val step = shown[1] - shown[0]
     var j = 1
     while j < len(shown) {
@@ -304,6 +364,8 @@ fn the_same_labels_in_a_wide_chart_are_all_drawn() {
 // **Labels a caller left blank occupy nothing**, so a chart that names every fifth day itself is
 // measured by the days it named and is not thinned a second time -- measured as though the blanks
 // held ink, every fourth slot would be drawn and only two of the six named days would land on one.
+// 380 wide, because at 300 the newest date, held in at the right edge, no longer clears the one
+// before it by half an em: the named days really are thinned there, blanks or no blanks.
 #[test]
 fn a_blank_label_takes_no_room() {
     val days = thirty_days()
@@ -315,7 +377,7 @@ fn a_blank_label_takes_no_room() {
     }
     val c = with days { labels: snapshot(labels) }
     val named = mutable_array_new<string>()
-    for run in x_labels_drawn(c, geom.rect_of(0.0, 0.0, 300.0, 160.0)) {
+    for run in x_labels_drawn(c, geom.rect_of(0.0, 0.0, 380.0, 160.0)) {
         if run.text != "" {
             push(named, run.text)
         }

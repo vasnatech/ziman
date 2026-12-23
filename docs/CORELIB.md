@@ -515,6 +515,8 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 
 pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int]
 
+pub fn label_start(c: Chart, index: int, width: float, plot: Rect, style: ChartStyle) -> float
+
 ```
 
 ## `chooser`
