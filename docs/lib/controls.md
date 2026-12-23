@@ -1493,7 +1493,8 @@ pub struct Selection {
 }
 ```
 
-The colours a list's chosen row is drawn in, in place of the look's: see `List.selection`.
+The colours a list's, a tree's or a table's chosen row is drawn in, in place of the look's: see
+`List.selection`, which says why; `Tree.selection` and `Table.selection` are the same option.
 
 **A face and an ink, and nothing else from `Parts`**, because those are the two a list has a
 reason to differ from its look in. The face is a `Paint` for the reason a look's is -- a gradient
@@ -2034,6 +2035,9 @@ pub struct Tree {
     // is a second thing to keep in step.
     bar: ScrollBar
     disabled: bool
+    // This tree's own colours for its chosen row, or `None` for the look's -- `List.selection`,
+    // for the same reason and with the same rules: face and ink together, paint only.
+    selection: Option<Selection>
 }
 ```
 
@@ -4032,6 +4036,9 @@ pub struct Table {
     grabbed: Option<float>
     bar: ScrollBar
     disabled: bool
+    // This table's own colours for its chosen row, or `None` for the look's -- `List.selection`,
+    // for the same reason and with the same rules: face and ink together, paint only.
+    selection: Option<Selection>
 }
 ```
 

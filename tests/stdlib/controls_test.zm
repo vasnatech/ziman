@@ -6820,6 +6820,134 @@ fn a_disabled_lists_own_selection_gives_way() {
     test.assert_eq(0, words_in(ops, own_ink()))
 }
 
+// **The tree and the table take the same option**, because a chosen row is the same thing in all
+// three and a toolkit that let one of them be coloured and not the other two would be shaped by its
+// first caller. Each answers the same five questions the list does.
+
+fn own() -> Option<controls.Selection> {
+    return Option<controls.Selection>.Some(controls.selection_of(own_face(), own_ink()))
+}
+
+fn wide_box() -> geom.Rect {
+    return geom.rect_of(0.0, 0.0, 400.0, 300.0)
+}
+
+fn tree_ops(t: controls.Tree) -> [scene.Op] {
+    val f = controls.frame_of(accented_style(), metrics())
+    return widget.paint(widget.layout(controls.tree_widget(t, f), wide_box(), metrics()), metrics()).ops
+}
+
+fn table_ops(t: controls.Table) -> [scene.Op] {
+    val f = controls.frame_of(accented_style(), metrics())
+    return widget.paint(widget.layout(controls.table_widget(t, f), wide_box(), metrics()), metrics()).ops
+}
+
+// What a reader hears of a laid control, one line per node.
+fn heard(w: widget.Widget) -> [string] {
+    val out = mutable_array_new<string>()
+    for n in a11y.tree_of(widget.layout(w, wide_box(), metrics()), "Records", "").nodes {
+        push(out, a11y.announce(n))
+    }
+    return snapshot(out)
+}
+
+#[test]
+fn a_tree_without_its_own_selection_wears_the_looks() {
+    val look = accented_style()
+    val ops = tree_ops(with forest() { selected: 2 })
+    test.assert(Option.is_None(forest().selection))
+    test.assert_eq(1, fills_of(ops, look.accent))
+    test.assert_eq(1, words_in(ops, look.on_accent))
+    test.assert_eq(0, fills_of(ops, own_face()))
+    test.assert_eq(0, words_in(ops, own_ink()))
+}
+
+#[test]
+fn a_tree_can_colour_its_own_chosen_row() {
+    val look = accented_style()
+    val ops = tree_ops(with forest() { selected: 2, selection: own() })
+    test.assert_eq(1, fills_of(ops, own_face()))
+    test.assert_eq(1, words_in(ops, own_ink()))
+    test.assert_eq(0, fills_of(ops, look.accent))
+    test.assert_eq(0, words_in(ops, look.on_accent))
+}
+
+#[test]
+fn a_trees_own_selection_leaves_its_other_rows_alone() {
+    val look = accented_style()
+    val rest = paint.flat_of(look.states.rest.face)
+    val theirs = tree_ops(with forest() { selected: 2 })
+    val ours = tree_ops(with forest() { selected: 2, selection: own() })
+    test.assert_eq(fills_of(theirs, rest), fills_of(ours, rest))
+    test.assert_eq(words_in(theirs, look.states.rest.ink), words_in(ours, look.states.rest.ink))
+    test.assert_eq(6, words_in(ours, look.states.rest.ink))
+}
+
+#[test]
+fn a_trees_own_selection_says_nothing_new_to_a_reader() {
+    val f = controls.frame_of(accented_style(), metrics())
+    test.assert_eq(
+        heard(controls.tree_widget(with forest() { selected: 2 }, f)),
+        heard(controls.tree_widget(with forest() { selected: 2, selection: own() }, f))
+    )
+}
+
+#[test]
+fn a_disabled_trees_own_selection_gives_way() {
+    val ops = tree_ops(with forest() { selected: 2, selection: own(), disabled: true })
+    test.assert_eq(0, fills_of(ops, own_face()))
+    test.assert_eq(0, words_in(ops, own_ink()))
+}
+
+#[test]
+fn a_table_without_its_own_selection_wears_the_looks() {
+    val look = accented_style()
+    val ops = table_ops(with table() { selected: 1 })
+    test.assert(Option.is_None(table().selection))
+    test.assert_eq(1, fills_of(ops, look.accent))
+    // Three cells in the chosen row, each in the row's ink.
+    test.assert_eq(3, words_in(ops, look.on_accent))
+    test.assert_eq(0, fills_of(ops, own_face()))
+    test.assert_eq(0, words_in(ops, own_ink()))
+}
+
+#[test]
+fn a_table_can_colour_its_own_chosen_row() {
+    val look = accented_style()
+    val ops = table_ops(with table() { selected: 1, selection: own() })
+    test.assert_eq(1, fills_of(ops, own_face()))
+    test.assert_eq(3, words_in(ops, own_ink()))
+    test.assert_eq(0, fills_of(ops, look.accent))
+    test.assert_eq(0, words_in(ops, look.on_accent))
+}
+
+#[test]
+fn a_tables_own_selection_leaves_its_other_rows_alone() {
+    val look = accented_style()
+    val rest = paint.flat_of(look.states.rest.face)
+    val theirs = table_ops(with table() { selected: 1 })
+    val ours = table_ops(with table() { selected: 1, selection: own() })
+    test.assert_eq(fills_of(theirs, rest), fills_of(ours, rest))
+    test.assert_eq(words_in(theirs, look.states.rest.ink), words_in(ours, look.states.rest.ink))
+    test.assert(words_in(ours, look.states.rest.ink) >= 13)
+}
+
+#[test]
+fn a_tables_own_selection_says_nothing_new_to_a_reader() {
+    val f = controls.frame_of(accented_style(), metrics())
+    test.assert_eq(
+        heard(controls.table_widget(with table() { selected: 1 }, f)),
+        heard(controls.table_widget(with table() { selected: 1, selection: own() }, f))
+    )
+}
+
+#[test]
+fn a_disabled_tables_own_selection_gives_way() {
+    val ops = table_ops(with table() { selected: 1, selection: own(), disabled: true })
+    test.assert_eq(0, fills_of(ops, own_face()))
+    test.assert_eq(0, words_in(ops, own_ink()))
+}
+
 // ------------------------------------------- the expansion invariant (F294)
 
 // A look whose every row expands, which no shipped look does: the invariant has to hold for the

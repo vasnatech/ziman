@@ -3570,7 +3570,8 @@ pub fn list_of(name: string, label: string, items: [string]) -> List {
     return list_of(name, label, as_values(items))
 }
 
-// The colours a list's chosen row is drawn in, in place of the look's: see `List.selection`.
+// The colours a list's, a tree's or a table's chosen row is drawn in, in place of the look's: see
+// `List.selection`, which says why; `Tree.selection` and `Table.selection` are the same option.
 //
 // **A face and an ink, and nothing else from `Parts`**, because those are the two a list has a
 // reason to differ from its look in. The face is a `Paint` for the reason a look's is -- a gradient
@@ -4044,15 +4045,15 @@ pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget {
         // answer a drag by reflowing, which is the thing the mark exists to avoid -- and leaving
         // it selected would draw the accent band under the one row that has left.
         val chosen = i == l.selected && !gone
-        val row_parts = faded_if(gone, list_parts(
-            l,
+        val row_parts = faded_if(gone, row_parts_for(
             style,
             mood_of(
                 l.disabled,
                 pressed_in(f, row_name(l, i)) && !gone,
                 chosen,
                 hovered_in(f, row_name(l, i)) && !gone
-            )
+            ),
+            l.selection
         ))
         val row = widget.Widget.Group(widget.Stack {
             direction: widget.Direction.Row,
@@ -4102,14 +4103,16 @@ pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget {
     })
 }
 
-// A row's parts in one mood: the look's, with the list's own selection laid over the chosen row.
+// A row's parts in one mood: the look's, with the control's own selection laid over the chosen
+// row. **One function for the list, the tree and the table**, which is what keeps the three from
+// drifting on the one rule below.
 //
 // **Over the `Selected` row only, after `mood_of` has decided**, so the precedence is still the
-// one place it lives: a disabled list's chosen row is disabled and a pressed one is pressed, in
-// this list as in every other.
-fn list_parts(l: List, style: Style, mood: Mood) -> Parts {
+// one place it lives: a disabled control's chosen row is disabled and a pressed one is pressed,
+// whoever coloured it.
+fn row_parts_for(style: Style, mood: Mood, selection: Option<Selection>) -> Parts {
     val p = parts_for(style, mood)
-    if Some(own) = l.selection && Mood.is_Selected(mood) {
+    if Some(own) = selection && Mood.is_Selected(mood) {
         return with p { face: own.face, ink: own.ink }
     }
     return p
@@ -4693,6 +4696,9 @@ pub struct Tree {
     // is a second thing to keep in step.
     bar: ScrollBar
     disabled: bool
+    // This tree's own colours for its chosen row, or `None` for the look's -- `List.selection`,
+    // for the same reason and with the same rules: face and ink together, paint only.
+    selection: Option<Selection>
 }
 
 pub fn tree_of(name: string, label: string, rows: [TreeRow]) -> Tree {
@@ -4703,7 +4709,8 @@ pub fn tree_of(name: string, label: string, rows: [TreeRow]) -> Tree {
         selected: if len(rows) == 0 { 0 - 1 } else { 0 },
         offset: 0.0,
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
-        disabled: false
+        disabled: false,
+        selection: Option<Selection>.None
     }
 }
 
@@ -5066,14 +5073,15 @@ fn tree_level(t: Tree, shown: [int], from: int, depth: int, f: Frame) -> TreeLev
 fn tree_row_box(t: Tree, which: int, row: TreeRow, f: Frame) -> widget.Widget {
     val style = f.style
     val m = f.metrics
-    val parts = parts_for(
+    val parts = row_parts_for(
         style,
         mood_of(
             t.disabled,
             pressed_in(f, tree_row_name(t, which)),
             which == t.selected,
             hovered_in(f, tree_row_name(t, which))
-        )
+        ),
+        t.selection
     )
     val ink = parts.ink
     val mark = if row.expandable {
@@ -9881,6 +9889,9 @@ pub struct Table {
     grabbed: Option<float>
     bar: ScrollBar
     disabled: bool
+    // This table's own colours for its chosen row, or `None` for the look's -- `List.selection`,
+    // for the same reason and with the same rules: face and ink together, paint only.
+    selection: Option<Selection>
 }
 
 pub fn table_of(name: string, label: string, columns: [Column], rows: [[Value]]) -> Table {
@@ -9911,7 +9922,8 @@ pub fn table_of(
         resizing: 0 - 1,
         grabbed: Option<float>.None,
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
-        disabled: false
+        disabled: false,
+        selection: Option<Selection>.None
     }
 }
 
@@ -10788,14 +10800,15 @@ pub fn table_widget(t: Table, f: Frame) -> widget.Widget {
     while at < len(order) {
         val r = order[at]
         val chosen = r == t.selected
-        val row_parts = parts_for(
+        val row_parts = row_parts_for(
             style,
             mood_of(
                 t.disabled,
                 pressed_in(f, table_row_name(t, r)),
                 chosen,
                 hovered_in(f, table_row_name(t, r))
-            )
+            ),
+            t.selection
         )
         val cells = mutable_array_new<widget.Widget>()
         var c = 0

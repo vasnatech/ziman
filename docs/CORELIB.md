@@ -1599,6 +1599,9 @@ pub struct Tree {
     // is a second thing to keep in step.
     bar: ScrollBar
     disabled: bool
+    // This tree's own colours for its chosen row, or `None` for the look's -- `List.selection`,
+    // for the same reason and with the same rules: face and ink together, paint only.
+    selection: Option<Selection>
 }
 
 pub fn tree_of(name: string, label: string, rows: [TreeRow]) -> Tree
@@ -2258,6 +2261,9 @@ pub struct Table {
     grabbed: Option<float>
     bar: ScrollBar
     disabled: bool
+    // This table's own colours for its chosen row, or `None` for the look's -- `List.selection`,
+    // for the same reason and with the same rules: face and ink together, paint only.
+    selection: Option<Selection>
 }
 
 pub fn table_of(name: string, label: string, columns: [Column], rows: [[Value]]) -> Table
