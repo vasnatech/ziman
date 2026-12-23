@@ -28,7 +28,8 @@ That is Jakarta's semantics, and it is why one attribute replaces the `not_one_o
 pub fn attributes() -> [meta.AttrSpec]
 ```
 
-**The nine attributes this generator owns**, which is where their names live: `src/parser.c`
+**The ten attributes this generator owns** -- the nine constraints below and `valid`, the
+cascade into a nested struct -- which is where their names live: `src/parser.c`
 held a table of them until 2026-10-30, so adding a constraint meant editing the compiler. The
 compiler now asks every loaded generator for this list and refuses a name no generator claims
 (docs/design/user-generators.md §5a).
