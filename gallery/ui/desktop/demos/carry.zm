@@ -142,6 +142,7 @@ fn nothing_carried() -> controls.Carry {
         index: 0,
         value: controls.Value.Blank,
         locale: locale.default(),
+        text: controls.TypeRole.Body,
         started: geom.point_of(0.0, 0.0),
         at: geom.point_of(0.0, 0.0),
         grab: geom.point_of(0.0, 0.0),

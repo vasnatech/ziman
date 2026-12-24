@@ -40,11 +40,15 @@ pub fn demo() -> Demo {
 
 // A number reads from the right, which is what `numeric_column_of` says and why it is a second
 // constructor rather than a field to remember to set.
+//
+// **The symbol is a code column**, drawn in the look's monospaced `code` role as a web table would
+// mark it `font-mono`: it identifies, it is read a letter at a time, and its title stays in the
+// header's face with the others.
 fn columns() -> [controls.Column] {
     return [
         controls.numeric_column_of("Z", 50.0),
         controls.column_of("Element", 130.0),
-        controls.column_of("Symbol", 80.0),
+        controls.code_column_of("Symbol", 80.0),
         controls.numeric_column_of("Mass", 100.0),
         controls.column_of("Metal", 60.0),
         controls.column_of("Found", 110.0)

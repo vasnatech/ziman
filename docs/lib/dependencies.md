@@ -209,6 +209,8 @@ flowchart LR
     derive_xml --> meta
     derive_xml --> template
     desktop --> controls
+    desktop --> font
+    desktop --> fs
     desktop --> geom
     desktop --> os
     desktop --> process
@@ -497,14 +499,14 @@ otherwise: everything on a layer depends only on lower layers.
 | `derive_row` | `meta`, `template` | `derive_repository` |
 | `derive_validate` | `meta`, `template` | - |
 | `derive_xml` | `meta`, `template` | - |
-| `desktop` | `controls`, `geom`, `os`, `process`, `raster`, `scene`, `widget`, `window` | - |
+| `desktop` | `controls`, `font`, `fs`, `geom`, `os`, `process`, `raster`, `scene`, `widget`, `window` | - |
 | `edit` | - | `controls` |
 | `encoding` | `locale`, `number` | `client`, `crypto`, `jwt`, `migrate`, `otp`, `pg`, `process` |
 | `eql` | `datasource`, `db`, `locale`, `sql`, `time`, `uuid` | - |
 | `expr` | `json`, `regex` | `template` |
 | `focus` | `geom`, `widget` | `controls`, `navigate` |
-| `font` | `charset`, `truetype` | `layout`, `pdf`, `raster`, `widget` |
-| `fs` | `charset`, `io`, `os` | `chooser`, `csv`, `http`, `icons`, `log`, `migrate`, `process`, `properties`, `server`, `sql`, `zone` |
+| `font` | `charset`, `truetype` | `desktop`, `layout`, `pdf`, `raster`, `widget` |
+| `fs` | `charset`, `io`, `os` | `chooser`, `csv`, `desktop`, `http`, `icons`, `log`, `migrate`, `process`, `properties`, `server`, `sql`, `zone` |
 | `geom` | `math` | `a11y`, `chart`, `chooser`, `chrome`, `controls`, `desktop`, `focus`, `layout`, `paint`, `pdf`, `qr`, `raster`, `scene`, `shape`, `stroker`, `svg`, `theme`, `truetype`, `widget` |
 | `http` | `fs`, `io`, `locale`, `mime`, `number`, `random`, `url` | `client`, `rest`, `server` |
 | `ibus` | `window` | - |

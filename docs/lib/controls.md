@@ -1493,6 +1493,15 @@ pub struct List {
     // The alternative was a `carries` beside a `reorders`, four states of which one is a list
     // that can be dragged out of but not into, which nothing has asked for.
     movable_rows: bool
+    // Which of the look's type roles the rows are drawn in: `Body`, as every list was, or `Code`
+    // for a list of identifiers, paths or log lines. `Table`'s columns carry the same choice, see
+    // `Column.text`.
+    //
+    // **The words and the row's height are separate questions**, and this answers only the first:
+    // a row is a line of the *body* role however its words are drawn, so a code list and a plain
+    // one beside it keep the same rhythm and every press that divides by `row_height` stays
+    // right. A role whose line is taller than the body's is drawn centred in the row.
+    text: TypeRole
 }
 ```
 
@@ -1715,6 +1724,9 @@ pub struct Carry {
     // What is being carried and how it is spelled, copied out of the source list -- see above.
     value: Value
     locale: Locale
+    // The role the source list draws its rows in, so the row in the air is drawn as it was on the
+    // ground: a code list's row turning proportional the moment it is picked up is a different row.
+    text: TypeRole
     // Where the press was. **Kept, because the threshold is measured from it**: a pointer that
     // wanders four points and comes back has not dragged anything.
     started: Point
@@ -4043,6 +4055,18 @@ pub struct Column {
     // `CellStyleTable` both say in their own way. A column of numbers with one of them centred is
     // a mistake every time, so the model does not let it be said.
     align: widget.Along
+    // Which of the look's type roles this column's cells are drawn in: `Body`, as every column
+    // was, or `Code` for the column a web table would mark `font-mono` -- an id, an email, a SQL
+    // value, a log line, a timestamp, where characters must line up and `l`, `1` and `I` must
+    // differ.
+    //
+    // **The cells and not the title.** A header is a strip of names, and one title in another
+    // face reads as a misprint in the strip; the title stays in the body role whatever its
+    // column holds.
+    //
+    // **On the column, for `align`'s reason**: a column of identifiers with one of them in a
+    // proportional face is a mistake every time.
+    text: TypeRole
 }
 ```
 
@@ -4063,6 +4087,16 @@ pub fn numeric_column_of(title: string, width: float) -> Column
 A column of numbers, which read from the right so their digits line up. The reason this is worth
 a second constructor rather than a field to set: a table of measurements has one of these per
 column and spelling out a struct literal each time is how a right-aligned column gets forgotten.
+
+### `code_column_of`
+
+```
+pub fn code_column_of(title: string, width: float) -> Column
+```
+
+A column drawn in the look's `code` role: identifiers, addresses, values out of a database,
+log lines -- text that is read a character at a time. Starts at the start, as text does; `with`
+sets `align` for a column of fixed-width numbers that should line up from the end.
 
 ### `Table`
 
@@ -4296,6 +4330,36 @@ are reading one function rather than three loops that must agree.
 ```
 pub fn columns_width(t: Table) -> float
 ```
+
+### `column_fit`
+
+```
+pub fn column_fit(t: Table, column: int, f: Frame) -> float
+```
+
+How wide `column` has to be to show its title and every one of its cells whole: what a
+double-click on a column's edge does in every spreadsheet, for a caller to ask when its rows
+arrive.
+
+**Measured by building what is drawn and asking the layout**, cell by cell, so this and the
+painter cannot disagree about a face, a mark or a flag's square: a code column is measured in
+the code role because its cells are built in it, and its title in the body role because that is
+what the header draws. The cell's padding and its grid line are added as `cell_box_widget` adds
+them.
+
+**The title always has room for the sort mark**, sorted or not: a width that fitted the title
+alone would cut it short the first time somebody sorted on it, and a fit is asked for once and
+then lived with. Every row is measured, so this is for a table's rows arriving and not for every
+frame. Out of range answers 0.
+
+### `fitted_columns`
+
+```
+pub fn fitted_columns(t: Table, f: Frame) -> Table
+```
+
+`t` with every column as wide as `column_fit` says. See there for what is measured and when to
+ask.
 
 ### `table_body`
 
@@ -4790,6 +4854,48 @@ is why `controls` was never going to draw one.
 16. Two applications invented a type scale because the one in the theme was unreachable from
 where they needed it. The sizes here are what those applications actually draw, so adopting the
 scale moves no pixels; see Q7/D17.
+
+### `TypeRole`
+
+```
+pub enum TypeRole {
+    Heading
+    Body
+    Label
+    Caption
+    Code
+}
+```
+
+One of `TypeScale`'s five roles, **by name rather than by value**: what a control is told to
+draw a part of itself in.
+
+**A name and not a `Type`**, because a `Type` is the look's and a control is built before the
+look is known: a table's columns are made in an application's state, and a column that copied
+`style.text.code` there would keep that size through a change of look or of density, where one
+that says `Code` reads the look's code role every frame it is drawn.
+
+### `type_of`
+
+```
+pub fn type_of(s: TypeScale, role: TypeRole) -> Type
+```
+
+The look's type for a role.
+
+### `in_role`
+
+```
+pub fn in_role(style: Style, role: TypeRole) -> Style
+```
+
+`style` with its body text in `role`, for a part of a control that draws in another role.
+
+**The body is what a control's contents are drawn and measured in** -- a cell's words, a row's
+marks, a flag's square, every line they sit in -- so handing a part a style whose body *is* the
+role moves all of them together, and none of them can be left measuring in one face while it
+draws in another. The gallery's code pane is drawn the same way. `Body` answers `style` itself,
+so a part that asks for nothing different is drawn from the very style it was given.
 
 ### `Shape`
 

@@ -40,35 +40,25 @@ fn main() {
 
 // ---- the font
 //
-// **A window needs a face and `lib/graphics` has no notion of a system font**: there is no library
-// to resolve a name against, so a caller hands it bytes. `ZIMAN_GALLERY_FONT` is the explicit
-// choice; the rest is what the common distributions ship.
+// **The paths are the desktop's, not this file's**: `desktop.text_font_paths` and
+// `mono_font_paths` are the lists every application on this toolkit would otherwise copy.
+// `ZIMAN_GALLERY_FONT` and `ZIMAN_GALLERY_MONO` are the explicit choices, tried first.
 fn text_candidates() -> [string] {
-    val out = mutable_array_new<string>()
-    if Some(explicit) = os.get_env("ZIMAN_GALLERY_FONT") {
-        push(out, explicit)
-    }
-    push(out, "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf")
-    push(out, "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf")
-    push(out, "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-    push(out, "/usr/share/fonts/TTF/DejaVuSans.ttf")
-    push(out, "/usr/share/fonts/google-noto-vf/NotoSans[wdth,wght].ttf")
-    push(out, "/Library/Fonts/Arial.ttf")
-    return snapshot(out)
+    return with_explicit("ZIMAN_GALLERY_FONT", desktop.text_font_paths())
 }
 
 // The faces a window draws in, in the order `raster.Options.fonts` holds them: the text face,
-// then the one the Code tab reads in.
+// then the one the look's `code` role reads in -- see `with_code_face`.
 //
-// **Always two, even when there is only one face on the machine.** `Style.text_font` names a face
-// by index, and `widget` lays a tree out against face 0 whatever index it is given -- but the
+// **Always two, even when there is only one face on the machine.** A `Type` names a face by
+// index, and `widget` lays a tree out against face 0 whatever index it is given -- but the
 // *renderer* refuses a run naming a face the options do not hold. So a code pane set to face 1
 // would lay out correctly and then fail to paint, which is the worst of the three outcomes.
 // Repeating the text face keeps the index real and costs the code pane nothing but its
 // proportions.
 fn load_fonts() -> Result<[font.FontRef], string> {
     val text = try load_one(text_candidates(), "text")
-    val mono = switch first_of(mono_candidates()) {
+    val mono = switch desktop.first_font(mono_candidates()) {
         Some(f) { f }
         None { text }
     }
@@ -78,34 +68,29 @@ fn load_fonts() -> Result<[font.FontRef], string> {
 // A monospaced face for code. **Not an error when there is none**: a proportional code pane is
 // harder to read and still a code pane, where a window that refuses to open is not.
 fn mono_candidates() -> [string] {
+    return with_explicit("ZIMAN_GALLERY_MONO", desktop.mono_font_paths())
+}
+
+// `paths`, with the one an environment variable names in front of them when it names one.
+fn with_explicit(variable: string, paths: [string]) -> [string] {
     val out = mutable_array_new<string>()
-    if Some(explicit) = os.get_env("ZIMAN_GALLERY_MONO") {
+    if Some(explicit) = os.get_env(variable) {
         push(out, explicit)
     }
-    push(out, "/usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf")
-    push(out, "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf")
-    push(out, "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
-    push(out, "/usr/share/fonts/adwaita-mono-fonts/AdwaitaMono-Regular.ttf")
-    push(out, "/usr/share/fonts/gnu-free-mono-fonts/FreeMono.ttf")
-    push(out, "/usr/share/fonts/TTF/DejaVuSansMono.ttf")
+    for path in paths {
+        push(out, path)
+    }
     return snapshot(out)
 }
 
-fn first_of(paths: [string]) -> Option<font.FontRef> {
-    for path in paths {
-        if fs.exists(path) {
-            switch fs.read_bytes(path) {
-                Ok(data) {
-                    switch font.load(data) {
-                        Ok(f) { return Option<font.FontRef>.Some(f) }
-                        Err(_) { unit }
-                    }
-                }
-                Err(_) { unit }
-            }
-        }
-    }
-    return Option<font.FontRef>.None
+// A look with its `code` role in the face `load_fonts` put second, so that every part of the
+// window that asks for code -- the Code tab, the Table demo's code column -- draws in it.
+//
+// **The look's own role, pointed at this window's face**, rather than a face poked in where each
+// caller draws: a type role names a face by index, and only the application knows what it loaded
+// where.
+fn with_code_face(look: controls.Style) -> controls.Style {
+    return with look { text: with look.text { code: with look.text.code { face: state.code_face } } }
 }
 
 // The resting frame with this frame's three names filled in.
@@ -118,7 +103,7 @@ fn frame_at(resting: controls.Frame, st: state.State) -> controls.Frame {
 }
 
 fn load_one(paths: [string], what: string) -> Result<font.FontRef, string> {
-    switch first_of(paths) {
+    switch desktop.first_font(paths) {
         Some(f) { return ok(f) }
         None {
             return err(concat(
@@ -228,11 +213,11 @@ fn look_for(want: window.Preference) -> controls.Style {
                 // triangles, which is right for a toolkit and wrong for whatever font a machine
                 // happens to have. A face without U+25B8 would draw `.notdef` and every branch
                 // would look alike.
-                return one.style
+                return with_code_face(one.style)
             }
         }
     }
-    return theme.modern()
+    return with_code_face(theme.modern())
 }
 
 // **The look's own colour behind every control, which this file used to argue was the renderer's.**

@@ -22,6 +22,8 @@
 // it last showed, and work out what to send. That something is backend glue, and this is where the
 // backend glue goes.
 use controls
+use font
+use fs
 use geom
 use os
 use process
@@ -459,4 +461,63 @@ fn openers() -> [string] {
         return ["rundll32"]
     }
     return ["xdg-open", "gio", "x-www-browser"]
+}
+
+// ------------------------------------------------- the faces a window draws in
+//
+// **`lib/graphics` has no notion of a system font, and this is where the desktop's goes.** A font
+// arrives as bytes (`font.load`), so something has to know where a machine keeps its faces -- and
+// until this existed every application knew it for itself: the gallery and the health-record
+// front end each carried the same list of sans faces, and only the gallery had a monospaced one,
+// so a code role pointed at a second face in one and at a copy of the first in the other.
+//
+// **Paths, not a search.** There is no fontconfig here and nothing reads one: these are the files
+// the common distributions ship, in order of preference, which is what both applications had
+// already settled on. An application that lets a user name a face tries that path first and falls
+// back to these, so its own choice is never the last resort.
+
+// Where the common distributions keep a proportional face for text, best first.
+pub fn text_font_paths() -> [string] {
+    return [
+        "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/google-noto-vf/NotoSans[wdth,wght].ttf",
+        "/Library/Fonts/Arial.ttf"
+    ]
+}
+
+// Where they keep a monospaced one, for the look's `code` role, best first.
+//
+// **Liberation Mono first because Liberation Sans is first above**: a machine with one usually has
+// the other, and a window whose two faces come from one family looks like one window.
+pub fn mono_font_paths() -> [string] {
+    return [
+        "/usr/share/fonts/liberation-mono-fonts/LiberationMono-Regular.ttf",
+        "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/adwaita-mono-fonts/AdwaitaMono-Regular.ttf",
+        "/usr/share/fonts/gnu-free-mono-fonts/FreeMono.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        "/Library/Fonts/Courier New.ttf"
+    ]
+}
+
+// The first of `paths` that exists and reads as a face, or `None`.
+//
+// **A file that is there and does not load is passed over, not an error**: a broken symlink or a
+// face this reader cannot parse is the next path's business, which is what a list in order of
+// preference is for.
+pub fn first_font(paths: [string]) -> Option<font.FontRef> {
+    for path in paths {
+        if fs.exists(path) {
+            if Ok(data) = fs.read_bytes(path) {
+                if Ok(f) = font.load(data) {
+                    return Option<font.FontRef>.Some(f)
+                }
+            }
+        }
+    }
+    return Option<font.FontRef>.None
 }

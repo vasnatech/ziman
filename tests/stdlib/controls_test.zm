@@ -9744,6 +9744,7 @@ fn took_hold(l: controls.List, n: int) -> controls.Carry {
                 index: -1,
                 value: controls.Value.Blank,
                 locale: locale.default(),
+                text: controls.TypeRole.Body,
                 started: geom.point_of(0.0, 0.0),
                 at: geom.point_of(0.0, 0.0),
                 grab: geom.point_of(0.0, 0.0),
@@ -10244,4 +10245,196 @@ fn the_open_hand_shows_over_a_row_that_can_be_picked_up() {
     test.assert_eq(hand_over(other_five(), geom.point_of(10.0, row_tall() * 2.5)), "arrow")
     test.assert_eq(hand_over(movable_five(), geom.point_of(300.0, 10.0)), "arrow")
     test.assert_eq(hand_over(with movable_five() { disabled: true }, on_row(1, 10.0)), "arrow")
+}
+
+// --- a column in another face
+//
+// **Two faces that can be told apart by what they measure**, which is the only way a test without
+// a font can see which one did the measuring: face 0 is proportional -- an `i` is 3 points at ten
+// and a `W` 12 -- and face 1 is monospaced, every character 6. So "iiii" and "WWWW" are the same
+// width in face 1 and four times apart in face 0, and a column measured in the wrong one shows it.
+fn proportional_width(text: string, size: float) -> float {
+    var sum = 0.0
+    for c in chars(text) {
+        sum = sum + (if c == "i" { 0.3 } else { if c == "W" { 1.2 } else { 0.7 } }) * size
+    }
+    return sum
+}
+
+fn two_face_metrics() -> widget.Metrics {
+    return widget.metrics_of_faces([
+        widget.face_metrics_of(proportional_width, fn(size: float) -> float { return size * 2.0 }),
+        widget.face_metrics_of(
+            fn(text: string, size: float) -> float { return (len(text) as float) * 0.6 * size },
+            fn(size: float) -> float { return size * 2.0 }
+        )
+    ])
+}
+
+// The plain look with its `code` role in face 1, which is what an application that loaded a
+// monospaced face second writes.
+fn mono_frame() -> controls.Frame {
+    val s = theme.plain()
+    val code = with s.text.code { face: 1 }
+    return controls.frame_of(with s { text: with s.text { code: code } }, two_face_metrics())
+}
+
+// A table of one plain column and one code column holding the same words.
+fn mixed_table() -> controls.Table {
+    return controls.table_of(
+        "ids",
+        "Ids",
+        [controls.column_of("Name", 100.0), controls.code_column_of("Key", 100.0)],
+        [["iiii", "iiii"], ["WWWW", "WWWW"]]
+    )
+}
+
+// Every text run a widget paints, as `text@face`, in paint order.
+fn faces_drawn(w: widget.Widget) -> [string] {
+    val m = two_face_metrics()
+    val out = mutable_array_new<string>()
+    for op in flattened(widget.paint(widget.layout(w, wide_box(), m), m).ops) {
+        if Text(run) = op {
+            push(out, concat(run.text, "@", str(run.font)))
+        }
+    }
+    return snapshot(out)
+}
+
+// **Every table and list that says nothing is drawn exactly as before**: in face 0 throughout,
+// even in a look whose code role names face 1 -- so a look that adopts a monospaced code face
+// moves nothing in a window until a column or a list asks for it.
+#[test]
+fn a_table_or_list_that_names_no_role_draws_in_the_body_face() {
+    test.assert(controls.column_of("Name", 80.0).text == controls.TypeRole.Body)
+    test.assert(controls.numeric_column_of("Dose", 80.0).text == controls.TypeRole.Body)
+    test.assert(five().text == controls.TypeRole.Body)
+    val plain = controls.table_of(
+        "ids",
+        "Ids",
+        [controls.column_of("Name", 100.0), controls.column_of("Key", 100.0)],
+        [["iiii", "iiii"]]
+    )
+    test.assert_eq(
+        faces_drawn(controls.table_widget(plain, mono_frame())),
+        ["Name@0", "Key@0", "iiii@0", "iiii@0"]
+    )
+    test.assert_eq(
+        faces_drawn(controls.list_widget(five(), mono_frame())),
+        ["Ada@0", "Grace@0", "Alan@0", "Edsger@0", "Barbara@0"]
+    )
+    // **And `in_role` with `Body` is the style it was given**, which is what makes the default
+    // path the old path rather than a copy of it.
+    val s = mono_frame().style
+    test.assert(controls.in_role(s, controls.TypeRole.Body).text.body.face == s.text.body.face)
+}
+
+// **The code column's cells are drawn in the code face, and its title is not.** A header is a
+// strip of names in one face; only the values under a title change.
+#[test]
+fn a_code_columns_cells_are_drawn_in_the_code_face_and_its_title_in_the_body_face() {
+    test.assert_eq(
+        faces_drawn(controls.table_widget(mixed_table(), mono_frame())),
+        ["Name@0", "Key@0", "iiii@0", "iiii@1", "WWWW@0", "WWWW@1"]
+    )
+}
+
+// **Measured in the face it is drawn in.** In the monospaced face "iiii" and "WWWW" are the same
+// width and in the proportional one they are not, so a code column fitted to either is the same
+// width and a plain one is not.
+#[test]
+fn a_code_column_is_measured_in_the_code_face() {
+    val f = mono_frame()
+    val narrow = controls.table_of(
+        "ids",
+        "",
+        [controls.column_of("", 10.0), controls.code_column_of("", 10.0)],
+        [["iiii", "iiii"]]
+    )
+    val broad = controls.table_of(
+        "ids",
+        "",
+        [controls.column_of("", 10.0), controls.code_column_of("", 10.0)],
+        [["WWWW", "WWWW"]]
+    )
+    test.assert_eq(controls.column_fit(narrow, 1, f), controls.column_fit(broad, 1, f))
+    test.assert(controls.column_fit(narrow, 0, f) < controls.column_fit(broad, 0, f))
+    // Exactly: four characters at 0.6 em of a 12-point body, the cell's padding and its line.
+    val s = f.style
+    test.assert_eq(
+        controls.column_fit(broad, 1, f),
+        4.0 * 0.6 * s.text.code.size + s.space.s * 2.0 + s.stroke.hair
+    )
+    // **And the cell is laid out that wide**: the run the painter draws starts where the cell's
+    // padding ends and is as wide as the code face says, which a label measured in face 0 and
+    // drawn in face 1 would not be.
+    val m = two_face_metrics()
+    val laid = widget.layout(controls.table_widget(broad, f), wide_box(), m)
+    test.assert_eq(width_of_text(laid, "WWWW", 1), 4.0 * 0.6 * s.text.code.size)
+}
+
+// The width a laid label holding `text` was given, for the one that names `face`; -1 for none.
+fn width_of_text(l: widget.Laid, text: string, face: int) -> float {
+    if Text(label) = l.widget {
+        if label.text == text && label.font == face {
+            return l.bounds.width
+        }
+    }
+    for child in l.children {
+        val w = width_of_text(child, text, face)
+        if w >= 0.0 {
+            return w
+        }
+    }
+    return 0.0 - 1.0
+}
+
+// **The title is measured in the header's face**: a long title over a code column of short values
+// fits the title as the body face spells it, with room for the sort mark.
+#[test]
+fn a_code_columns_fit_measures_its_title_in_the_body_face() {
+    val f = mono_frame()
+    val t = controls.table_of("ids", "", [controls.code_column_of("WWWWWWWW", 10.0)], [["i"]])
+    val s = f.style
+    val side = controls.line_for(f.metrics, s.text.body)
+    // Within a rounding: the fake face sums its characters one at a time.
+    val want = 8.0 * 1.2 * s.text.body.size + s.space.xs + side + s.space.s * 2.0 + s.stroke.hair
+    test.assert(math.abs(controls.column_fit(t, 0, f) - want) < 0.000001)
+    // Out of range is nothing, not a crash.
+    test.assert_eq(controls.column_fit(t, 3, f), 0.0)
+}
+
+#[test]
+fn fitted_columns_sets_every_width_from_its_fit() {
+    val f = mono_frame()
+    val t = controls.fitted_columns(mixed_table(), f)
+    test.assert_eq(t.columns[0].width, controls.column_fit(mixed_table(), 0, f))
+    test.assert_eq(t.columns[1].width, controls.column_fit(mixed_table(), 1, f))
+    // The column keeps everything but its width.
+    test.assert(t.columns[1].text == controls.TypeRole.Code)
+    test.assert_eq(t.columns[1].title, "Key")
+}
+
+// **A list can ask for the code role too**, and its row height does not move: a row is a line of
+// the body role whatever its words are drawn in.
+#[test]
+fn a_list_in_the_code_role_draws_its_rows_in_the_code_face() {
+    val l = with five() { text: controls.TypeRole.Code }
+    test.assert_eq(
+        faces_drawn(controls.list_widget(l, mono_frame())),
+        ["Ada@1", "Grace@1", "Alan@1", "Edsger@1", "Barbara@1"]
+    )
+    test.assert_eq(
+        controls.list_row_height(l, two_face_metrics(), mono_frame().style),
+        controls.list_row_height(five(), two_face_metrics(), mono_frame().style)
+    )
+}
+
+// **And the row in the air is drawn as it was on the ground.**
+#[test]
+fn a_carried_code_row_stays_in_the_code_face() {
+    val l = with movable_five() { text: controls.TypeRole.Code }
+    val c = moved_to(took_hold(l, 2), geom.point_of(300.0, 400.0))
+    test.assert(c.text == controls.TypeRole.Code)
+    test.assert_eq(faces_drawn(controls.carried_layer(c, mono_frame()).content), ["Alan@1"])
 }

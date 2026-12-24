@@ -1397,6 +1397,15 @@ pub struct List {
     // The alternative was a `carries` beside a `reorders`, four states of which one is a list
     // that can be dragged out of but not into, which nothing has asked for.
     movable_rows: bool
+    // Which of the look's type roles the rows are drawn in: `Body`, as every list was, or `Code`
+    // for a list of identifiers, paths or log lines. `Table`'s columns carry the same choice, see
+    // `Column.text`.
+    //
+    // **The words and the row's height are separate questions**, and this answers only the first:
+    // a row is a line of the *body* role however its words are drawn, so a code list and a plain
+    // one beside it keep the same rhythm and every press that divides by `row_height` stays
+    // right. A role whose line is taller than the body's is drawn centred in the row.
+    text: TypeRole
 }
 
 pub fn list_of(name: string, label: string, items: [Value]) -> List
@@ -1484,6 +1493,9 @@ pub struct Carry {
     // What is being carried and how it is spelled, copied out of the source list -- see above.
     value: Value
     locale: Locale
+    // The role the source list draws its rows in, so the row in the air is drawn as it was on the
+    // ground: a code list's row turning proportional the moment it is picked up is a different row.
+    text: TypeRole
     // Where the press was. **Kept, because the threshold is measured from it**: a pointer that
     // wanders four points and comes back has not dragged anything.
     started: Point
@@ -2225,11 +2237,25 @@ pub struct Column {
     // `CellStyleTable` both say in their own way. A column of numbers with one of them centred is
     // a mistake every time, so the model does not let it be said.
     align: widget.Along
+    // Which of the look's type roles this column's cells are drawn in: `Body`, as every column
+    // was, or `Code` for the column a web table would mark `font-mono` -- an id, an email, a SQL
+    // value, a log line, a timestamp, where characters must line up and `l`, `1` and `I` must
+    // differ.
+    //
+    // **The cells and not the title.** A header is a strip of names, and one title in another
+    // face reads as a misprint in the strip; the title stays in the body role whatever its
+    // column holds.
+    //
+    // **On the column, for `align`'s reason**: a column of identifiers with one of them in a
+    // proportional face is a mistake every time.
+    text: TypeRole
 }
 
 pub fn column_of(title: string, width: float) -> Column
 
 pub fn numeric_column_of(title: string, width: float) -> Column
+
+pub fn code_column_of(title: string, width: float) -> Column
 
 pub struct Table {
     name: string
@@ -2331,6 +2357,10 @@ pub fn row_label(t: Table, row: int) -> string
 pub fn column_x(t: Table, index: int) -> float
 
 pub fn columns_width(t: Table) -> float
+
+pub fn column_fit(t: Table, column: int, f: Frame) -> float
+
+pub fn fitted_columns(t: Table, f: Frame) -> Table
 
 pub fn table_body(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Rect
 
@@ -2474,6 +2504,18 @@ pub struct TypeScale {
     // second face, and it used to reach it by overriding `text_font` at the call site.
     code: Type
 }
+
+pub enum TypeRole {
+    Heading
+    Body
+    Label
+    Caption
+    Code
+}
+
+pub fn type_of(s: TypeScale, role: TypeRole) -> Type
+
+pub fn in_role(style: Style, role: TypeRole) -> Style
 
 pub struct Shape {
     // A chosen row in a list, a tree or a table: a subtler shape than a control's own face.
@@ -3148,6 +3190,12 @@ pub fn input_in(
 pub fn open_url(url: string) -> Result<unit, string>
 
 pub fn openable(url: string) -> bool
+
+pub fn text_font_paths() -> [string]
+
+pub fn mono_font_paths() -> [string]
+
+pub fn first_font(paths: [string]) -> Option<font.FontRef>
 
 ```
 

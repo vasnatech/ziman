@@ -31,7 +31,7 @@ val code_tab = 1
 // **Code is read in a monospaced face because code is written in one.** A proportional face turns
 // an aligned comment into a ragged one and makes two spaces look like one, which in a pane whose
 // whole job is to show indentation is not a small thing.
-val code_face = 1
+pub val code_face = 1
 
 pub struct State {
     split: controls.SplitPane

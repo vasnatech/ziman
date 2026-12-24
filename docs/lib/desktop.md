@@ -273,3 +273,36 @@ pub fn openable(url: string) -> bool
 registered, and a desktop will cheerfully open `file:///`, `smb://` or a scheme some other
 application claimed. A link that arrived over the network is not a thing to hand that power to,
 and no caller of this has ever wanted anything but a web address.
+
+## The faces a window draws in
+
+### `text_font_paths`
+
+```
+pub fn text_font_paths() -> [string]
+```
+
+Where the common distributions keep a proportional face for text, best first.
+
+### `mono_font_paths`
+
+```
+pub fn mono_font_paths() -> [string]
+```
+
+Where they keep a monospaced one, for the look's `code` role, best first.
+
+**Liberation Mono first because Liberation Sans is first above**: a machine with one usually has
+the other, and a window whose two faces come from one family looks like one window.
+
+### `first_font`
+
+```
+pub fn first_font(paths: [string]) -> Option<font.FontRef>
+```
+
+The first of `paths` that exists and reads as a face, or `None`.
+
+**A file that is there and does not load is passed over, not an error**: a broken symlink or a
+face this reader cannot parse is the next path's business, which is what a list in order of
+preference is for.
