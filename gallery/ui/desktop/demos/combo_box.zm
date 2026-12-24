@@ -78,18 +78,13 @@ pub fn anchor(d: Demo) -> string {
     return ""
 }
 
-pub fn layer(d: Demo, at: geom.Rect, f: controls.Frame) -> widget.Layer {
+pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> widget.Layer {
     val style = f.style
     val m = f.metrics
     val which = if d.doses.open { d.doses } else { d.picker }
     return controls.combo_box_popup_layer(
         which,
-        geom.rect_of(
-            at.x,
-            at.y + at.height,
-            at.width,
-            (len(which.items.items) as float) * controls.row_height(m, style)
-        ),
+        controls.combo_box_popup_box(which, at, within, controls.frame_of(style, m)),
         controls.frame_of(style, m)
     )
 }

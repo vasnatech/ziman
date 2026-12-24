@@ -1151,6 +1151,41 @@ declares (see `widget.tip_in`), so a reader gets those words from the control it
 when the control is reached. A role of its own would add a second thing in the tree saying the
 same sentence, and nothing would be reachable that is not reachable now.
 
+### `anchored_popup_box`
+
+```
+pub fn anchored_popup_box(anchor: Rect, wide: float, tall: float, within: Rect) -> Rect
+```
+
+Where a popup hung from a box goes: `wide` by `tall` wanted, `within` the window.
+
+**Below the box if it fits there; else above, if it fits there; else on the side with more room,
+shortened to that room.** Which is where GTK, Qt and a browser's `<select>` put a list opened
+from the foot of a window -- the case a developer with a tall screen never meets, and the one a
+box on a window's last line always does. The popup touches the box on whichever side it opens,
+so the list reads as coming out of it in both directions.
+
+- **A tie goes below**, and so does a popup that fits on both sides: down is what is expected,
+  and a list that opened upward with room beneath it would be a surprise for nothing.
+- **Shortened, not slid over the box.** A popup taller than either side keeps the box visible
+  and is cut to the room it has; the rows it no longer shows are reached by scrolling, which a
+  `List` does by itself -- `list_input` takes the box it is given, so the wheel, the arrows and
+  a click all work on the shorter popup without being told. Sliding it back over the box, as
+  `held_within` would, would hide the very value being changed.
+- **Across, it is pushed back inside the window** as a tooltip is, and no wider than the window,
+  since a list hanging off the right-hand edge is a list with its rows cut short.
+
+**One function, asked by the layer and by the hit test**, which is `context_menu_box`'s rule: a
+popup placed twice could be drawn above the box and hit-tested below it. A box that fits below is
+given exactly the rect it always had -- `(box.x, box.y + box.height, wide, tall)` -- so a caller
+that moves to this changes nothing until it is near the edge.
+
+**The lists' rule: `combo_box_popup_box`, `menu_popup_box`, `autocomplete_popup_box` and
+`context_menu_box`**, the last hung from a box of no size at the pointer. Not `calendar_box` or
+`tip_layer`, which flip the same way but keep their size: a month of days and a line of words
+cannot be cut short and scrolled, so when neither side has the room they slide back inside the
+window instead.
+
 ## The entry
 
 ### `Ink`
@@ -2525,6 +2560,23 @@ pub fn combo_box_widget(c: ComboBox, f: Frame) -> widget.Widget
 
 The collapsed control: what it shows, and the same face every other control wears.
 
+### `combo_box_popup_box`
+
+```
+pub fn combo_box_popup_box(c: ComboBox, box: Rect, within: Rect, f: Frame) -> Rect
+```
+
+Where the open list goes, given the collapsed box's laid bounds and the window's.
+
+**As wide as the box and a row per item tall, below it -- or above, or shortened**, by
+`anchored_popup_box`'s rule, so a combo box on a window's last line opens upward instead of
+drawing its list off the bottom of the window. Pass the answer to both `combo_box_popup_layer`
+and `combo_box_input`, or read the input's `popup_at` back from the laid `/items` node, which is
+the same box.
+
+**Rows at `list_row_height`**, the height the list lays them out at, so a list with its own
+`air` is given the room it actually draws.
+
 ### `combo_box_popup_layer`
 
 ```
@@ -2588,6 +2640,16 @@ pub fn menu_title_widget(menu: Menu, f: Frame) -> widget.Widget
 
 The title as it sits on the bar. A control in its own right, so Tab reaches the menu and a reader
 announces it.
+
+### `menu_popup_box`
+
+```
+pub fn menu_popup_box(menu: Menu, title: Rect, within: Rect, f: Frame) -> Rect
+```
+
+Where the open menu goes, given its title's laid bounds and the window's: as wide as the title
+and a row per command tall, by `anchored_popup_box`'s rule -- below, else above, else the roomier
+side, shortened and scrolled. A menu on a bar at the foot of a window opens upward.
 
 ### `menu_popup_layer`
 
@@ -3448,6 +3510,16 @@ an empty layer to, and the menu demo's zero-sized layer holding `Nothing` is wha
 pub fn autocomplete_popup_height(a: Autocomplete, f: Frame) -> float
 ```
 
+### `autocomplete_popup_box`
+
+```
+pub fn autocomplete_popup_box(a: Autocomplete, field: Rect, within: Rect, f: Frame) -> Rect
+```
+
+Where the suggestions go, given the field's laid bounds and the window's: as wide as the field
+and `autocomplete_popup_height` tall, by `anchored_popup_box`'s rule -- so a field near the foot
+of a window lists its suggestions above itself rather than off the bottom.
+
 ## The context menu
 
 ### `ContextMenu`
@@ -3493,10 +3565,13 @@ pub fn context_menu_box(c: ContextMenu, within: Rect, f: Frame) -> Rect
 
 Where the popup goes: at the pointer, pushed back inside the window.
 
-**The same `held_within` a tooltip uses**, and for the same reason: a menu hanging off the
-right-hand edge is a menu with its commands cut in half. Downwards unless there is no room
-below, in which case upwards from the pointer -- which is what a secondary click near the foot
-of a window needs, and the case a developer with a large screen never meets.
+**`anchored_popup_box`, hung from a box of no size at the pointer**, which is the combo box's
+and the menu's rule and the tooltip's `held_within` across: a menu hanging off the right-hand
+edge is a menu with its commands cut in half. Downwards unless there is no room below, in which
+case upwards from the pointer -- which is what a secondary click near the foot of a window
+needs, and the case a developer with a large screen never meets. A menu longer than either side
+opens on the roomier one and scrolls, where it used to be slid back over the pointer at its
+full length and still run off the window.
 
 **One function, asked by both the layer and the input.** The popup's box decides where it is
 painted *and* whether a click landed in it; worked out twice, a menu could be dismissed by a

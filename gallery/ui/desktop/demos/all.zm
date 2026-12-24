@@ -475,21 +475,22 @@ pub fn anchor_of(d: Demo) -> string {
 // The layer this demo wants over the window, if any. `at` is the box of whatever `anchor_of`
 // named, which a modal dialog ignores: `dialog_layer` centres itself.
 // `laid` is the whole tree, not only the anchor's box: a tooltip's words come from the control the
-// pointer is on, which means asking the tree what that control declares. The popups ignore it.
+// pointer is on, which means asking the tree what that control declares. The popups take its
+// bounds, the window's, so a box too near the foot of it opens its list upward.
 pub fn layer_of(d: Demo, at: geom.Rect, laid: widget.Laid, f: controls.Frame) -> Option<widget.Layer> {
     return switch d {
         ComboBox(it) {
             if combo_box.anchor(it) == "" {
                 Option<widget.Layer>.None
             } else {
-                Option<widget.Layer>.Some(combo_box.layer(it, at, f))
+                Option<widget.Layer>.Some(combo_box.layer(it, at, laid.bounds, f))
             }
         }
         Menu(it) {
             if menu.anchor(it) == "" {
                 Option<widget.Layer>.None
             } else {
-                Option<widget.Layer>.Some(menu.layer(it, at, f))
+                Option<widget.Layer>.Some(menu.layer(it, at, laid.bounds, f))
             }
         }
         Dialog(it) {
@@ -503,21 +504,21 @@ pub fn layer_of(d: Demo, at: geom.Rect, laid: widget.Laid, f: controls.Frame) ->
             if layout.anchor(it) == "" {
                 Option<widget.Layer>.None
             } else {
-                Option<widget.Layer>.Some(layout.layer(it, at, f))
+                Option<widget.Layer>.Some(layout.layer(it, at, laid.bounds, f))
             }
         }
         LookAndFeel(it) {
             if look_and_feel.anchor(it) == "" {
                 Option<widget.Layer>.None
             } else {
-                Option<widget.Layer>.Some(look_and_feel.layer(it, at, f))
+                Option<widget.Layer>.Some(look_and_feel.layer(it, at, laid.bounds, f))
             }
         }
         Accessibility(it) {
             if accessibility.anchor(it) == "" {
                 Option<widget.Layer>.None
             } else {
-                Option<widget.Layer>.Some(accessibility.layer(it, at, f))
+                Option<widget.Layer>.Some(accessibility.layer(it, at, laid.bounds, f))
             }
         }
         Button(_) { Option<widget.Layer>.None }
@@ -531,7 +532,7 @@ pub fn layer_of(d: Demo, at: geom.Rect, laid: widget.Laid, f: controls.Frame) ->
         Toolbar(it) { toolbar.layer_at(it, laid, f) }
         Context(it) { context.layer_at(it, laid, f) }
         DateField(it) { date_field.layer_at(it, laid, f) }
-        Grid(it) { grid.layer_at(it, at, f) }
+        Grid(it) { grid.layer_at(it, at, laid.bounds, f) }
         Flow(_) { Option<widget.Layer>.None }
         Autocomplete(it) { autocomplete.layer_at(it, laid, f) }
         Panel(_) { Option<widget.Layer>.None }

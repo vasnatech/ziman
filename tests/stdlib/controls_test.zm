@@ -8063,6 +8063,160 @@ fn a_combo_box_of_words_still_takes_words() {
     }
 }
 
+// --- where a popup opens
+
+// A 400 x 300 window, and a combo box's collapsed box 80 x 24 at a given place in it.
+val popup_window = geom.rect_of(0.0, 0.0, 400.0, 300.0)
+
+fn box_at(x: float, y: float) -> geom.Rect {
+    return geom.rect_of(x, y, 80.0, 24.0)
+}
+
+fn rows_tall(c: controls.ComboBox) -> float {
+    return (len(c.items.items) as float) * controls.list_row_height(c.items, frame().metrics, frame().style)
+}
+
+// Twenty values, which no 200-point window has room for on either side of a box.
+fn long_combo() -> controls.ComboBox {
+    val many: MutableArray<string> = mutable([])
+    for i in 0..20 {
+        push(many, concat("value ", str(i)))
+    }
+    return controls.combo_box_of("long", "Long", snapshot(many), 0)
+}
+
+fn opened(c: controls.ComboBox) -> controls.ComboBox {
+    return with c { open: true }
+}
+
+// **Room below, so nothing moves.** The rect every caller wrote by hand -- under the box, as wide
+// as it, a row per item -- is the one the library answers, to the point.
+#[test]
+fn a_combo_box_popup_with_room_below_is_the_rect_it_always_was() {
+    val c = combo()
+    val at = controls.combo_box_popup_box(c, box_at(10.0, 20.0), popup_window, frame())
+    test.assert_eq(at, geom.rect_of(10.0, 44.0, 80.0, rows_tall(c)))
+}
+
+// **On the window's last line it opens upward**: its foot touches the box's top, and the whole of
+// it is inside the window. Hung below, it was drawn off the bottom edge where nobody could pick a
+// value from it.
+#[test]
+fn a_combo_box_near_the_foot_of_the_window_opens_upward() {
+    val c = combo()
+    val collapsed = box_at(10.0, 272.0)
+    val at = controls.combo_box_popup_box(c, collapsed, popup_window, frame())
+    test.assert_eq(at.y + at.height, collapsed.y)
+    test.assert_eq(at.height, rows_tall(c))
+    test.assert(at.y >= popup_window.y)
+    test.assert_eq(at.x, collapsed.x)
+}
+
+// **Too tall for either side, it takes the roomier one and is cut to it**, still touching the box,
+// rather than sliding over the box or running off the window. Both directions, since each one is
+// the roomier side for a box on the other half of the window.
+#[test]
+fn a_combo_box_too_long_for_either_side_opens_on_the_roomier_one_shortened() {
+    val c = long_combo()
+    val short = geom.rect_of(0.0, 0.0, 400.0, 200.0)
+    test.assert(rows_tall(c) > 200.0)
+    // 120 points above, 56 below: up, and 120 tall.
+    val low = box_at(10.0, 120.0)
+    val up = controls.combo_box_popup_box(c, low, short, frame())
+    test.assert_eq(up, geom.rect_of(10.0, 0.0, 80.0, 120.0))
+    // 40 above, 136 below: down, and 136 tall.
+    val high = box_at(10.0, 40.0)
+    val down = controls.combo_box_popup_box(c, high, short, frame())
+    test.assert_eq(down, geom.rect_of(10.0, 64.0, 80.0, 136.0))
+}
+
+// **Across, it is pushed back inside the window** and never wider than it.
+#[test]
+fn a_popup_at_the_right_hand_edge_is_pushed_back_inside_the_window() {
+    val c = combo()
+    val at = controls.combo_box_popup_box(c, box_at(350.0, 20.0), popup_window, frame())
+    test.assert_eq(at.x, 320.0)
+    test.assert_eq(at.width, 80.0)
+    val wide = controls.anchored_popup_box(box_at(10.0, 20.0), 500.0, 40.0, popup_window)
+    test.assert_eq(wide.x, 0.0)
+    test.assert_eq(wide.width, 400.0)
+}
+
+// **The shortened list still reaches its last row.** End moves the highlight to it and scrolls
+// the list by exactly the rows the cut popup cannot show -- which is the number that says the list
+// was laid out in the shortened box and not the full one, where nothing would have scrolled.
+#[test]
+fn a_shortened_popup_scrolls_to_a_row_the_keyboard_reaches() {
+    val c = opened(long_combo())
+    val collapsed = box_at(10.0, 120.0)
+    val short = geom.rect_of(0.0, 0.0, 400.0, 200.0)
+    val at = controls.combo_box_popup_box(c, collapsed, short, frame())
+    val stroke = controls.Keystroke { key: controls.Key.End, shift: false, control: false, alt: false, meta: false }
+    val ended = controls.combo_box_input(c, controls.Input.KeyDown(stroke), collapsed, at, frame())
+    test.assert_eq(ended.combo.items.selected, 19)
+    test.assert_eq(ended.combo.items.offset, rows_tall(c) - 120.0)
+    // Enter chooses it, from the shortened popup, as from any other.
+    val choose = controls.Keystroke { key: controls.Key.Enter, shift: false, control: false, alt: false, meta: false }
+    val chosen = controls.combo_box_input(ended.combo, controls.Input.KeyDown(choose), collapsed, at, frame())
+    test.assert_eq(chosen.chosen, 19)
+}
+
+// **A row of an upward popup is where it is drawn.** A press on its second row highlights that row
+// and the release chooses it -- the popup's box decides both the painting and the hit test, so an
+// upward list cannot be drawn in one place and pressed in another.
+#[test]
+fn a_press_and_release_on_an_upward_popup_chooses_the_row_under_the_pointer() {
+    val c = opened(combo())
+    val collapsed = box_at(10.0, 272.0)
+    val at = controls.combo_box_popup_box(c, collapsed, popup_window, frame())
+    test.assert(at.y < collapsed.y)
+    val tall = controls.list_row_height(c.items, frame().metrics, frame().style)
+    val on_second = geom.point_of(at.x + 10.0, at.y + tall * 1.5)
+    val pressed = controls.combo_box_input(c, controls.Input.Press(on_second), collapsed, at, frame())
+    test.assert_false(pressed.dismissed)
+    test.assert_eq(pressed.combo.items.selected, 1)
+    val released = controls.combo_box_input(pressed.combo, controls.Input.Release(on_second), collapsed, at, frame())
+    test.assert_eq(released.chosen, 1)
+    test.assert_eq(controls.combo_box_value(released.combo), "POST")
+}
+
+// **The other popups hung from a box follow the same rule**: a menu title and an autocompleting
+// field on a window's last line open upward too.
+#[test]
+fn a_menu_and_an_autocomplete_near_the_foot_of_the_window_open_upward() {
+    val title = box_at(10.0, 272.0)
+    val menu = controls.menu_popup_box(file_menu(), title, popup_window, frame())
+    test.assert_eq(menu.y + menu.height, title.y)
+    test.assert(menu.y >= 0.0)
+    val near_top = controls.menu_popup_box(file_menu(), box_at(10.0, 0.0), popup_window, frame())
+    test.assert_eq(near_top.y, 24.0)
+    val field = box_at(10.0, 272.0)
+    val suggestions = controls.autocomplete_popup_box(drugs(), field, popup_window, frame())
+    test.assert_eq(suggestions.y + suggestions.height, field.y)
+    test.assert_eq(suggestions.height, controls.autocomplete_popup_height(drugs(), frame()))
+}
+
+// **A context menu longer than the window has room for** opens on the roomier side of the pointer
+// and is cut to it, where it used to be slid back up over the pointer at full length and still run
+// off the window's foot.
+#[test]
+fn a_context_menu_too_long_for_the_window_is_cut_to_the_roomier_side() {
+    val many: MutableArray<string> = mutable([])
+    for i in 0..20 {
+        push(many, concat("command ", str(i)))
+    }
+    val small = geom.rect_of(0.0, 0.0, 400.0, 200.0)
+    val open = controls.context_menu_input(
+        controls.context_menu_of("ctx", "Request", snapshot(many)),
+        controls.Input.SecondaryPress(geom.point_of(40.0, 150.0)),
+        small,
+        frame()
+    ).context
+    val at = controls.context_menu_box(open, small, frame())
+    test.assert_eq(at.y, 0.0)
+    test.assert_eq(at.height, 150.0)
+}
+
 // --- the card
 
 fn a_card() -> controls.Card {

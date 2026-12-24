@@ -79,19 +79,19 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
 // overlap and the second would be unreachable.
 pub fn layer_at(d: Demo, laid: widget.Laid, f: controls.Frame) -> Option<widget.Layer> {
     if d.drug.open {
-        return controls.autocomplete_popup_layer(d.drug, popup_under(d.drug, "auto-drug", laid, f), f)
+        return controls.autocomplete_popup_layer(d.drug, popup_for(d.drug, "auto-drug", laid, f), f)
     }
-    return controls.autocomplete_popup_layer(d.note, popup_under(d.note, "auto-note", laid, f), f)
+    return controls.autocomplete_popup_layer(d.note, popup_for(d.note, "auto-note", laid, f), f)
 }
 
-fn popup_under(
+fn popup_for(
     a: controls.Autocomplete,
     name: string,
     laid: widget.Laid,
     f: controls.Frame
 ) -> geom.Rect {
     val at = boxes.bounds_of(laid, name)
-    return geom.rect_of(at.x, at.y + at.height, at.width, controls.autocomplete_popup_height(a, f))
+    return controls.autocomplete_popup_box(a, at, laid.bounds, f)
 }
 
 pub fn input(
@@ -106,7 +106,7 @@ pub fn input(
             d.drug,
             input,
             boxes.bounds_of(laid, "auto-drug"),
-            popup_under(d.drug, "auto-drug", laid, f),
+            popup_for(d.drug, "auto-drug", laid, f),
             f
         )
         return with d { drug: step.field, chosen: said_of(step.chosen, d.chosen) }
@@ -116,7 +116,7 @@ pub fn input(
             d.note,
             input,
             boxes.bounds_of(laid, "auto-note"),
-            popup_under(d.note, "auto-note", laid, f),
+            popup_for(d.note, "auto-note", laid, f),
             f
         )
         return with d { note: step.field, chosen: said_of(step.chosen, d.chosen) }

@@ -63,18 +63,13 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
     )
 }
 
-pub fn layer_at(d: Demo, at: geom.Rect, f: controls.Frame) -> Option<widget.Layer> {
+pub fn layer_at(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> Option<widget.Layer> {
     if !d.method.open {
         return Option<widget.Layer>.None
     }
     return Option<widget.Layer>.Some(controls.combo_box_popup_layer(
         d.method,
-        geom.rect_of(
-            at.x,
-            at.y + at.height,
-            at.width,
-            (len(d.method.items.items) as float) * controls.row_height(f.metrics, f.style)
-        ),
+        controls.combo_box_popup_box(d.method, at, within, f),
         f
     ))
 }
@@ -115,10 +110,5 @@ pub fn input(
 
 fn popup_box(d: Demo, laid: widget.Laid, f: controls.Frame) -> geom.Rect {
     val at = boxes.bounds_of(laid, "grid-method")
-    return geom.rect_of(
-        at.x,
-        at.y + at.height,
-        at.width,
-        (len(d.method.items.items) as float) * controls.row_height(f.metrics, f.style)
-    )
+    return controls.combo_box_popup_box(d.method, at, laid.bounds, f)
 }

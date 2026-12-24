@@ -56,19 +56,14 @@ pub fn anchor(d: Demo) -> string {
     }
 }
 
-pub fn layer(d: Demo, at: geom.Rect, f: controls.Frame) -> widget.Layer {
+pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> widget.Layer {
     val style = f.style
     val m = f.metrics
     switch open_menu(d) {
         Some(one) {
             return controls.menu_popup_layer(
                 one,
-                geom.rect_of(
-                    at.x,
-                    at.y + at.height,
-                    at.width,
-                    (len(one.items.items) as float) * controls.row_height(m, style)
-                ),
+                controls.menu_popup_box(one, at, within, controls.frame_of(style, m)),
                 controls.frame_of(style, m)
             )
         }

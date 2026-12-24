@@ -1211,6 +1211,8 @@ pub fn tip_words(h: Hover, laid: Laid) -> string
 
 pub fn tip_layer(words: string, over: Rect, within: Rect, f: Frame) -> widget.Layer
 
+pub fn anchored_popup_box(anchor: Rect, wide: float, tall: float, within: Rect) -> Rect
+
 pub struct Ink {
     from: int
     to: int
@@ -1743,6 +1745,8 @@ pub fn combo_box_text(c: ComboBox) -> string
 
 pub fn combo_box_widget(c: ComboBox, f: Frame) -> widget.Widget
 
+pub fn combo_box_popup_box(c: ComboBox, box: Rect, within: Rect, f: Frame) -> Rect
+
 pub fn combo_box_popup_layer(c: ComboBox, at: Rect, f: Frame) -> widget.Layer
 
 pub fn combo_box_input(
@@ -1759,6 +1763,8 @@ pub struct MenuStep {
 pub fn menu_input(
 
 pub fn menu_title_widget(menu: Menu, f: Frame) -> widget.Widget
+
+pub fn menu_popup_box(menu: Menu, title: Rect, within: Rect, f: Frame) -> Rect
 
 pub fn menu_popup_layer(menu: Menu, at: Rect, f: Frame) -> widget.Layer
 
@@ -2036,6 +2042,8 @@ pub fn autocomplete_widget(a: Autocomplete, f: Frame) -> widget.Widget
 pub fn autocomplete_popup_layer(a: Autocomplete, at: Rect, f: Frame) -> Option<widget.Layer>
 
 pub fn autocomplete_popup_height(a: Autocomplete, f: Frame) -> float
+
+pub fn autocomplete_popup_box(a: Autocomplete, field: Rect, within: Rect, f: Frame) -> Rect
 
 pub struct ContextMenu {
     menu: Menu
