@@ -18,6 +18,7 @@ use demos/card
 use demos/carry
 use demos/chart
 use demos/chart_bars
+use demos/chart_kinds
 use demos/chart_line
 use demos/check_box
 use demos/combo_box
@@ -78,6 +79,7 @@ pub enum Demo {
     Chart(chart.Demo)
     ChartBars(chart_bars.Demo)
     ChartLine(chart_line.Demo)
+    ChartKinds(chart_kinds.Demo)
     Radios(radios.Demo)
     TextField(text_field.Demo)
     TextArea(text_area.Demo)
@@ -126,6 +128,7 @@ pub fn all() -> [Demo] {
         Demo.Chart(chart.demo()),
         Demo.ChartBars(chart_bars.demo()),
         Demo.ChartLine(chart_line.demo()),
+        Demo.ChartKinds(chart_kinds.demo()),
         Demo.Radios(radios.demo()),
         Demo.TextField(text_field.demo()),
         Demo.TextArea(text_area.demo()),
@@ -173,6 +176,7 @@ pub fn title_of(d: Demo) -> string {
         Chart(_) { "Line and bars" }
         ChartBars(_) { "Bars" }
         ChartLine(_) { "Line" }
+        ChartKinds(_) { "More kinds" }
         Radios(_) { "Radio group" }
         TextField(_) { "Text field" }
         TextArea(_) { "Text area" }
@@ -221,6 +225,7 @@ pub fn stem_of(d: Demo) -> string {
         Chart(_) { "chart" }
         ChartBars(_) { "chart_bars" }
         ChartLine(_) { "chart_line" }
+        ChartKinds(_) { "chart_kinds" }
         Radios(_) { "radios" }
         TextField(_) { "text_field" }
         TextArea(_) { "text_area" }
@@ -314,6 +319,7 @@ pub fn tick_of(d: Demo, f: controls.Frame) -> Option<Demo> {
         Chart(_) { Option<Demo>.None }
         ChartBars(_) { Option<Demo>.None }
         ChartLine(_) { Option<Demo>.None }
+        ChartKinds(_) { Option<Demo>.None }
     }
 }
 
@@ -341,6 +347,7 @@ pub fn view_of(d: Demo, f: controls.Frame) -> widget.Widget {
         Chart(it) { chart.view(it, f) }
         ChartBars(it) { chart_bars.view(it, f) }
         ChartLine(it) { chart_line.view(it, f) }
+        ChartKinds(it) { chart_kinds.view(it, f) }
         Radios(it) { radios.view(it, f) }
         TextField(it) { text_field.view(it, f) }
         TextArea(it) { text_area.view(it, f) }
@@ -394,6 +401,7 @@ pub fn input_to(
         Chart(it) { Demo.Chart(chart.input(it, name, input, laid, f)) }
         ChartBars(it) { Demo.ChartBars(chart_bars.input(it, name, input, laid, f)) }
         ChartLine(it) { Demo.ChartLine(chart_line.input(it, name, input, laid, f)) }
+        ChartKinds(it) { Demo.ChartKinds(chart_kinds.input(it, name, input, laid, f)) }
         Radios(it) { Demo.Radios(radios.input(it, name, input, laid, f)) }
         TextField(it) { Demo.TextField(text_field.input(it, name, input, laid, f)) }
         TextArea(it) { Demo.TextArea(text_area.input(it, name, input, laid, f)) }
@@ -454,6 +462,7 @@ pub fn anchor_of(d: Demo) -> string {
         Chart(_) { "" }
         ChartBars(_) { "" }
         ChartLine(_) { "" }
+        ChartKinds(it) { chart_kinds.anchor(it) }
         Radios(_) { "" }
         Slider(_) { "" }
         Link(_) { "" }
@@ -543,6 +552,7 @@ pub fn layer_of(d: Demo, at: geom.Rect, laid: widget.Laid, f: controls.Frame) ->
         Chart(_) { Option<widget.Layer>.None }
         ChartBars(_) { Option<widget.Layer>.None }
         ChartLine(_) { Option<widget.Layer>.None }
+        ChartKinds(it) { chart_kinds.layer(it, at, laid.bounds, f) }
         Radios(_) { Option<widget.Layer>.None }
         Slider(_) { Option<widget.Layer>.None }
         Link(_) { Option<widget.Layer>.None }
@@ -601,6 +611,7 @@ pub fn group_of(d: Demo) -> string {
         Chart(_) { "Chart" }
         ChartBars(_) { "Chart" }
         ChartLine(_) { "Chart" }
+        ChartKinds(_) { "Chart" }
         Radios(_) { "Controls" }
         Slider(_) { "Controls" }
         Link(_) { "Controls" }
@@ -660,6 +671,7 @@ pub fn cursor_of(
         Chart(_) { widget.Cursor.Arrow }
         ChartBars(_) { widget.Cursor.Arrow }
         ChartLine(_) { widget.Cursor.Arrow }
+        ChartKinds(_) { widget.Cursor.Arrow }
         Radios(_) { widget.Cursor.Arrow }
         Slider(_) { widget.Cursor.Arrow }
         Link(_) { widget.Cursor.Arrow }

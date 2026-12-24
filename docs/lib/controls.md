@@ -2979,9 +2979,15 @@ pub struct ChartView {
     name: string
     label: string
     data: chart.Chart
-    // The row a keyboard or a pointer is on, or -1. **A chart's selection is a reading**, which is
+    // The reading a keyboard or a pointer is on, or -1. **A chart's selection is a reading**, which is
     // what a hover readout shows and what a reader is told.
     at: int
+    // The reading under the pointer, or -1 when the pointer is off the chart. **Kept apart from `at`**
+    // because the two end differently: a pointer that leaves takes its card with it, and a keyboard
+    // user's cursor stays where it was put.
+    hover: int
+    // The reading a press went down on, which a release on the same one opens -- a click.
+    armed: int
 }
 ```
 
@@ -3013,7 +3019,9 @@ pub fn chart_rows(v: ChartView) -> [[Value]]
 The chart as a table: one row per label, one column per series.
 
 **Built from the same `Chart` the drawing is built from**, which is the whole point: a reader
-and an eye are shown the same numbers because there is only one set of them.
+and an eye are shown the same numbers because there is only one set of them. A reading the chart
+gives words to (`Chart.reading_words`, `Chart.tick_words`) is those words here too -- an acuity
+of `20/40` is not `0.5` to anyone reading the table -- and a range bar is its low and its high.
 
 ### `chart_columns`
 
@@ -3029,13 +3037,27 @@ pub fn chart_said(v: ChartView, l: Locale) -> string
 
 What the control says about the reading it is on.
 
+### `chart_point_said`
+
+```
+pub fn chart_point_said(v: ChartView, i: int, l: Locale) -> string
+```
+
+What a reader is told about one reading: its label -- the long form, if the chart has one -- and
+each series' reading there. **The accessible name of the point**, which is also what the cursor
+announces, so a pointer's card and a reader's words are one sentence.
+
 ### `ChartStep`
 
 ```
 pub struct ChartStep {
     view: ChartView
-    // The reading moved. What an application watches to show a readout beside the chart.
+    // The reading moved, or the pointer came onto or left the chart. What an application watches to
+    // show a readout or a card beside the chart.
     moved: bool
+    // The reading Enter, Space or a click opened, or -1. Only a chart whose readings open something
+    // reads it.
+    opened: int
 }
 ```
 
@@ -3045,8 +3067,13 @@ pub struct ChartStep {
 pub fn chart_input(v: ChartView, input: Input, bounds: Rect, f: Frame) -> ChartStep
 ```
 
-**Left and right walk the readings, which is the whole keyboard a chart needs.** A chart a
-keyboard cannot walk is a picture, and a picture of numbers is what this is trying not to be.
+**The arrows along the chart walk the readings, which is the whole keyboard a chart needs.** A
+chart a keyboard cannot walk is a picture, and a picture of numbers is what this is trying not to
+be. Left and Right walk any chart, and Up and Down walk one lying across, whose readings run down
+the page; Home and End go to either end, and Enter or Space opens the reading the cursor is on.
+
+The pointer moves the cursor as it hovers and says which reading it is over (`hover`); a press
+and a release on the same reading open it.
 
 ### `chart_slot_at`
 
@@ -3059,6 +3086,18 @@ Which reading a point is over.
 **Worked out from the same `plot_box` the drawing uses**, so the readout cannot name one slot
 while the pointer stands over another -- the defect the calendar cost twenty-two points to.
 
+### `chart_shown`
+
+```
+pub fn chart_shown(v: ChartView, f: Frame) -> int
+```
+
+The reading the chart shows as lit, with a card: the one under the pointer, or -- while the chart
+has the focus -- the cursor's. -1 for none.
+
+**The keyboard's cursor gets the card too.** A hover card that only a pointer can raise leaves a
+keyboard user the reader's words but not the picture's.
+
 ### `chart_style_of`
 
 ```
@@ -3067,11 +3106,68 @@ pub fn chart_style_of(f: Frame) -> chart.ChartStyle
 
 The look's own colours and sizes, as a chart wants them.
 
+### `chart_point_name`
+
+```
+pub fn chart_point_name(v: ChartView, i: int) -> string
+```
+
+A reading's part: `<name>/point/<i>`.
+
 ### `chart_widget`
 
 ```
 pub fn chart_widget(v: ChartView, f: Frame) -> widget.Widget
 ```
+
+The chart: one tab stop, its drawing, and a part over each reading.
+
+**A list of readings to a reader**, each part named by `chart_point_said` and the cursor's one
+selected and ringed -- the toolkit's roving focus, as a list's rows have it. The parts are laid by
+the same numbers `plot_box` draws with, so the part a reader is on is the slot the eye is on.
+
+### `ChartCardLine`
+
+```
+pub struct ChartCardLine {
+    said: string
+    ink: Color
+}
+```
+
+One line of a chart's card: a series' reading, in the colour it is drawn in.
+
+### `chart_card_lines`
+
+```
+pub fn chart_card_lines(v: ChartView, i: int, l: Locale) -> [ChartCardLine]
+```
+
+What the card for reading `i` says, after its heading -- the long label: a line per series with
+a reading there.
+
+### `chart_card_layer`
+
+```
+pub fn chart_card_layer(v: ChartView, bounds: Rect, within: Rect, f: Frame) -> Option<widget.Layer>
+```
+
+The card for the reading `chart_shown` names, beside its slot, or `None` with nothing shown --
+`recharts`' `<Tooltip>`. `bounds` is the chart's laid box, `within` the window's.
+
+**Beside the slot and never on it**, so the pointer is never on the card it raised -- a card under
+the pointer would take the hover away from the chart, the card would go, and it would come back on
+the next move. Upright it stands to the right of the slot, or the left where the right has no
+room; across, under the row, or over it. **It takes no keys** and is not a control, as a tooltip
+is not: the words on it are the reading's part's own name, which a reader already has.
+
+### `chart_card_box`
+
+```
+pub fn chart_card_box(v: ChartView, i: int, bounds: Rect, wide: float, tall: float, within: Rect, f: Frame) -> Rect
+```
+
+Where the card for reading `i` goes: see `chart_card_layer`.
 
 ## The card
 

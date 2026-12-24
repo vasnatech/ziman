@@ -8775,6 +8775,228 @@ fn a_charts_table_names_every_day_its_axis_has_no_room_for() {
     }
 }
 
+// --- the chart view, grown
+
+fn breakdown_view() -> controls.ChartView {
+    return controls.chart_view_of(
+        "kinds",
+        "Kind",
+        with chart.chart_of(
+            ["Surgery", "Imaging", "Biopsy"],
+            [with chart.bar_series("Count", [3.0, 1.0, 2.0], paint.rgb8(0, 0, 0)) {
+                inks: [paint.rgb8(200, 0, 0), paint.rgb8(0, 200, 0), paint.rgb8(0, 0, 200)]
+            }]
+        ) {
+            orientation: chart.Orientation.Across
+        }
+    )
+}
+
+val chart_area = geom.rect_of(0.0, 0.0, 300.0, 160.0)
+
+fn chart_key(v: controls.ChartView, k: controls.Key) -> controls.ChartStep {
+    return controls.chart_input(v, controls.Input.KeyDown(key(k)), chart_area, frame())
+}
+
+// **A chart lying across is walked down the page**: its readings run from the top, so Down is the
+// next one and Up the one before -- and Left and Right still work, as on any chart.
+#[test]
+fn a_chart_lying_across_is_walked_up_and_down() {
+    val first = chart_key(breakdown_view(), controls.Key.Down)
+    test.assert_eq(first.view.at, 0)
+    val second = chart_key(first.view, controls.Key.Down)
+    test.assert_eq(second.view.at, 1)
+    test.assert_eq(chart_key(second.view, controls.Key.Up).view.at, 0)
+    test.assert_eq(chart_key(second.view, controls.Key.Right).view.at, 2)
+    // An upright chart leaves Up and Down alone.
+    test.assert_false(chart_key(with readings_chart() { at: 1 }, controls.Key.Down).moved)
+}
+
+// **Enter or Space opens the reading the cursor is on**, and a press and a release on the same
+// reading open it too -- a click; a release on another opens nothing.
+#[test]
+fn a_reading_can_be_opened() {
+    test.assert_eq(chart_key(with breakdown_view() { at: 2 }, controls.Key.Enter).opened, 2)
+    test.assert_eq(chart_key(breakdown_view(), controls.Key.Enter).opened, 0 - 1)
+    val v = breakdown_view()
+    val style = controls.chart_style_of(frame())
+    val plot = chart.plot_box(v.data, chart_area, style)
+    val on_one = geom.point_of(plot.x + 10.0, chart.slot_pos(v.data, 1, plot, style))
+    val on_two = geom.point_of(plot.x + 10.0, chart.slot_pos(v.data, 2, plot, style))
+    val pressed = controls.chart_input(v, controls.Input.Press(on_one), chart_area, frame())
+    test.assert_eq(pressed.view.at, 1)
+    test.assert_eq(controls.chart_input(pressed.view, controls.Input.Release(on_one), chart_area, frame()).opened, 1)
+    test.assert_eq(
+        controls.chart_input(pressed.view, controls.Input.Release(on_two), chart_area, frame()).opened,
+        0 - 1
+    )
+}
+
+// **The pointer's reading is the hover**, which goes when the pointer leaves -- and the cursor the
+// keyboard put down stays where it was.
+#[test]
+fn the_hover_follows_the_pointer_and_leaves_with_it() {
+    val v = breakdown_view()
+    val style = controls.chart_style_of(frame())
+    val plot = chart.plot_box(v.data, chart_area, style)
+    val over = controls.chart_input(
+        v,
+        controls.Input.Move(geom.point_of(plot.x + 5.0, chart.slot_pos(v.data, 2, plot, style))),
+        chart_area,
+        frame()
+    )
+    test.assert(over.moved)
+    test.assert_eq(over.view.hover, 2)
+    test.assert_eq(controls.chart_shown(over.view, frame()), 2)
+    val gone = controls.chart_input(over.view, controls.Input.Move(geom.point_of(400.0, 400.0)), chart_area, frame())
+    test.assert(gone.moved)
+    test.assert_eq(gone.view.hover, 0 - 1)
+    test.assert_eq(gone.view.at, 2)
+    // With the pointer gone, only the focus shows the cursor's reading.
+    test.assert_eq(controls.chart_shown(gone.view, frame()), 0 - 1)
+    test.assert_eq(controls.chart_shown(gone.view, with frame() { focused: "kinds" }), 2)
+}
+
+// **Each reading is a part with its own accessible name**, the cursor's one selected and the
+// control's focus part, so a reader can walk the points and is told what each holds.
+#[test]
+fn each_reading_is_a_named_part() {
+    val v = with breakdown_view() { at: 1 }
+    val laid = widget.layout(controls.chart_widget(v, frame()), chart_area, metrics())
+    val tree = a11y.tree_of(laid, "Charts", "kinds")
+    var items = 0
+    for n in tree.nodes {
+        if widget.Role.is_ListItem(n.role) {
+            items = items + 1
+        }
+        if n.key == "kinds/point/1" {
+            test.assert_eq(n.name, "Imaging, Count 1")
+            test.assert(n.state.selected)
+        }
+        if n.key == "kinds" {
+            test.assert(widget.Role.is_List(n.role))
+        }
+    }
+    test.assert_eq(items, 3)
+    // **The part is where the slot is**: across, its row.
+    val style = controls.chart_style_of(frame())
+    val plot = chart.plot_box(v.data, chart_area, style)
+    if Some(part) = widget.node_named(laid, "kinds/point/1") {
+        val slot = chart.slot_box(v.data, 1, plot, style)
+        test.assert_near(part.bounds.y, slot.y, 0.001)
+        test.assert_near(part.bounds.height, slot.height, 0.001)
+    } else {
+        test.fail("the second reading has a part")
+    }
+    // Upright, a part is its slot's column.
+    val up = widget.layout(controls.chart_widget(readings_chart(), frame()), chart_area, metrics())
+    val uplot = chart.plot_box(readings_chart().data, chart_area, style)
+    if Some(part) = widget.node_named(up, "weight/point/2") {
+        val slot = chart.slot_box(readings_chart().data, 2, uplot, style)
+        test.assert_near(part.bounds.x, slot.x, 0.001)
+        test.assert_near(part.bounds.width, slot.width, 0.001)
+    } else {
+        test.fail("the third reading has a part")
+    }
+}
+
+// **A reading the chart gives words to is those words** to a reader, in the table and on the card;
+// a gap is blank; a range bar is its low to its high.
+#[test]
+fn a_reading_is_told_in_the_charts_words() {
+    val none = Option<float>.None
+    val v = controls.chart_view_of(
+        "acuity",
+        "Exam",
+        with chart.chart_of(
+            ["Jan", "Mar"],
+            [
+                chart.series_of("Right", chart.Mark.Line, [Option<float>.Some(0.5), none], paint.rgb8(0, 0, 0)),
+                chart.range_series("Pressure", [80.0, 70.0], [120.0, 130.0], paint.rgb8(0, 0, 0))
+            ]
+        ) {
+            long_labels: ["12 January 2026", "3 March 2026"],
+            reading_words: Option<fn(float) -> string>.Some(fn(x: float) -> string {
+                return concat(str(math.round(x * 100.0)), "%")
+            })
+        }
+    )
+    val rows = controls.chart_rows(v)
+    test.assert_eq(controls.value_text(rows[0][0], locale.of("en-GB")), "12 January 2026")
+    test.assert_eq(controls.value_text(rows[0][1], locale.of("en-GB")), "50%")
+    test.assert(controls.Value.is_Blank(rows[1][1]))
+    test.assert_eq(controls.value_text(rows[1][2], locale.of("en-GB")), "7000%–13000%")
+    test.assert_eq(
+        controls.chart_point_said(v, 0, locale.of("en-GB")),
+        "12 January 2026, Right 50%, Pressure 8000%–12000%"
+    )
+}
+
+// **The card shows the reading under the pointer, beside its slot and never on it**, with a line per
+// series in the colour that reading is drawn in; with nothing hovered and no focus, no card.
+#[test]
+fn the_card_stands_beside_the_reading_it_describes() {
+    val window = geom.rect_of(0.0, 0.0, 800.0, 600.0)
+    val v = with readings_chart() { hover: 1 }
+    test.assert(Option.is_None(controls.chart_card_layer(with v { hover: 0 - 1 }, chart_area, window, frame())))
+    val lines = controls.chart_card_lines(v, 1, locale.of("en-GB"))
+    test.assert_eq(len(lines), 2)
+    test.assert_eq(lines[0].said, "Taken 3")
+    if Some(layer) = controls.chart_card_layer(v, chart_area, window, frame()) {
+        if Some(at) = layer.at {
+            val style = controls.chart_style_of(frame())
+            val slot = chart.slot_box(v.data, 1, chart.plot_box(v.data, chart_area, style), style)
+            test.assert(at.x >= slot.x + slot.width)
+            test.assert_false(layer.takes_keys)
+        } else {
+            test.fail("the card is placed")
+        }
+    } else {
+        test.fail("a hovered reading has a card")
+    }
+    // The last slot of a chart at the window's right edge puts its card on the left.
+    val edge = geom.rect_of(0.0, 0.0, 300.0, 600.0)
+    val last = controls.chart_card_box(with v { hover: 2 }, 2, chart_area, 80.0, 40.0, edge, frame())
+    val style = controls.chart_style_of(frame())
+    val slot = chart.slot_box(v.data, 2, chart.plot_box(v.data, chart_area, style), style)
+    test.assert(last.x + last.width <= slot.x)
+}
+
+// **The cursor is drawn**: a focused chart shades the slot its cursor is on, and an unfocused one with
+// no pointer over it draws exactly the chart.
+#[test]
+fn a_focused_charts_cursor_is_drawn() {
+    val v = with readings_chart() { at: 1 }
+    val idle = widget.paint(widget.layout(controls.chart_widget(v, frame()), chart_area, metrics()), metrics())
+    val focused = widget.paint(
+        widget.layout(controls.chart_widget(v, with frame() { focused: "weight" }), chart_area, metrics()),
+        metrics()
+    )
+    val shade = paint.fade(frame().style.grid, 0.45)
+    var shaded = 0
+    for op in focused.ops {
+        if Fill(f) = op {
+            if Solid(c) = f.fill {
+                if c == shade {
+                    shaded = shaded + 1
+                }
+            }
+        }
+    }
+    test.assert_eq(shaded, 1)
+    var idle_shaded = 0
+    for op in idle.ops {
+        if Fill(f) = op {
+            if Solid(c) = f.fill {
+                if c == shade {
+                    idle_shaded = idle_shaded + 1
+                }
+            }
+        }
+    }
+    test.assert_eq(idle_shaded, 0)
+}
+
 // --- scrolling to the end
 
 fn long_list() -> controls.List {

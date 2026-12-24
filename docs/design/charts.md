@@ -1,6 +1,7 @@
 # Charts
 
-Status: **built, 2026-11-20.** §4's shape is what shipped, unchanged: `lib/graphics/chart.zm`
+Status: **built, 2026-11-20; grown 2026-12-24** (§6) to draw what the first desktop application
+on this toolkit had to draw for itself. §4's shape is what shipped, unchanged: `lib/graphics/chart.zm`
 (F332, the drawing) and `controls.ChartView` (F333, the widget, its keyboard and what §3 says a
 reader is told), each with a gallery demo. This is how **P1** of
 [the health-record port](health-record-port.md) §4.2 was answered -- build the layer, rather than
@@ -99,10 +100,127 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 
 ## 5. Not in scope
 
-- **Pie, area, scatter, radar.** §1: nothing uses them.
+- **Pie, area, radar.** §1: nothing uses them. (A scatter on a categorical axis is `Mark.Dots`, §6.)
 - **A continuous or time axis.** §1: every axis in the target is categorical.
 - **Zoom, brush, pan, animation.** Nothing uses them, and animation wants a clock the library does
   not have.
-- **Stacking.** No `stackId` appears in the target.
+- **Stacking, and bars grouped side by side.** No `stackId` appears in the target, and two bar
+  series still draw over each other -- a second quantity is a line over the bars.
 - **Anything about any particular application.** A series has a name, a mark and numbers. What
   those numbers are is the caller's business.
+
+## 6. Grown: what a chart of readings turned out to need (2026-12-24)
+
+The first application to port twelve `recharts` views (health-record's desktop client) drew three
+of them itself, in an app-local `ui/plot.zm` of 1,243 lines, because `chart.Series` was one
+colour, solid, a value at every label, on an axis it chose. Its README listed the gaps as toolkit
+candidates, and its list of tabs still to port wanted three more: a bar spanning two values, a colour
+per point, small multiples over a band. **Every one of them is a general chart feature**, so the
+library grew them -- as the whole of each, not plot.zm copied in, and with nothing named for the
+application. Each is an **option**: a chart that asks for none of them draws the ops it drew
+before, which the old tests and an op-for-op comparison of five charts against the previous build
+both show. The one exception is a fix, below.
+
+### The decisions
+
+- **Orientation is a field, not a second chart** (`Orientation.Upright | Across`). Across, the
+  categories go down the left with the gutter sized to the widest name (held to twelve ems, longer
+  names cut with an ellipsis), the values along the bottom, bands become columns, and the row
+  labels thin by height by the same last-and-every-`k`th rule as dates along the bottom.
+- **A colour per point is a list beside the points** (`Series.inks`), shorter meaning "the series'
+  own for the rest". It colours a bar or a dot; **a line stays one colour**, because a line is one
+  thing -- a line whose points mean different things wants dots on it (`Series.dot`).
+- **A third mark, `Dots`**: readings that are separate facts, where a line would draw a trend
+  nobody measured. Still categorical: a scatter on a measured x axis stays out (§1).
+- **Gaps are a mask, not `[Option<float>]`** (`Series.known`, built by `series_of`). `points: [float]`
+  is public and read by callers today; changing its type would break every one of them for a
+  feature most charts do not use. A point is read through `value_at`, which is what the drawing,
+  the table and the card all do. A line **breaks** at a gap unless `bridge` says to step over it
+  (`connectNulls`), because a line drawn through a missing week says the week was measured. **A
+  reading with no neighbour is drawn as a dot, dots or no dots** -- the one change to an existing
+  chart's ops, and a fix: a line of one point has no length, so a single reading used to draw
+  nothing at all, the vanishing-bar defect again.
+- **Dashes, widths, dot radii and rounded bar ends** are per series (`dash`, `width`, `dot`,
+  `radius`): `recharts` sets them per `<Line>` and `<Bar>`, and so does a caller here.
+- **A range bar is a bar with starts** (`Series.starts`, `range_series`), and **is not dragged to
+  zero**: the zero rule exists because a bar's length is the quantity, and a span's length is not.
+- **A domain is a floor, not a clip** (`Domain`, each end optional: `domain_of`, `domain_from(0)` for
+  `[0, 'auto']`). Data or a band outside it stretches the axis, for the reason bands always did: a
+  reading hidden by its own axis is a reading silently removed. `recharts` agrees by default
+  (`allowDataOverflow={false}`).
+- **Three kinds of ticks** (`Ticks`): `Even`, what this library has always drawn and still the
+  default; `Nice`, `recharts-scale` ported; and `At(values)`, an axis ticked where the caller says.
+  **`Nice` is a port in `decimal`, as `recharts` computes in `Decimal.js`** -- a first port in
+  `float` disagreed on ranges such as -3 to -2.4 (`-2.7 / 0.15` is 18 in one and a hair under in
+  the other). A number enters by its shortest printed form, as `new Decimal(n)` takes it. Whole
+  data steps whole, as on the even axis; that is this library's counted-axis rule and
+  `allowDecimals={false}` both.
+- **Words for an axis are a function of the value** (`tick_words`), with a second for a reading
+  where it is read out (`reading_words`: the card, the reader, the table), falling back to the
+  first: an acuity axis ticked `At` the lines of an eye chart prints `20/40`, and so does its
+  table. **The left gutter grows to the widest tick** when that would not fit -- which also fixes
+  a five-digit even axis that used to run into the plot.
+- **`Scale.Point`** puts the first reading on the plot's left edge and the last on its right --
+  a line chart's own axis in `recharts` and d3. Bands stay the default, because bars need them.
+- **`long_labels` and `sublabels`**: the long form of a label for the card and the reader (a whole
+  date where the axis has room for the day), and a second row under the labels (the year where it
+  changes), drawn where given and not thinned.
+- **The cursor is drawn by the chart** (`chart_scene_at`): a shaded band behind a bar slot, a rule
+  through a line's, and each line's and dot series' reading there drawn larger. A cursor a keyboard
+  moves and nothing shows is a cursor only a screen reader can follow.
+
+### In `controls`
+
+- **`ChartView` is a list of its readings to a reader**: `Role.List`, a `ListItem` part per reading
+  (`<name>/point/<i>`) named by `chart_point_said` ("Imaging, Count 1"), the cursor's selected and
+  the control's `focus_part` -- the toolkit's roving focus, as a list's rows have it. It was
+  `Role.Image`, which `widget.Role` itself says is not declarable: a picture with nothing inside.
+  The parts are laid by `left_room` and `bottom_room`, the numbers `plot_box` draws with.
+- **`hover` is kept apart from `at`**: a pointer that leaves takes its card with it, and the
+  keyboard's cursor stays. Up and Down walk a chart lying across; Enter, Space, or a press and
+  release on one reading open it (`ChartStep.opened`).
+- **`chart_card_layer`** is `recharts`' `<Tooltip>`: the long label, then a line per series in the
+  colour that reading is drawn in. Shown for the hovered reading, **or the cursor's while the chart
+  has the focus** -- a card only a pointer can raise leaves a keyboard user without it. Beside the
+  slot and never on it, so the pointer is never on the card it raised.
+- **The table speaks the chart's words** (`chart_rows`): a long label, a reading in
+  `reading_words`/`tick_words` when given, a range as its low to its high, a gap blank.
+
+### Small multiples
+
+**A grid of charts, and the grid is the caller's**: a chart has a box and a scene, and laying out
+several is what a layout does. What a grid cannot do is make them comparable, since each chart
+chooses its own axis -- so the library adds the one thing: `shared_domain(charts)`, the axis all
+of them would choose together, to give each as its `domain`. With `Nice` ticks every panel ticks
+the same values.
+
+### What replaces what in the application's `ui/plot.zm`
+
+| `plot.zm` | the library |
+|---|---|
+| `Shape.Across` / `Upright` / `Lines` | `Chart.orientation`, and a `Line` series with `Chart.scale: Scale.Point` |
+| `Plot.inks` (a colour per bar) | `Series.inks` |
+| `Run.values: [Option<float>]`, `connectNulls` stepping | `series_of`, `Series.known`, `Series.bridge` |
+| `Run.dashed`, `Run.weight`, the `r: 2` dots | `Series.dash`, `Series.width`, `Series.dot` |
+| `Plot.domain`, `Plot.band` | `Chart.domain` (`domain_of`), `Chart.bands` |
+| `nice_ticks`, `fixed_ticks`, `format_step`, `calculate_step`, `ticks` | `Ticks.Nice`: `nice_ticks`, `fixed_ticks`, `format_step`, `ticks` |
+| `Plot.tick` (`snellen_said`, `number_said`) | `Chart.tick_words`, `Chart.reading_words`, `number_words` |
+| `Plot.whole` (`allowDecimals`) | automatic: whole data steps whole |
+| `Plot.years` (second axis) | `Chart.sublabels` |
+| `Plot.headings` | `Chart.long_labels` |
+| `plot_box`, `slot_box`, `bar_box`, `point_x` | `plot_box`, `slot_box`, `bar_box`, `x_at` / `point_at` |
+| `labels_kept`, `fitted` | `labels_shown` (both orientations), the ellipsis across |
+| radius 3 on the bar's far end | `Series.radius` |
+| the tooltip's cursor band / rule and `activeDot` | `chart_scene_at` |
+| `Charts`, `cursor`, `step`, `plot_input`, `part_under`, `slot_named` | `ChartView.at` / `hover` / `armed`, `chart_input`, `ChartStep.opened`, `chart_slot_at` |
+| `chart_widget` with a part per slot | `controls.chart_widget`, `chart_point_name` |
+| `Plot.said` (a reader's words per slot) | `chart_point_said`, from the labels and the chart's words |
+| `shown_in`, `card_lines`, `card_layer` | `chart_shown`, `chart_card_lines`, `chart_card_layer` |
+
+**Left with the application, deliberately:** the look -- `recharts`' own greys, a dashed grid with
+rules at every slot, hollow dots, a bar's `fillOpacity` (fade the inks), a breakdown growing 22
+points a bar (`tall` is the caller's layout), the `#E5EEE4` card edge; the wheel scrolling the page
+of charts, which is a viewport's; and "which chart of several is the card's", which is the page's
+(`chart_shown` per view answers it). Two places the application's arithmetic differs from
+`recharts` and the library follows `recharts`: one value of zero ticks 0 to 4, not -2 to 2
+(`getTickOfSingleValue`), and the ranges where `float` and `Decimal` disagree.

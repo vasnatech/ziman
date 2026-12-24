@@ -2,8 +2,10 @@
 use chart
 use geom
 use geom.Rect
+use math
 use paint
 use scene
+use shape
 use test
 
 fn style() -> chart.ChartStyle {
@@ -384,4 +386,540 @@ fn a_blank_label_takes_no_room() {
     }
     test.assert_eq(len(named), 6)
     test.assert_eq(named[5], "12-30")
+}
+
+// ======================================================================== what a chart grew
+//
+// Each capability below is an option a chart asks for. The tests above are the proof that one which
+// asks for none of them draws what it always drew.
+
+fn red() -> paint.Color {
+    return paint.rgb8(200, 30, 30)
+}
+
+fn green() -> paint.Color {
+    return paint.rgb8(30, 160, 60)
+}
+
+// The fills of a scene in a given colour, in order.
+fn fills_in(s: scene.Scene, colour: paint.Color) -> [Rect] {
+    val out = mutable_array_new<Rect>()
+    for op in s.ops {
+        if Fill(f) = op {
+            if Solid(c) = f.fill {
+                if c == colour {
+                    push(out, f.path.bounds)
+                }
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+fn strokes_in(s: scene.Scene, colour: paint.Color) -> [scene.Stroked] {
+    val out = mutable_array_new<scene.Stroked>()
+    for op in s.ops {
+        if StrokePath(k) = op {
+            if Solid(c) = k.fill {
+                if c == colour {
+                    push(out, k)
+                }
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+fn texts_in(s: scene.Scene) -> [string] {
+    val out = mutable_array_new<string>()
+    for op in s.ops {
+        if Text(run) = op {
+            push(out, run.text)
+        }
+    }
+    return snapshot(out)
+}
+
+fn moves_in(p: shape.Path) -> int {
+    var n = 0
+    for seg in p.segments {
+        if MoveTo(_) = seg {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn ticks_said(t: [float]) -> string {
+    val out = mutable_array_new<string>()
+    for v in t {
+        push(out, chart.number_words(v))
+    }
+    return join(separator: ",", pieces: snapshot(out))
+}
+
+// --- across
+
+fn breakdown() -> chart.Chart {
+    return with chart.chart_of(
+        ["Surgery", "Imaging", "Biopsy", "Injection"],
+        [chart.bar_series("Count", [3.0, 4.0, 1.0, 2.0], ink())]
+    ) {
+        orientation: chart.Orientation.Across
+    }
+}
+
+// **Across, a bar lies in its row and is as long as its count.** The value axis runs along the
+// bottom from zero, each row a quarter of the plot's height, and a bar fills `bar_fill` of its row.
+#[test]
+fn a_bar_lying_across_is_as_long_as_its_count() {
+    val c = breakdown()
+    val plot = chart.plot_box(c, box(), style())
+    // The longest name, `Injection`, is 54 wide; half an em of room beside it.
+    test.assert_eq(plot.x, 59.0)
+    test.assert_eq(chart.y_range(c).y, 4.0)
+    val row = plot.height / 4.0
+    var i = 0
+    while i < 4 {
+        if Some(bar) = chart.bar_box(c, c.series[0], i, plot, style()) {
+            test.assert_near(bar.x, plot.x, 0.000001)
+            test.assert_near(bar.width, plot.width * c.series[0].points[i] / 4.0, 0.000001)
+            test.assert_near(bar.height, row * 0.6, 0.000001)
+            test.assert_near(bar.y + bar.height / 2.0, plot.y + row * ((i as float) + 0.5), 0.000001)
+        } else {
+            test.fail("a bar with a count has a box")
+        }
+        i = i + 1
+    }
+}
+
+// The names go down the left, right-aligned against the plot; the counts go along the bottom.
+#[test]
+fn a_chart_lying_across_names_its_rows_on_the_left() {
+    val c = breakdown()
+    val plot = chart.plot_box(c, box(), style())
+    val drawn = chart.chart_scene(c, box(), style())
+    var names = 0
+    for op in drawn.ops {
+        if Text(run) = op {
+            if run.text == "Biopsy" {
+                test.assert_near(run.at.x + 36.0, plot.x - 5.0, 0.000001)
+                names = names + 1
+            }
+            if run.text == "4" {
+                // The last count, held in at the plot's right.
+                test.assert_near(run.at.x + 6.0, plot.x + plot.width, 0.000001)
+                test.assert(run.at.y > plot.y + plot.height)
+            }
+        }
+    }
+    test.assert_eq(names, 1)
+    // Gridlines stand upright, one per tick.
+    for k in strokes_in(drawn, style().grid) {
+        test.assert_eq(k.path.bounds.width, 0.0)
+    }
+}
+
+// A name longer than twelve ems is cut short with an ellipsis rather than squeezing the bars away.
+#[test]
+fn a_long_name_across_is_cut_short() {
+    val c = with breakdown() { labels: ["A procedure whose name goes on and on", "B", "C", "D"] }
+    test.assert_eq(chart.left_room(c, style()), 125.0)
+    val names = texts_in(chart.chart_scene(c, box(), style()))
+    var cut = ""
+    for t in names {
+        if starts_with(t, "A proc") {
+            cut = t
+        }
+    }
+    test.assert(ends_with(cut, "…"))
+    test.assert(len(cut) * 6 <= 120)
+}
+
+// **Rows too short for a line of text share their names**, as dates along the bottom do: the last
+// and every `k`th before it, the names clear of each other by a little more than a line.
+#[test]
+fn too_many_rows_across_are_thinned() {
+    val labels = mutable_array_new<string>()
+    val counts = mutable_array_new<float>()
+    var i = 0
+    while i < 40 {
+        push(labels, concat("K", str(i)))
+        push(counts, (i % 5) as float)
+        i = i + 1
+    }
+    val c = with chart.chart_of(snapshot(labels), [chart.bar_series("n", snapshot(counts), ink())]) {
+        orientation: chart.Orientation.Across
+    }
+    val drawn = mutable_array_new<scene.TextRun>()
+    for op in chart.chart_scene(c, box(), style()).ops {
+        if Text(run) = op {
+            if starts_with(run.text, "K") {
+                push(drawn, run)
+            }
+        }
+    }
+    test.assert(len(drawn) < 40)
+    test.assert_eq(drawn[len(drawn) - 1].text, "K39")
+    var k = 1
+    while k < len(drawn) {
+        test.assert(drawn[k].at.y - drawn[k - 1].at.y >= style().text_size * 1.15)
+        k = k + 1
+    }
+}
+
+// --- a colour per bar, per dot
+
+#[test]
+fn each_bar_wears_its_own_colour() {
+    val c = with breakdown() {
+        series: [with breakdown().series[0] { inks: [red(), green()] }]
+    }
+    val drawn = chart.chart_scene(c, box(), style())
+    test.assert_eq(len(fills_in(drawn, red())), 1)
+    test.assert_eq(len(fills_in(drawn, green())), 1)
+    // The two the list does not reach wear the series' own.
+    test.assert_eq(len(fills_in(drawn, ink())), 2)
+}
+
+// **A dot per reading in the colour of what it means** -- a lab result by its interpretation --
+// with no line between readings that are separate facts.
+#[test]
+fn dots_wear_a_colour_each_and_join_nothing() {
+    val c = chart.chart_of(
+        ["a", "b", "c"],
+        [with chart.dot_series("Glucose", [5.0, 7.5, 6.0], ink()) { inks: [green(), red(), green()] }]
+    )
+    val drawn = chart.chart_scene(c, box(), style())
+    val plot = chart.plot_box(c, box(), style())
+    val reds = fills_in(drawn, red())
+    test.assert_eq(len(reds), 1)
+    test.assert_eq(len(fills_in(drawn, green())), 2)
+    test.assert_eq(len(strokes_in(drawn, ink())), 0)
+    // Centred on its reading: radius 3.5, from a line width of 2.
+    val at = chart.point_at(c, 1, 7.5, plot, style())
+    test.assert_near(reds[0].x + reds[0].width / 2.0, at.x, 0.000001)
+    test.assert_near(reds[0].width, 7.0, 0.000001)
+}
+
+// --- gaps
+
+fn gappy(bridge: bool) -> chart.Chart {
+    val none = Option<float>.None
+    return chart.chart_of(
+        ["1", "2", "3", "4", "5", "6"],
+        [with chart.series_of("Left eye", chart.Mark.Line, [
+            Option<float>.Some(1.0),
+            Option<float>.Some(2.0),
+            none,
+            Option<float>.Some(3.0),
+            Option<float>.Some(2.0),
+            none
+        ], ink()) { bridge: bridge }]
+    )
+}
+
+// **A missing reading is not a zero**: the line breaks at it, and the axis is not dragged down to 0.
+#[test]
+fn a_line_breaks_at_a_gap() {
+    val c = gappy(false)
+    test.assert_eq(chart.y_range(c).x, 1.0)
+    val lines = strokes_in(chart.chart_scene(c, box(), style()), ink())
+    test.assert_eq(len(lines), 1)
+    test.assert_eq(moves_in(lines[0].path), 2)
+    test.assert_eq(len(lines[0].path.segments), 4)
+    test.assert(Option.is_None(chart.value_at(c, c.series[0], 2)))
+    test.assert_eq(len(chart.readings_at(c, 2)), 0)
+}
+
+// **Or steps over it, when asked** -- `recharts`' `connectNulls`.
+#[test]
+fn a_bridged_line_steps_over_a_gap() {
+    val lines = strokes_in(chart.chart_scene(gappy(true), box(), style()), ink())
+    test.assert_eq(moves_in(lines[0].path), 1)
+    test.assert_eq(len(lines[0].path.segments), 4)
+}
+
+// **A reading with no neighbour is drawn as a dot**, never as nothing: a line of one point has no
+// length, and a single reading used to draw nothing at all.
+#[test]
+fn a_lone_reading_is_a_dot() {
+    val none = Option<float>.None
+    val c = chart.chart_of(
+        ["a", "b", "c"],
+        [chart.series_of("n", chart.Mark.Line, [none, Option<float>.Some(4.0), none], ink())]
+    )
+    val drawn = chart.chart_scene(c, box(), style())
+    test.assert_eq(len(strokes_in(drawn, ink())), 0)
+    test.assert_eq(len(fills_in(drawn, ink())), 1)
+    val single = chart.chart_scene(chart.chart_of(["a"], [chart.line_series("n", [4.0], ink())]), box(), style())
+    test.assert_eq(len(fills_in(single, ink())), 1)
+}
+
+// --- dashes, widths, dots on a line
+
+#[test]
+fn a_line_can_be_dashed_and_thinner() {
+    val c = chart.chart_of(
+        ["a", "b"],
+        [with chart.line_series("Uncorrected", [1.0, 2.0], ink()) { dash: [4.0, 3.0], width: 1.5, dot: 2.0 }]
+    )
+    val drawn = chart.chart_scene(c, box(), style())
+    val lines = strokes_in(drawn, ink())
+    test.assert_eq(len(lines), 1)
+    test.assert_eq(lines[0].stroke.dash, [4.0, 3.0])
+    test.assert_eq(lines[0].stroke.width, 1.5)
+    val dots = fills_in(drawn, ink())
+    test.assert_eq(len(dots), 2)
+    test.assert_near(dots[0].width, 4.0, 0.000001)
+}
+
+// --- range bars
+
+// **A bar from one value to another** -- a pressure from diastolic to systolic -- and an axis that
+// is not dragged to zero, since a span's length is not a quantity.
+#[test]
+fn a_range_bar_spans_its_low_to_its_high() {
+    val c = chart.chart_of(
+        ["Mon", "Tue"],
+        [chart.range_series("Blood pressure", [80.0, 70.0], [120.0, 135.0], ink())]
+    )
+    val range = chart.y_range(c)
+    test.assert(range.x > 0.0)
+    val plot = chart.plot_box(c, box(), style())
+    if Some(bar) = chart.bar_box(c, c.series[0], 1, plot, style()) {
+        test.assert_near(bar.y, chart.y_at(c, 135.0, plot, style()), 0.000001)
+        test.assert_near(bar.y + bar.height, chart.y_at(c, 70.0, plot, style()), 0.000001)
+    } else {
+        test.fail("a range bar has a box")
+    }
+    val r = chart.readings_at(c, 0)
+    test.assert_eq(r[0].start, Option<float>.Some(80.0))
+}
+
+// A bar's far end can be rounded: the end away from where it starts.
+#[test]
+fn a_bar_can_round_its_far_end() {
+    val c = chart.chart_of(["a"], [with chart.bar_series("n", [3.0], ink()) { radius: 3.0 }])
+    val drawn = chart.chart_scene(c, box(), style())
+    var curved = 0
+    for op in drawn.ops {
+        if Fill(f) = op {
+            for seg in f.path.segments {
+                if CubicTo(_) = seg {
+                    curved = curved + 1
+                }
+            }
+        }
+    }
+    test.assert_eq(curved, 2)
+}
+
+// --- a band across
+
+#[test]
+fn a_band_across_is_a_column() {
+    val c = with breakdown() { bands: [chart.Band { from: 1.0, to: 2.0, ink: green() }] }
+    val plot = chart.plot_box(c, box(), style())
+    val bands = fills_in(chart.chart_scene(c, box(), style()), green())
+    test.assert_eq(len(bands), 1)
+    test.assert_near(bands[0].x, plot.x + plot.width / 4.0, 0.000001)
+    test.assert_near(bands[0].width, plot.width / 4.0, 0.000001)
+    test.assert_eq(bands[0].height, plot.height)
+}
+
+// --- the domain and the ticks
+
+// **The ticks `recharts` draws**, worked through `recharts-scale` by hand and the same as the ones
+// the first application to port a `recharts` chart checks its own copy of the arithmetic against.
+#[test]
+fn nice_ticks_are_the_ones_recharts_draws() {
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0, 3.0, false)), "0,1,2,3,4")
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0, 1.0, false)), "0,1,2,3,4")
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0, 5.0, false)), "0,2,4,6,8")
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0, 12.0, false)), "0,3,6,9,12")
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0 - 2.75, 0.0, true)), "-2.8,-2.1,-1.4,-0.7,0")
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0, 1.75, true)), "0,0.45,0.9,1.35,1.8")
+    test.assert_eq(ticks_said(chart.nice_ticks(80.4, 83.1, true)), "80.25,81,81.75,82.5,83.25")
+    // Two where `float` and `recharts`' `Decimal` disagree: `-2.7 / 0.15` is 18 in `Decimal` and a
+    // hair under in `float`, which moved the middle tick and stepped the second by 0.2.
+    test.assert_eq(ticks_said(chart.nice_ticks(0.15, 0.55, true)), "0.15,0.3,0.45,0.6,0.75")
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0 - 3.0, 0.0 - 2.4, true)), "-3,-2.85,-2.7,-2.55,-2.4")
+    // `1.05 / 0.35` is three, and `3.0000000000000004` in `float`: one step too many below zero,
+    // and the whole axis re-stepped by 0.4.
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0 - 1.05, 0.3, true)), "-1.05,-0.7,-0.35,0,0.35")
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0 - 0.3, 1.05, true)), "-0.35,0,0.35,0.7,1.05")
+    test.assert_eq(ticks_said(chart.fixed_ticks(0.1, 1.25, true)), "0.1,0.4,0.7,1.25")
+    test.assert_eq(ticks_said(chart.fixed_ticks(0.0, 24.0, true)), "0,6,12,18,24")
+    test.assert_eq(chart.number_words(chart.format_step(0.2875, true, 0)), "0.3")
+    test.assert_eq(chart.number_words(chart.format_step(0.75, false, 0)), "1")
+    test.assert_eq(chart.number_words(chart.format_step(0.75, true, 0)), "0.75")
+    // `3 * 0.1 * 10` is `3.0000000000000004` in floating point and three in `recharts`' `Decimal`:
+    // a whole step of three stays three rather than rounding up to four.
+    test.assert_eq(chart.number_words(chart.format_step(2.5, false, 0)), "3")
+    test.assert_eq(chart.number_words(chart.format_step(1.25, true, 0)), "2")
+}
+
+// **One value is five ticks around it** (`getTickOfSingleValue`) -- and zero is ticked upward from
+// itself, 0 to 4, which is `recharts`' own rule: a chart of nothing but zeros is not a chart of
+// negative counts.
+#[test]
+fn a_single_value_is_ticked_the_way_recharts_ticks_it() {
+    test.assert_eq(ticks_said(chart.nice_ticks(0.0, 0.0, true)), "0,1,2,3,4")
+    test.assert_eq(ticks_said(chart.nice_ticks(7.0, 7.0, true)), "5,6,7,8,9")
+    test.assert_eq(ticks_said(chart.nice_ticks(0.35, 0.35, true)), "0.1,0.2,0.3,0.4,0.5")
+}
+
+// A chart with `Nice` ticks draws its gridlines and numbers at them, and its range is theirs.
+#[test]
+fn a_nice_axis_draws_at_its_ticks() {
+    val c = with chart.chart_of(["a", "b"], [chart.bar_series("n", [1.0, 3.0], ink())]) { ticks: chart.Ticks.Nice }
+    test.assert_eq(ticks_said(chart.ticks(c)), "0,1,2,3,4")
+    test.assert_eq(chart.y_range(c).y, 4.0)
+    test.assert_eq(chart.y_gaps(c), 4)
+    val plot = chart.plot_box(c, box(), style())
+    val grid = strokes_in(chart.chart_scene(c, box(), style()), style().grid)
+    test.assert_eq(len(grid), 5)
+    test.assert_near(grid[1].path.bounds.y, chart.y_at(c, 1.0, plot, style()), 0.000001)
+}
+
+// **A domain is a floor, not a clip**: both ends given tick from the bottom and end on the top, and
+// a reading outside them stretches the axis rather than being drawn off the chart.
+#[test]
+fn a_domain_is_covered_and_widened_never_clipped() {
+    val told = with chart.chart_of(["a", "b"], [chart.line_series("Pressure", [14.0, 16.0], ink())]) {
+        ticks: chart.Ticks.Nice,
+        domain: chart.domain_of(0.0, 24.0)
+    }
+    test.assert_eq(ticks_said(chart.ticks(told)), "0,6,12,18,24")
+    val high = with told { series: [chart.line_series("Pressure", [14.0, 30.0], ink())] }
+    test.assert_eq(chart.y_range(high).y, 30.0)
+    // `domain_from(0)` is `recharts`' `[0, 'auto']`: zero, and wherever the data goes.
+    val from_zero = with chart.chart_of(["a", "b"], [chart.line_series("kg", [80.0, 83.0], ink())]) {
+        ticks: chart.Ticks.Nice,
+        domain: chart.domain_from(0.0)
+    }
+    test.assert_eq(ticks_said(chart.ticks(from_zero)), "0,25,50,75,100")
+    // And the even axis takes a domain too.
+    val even = with chart.chart_of(
+        ["a", "b"],
+        [chart.line_series("kg", [80.0, 83.0], ink())]
+    ) { domain: chart.domain_from(0.0) }
+    test.assert_eq(chart.y_range(even).x, 0.0)
+}
+
+// --- ticks in words
+
+fn snellen(v: float) -> string {
+    return concat("20/", str(math.round(20.0 / v)))
+}
+
+// **An axis whose words are not numbers**: an acuity axis ticked at the lines of an eye chart and
+// labelled in Snellen. The gutter grows to the widest word, so `20/200` does not run into the plot.
+#[test]
+fn an_axis_can_be_ticked_at_values_in_words() {
+    val c = with chart.chart_of(["Jan", "Mar"], [chart.line_series("Right", [0.5, 0.8], ink())]) {
+        ticks: chart.Ticks.At([0.1, 0.5, 1.0]),
+        tick_words: Option<fn(float) -> string>.Some(snellen)
+    }
+    test.assert_eq(chart.ticks(c), [0.1, 0.5, 1.0])
+    test.assert_eq(chart.y_range(c).x, 0.1)
+    test.assert_eq(chart.y_range(c).y, 1.0)
+    val words = texts_in(chart.chart_scene(c, box(), style()))
+    test.assert(contains(words, "20/200"))
+    test.assert(contains(words, "20/40"))
+    test.assert(contains(words, "20/20"))
+    // Six characters at six each, and a quarter em: 38.5, past the style's 30.
+    test.assert_eq(chart.left_room(c, style()), 38.5)
+    test.assert_eq(chart.reading_said(c, 0.5), Option<string>.Some("20/40"))
+}
+
+// --- the category axis
+
+// **A point scale puts the first reading on the plot's left edge and the last on its right.**
+#[test]
+fn a_point_scale_runs_edge_to_edge() {
+    val c = with readings() { scale: chart.Scale.Point }
+    val plot = chart.plot_box(c, box(), style())
+    test.assert_eq(chart.x_at(c, 0, plot, style()), plot.x)
+    test.assert_eq(chart.x_at(c, 3, plot, style()), plot.x + plot.width)
+    // A pointer nearer the second reading than the first is on the second.
+    val step = plot.width / 3.0
+    test.assert_eq(chart.slot_at(c, geom.point_of(plot.x + step * 0.6, plot.y), plot, style()), 1)
+    test.assert_eq(chart.slot_at(c, geom.point_of(plot.x + step * 0.4, plot.y), plot, style()), 0)
+}
+
+// **A second row under the labels**: a year where it changes, under a run of dates.
+#[test]
+fn sublabels_are_a_second_row() {
+    val c = with readings() { sublabels: ["2025", "", "2026", ""] }
+    test.assert_eq(chart.bottom_room(c, style()), 32.0)
+    val plot = chart.plot_box(c, box(), style())
+    var years = 0
+    for op in chart.chart_scene(c, box(), style()).ops {
+        if Text(run) = op {
+            if starts_with(run.text, "202") {
+                test.assert_eq(run.at.y, plot.y + plot.height + 22.0)
+                years = years + 1
+            }
+        }
+    }
+    test.assert_eq(years, 2)
+}
+
+// --- the cursor
+
+// **The cursor is drawn**: a band behind the slot on a chart of bars, and nothing at all at -1 --
+// a chart with no cursor draws exactly what `chart_scene` does.
+#[test]
+fn the_cursor_shades_its_slot() {
+    val c = breakdown()
+    val plain = chart.chart_scene(c, box(), style())
+    test.assert_eq(chart.chart_scene_at(c, box(), style(), 0 - 1).ops, plain.ops)
+    val lit = chart.chart_scene_at(c, box(), style(), 2)
+    test.assert_eq(len(lit.ops), len(plain.ops) + 1)
+    val shade = fills_in(lit, paint.fade(style().grid, 0.45))
+    test.assert_eq(len(shade), 1)
+    val plot = chart.plot_box(c, box(), style())
+    test.assert_eq(shade[0], chart.slot_box(c, 2, plot, style()))
+}
+
+// On a chart of lines it is a rule through the slot, and each line's reading there drawn larger.
+#[test]
+fn the_cursor_rules_a_line_and_raises_its_reading() {
+    val c = readings()
+    val lit = chart.chart_scene_at(c, box(), style(), 1)
+    val plot = chart.plot_box(c, box(), style())
+    val rules = strokes_in(lit, style().grid)
+    var upright = 0
+    for k in rules {
+        if k.path.bounds.width == 0.0 {
+            test.assert_eq(k.path.bounds.x, chart.x_at(c, 1, plot, style()))
+            upright = upright + 1
+        }
+    }
+    test.assert_eq(upright, 1)
+    val raised = fills_in(lit, ink())
+    test.assert_eq(len(raised), 1)
+    test.assert_near(raised[0].width, 10.0, 0.000001)
+}
+
+// --- small multiples
+
+// **Panels side by side share an axis**, or they invite the wrong comparison: one domain that
+// covers every panel, nice when their ticks are.
+#[test]
+fn small_multiples_share_one_domain() {
+    // Counts of 0 to 2 and 1 to 3 over a band from 1 to 2: whole, so a whole step, as each alone has.
+    val one = with chart.chart_of(["a", "b"], [chart.line_series("n", [0.0, 2.0], ink())]) { ticks: chart.Ticks.Nice }
+    val two = with chart.chart_of(["a", "b"], [chart.line_series("n", [1.0, 3.0], ink())]) {
+        ticks: chart.Ticks.Nice,
+        bands: [chart.Band { from: 1.0, to: 2.0, ink: green() }]
+    }
+    val shared = chart.shared_domain([one, two])
+    test.assert_eq(shared, chart.domain_of(0.0, 4.0))
+    val left = with one { domain: shared }
+    val right = with two { domain: shared }
+    test.assert_eq(chart.ticks(left), chart.ticks(right))
+    test.assert_eq(ticks_said(chart.ticks(left)), "0,1,2,3,4")
 }

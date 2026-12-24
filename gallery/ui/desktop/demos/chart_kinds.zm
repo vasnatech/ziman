@@ -1,0 +1,247 @@
+// More kinds of chart: what a chart can be asked for beyond one plain line or one row of bars.
+//
+// - **Bars lying across**, each its own colour: a breakdown by category, the names down the left
+//   where a long one has room to be read.
+// - **Range bars** from a low to a high, over `recharts`' "nice" ticks and behind a band.
+// - **Lines with gaps**, one dashed: a missing reading breaks the line rather than being drawn as a
+//   zero, and the axis is ticked at four values with words instead of numbers.
+// - **Dots in a colour each**, the ones outside the band marked out, on a point scale with the year
+//   under the months where it changes.
+//
+// **Tab to a chart and walk it with the arrows** -- Up and Down on the one lying across -- or hover
+// over it: the card beside the reading is the pointer's, and the keyboard's while the chart has the
+// focus. Each reading is a part with its own name, so a screen reader walks the same readings the
+// card shows.
+use boxes
+use chart
+use controls
+use demos/chart_kinds_ui
+use geom
+use locale
+use paint
+use widget
+
+pub struct Demo {
+    across: controls.ChartView
+    ranges: controls.ChartView
+    lines: controls.ChartView
+    dots: controls.ChartView
+    // The chart the pointer or the keyboard last moved on: the one whose card is up.
+    last: string
+}
+
+fn blue() -> paint.Color {
+    return paint.rgb8(28, 110, 214)
+}
+
+fn amber() -> paint.Color {
+    return paint.rgb8(214, 140, 28)
+}
+
+fn green() -> paint.Color {
+    return paint.rgb8(46, 150, 80)
+}
+
+fn red() -> paint.Color {
+    return paint.rgb8(200, 50, 50)
+}
+
+fn band() -> paint.Color {
+    return paint.rgb8(228, 244, 228)
+}
+
+fn across_data() -> chart.Chart {
+    return with chart.chart_of(
+        ["Ziman", "C", "Python", "Shell scripts", "Markdown"],
+        [with chart.bar_series("Files", [412.0, 96.0, 38.0, 21.0, 184.0], blue()) {
+            inks: [blue(), amber(), green(), paint.rgb8(120, 90, 200), paint.rgb8(120, 120, 120)],
+            radius: 3.0
+        }]
+    ) {
+        orientation: chart.Orientation.Across,
+        ticks: chart.Ticks.Nice
+    }
+}
+
+fn ranges_data() -> chart.Chart {
+    return with chart.chart_of(
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        [chart.range_series(
+            "Temperature",
+            [11.0, 13.0, 9.0, 8.0, 12.0, 15.0, 14.0],
+            [19.0, 22.0, 17.0, 15.0, 21.0, 26.0, 24.0],
+            amber()
+        )]
+    ) {
+        ticks: chart.Ticks.Nice,
+        bands: [chart.Band { from: 18.0, to: 24.0, ink: band() }],
+        reading_words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+            return concat(chart.number_words(v), " °C")
+        })
+    }
+}
+
+// The words of a four-point scale, for its axis and its readings.
+fn quality(v: float) -> string {
+    if v < 1.5 {
+        return "poor"
+    }
+    if v < 2.5 {
+        return "fair"
+    }
+    if v < 3.5 {
+        return "good"
+    }
+    return "great"
+}
+
+fn lines_data() -> chart.Chart {
+    val none = Option<float>.None
+    return with chart.chart_of(
+        ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"],
+        [
+            with chart.series_of("Sleep", chart.Mark.Line, [
+                Option<float>.Some(2.0),
+                Option<float>.Some(3.0),
+                none,
+                Option<float>.Some(3.0),
+                Option<float>.Some(4.0),
+                Option<float>.Some(3.0),
+                none,
+                Option<float>.Some(4.0)
+            ], blue()) { dot: 3.0 },
+            with chart.series_of("Energy", chart.Mark.Line, [
+                Option<float>.Some(1.0),
+                Option<float>.Some(2.0),
+                Option<float>.Some(2.0),
+                none,
+                Option<float>.Some(3.0),
+                Option<float>.Some(3.0),
+                Option<float>.Some(2.0),
+                Option<float>.Some(3.0)
+            ], amber()) { dash: [4.0, 3.0], width: 1.5, bridge: true }
+        ]
+    ) {
+        scale: chart.Scale.Point,
+        ticks: chart.Ticks.At([1.0, 2.0, 3.0, 4.0]),
+        tick_words: Option<fn(float) -> string>.Some(quality),
+        long_labels: ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6", "Week 7", "Week 8"]
+    }
+}
+
+fn dots_data() -> chart.Chart {
+    val values = [4.2, 5.1, 6.4, 5.6, 3.6, 5.0, 4.8]
+    val inks = mutable_array_new<paint.Color>()
+    for v in values {
+        push(inks, if v < 3.9 || v > 5.5 { red() } else { green() })
+    }
+    return with chart.chart_of(
+        ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Apr"],
+        [with chart.dot_series("Reading", values, green()) { inks: snapshot(inks), dot: 4.0 }]
+    ) {
+        scale: chart.Scale.Point,
+        ticks: chart.Ticks.Nice,
+        domain: chart.domain_from(0.0),
+        bands: [chart.Band { from: 3.9, to: 5.5, ink: band() }],
+        sublabels: ["2025", "", "", "2026", "", "", ""]
+    }
+}
+
+pub fn demo() -> Demo {
+    return Demo {
+        across: controls.chart_view_of("kinds-across", "Language", across_data()),
+        ranges: controls.chart_view_of("kinds-ranges", "Day", ranges_data()),
+        lines: controls.chart_view_of("kinds-lines", "Week", lines_data()),
+        dots: controls.chart_view_of("kinds-dots", "Month", dots_data()),
+        last: ""
+    }
+}
+
+pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
+    return chart_kinds_ui.screen(
+        chart_kinds_ui.Screen {
+            across: controls.chart_widget(d.across, f),
+            ranges: controls.chart_widget(d.ranges, f),
+            lines: controls.chart_widget(d.lines, f),
+            dots: controls.chart_widget(d.dots, f),
+            said: said(d)
+        },
+        f
+    )
+}
+
+fn said(d: Demo) -> string {
+    for v in [d.across, d.ranges, d.lines, d.dots] {
+        if v.name == d.last {
+            val words = controls.chart_said(v, locale.default())
+            if words != "" {
+                return words
+            }
+        }
+    }
+    return "Tab to a chart and walk it with the arrows, or hover over one."
+}
+
+// The chart a card hangs off: the one last moved on.
+pub fn anchor(d: Demo) -> string {
+    return d.last
+}
+
+// Its card, if it has one up -- `chart_card_layer` answers `None` once the pointer has gone and the
+// chart is not focused.
+pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> Option<widget.Layer> {
+    for v in [d.across, d.ranges, d.lines, d.dots] {
+        if v.name == d.last {
+            return controls.chart_card_layer(v, at, within, f)
+        }
+    }
+    return Option<widget.Layer>.None
+}
+
+pub fn input(
+    d: Demo,
+    name: string,
+    input: controls.Input,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> Demo {
+    // **The pointer is every chart's business**: moving off one is how its card goes.
+    var out = d
+    if Move(_) = input {
+        out = with out {
+            across: stepped(out, out.across, input, laid, f),
+            ranges: stepped(out, out.ranges, input, laid, f),
+            lines: stepped(out, out.lines, input, laid, f),
+            dots: stepped(out, out.dots, input, laid, f)
+        }
+        for v in [out.across, out.ranges, out.lines, out.dots] {
+            if v.hover >= 0 {
+                out = with out { last: v.name }
+            }
+        }
+        return out
+    }
+    if name == d.across.name {
+        return with d { across: stepped(d, d.across, input, laid, f), last: name }
+    }
+    if name == d.ranges.name {
+        return with d { ranges: stepped(d, d.ranges, input, laid, f), last: name }
+    }
+    if name == d.lines.name {
+        return with d { lines: stepped(d, d.lines, input, laid, f), last: name }
+    }
+    if name == d.dots.name {
+        return with d { dots: stepped(d, d.dots, input, laid, f), last: name }
+    }
+    return d
+}
+
+fn stepped(
+    d: Demo,
+    v: controls.ChartView,
+    input: controls.Input,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> controls.ChartView {
+    return controls.chart_input(v, input, boxes.bounds_of(laid, v.name), f).view
+}

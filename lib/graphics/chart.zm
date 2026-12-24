@@ -1,13 +1,28 @@
-// chart.zm -- a line or a bar chart, drawn into a scene.
+// chart.zm -- a line, bar or dot chart, drawn into a scene.
 //
 // **A drawing, not a widget.** No window, no pointer, no state: this turns numbers and a box into
 // the ops that draw them, which is what lets a chart go into a PDF or a PNG as readily as into a
 // window. A chart that existed only as a control could not be exported, and an exported report is
 // where a chart is most often actually read.
 //
-// **Two marks and not a grammar of graphics**, which is a measurement rather than a preference:
-// see `docs/design/charts.md`.
+// **Three marks on a categorical axis, and not a grammar of graphics**, which is a measurement
+// rather than a preference: see `docs/design/charts.md`. What grew since the first version is what
+// a chart of readings turned out to need, each as an option that leaves a chart which does not ask
+// for it drawing exactly what it drew:
+//
+// - **Two orientations** (`Orientation`): bars standing up, or lying across with the categories
+//   down the left.
+// - **A colour per point** (`Series.inks`): a bar per category, a dot per interpretation.
+// - **Gaps** (`Series.known`, built by `series_of`): a missing reading is not a zero, and a line
+//   breaks at it or, if asked (`Series.bridge`), steps over it.
+// - **Dashes, widths and dots** on a line; **range bars** (`Series.starts`, `range_series`) from a
+//   low to a high.
+// - **A domain** (`Domain`) the value axis covers at least, and **ticks** chosen three ways
+//   (`Ticks`): the even division this library always drew, `recharts`' "nice" ticks, or values the
+//   caller names -- printed by a function of the value when numbers are not the axis's words.
+// - **A cursor** (`chart_scene_at`): the slot a pointer or a keyboard is on, drawn.
 use geom
+use geom.Point
 use geom.Rect
 use math
 use paint
@@ -19,21 +34,111 @@ use shape
 pub enum Mark {
     Line
     Bars
+    // A dot at each reading and nothing joining them: readings that are separate facts -- a lab
+    // result each time it was taken -- where a line would draw a trend between them that nobody
+    // measured.
+    Dots
 }
 
-// One run of numbers, drawn one way, in one colour.
+// Which way the chart stands.
+//
+// **Across is not a rotated picture**: the categories go down the left, where a long name has the
+// whole gutter to be read in, and the values along the bottom. That is the reason to lay bars on
+// their side at all -- a breakdown by category whose names are words, not dates.
+pub enum Orientation {
+    Upright
+    Across
+}
+
+// How the slots share the category axis.
+//
+// **`Band`, each label owning an equal slot with its point in the middle**, is what a bar needs and
+// what this library always drew. **`Point` puts the first reading on the plot's left edge and the
+// last on its right** -- `recharts`' and d3's point scale, a line chart's own axis, which wastes no
+// half-slot at either end. Bars on a `Point` axis are centred on their point, so the two end bars
+// overhang the plot by half; it is a scale for lines and dots.
+pub enum Scale {
+    Band
+    Point
+}
+
+// Where the value axis puts its ticks, and so its gridlines and its numbers.
+pub enum Ticks {
+    // Four, five or three equal gaps over the data's own range, whole when the data is whole -- what
+    // this library has always drawn, and still the default.
+    Even
+    // `recharts`' arithmetic (`recharts-scale`): five ticks at a step rounded to a twentieth of its
+    // own power of ten, zero on one of them when the range crosses it, and the range widened to the
+    // first and last. Told both ends of its domain, it ticks from the bottom and ends on the top.
+    Nice
+    // **Exactly these values**, which is what an axis whose words are not numbers needs: an acuity
+    // chart ticked at the lines of an eye chart, labelled by `Chart.tick_words`. The axis reaches
+    // every one of them.
+    At([float])
+}
+
+// The least a value axis covers: an end left `None` is the data's.
+//
+// **A floor, not a clip.** A reading outside a domain stretches the axis rather than being drawn
+// off the chart -- the reason the bands stretch it too: a value hidden by its own axis is a reading
+// silently removed. This is `recharts`' default (`allowDataOverflow={false}`) as well.
+pub struct Domain {
+    low: Option<float>
+    high: Option<float>
+}
+
+pub fn open_domain() -> Domain {
+    return Domain { low: Option<float>.None, high: Option<float>.None }
+}
+
+// Both ends given.
+pub fn domain_of(low: float, high: float) -> Domain {
+    return Domain { low: Option<float>.Some(low), high: Option<float>.Some(high) }
+}
+
+// From `low` up to wherever the data goes: `recharts`' `[0, 'auto']` is `domain_from(0.0)`.
+pub fn domain_from(low: float) -> Domain {
+    return Domain { low: Option<float>.Some(low), high: Option<float>.None }
+}
+
+// One run of numbers, drawn one way.
 //
 // **Numbers against labels, not pairs.** The axis is categorical -- a point's x is its index --
 // so a pair would carry an x that is always its own position, and a caller could write two series
 // whose points disagreed about where the third label is.
+//
+// **Read a point through `value_at`**, not `points[i]`: a point with no reading holds a 0.0 that is
+// not a reading, and `known` is what says so.
 pub struct Series {
     name: string
     mark: Mark
     points: [float]
     ink: Color
+    // Which points are readings. **Empty means every one** -- the common case costs nothing; a
+    // `false` is a gap. `series_of` builds this from `[Option<float>]`.
+    known: [bool]
+    // A colour per point, for the bar or dot at that index; empty, or shorter than the points,
+    // leaves the rest in `ink`. A line itself stays `ink` -- a line is one thing.
+    inks: [Color]
+    // **Bars only: where each bar starts**, so a bar spans two values -- a blood pressure from
+    // diastolic to systolic, a day's low to its high. Empty, or shorter than the points, starts the
+    // rest from the baseline.
+    starts: [float]
+    // A line's dash, as on-off lengths; empty is solid.
+    dash: [float]
+    // A line's width; 0 is the style's.
+    width: float
+    // The radius of the dot at each reading; 0 is none on a line, and the style's own on `Dots`.
+    dot: float
+    // **A line steps over a gap rather than breaking at it** (`recharts`' `connectNulls`). Off by
+    // default, because a line drawn through a missing week says the week was measured.
+    bridge: bool
+    // Rounds the far end of a bar -- the end away from where it starts.
+    radius: float
 }
 
-// A shaded range across the whole width, behind everything.
+// A shaded range across the whole plot, behind everything: horizontal on an upright chart, a
+// column on one lying across.
 //
 // **This is the feature that is not decoration.** A reading is meaningful against a range, and a
 // chart that drew the line and left the range out has shown the number and hidden the meaning.
@@ -44,11 +149,29 @@ pub struct Band {
 }
 
 pub struct Chart {
-    // One per position on the x axis. A series longer or shorter than this is drawn only as far as
-    // the two agree -- see `points_shown`.
+    // One per position on the category axis. A series longer or shorter than this is drawn only as
+    // far as the two agree -- see `points_shown`.
     labels: [string]
     series: [Series]
     bands: [Band]
+    orientation: Orientation
+    scale: Scale
+    domain: Domain
+    ticks: Ticks
+    // The value axis's words for a value, when they are not its number: `0.5` as `20/40`. `None`
+    // prints the number.
+    tick_words: Option<fn(float) -> string>
+    // A reading's words, where it is read out -- the card, the reader, the table -- when they are
+    // not the axis's: "2 times" where the axis says "2". `None` uses `tick_words`, and with neither
+    // a reading is a number in the reader's locale.
+    reading_words: Option<fn(float) -> string>
+    // The long form of each label, for the card and the reader: a whole date where the axis has
+    // room only for the day. Empty, or shorter than the labels, leaves the rest as the label.
+    long_labels: [string]
+    // **A second row under the labels, upright only**: the longer period each slot falls in -- the
+    // year under a run of dates -- given where it changes and blank elsewhere. Drawn where given,
+    // and not thinned: the caller has already chosen which to name.
+    sublabels: [string]
 }
 
 // The colours and sizes a chart draws with, which belong to the caller's look rather than here.
@@ -75,15 +198,70 @@ pub struct ChartStyle {
 }
 
 pub fn chart_of(labels: [string], series: [Series]) -> Chart {
-    return Chart { labels: labels, series: series, bands: [] }
+    return Chart {
+        labels: labels,
+        series: series,
+        bands: [],
+        orientation: Orientation.Upright,
+        scale: Scale.Band,
+        domain: open_domain(),
+        ticks: Ticks.Even,
+        tick_words: Option<fn(float) -> string>.None,
+        reading_words: Option<fn(float) -> string>.None,
+        long_labels: [],
+        sublabels: []
+    }
+}
+
+fn plain_series(name: string, mark: Mark, points: [float], ink: Color) -> Series {
+    return Series {
+        name: name,
+        mark: mark,
+        points: points,
+        ink: ink,
+        known: [],
+        inks: [],
+        starts: [],
+        dash: [],
+        width: 0.0,
+        dot: 0.0,
+        bridge: false,
+        radius: 0.0
+    }
 }
 
 pub fn line_series(name: string, points: [float], ink: Color) -> Series {
-    return Series { name: name, mark: Mark.Line, points: points, ink: ink }
+    return plain_series(name, Mark.Line, points, ink)
 }
 
 pub fn bar_series(name: string, points: [float], ink: Color) -> Series {
-    return Series { name: name, mark: Mark.Bars, points: points, ink: ink }
+    return plain_series(name, Mark.Bars, points, ink)
+}
+
+pub fn dot_series(name: string, points: [float], ink: Color) -> Series {
+    return plain_series(name, Mark.Dots, points, ink)
+}
+
+// A series with gaps: `None` is a position with no reading.
+pub fn series_of(name: string, mark: Mark, values: [Option<float>], ink: Color) -> Series {
+    val points = mutable_array_new<float>()
+    val known = mutable_array_new<bool>()
+    for one in values {
+        if Some(v) = one {
+            push(points, v)
+            push(known, true)
+        } else {
+            push(points, 0.0)
+            push(known, false)
+        }
+    }
+    return with plain_series(name, mark, snapshot(points), ink) { known: snapshot(known) }
+}
+
+// Bars from `lows[i]` to `highs[i]`. The shorter of the two decides how many.
+pub fn range_series(name: string, lows: [float], highs: [float], ink: Color) -> Series {
+    val n = if len(lows) < len(highs) { len(lows) } else { len(highs) }
+    return with plain_series(name, Mark.Bars, slice(highs, 0, n), ink) { starts: slice(lows, 0, n) }
 }
 
 // How many points of a series are actually drawn.
@@ -98,93 +276,108 @@ pub fn points_shown(c: Chart, s: Series) -> int {
     return len(c.labels)
 }
 
-// The range the y axis covers.
-//
-// **The bands are part of the range, not drawn on top of it.** A band outside the data's own range
-// would otherwise be clipped away, which redraws the chart's meaning in silence: a reading sitting
-// inside a normal range, drawn as though the range were somewhere else entirely.
-//
-// A flat series -- every point the same -- would be a range of zero height and a division by it,
-// so it is widened to sit in the middle.
-// The gap counts the y axis will consider, best first.
-//
-// **Four or five or three, and not an arbitrary number**, because a chart this size has room for
-// four to six labels and no more. The order is the preference: four gaps unless another count
-// divides the data's own span exactly.
-fn gap_choices() -> [int] {
-    return [4, 5, 3]
+// A series' reading at a position, or `None` -- past its end, or a gap.
+pub fn value_at(c: Chart, s: Series, i: int) -> Option<float> {
+    if i < 0 || i >= points_shown(c, s) {
+        return Option<float>.None
+    }
+    if i < len(s.known) && !s.known[i] {
+        return Option<float>.None
+    }
+    return Option<float>.Some(s.points[i])
 }
 
-// How many gaps this chart's y axis is divided into.
-//
-// **It used to be the literal `4` in two places**, and that was fine until a chart of counts
-// needed its labels to be whole. With a fixed four gaps a span of 5 cannot have whole labels
-// without stretching the axis to 8 -- a 60% overshoot that squashes every bar. Letting the count
-// move instead makes 5 exact at five gaps, 3 exact at three, and 10 exact at five, with no
-// overshoot at all in any of them.
-//
-// **The gridlines and the labels must agree about this**, which is why it is one function rather
-// than a number repeated: a grid drawn at quarters beside a range divided into fifths would put
-// every label between two lines.
-pub fn y_gaps(c: Chart) -> int {
-    val span = raw_span(c)
-    if !all_whole(c) || span < 0.5 {
-        return 4
-    }
-    // **The one that stretches the axis least, which is also the one that divides it exactly when
-    // any of them does** -- an exact fit is an overshoot of zero. A separate search for a divisor
-    // was written first and was dead code: taking it out changed no test, which is how it was
-    // found. `<` rather than `<=` keeps the preference order of `gap_choices`.
-    val whole = span as int
-    var best = 4
-    var waste = overshoot(whole, 4)
-    for n in gap_choices() {
-        if overshoot(whole, n) < waste {
-            best = n
-            waste = overshoot(whole, n)
+// Where a bar at a position starts, when the series says: `None` is the baseline.
+pub fn start_at(s: Series, i: int) -> Option<float> {
+    if Bars = s.mark {
+        if i >= 0 && i < len(s.starts) {
+            return Option<float>.Some(s.starts[i])
         }
     }
-    return best
+    return Option<float>.None
 }
 
-fn overshoot(span: int, gaps: int) -> int {
-    return ((span + gaps - 1) / gaps) * gaps - span
-}
-
-fn raw_span(c: Chart) -> float {
-    val raw = raw_range(c)
-    return raw.y - raw.x
-}
-
-pub fn y_range(c: Chart) -> geom.Point {
-    val raw = raw_range(c)
-    if raw.y - raw.x < 0.000001 {
-        return raw
+// The colour of the bar or dot at a position.
+pub fn ink_at(s: Series, i: int) -> Color {
+    if i >= 0 && i < len(s.inks) {
+        return s.inks[i]
     }
-    return whole_if_counted(c, raw.x, raw.y)
+    return s.ink
 }
 
-fn raw_range(c: Chart) -> geom.Point {
+// A position's long label: the long form when given, else the label.
+pub fn long_label(c: Chart, i: int) -> string {
+    if i >= 0 && i < len(c.long_labels) && c.long_labels[i] != "" {
+        return c.long_labels[i]
+    }
+    return if i >= 0 && i < len(c.labels) { c.labels[i] } else { "" }
+}
+
+// One series' reading at a position, as a card or a reader states it.
+pub struct Reading {
+    series: string
+    value: float
+    // A range bar's low end.
+    start: Option<float>
+    ink: Color
+}
+
+// Every series' reading at a position, in series order, leaving out the ones with none there.
+//
+// **What a hover card and a reader are told, from the same `Chart` the drawing is drawn from** --
+// one set of numbers, so the words cannot drift from the picture.
+pub fn readings_at(c: Chart, i: int) -> [Reading] {
+    val out = mutable_array_new<Reading>()
+    for s in c.series {
+        if Some(v) = value_at(c, s, i) {
+            push(out, Reading { series: s.name, value: v, start: start_at(s, i), ink: ink_at(s, i) })
+        }
+    }
+    return snapshot(out)
+}
+
+// ---------------------------------------------------------------- the value axis
+
+// What the value axis has to cover, before any rounding.
+struct Extent {
+    low: float
+    high: float
+    seen: bool
+    // Every value, start, band edge and domain end is whole: an axis of counts.
+    whole: bool
+    // Both ends of the domain were given.
+    fixed: bool
+}
+
+fn extent(c: Chart) -> Extent {
     var low = 0.0
     var high = 0.0
     var seen = false
+    val values = mutable_array_new<float>()
     for s in c.series {
         var i = 0
         val n = points_shown(c, s)
         while i < n {
-            val v = s.points[i]
-            if !seen {
-                low = v
-                high = v
-                seen = true
-            }
-            if v < low {
-                low = v
-            }
-            if v > high {
-                high = v
+            if Some(v) = value_at(c, s, i) {
+                push(values, v)
+                if Some(from) = start_at(s, i) {
+                    push(values, from)
+                }
             }
             i = i + 1
+        }
+    }
+    for v in values {
+        if !seen {
+            low = v
+            high = v
+            seen = true
+        }
+        if v < low {
+            low = v
+        }
+        if v > high {
+            high = v
         }
     }
     for b in c.bands {
@@ -202,8 +395,25 @@ fn raw_range(c: Chart) -> geom.Point {
             high = to
         }
     }
-    if !seen {
-        return geom.point_of(0.0, 1.0)
+    if Some(v) = c.domain.low {
+        if !seen {
+            low = v
+            high = v
+            seen = true
+        }
+        if v < low {
+            low = v
+        }
+    }
+    if Some(v) = c.domain.high {
+        if !seen {
+            low = v
+            high = v
+            seen = true
+        }
+        if v > high {
+            high = v
+        }
     }
     // **A bar axis includes zero, always.** A bar's length *is* the quantity, so an axis that
     // starts above zero draws a difference of one as a difference of everything -- the oldest way
@@ -212,8 +422,9 @@ fn raw_range(c: Chart) -> geom.Point {
     // bar reads as absent data.
     //
     // A line may be truncated and often should be: a weight between 80 and 83 kg plotted from
-    // zero is a flat line across the top of an empty chart.
-    if holds_bars(c) {
+    // zero is a flat line across the top of an empty chart. **So may a range bar**, whose length is
+    // a span and not a quantity: a pressure of 80 to 120 says nothing about zero.
+    if seen && holds_based_bars(c) {
         if low > 0.0 {
             low = 0.0
         }
@@ -221,15 +432,123 @@ fn raw_range(c: Chart) -> geom.Point {
             high = 0.0
         }
     }
-    if high - low < 0.000001 {
-        return geom.point_of(low - 0.5, high + 0.5)
+    return Extent {
+        low: low,
+        high: high,
+        seen: seen,
+        whole: all_whole(c),
+        fixed: Option.is_Some(c.domain.low) && Option.is_Some(c.domain.high)
     }
-    return geom.point_of(low, high)
+}
+
+// The extent as the even axis has always taken it.
+//
+// A flat series -- every point the same -- would be a range of zero height and a division by it,
+// so it is widened to sit in the middle; nothing at all is 0 to 1.
+fn widened(e: Extent) -> Point {
+    if !e.seen {
+        return geom.point_of(0.0, 1.0)
+    }
+    if e.high - e.low < 0.000001 {
+        return geom.point_of(e.low - 0.5, e.high + 0.5)
+    }
+    return geom.point_of(e.low, e.high)
+}
+
+// The gap counts the even axis will consider, best first.
+//
+// **Four or five or three, and not an arbitrary number**, because a chart this size has room for
+// four to six labels and no more. The order is the preference: four gaps unless another count
+// divides the data's own span exactly.
+fn gap_choices() -> [int] {
+    return [4, 5, 3]
+}
+
+// How many gaps this chart's value axis is divided into.
+//
+// **It used to be the literal `4` in two places**, and that was fine until a chart of counts
+// needed its labels to be whole. With a fixed four gaps a span of 5 cannot have whole labels
+// without stretching the axis to 8 -- a 60% overshoot that squashes every bar. Letting the count
+// move instead makes 5 exact at five gaps, 3 exact at three, and 10 exact at five, with no
+// overshoot at all in any of them.
+//
+// **The gridlines and the labels must agree about this**, which is why it is one function rather
+// than a number repeated. On an axis with `Nice` or `At` ticks it is one less than their count.
+pub fn y_gaps(c: Chart) -> int {
+    if Ticks.is_Even(c.ticks) {
+        return even_gaps(extent(c))
+    }
+    val t = ticks(c)
+    return if len(t) < 2 { 1 } else { len(t) - 1 }
+}
+
+fn even_gaps(e: Extent) -> int {
+    val raw = widened(e)
+    val span = raw.y - raw.x
+    if !e.whole || span < 0.5 {
+        return 4
+    }
+    // **The one that stretches the axis least, which is also the one that divides it exactly when
+    // any of them does** -- an exact fit is an overshoot of zero. `<` rather than `<=` keeps the
+    // preference order of `gap_choices`.
+    val whole = span as int
+    var best = 4
+    var waste = overshoot(whole, 4)
+    for n in gap_choices() {
+        if overshoot(whole, n) < waste {
+            best = n
+            waste = overshoot(whole, n)
+        }
+    }
+    return best
+}
+
+fn overshoot(span: int, gaps: int) -> int {
+    return ((span + gaps - 1) / gaps) * gaps - span
+}
+
+// The range the value axis covers: up the side when the chart is upright, along the bottom when it
+// lies across.
+//
+// **The bands are part of the range, not drawn on top of it.** A band outside the data's own range
+// would otherwise be clipped away, which redraws the chart's meaning in silence: a reading sitting
+// inside a normal range, drawn as though the range were somewhere else entirely. A domain is part
+// of it the same way, and the data is part of a domain's (see `Domain`).
+pub fn y_range(c: Chart) -> Point {
+    return range_of(extent(c), c.ticks)
+}
+
+fn range_of(e: Extent, kind: Ticks) -> Point {
+    return switch kind {
+        Even { even_range(e) }
+        Nice {
+            val t = axis_ticks(e, kind)
+            if len(t) < 2 || t[len(t) - 1] - t[0] < 0.000001 {
+                widened(e)
+            } else {
+                geom.point_of(t[0], t[len(t) - 1])
+            }
+        }
+        At(values) {
+            val raw = widened(e)
+            var low = raw.x
+            var high = raw.y
+            for v in values {
+                if v < low {
+                    low = v
+                }
+                if v > high {
+                    high = v
+                }
+            }
+            geom.point_of(low, high)
+        }
+    }
 }
 
 // **An axis of counts gets whole gridlines.** `axis_number` already refuses to print `1.0` for a
 // count, and said why: "an axis of counts reading 1.0, 2.0, 3.0 says that something was measured
-// to a tenth when it was counted". It could only do half the job. The gridlines sit at four equal
+// to a tenth when it was counted". It could only do half the job. The gridlines sit at equal
 // shares of the range, so a range of 4 to 14 put them at **11.5** and **6.5** -- and a
 // questionnaire whose score is an integer by construction had an axis reading a score that
 // cannot exist. Found by the first application to draw one of these: a PHQ-9 chart labelled 11.5.
@@ -241,13 +560,49 @@ fn raw_range(c: Chart) -> geom.Point {
 // **Only when the data is whole.** A chart of kilograms or percentages has every right to a
 // gridline at 71.25, and rounding its axis out to whole numbers would lose exactly the resolution
 // such a chart exists to show.
-fn whole_if_counted(c: Chart, low: float, high: float) -> geom.Point {
-    if !all_whole(c) {
-        return geom.point_of(low, high)
+fn even_range(e: Extent) -> Point {
+    val raw = widened(e)
+    if raw.y - raw.x < 0.000001 {
+        return raw
     }
-    val gaps = (y_gaps(c) as float)
-    val step = math.ceil_float((high - low) / gaps)
-    return geom.point_of(low, low + step * gaps)
+    if !e.whole {
+        return raw
+    }
+    val gaps = (even_gaps(e) as float)
+    val step = math.ceil_float((raw.y - raw.x) / gaps)
+    return geom.point_of(raw.x, raw.x + step * gaps)
+}
+
+// The values the value axis is ticked at, lowest first: where its gridlines and numbers go.
+pub fn ticks(c: Chart) -> [float] {
+    return axis_ticks(extent(c), c.ticks)
+}
+
+fn axis_ticks(e: Extent, kind: Ticks) -> [float] {
+    switch kind {
+        Even {
+            val range = even_range(e)
+            val gaps = even_gaps(e)
+            val out = mutable_array_new<float>()
+            var g = 0
+            while g <= gaps {
+                push(out, range.x + (range.y - range.x) * ((g as float) / (gaps as float)))
+                g = g + 1
+            }
+            return snapshot(out)
+        }
+        Nice {
+            val decimals = !e.whole
+            if !e.seen {
+                return nice_ticks(0.0, 1.0, decimals)
+            }
+            if e.fixed {
+                return fixed_ticks(e.low, e.high, decimals)
+            }
+            return nice_ticks(e.low, e.high, decimals)
+        }
+        At(values) { return sort(values) }
+    }
 }
 
 fn all_whole(c: Chart) -> bool {
@@ -255,8 +610,15 @@ fn all_whole(c: Chart) -> bool {
         var i = 0
         val n = points_shown(c, s)
         while i < n {
-            if !is_whole(s.points[i]) {
-                return false
+            if Some(v) = value_at(c, s, i) {
+                if !is_whole(v) {
+                    return false
+                }
+                if Some(from) = start_at(s, i) {
+                    if !is_whole(from) {
+                        return false
+                    }
+                }
             }
             i = i + 1
         }
@@ -266,12 +628,31 @@ fn all_whole(c: Chart) -> bool {
             return false
         }
     }
+    for end in [c.domain.low, c.domain.high] {
+        if Some(v) = end {
+            if !is_whole(v) {
+                return false
+            }
+        }
+    }
     return true
 }
 
 fn is_whole(v: float) -> bool {
     val rounded = (v as int) as float
     return v - rounded < 0.000001 && rounded - v < 0.000001
+}
+
+// Whether a bar series draws any bar from the baseline -- the bars the zero rule is for.
+fn holds_based_bars(c: Chart) -> bool {
+    for s in c.series {
+        if Bars = s.mark {
+            if len(s.starts) == 0 || len(s.starts) < points_shown(c, s) {
+                return true
+            }
+        }
+    }
+    return false
 }
 
 fn holds_bars(c: Chart) -> bool {
@@ -283,38 +664,447 @@ fn holds_bars(c: Chart) -> bool {
     return false
 }
 
-// The box the data is drawn in: the chart's box less the room the labels need.
-pub fn plot_box(c: Chart, box: Rect, style: ChartStyle) -> Rect {
-    return geom.rect_of(
-        box.x + style.left_gutter,
-        box.y,
-        box.width - style.left_gutter,
-        box.height - style.bottom_gutter
-    )
+// ---------------------------------------------------------- recharts' arithmetic
+
+// **`recharts-scale`, ported**: `getNiceTickValues` and `getTickValuesFixedDomain` at the default
+// tick count of five. Ported rather than imitated, because "nice ticks" is a phrase every library
+// means something different by, and the one a caller is matching is the one in front of them.
+//
+// **In `decimal`, as it is there in `Decimal.js`**, and not in `float`. The first port was in
+// `float` with a hair taken off each ceiling, and still disagreed where it mattered: `-3` to `-2.4`
+// steps by 0.15 in `recharts` and came out stepping by 0.2, because `-2.7 / 0.15` is 18 in
+// `Decimal` and `-17.999999999999996` in `float`, which moved the middle tick. A number enters as
+// `Decimal(number)` does -- by its shortest printed form, `str` here -- and every quotient is
+// carried to eighteen places, which is more than a chart's numbers have.
+
+// `new Decimal(v)`: the number as it prints.
+fn dec(v: float) -> decimal {
+    if Ok(d) = parse_decimal(str(v)) {
+        return d
+    }
+    // An exponent (`1e-08`) does not parse: a millionth of a millionth is past any axis's ticks.
+    return (math.round(v * 1000000000000.0) as decimal) / 1000000000000.000000000000000000d
 }
 
-// Where a value sits, vertically. **Shared by the drawing and by anything asking where a point
-// is**, so the two cannot disagree -- which is the defect the calendar cost twenty-two points to.
+// A dividend carried to eighteen places, so a quotient is not cut to the dividend's own.
+fn wide(d: decimal) -> decimal {
+    return d + 0.000000000000000000d
+}
+
+fn power_of_ten(n: int) -> decimal {
+    var out = 1.000000000000000000d
+    var i = 0
+    while i < n {
+        out = out * 10d
+        i = i + 1
+    }
+    while i > n {
+        out = out / 10d
+        i = i - 1
+    }
+    return out
+}
+
+// `getDigitCount`.
+fn digit_count(v: float) -> int {
+    if v == 0.0 {
+        return 1
+    }
+    return math.floor(math.log10(math.abs(v))) + 1
+}
+
+// `getFormatStep`: the rough step rounded up to a twentieth (a tenth, for one digit) of its own
+// power of ten, plus `correction` of those, then up to a whole number when decimals are not allowed.
+pub fn format_step(rough: float, decimals: bool, correction: int) -> float {
+    return (step_of(dec(rough), decimals, correction)) as float
+}
+
+fn step_of(rough: decimal, decimals: bool, correction: int) -> decimal {
+    if rough <= 0d {
+        return 0d
+    }
+    val count = digit_count(rough as float)
+    val power = power_of_ten(count)
+    val ratio = wide(rough) / power
+    val scale = if count != 1 { 0.05d } else { 0.1d }
+    val amended = ((math.ceil(wide(ratio) / scale) as decimal) + (correction as decimal)) * scale
+    val step = amended * power
+    if decimals {
+        return step
+    }
+    return math.ceil(step) as decimal
+}
+
+struct Stepped {
+    step: decimal
+    low: decimal
+    high: decimal
+}
+
+// `calculateStep`: a step that puts the ticks across the range with zero on one of them when the
+// range crosses zero, and the middle on a multiple of the step when it does not.
+fn calculate_step(low: decimal, high: decimal, count: int, decimals: bool, correction: int) -> Stepped {
+    val step = step_of(wide(high - low) / ((count - 1) as decimal), decimals, correction)
+    if step <= 0d {
+        return Stepped { step: 1d, low: low, high: high }
+    }
+    var middle = 0d
+    if !(low <= 0d && high >= 0d) {
+        // `mid - mid.mod(step)`, the middle snapped to a multiple of the step. `Decimal.mod` keeps
+        // the dividend's sign, so below zero it snaps up where this snaps down -- and the middle a
+        // step lower is absorbed by the counts either side, so the ticks are the same: checked over
+        // every range of twentieths from -4 to 0, and taking the sign into account changed none.
+        val mid = wide(low + high) / 2d
+        middle = (math.floor(wide(mid) / step) as decimal) * step
+    }
+    var below = math.ceil(wide(middle - low) / step) as int
+    var up = math.ceil(wide(high - middle) / step) as int
+    val total = below + up + 1
+    if total > count {
+        return calculate_step(low, high, count, decimals, correction + 1)
+    }
+    if total < count {
+        if high > 0d {
+            up = up + count - total
+        } else {
+            below = below + count - total
+        }
+    }
+    return Stepped {
+        step: step,
+        low: middle - (below as decimal) * step,
+        high: middle + (up as decimal) * step
+    }
+}
+
+// `getTickOfSingleValue`: five ticks a step apart around one value -- around zero, from it upward.
+fn single_value_ticks(value: float, count: int, decimals: bool) -> [float] {
+    var step = 1d
+    var middle = dec(value)
+    if !is_whole(value) && decimals {
+        val size = math.abs(value)
+        if size < 1.0 {
+            step = power_of_ten(digit_count(value) - 1)
+            middle = (math.floor(wide(middle) / step) as decimal) * step
+        } else {
+            middle = math.floor(middle) as decimal
+        }
+    } else if value == 0.0 {
+        middle = ((count - 1) / 2) as decimal
+    } else if !decimals {
+        middle = math.floor(middle) as decimal
+    }
+    val centre = (count - 1) / 2
+    val out = mutable_array_new<float>()
+    var i = 0
+    while i < count {
+        push(out, (middle + ((i - centre) as decimal) * step) as float)
+        i = i + 1
+    }
+    return snapshot(out)
+}
+
+// Five ticks over `[low, high]` as an axis left to choose its own draws them: `getNiceTickValues`.
+pub fn nice_ticks(low: float, high: float, decimals: bool) -> [float] {
+    if high < low {
+        return nice_ticks(high, low, decimals)
+    }
+    if high == low {
+        return single_value_ticks(low, 5, decimals)
+    }
+    val s = calculate_step(dec(low), dec(high), 5, decimals, 0)
+    val out = mutable_array_new<float>()
+    val end = s.high + s.step * 0.1d
+    var at = s.low
+    while at < end {
+        push(out, at as float)
+        at = at + s.step
+    }
+    return snapshot(out)
+}
+
+// Ticks over a domain the axis was told: `getTickValuesFixedDomain` -- every step from the bottom
+// until just short of the top, and then the top itself.
+pub fn fixed_ticks(low: float, high: float, decimals: bool) -> [float] {
+    if high < low {
+        return fixed_ticks(high, low, decimals)
+    }
+    if high == low {
+        return [low]
+    }
+    val out = mutable_array_new<float>()
+    val bottom = dec(low)
+    val top = dec(high)
+    val step = step_of(wide(top - bottom) / 4d, decimals, 0)
+    if step > 0d {
+        val end = top - step * 0.99d
+        var at = bottom
+        while at < end {
+            push(out, at as float)
+            at = at + step
+        }
+    }
+    push(out, high)
+    return snapshot(out)
+}
+
+// ------------------------------------------------------------------- the words
+
+// A number as an axis of `Nice` or `At` ticks prints it: as few decimals as it has, up to six, and
+// none when it is whole -- `0.45`, `1.35`, `-2.1`, `4`. JavaScript's `String(n)` with the float
+// noise rounded off, which is what `recharts` prints.
+pub fn number_words(v: float) -> string {
+    val r = math.round_float(v * 1000000.0) / 1000000.0
+    if is_whole(r) {
+        return str(math.round(r))
+    }
+    return str(r)
+}
+
+// What the value axis prints at a tick.
+pub fn tick_said(c: Chart, v: float) -> string {
+    if Some(words) = c.tick_words {
+        return words(v)
+    }
+    if Ticks.is_Even(c.ticks) {
+        return axis_number(v)
+    }
+    return number_words(v)
+}
+
+// A reading's words when the chart names them, or `None` for the caller's own number formatting --
+// a locale's, in `controls`.
+pub fn reading_said(c: Chart, v: float) -> Option<string> {
+    if Some(words) = c.reading_words {
+        return Option<string>.Some(words(v))
+    }
+    if Some(words) = c.tick_words {
+        return Option<string>.Some(words(v))
+    }
+    return Option<string>.None
+}
+
+// ----------------------------------------------------------------- the geometry
+
+// Room left of the plot.
+//
+// **Upright, the style's gutter, unless the widest number on the axis would not fit in it** -- a
+// five-digit axis, or words like `20/200` -- in which case enough for that, so a label never runs
+// into the plot it labels. **Across, the widest category name**, held to twelve ems so one long
+// name cannot squeeze the bars away; a name longer than that is cut short with an ellipsis.
+pub fn left_room(c: Chart, style: ChartStyle) -> float {
+    val measure = style.text_width
+    val pad = style.text_size * 0.5
+    if Orientation.is_Across(c.orientation) {
+        var widest = 0.0
+        for label in c.labels {
+            val w = label_width(label, measure, style.text_size)
+            if w > widest {
+                widest = w
+            }
+        }
+        val most = style.text_size * 12.0
+        return (if widest > most { most } else { widest }) + pad
+    }
+    var widest = 0.0
+    for v in ticks(c) {
+        val w = measure(tick_said(c, v), style.text_size)
+        if w > widest {
+            widest = w
+        }
+    }
+    val wanted = widest + style.text_size * 0.25
+    return if wanted > style.left_gutter { wanted } else { style.left_gutter }
+}
+
+// Room under the plot: the style's, and a line more for a row of sublabels.
+pub fn bottom_room(c: Chart, style: ChartStyle) -> float {
+    if Orientation.is_Upright(c.orientation) {
+        for s in c.sublabels {
+            if s != "" {
+                return style.bottom_gutter + style.text_size * 1.2
+            }
+        }
+    }
+    return style.bottom_gutter
+}
+
+// The box the data is drawn in: the chart's box less the room the labels need.
+pub fn plot_box(c: Chart, box: Rect, style: ChartStyle) -> Rect {
+    val left = left_room(c, style)
+    return geom.rect_of(box.x + left, box.y, box.width - left, box.height - bottom_room(c, style))
+}
+
+// Where a value sits, vertically, on an upright chart. **Shared by the drawing and by anything
+// asking where a point is**, so the two cannot disagree -- which is the defect the calendar cost
+// twenty-two points to.
 pub fn y_at(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float {
     val range = y_range(c)
     val span = range.y - range.x
     return plot.y + plot.height - (value - range.x) / span * plot.height
 }
 
-// Where a slot's centre sits, horizontally.
+// Where a value sits along the value axis: `y_at` upright, the same share from the left across.
+pub fn value_pos(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float {
+    if Orientation.is_Across(c.orientation) {
+        val range = y_range(c)
+        return plot.x + (value - range.x) / (range.y - range.x) * plot.width
+    }
+    return y_at(c, value, plot, style)
+}
+
+// Where a slot's centre sits, horizontally, on an upright chart.
 pub fn x_at(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float {
     val n = len(c.labels)
     if n <= 0 {
         return plot.x
     }
+    if Scale.is_Point(c.scale) {
+        if n == 1 {
+            return plot.x + plot.width / 2.0
+        }
+        return plot.x + plot.width * (index as float) / ((n - 1) as float)
+    }
     val slot = plot.width / (n as float)
     return plot.x + slot * ((index as float) + 0.5)
 }
 
+// Where a slot's centre sits along the category axis: `x_at` upright, down from the top across.
+pub fn slot_pos(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float {
+    if Orientation.is_Upright(c.orientation) {
+        return x_at(c, index, plot, style)
+    }
+    val n = len(c.labels)
+    if n <= 0 {
+        return plot.y
+    }
+    if Scale.is_Point(c.scale) {
+        if n == 1 {
+            return plot.y + plot.height / 2.0
+        }
+        return plot.y + plot.height * (index as float) / ((n - 1) as float)
+    }
+    val slot = plot.height / (n as float)
+    return plot.y + slot * ((index as float) + 0.5)
+}
+
+// How far one slot's centre is from the next.
+pub fn slot_step(c: Chart, plot: Rect) -> float {
+    val n = len(c.labels)
+    val extent = if Orientation.is_Across(c.orientation) { plot.height } else { plot.width }
+    if n <= 0 {
+        return 0.0
+    }
+    if Scale.is_Point(c.scale) {
+        return if n == 1 { extent } else { extent / ((n - 1) as float) }
+    }
+    return extent / (n as float)
+}
+
+// The band of the plot a slot owns: a column upright, a row across. On a `Point` axis the two end
+// slots are halves, since their points stand on the plot's edges.
+pub fn slot_box(c: Chart, index: int, plot: Rect, style: ChartStyle) -> Rect {
+    val step = slot_step(c, plot)
+    val centre = slot_pos(c, index, plot, style)
+    val across = Orientation.is_Across(c.orientation)
+    val least = if across { plot.y } else { plot.x }
+    val most = if across { plot.y + plot.height } else { plot.x + plot.width }
+    var from = centre - step / 2.0
+    var to = centre + step / 2.0
+    if from < least {
+        from = least
+    }
+    if to > most {
+        to = most
+    }
+    if across {
+        return geom.rect_of(plot.x, from, plot.width, to - from)
+    }
+    return geom.rect_of(from, plot.y, to - from, plot.height)
+}
+
+// Where a reading is drawn.
+pub fn point_at(c: Chart, index: int, value: float, plot: Rect, style: ChartStyle) -> Point {
+    if Orientation.is_Across(c.orientation) {
+        return geom.point_of(value_pos(c, value, plot, style), slot_pos(c, index, plot, style))
+    }
+    return geom.point_of(x_at(c, index, plot, style), y_at(c, value, plot, style))
+}
+
+// The slot a point in the plot's box is over, or -1 for a chart with none. A point outside the plot
+// is held to the nearest end, so a pointer on the labels still names a slot.
+pub fn slot_at(c: Chart, p: Point, plot: Rect, style: ChartStyle) -> int {
+    val n = len(c.labels)
+    if n == 0 {
+        return 0 - 1
+    }
+    val across = Orientation.is_Across(c.orientation)
+    val extent = if across { plot.height } else { plot.width }
+    if extent <= 0.0 {
+        return 0 - 1
+    }
+    val along = if across { p.y - plot.y } else { p.x - plot.x }
+    val slot = if Scale.is_Point(c.scale) {
+        if n == 1 { 0 } else { math.round(along / extent * ((n - 1) as float)) }
+    } else {
+        (along / extent * (n as float)) as int
+    }
+    if slot < 0 || along < 0.0 {
+        return 0
+    }
+    if slot >= n {
+        return n - 1
+    }
+    return slot
+}
+
+// The rectangle a bar is drawn as, or `None` where its series has no reading.
+pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -> Option<Rect> {
+    val value = switch value_at(c, s, index) {
+        Some(v) { v }
+        None { return Option<Rect>.None }
+    }
+    val width = slot_step(c, plot) * style.bar_fill
+    val from_value = switch start_at(s, index) {
+        Some(v) { v }
+        None { baseline_of(c) }
+    }
+    if Orientation.is_Across(c.orientation) {
+        val base = value_pos(c, from_value, plot, style)
+        val end = value_pos(c, value, plot, style)
+        val centre = slot_pos(c, index, plot, style)
+        val left = if end < base { end } else { base }
+        val long = if end < base { base - end } else { end - base }
+        return Option<Rect>.Some(geom.rect_of(left, centre - width * 0.5, long, width))
+    }
+    val base = y_at(c, from_value, plot, style)
+    val top = y_at(c, value, plot, style)
+    val centre = x_at(c, index, plot, style)
+    val from = if top < base { top } else { base }
+    val height = if top < base { base - top } else { top - base }
+    return Option<Rect>.Some(geom.rect_of(centre - width * 0.5, from, width, height))
+}
+
+// --------------------------------------------------------------------- drawing
+
 // The whole chart, as ops.
 pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene {
+    return chart_scene_at(c, box, style, 0 - 1)
+}
+
+// The whole chart with a cursor on slot `at`, or none for -1.
+//
+// **The cursor is drawn here and not by the widget**, because it is a fact about where a reading is
+// and this is the one place that knows: a shaded band behind the slot on a chart with bars, a rule
+// through it on one of lines and dots, and each line's and dot series' reading there drawn larger.
+// A cursor a keyboard moves and nothing shows is a cursor only a screen reader can follow.
+pub fn chart_scene_at(c: Chart, box: Rect, style: ChartStyle, at: int) -> scene.Scene {
     val plot = plot_box(c, box, style)
     val ops = mutable_array_new<scene.Op>()
+    val lit = at >= 0 && at < len(c.labels)
+    if lit {
+        push(ops, cursor_op(c, at, plot, style))
+    }
     // Bands first: behind the grid as well as behind the data, so a grid line still reads across
     // one.
     for b in c.bands {
@@ -331,12 +1121,24 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene {
         }
     }
     // Lines over bars, so a line against a bar chart is readable -- which is what a chart holding
-    // both is for.
+    // both is for -- and dots over lines.
     for s in c.series {
         if Line = s.mark {
-            if Some(op) = line_op(c, s, plot, style) {
+            for op in line_ops(c, s, plot, style) {
                 push(ops, op)
             }
+        }
+    }
+    for s in c.series {
+        if Dots = s.mark {
+            for op in dot_ops(c, s, plot, style) {
+                push(ops, op)
+            }
+        }
+    }
+    if lit {
+        for op in active_ops(c, at, plot, style) {
+            push(ops, op)
         }
     }
     for op in label_ops(c, plot, style) {
@@ -345,9 +1147,31 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene {
     return scene.with_ops(scene.scene_of(box.width, box.height), snapshot(ops))
 }
 
+fn cursor_op(c: Chart, at: int, plot: Rect, style: ChartStyle) -> scene.Op {
+    if holds_bars(c) {
+        return scene.fill(shape.rect_path(slot_box(c, at, plot, style)), paint.solid(paint.fade(style.grid, 0.45)))
+    }
+    val along = slot_pos(c, at, plot, style)
+    val path = if Orientation.is_Across(c.orientation) {
+        shape.line_path(geom.point_of(plot.x, along), geom.point_of(plot.x + plot.width, along))
+    } else {
+        shape.line_path(geom.point_of(along, plot.y), geom.point_of(along, plot.y + plot.height))
+    }
+    return scene.stroke(path, paint.solid(style.grid), paint.stroke_of(style.line_width * 0.5))
+}
+
 fn band_op(c: Chart, b: Band, plot: Rect, style: ChartStyle) -> scene.Op {
-    val top = y_at(c, if b.from > b.to { b.from } else { b.to }, plot, style)
-    val bottom = y_at(c, if b.from < b.to { b.from } else { b.to }, plot, style)
+    val high = if b.from > b.to { b.from } else { b.to }
+    val low = if b.from < b.to { b.from } else { b.to }
+    if Orientation.is_Across(c.orientation) {
+        val left = value_pos(c, low, plot, style)
+        return scene.fill(
+            shape.rect_path(geom.rect_of(left, plot.y, value_pos(c, high, plot, style) - left, plot.height)),
+            paint.solid(b.ink)
+        )
+    }
+    val top = y_at(c, high, plot, style)
+    val bottom = y_at(c, low, plot, style)
     return scene.fill(
         shape.rect_path(geom.rect_of(plot.x, top, plot.width, bottom - top)),
         paint.solid(b.ink)
@@ -356,42 +1180,69 @@ fn band_op(c: Chart, b: Band, plot: Rect, style: ChartStyle) -> scene.Op {
 
 fn grid_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
-    val lines = y_gaps(c)
-    var i = 0
-    while i <= lines {
-        val y = plot.y + plot.height * ((i as float) / (lines as float))
-        val path = shape.path_builder()
-        shape.move_to(path, geom.point_of(plot.x, y))
-        shape.line_to(path, geom.point_of(plot.x + plot.width, y))
-        push(ops, scene.stroke(
-            shape.path_of(snapshot(path.segments), shape.Winding.NonZero),
-            paint.solid(style.grid),
-            paint.stroke_of(style.line_width * 0.5)
-        ))
-        i = i + 1
+    if Orientation.is_Upright(c.orientation) {
+        if Ticks.is_Even(c.ticks) {
+            // The even axis as it has always been drawn: equal shares of the plot, top down.
+            val lines = y_gaps(c)
+            var i = 0
+            while i <= lines {
+                val y = plot.y + plot.height * ((i as float) / (lines as float))
+                push(ops, grid_line(geom.point_of(plot.x, y), geom.point_of(plot.x + plot.width, y), style))
+                i = i + 1
+            }
+            return snapshot(ops)
+        }
+    }
+    for v in ticks(c) {
+        val at = value_pos(c, v, plot, style)
+        if Orientation.is_Across(c.orientation) {
+            push(ops, grid_line(geom.point_of(at, plot.y), geom.point_of(at, plot.y + plot.height), style))
+        } else {
+            push(ops, grid_line(geom.point_of(plot.x, at), geom.point_of(plot.x + plot.width, at), style))
+        }
     }
     return snapshot(ops)
+}
+
+fn grid_line(from: Point, to: Point, style: ChartStyle) -> scene.Op {
+    val path = shape.path_builder()
+    shape.move_to(path, from)
+    shape.line_to(path, to)
+    return scene.stroke(
+        shape.path_of(snapshot(path.segments), shape.Winding.NonZero),
+        paint.solid(style.grid),
+        paint.stroke_of(style.line_width * 0.5)
+    )
 }
 
 fn bar_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
     val n = points_shown(c, s)
-    val slot = if len(c.labels) > 0 { plot.width / (len(c.labels) as float) } else { 0.0 }
-    val width = slot * style.bar_fill
-    val base = y_at(c, baseline_of(c), plot, style)
     var i = 0
     while i < n {
-        val top = y_at(c, s.points[i], plot, style)
-        val centre = x_at(c, i, plot, style)
-        val from = if top < base { top } else { base }
-        val height = if top < base { base - top } else { top - base }
-        push(ops, scene.fill(
-            shape.rect_path(geom.rect_of(centre - width * 0.5, from, width, height)),
-            paint.solid(s.ink)
-        ))
+        if Some(r) = bar_box(c, s, i, plot, style) {
+            push(ops, scene.fill(bar_path(c, s, i, r, plot, style), paint.solid(ink_at(s, i))))
+        }
         i = i + 1
     }
     return snapshot(ops)
+}
+
+// A bar's outline: square, or rounded at the end away from where it starts.
+fn bar_path(c: Chart, s: Series, i: int, r: Rect, plot: Rect, style: ChartStyle) -> shape.Path {
+    if s.radius <= 0.0 {
+        return shape.rect_path(r)
+    }
+    val k = s.radius
+    val from_value = switch start_at(s, i) {
+        Some(v) { v }
+        None { baseline_of(c) }
+    }
+    val rising = s.points[i] >= from_value
+    if Orientation.is_Across(c.orientation) {
+        return if rising { shape.round_rect_path(r, 0.0, k, k, 0.0) } else { shape.round_rect_path(r, k, 0.0, 0.0, k) }
+    }
+    return if rising { shape.round_rect_path(r, k, k, 0.0, 0.0) } else { shape.round_rect_path(r, 0.0, 0.0, k, k) }
 }
 
 // Where a bar starts from.
@@ -405,69 +1256,235 @@ fn baseline_of(c: Chart) -> float {
     if range.x <= 0.0 && range.y >= 0.0 {
         return 0.0
     }
-    // Only reachable for a chart of bars that are all below zero or all above it by a range that
-    // `y_range` has already widened to include zero -- so this is the far edge, not a truncation.
     return range.x
 }
 
-fn line_op(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> Option<scene.Op> {
+// The runs of a line: readings joined, broken at each gap unless the series bridges them.
+fn line_runs(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [[Point]] {
+    val runs = mutable_array_new<[Point]>()
+    val run = mutable_array_new<Point>()
     val n = points_shown(c, s)
-    if n < 2 {
-        return Option<scene.Op>.None
-    }
-    val path = shape.path_builder()
     var i = 0
     while i < n {
-        val at = geom.point_of(x_at(c, i, plot, style), y_at(c, s.points[i], plot, style))
-        if i == 0 {
-            shape.move_to(path, at)
-        } else {
-            shape.line_to(path, at)
+        if Some(v) = value_at(c, s, i) {
+            push(run, point_at(c, i, v, plot, style))
+        } else if !s.bridge && len(run) > 0 {
+            push(runs, snapshot(run))
+            clear(run)
         }
         i = i + 1
     }
-    return Option<scene.Op>.Some(scene.stroke(
-        shape.path_of(snapshot(path.segments), shape.Winding.NonZero),
-        paint.solid(s.ink),
-        paint.stroke_of(style.line_width)
-    ))
+    if len(run) > 0 {
+        push(runs, snapshot(run))
+    }
+    return snapshot(runs)
+}
+
+// A line through its readings, and its dots.
+//
+// **A reading with no neighbour to join is drawn as a dot, dots or no dots.** A line of one point
+// is a line of no length, and a reading between two gaps drawn as nothing reads as no reading --
+// the vanishing-bar defect again. A chart of a single reading used to draw nothing at all.
+fn line_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
+    val ops = mutable_array_new<scene.Op>()
+    val path = shape.path_builder()
+    var drawn = false
+    val alone = mutable_array_new<Point>()
+    for run in line_runs(c, s, plot, style) {
+        if len(run) == 1 {
+            push(alone, run[0])
+        } else {
+            var k = 0
+            for at in run {
+                if k == 0 {
+                    shape.move_to(path, at)
+                } else {
+                    shape.line_to(path, at)
+                }
+                k = k + 1
+            }
+            drawn = true
+        }
+    }
+    if drawn {
+        val width = if s.width > 0.0 { s.width } else { style.line_width }
+        push(ops, scene.stroke(
+            shape.path_of(snapshot(path.segments), shape.Winding.NonZero),
+            paint.solid(s.ink),
+            if len(s.dash) > 0 { paint.dashed(width, s.dash) } else { paint.stroke_of(width) }
+        ))
+    }
+    if s.dot > 0.0 {
+        for op in dot_ops(c, s, plot, style) {
+            push(ops, op)
+        }
+    } else {
+        for at in alone {
+            push(ops, scene.fill(shape.circle_path(at, dot_radius(s, style)), paint.solid(s.ink)))
+        }
+    }
+    return snapshot(ops)
+}
+
+fn dot_radius(s: Series, style: ChartStyle) -> float {
+    return if s.dot > 0.0 { s.dot } else { style.line_width * 1.75 }
+}
+
+fn dot_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
+    val ops = mutable_array_new<scene.Op>()
+    val n = points_shown(c, s)
+    var i = 0
+    while i < n {
+        if Some(v) = value_at(c, s, i) {
+            push(ops, scene.fill(
+                shape.circle_path(point_at(c, i, v, plot, style), dot_radius(s, style)),
+                paint.solid(ink_at(s, i))
+            ))
+        }
+        i = i + 1
+    }
+    return snapshot(ops)
+}
+
+// Each line's and dot series' reading at the cursor, drawn larger than the rest.
+fn active_ops(c: Chart, at: int, plot: Rect, style: ChartStyle) -> [scene.Op] {
+    val ops = mutable_array_new<scene.Op>()
+    for s in c.series {
+        if !Mark.is_Bars(s.mark) {
+            if Some(v) = value_at(c, s, at) {
+                val r = if Mark.is_Line(s.mark) && s.dot <= 0.0 { style.line_width * 2.5 } else { dot_radius(
+                    s,
+                    style
+                ) * 1.6 }
+                push(ops, scene.fill(shape.circle_path(point_at(c, at, v, plot, style), r), paint.solid(ink_at(s, at))))
+            }
+        }
+    }
+    return snapshot(ops)
 }
 
 fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
+    if Orientation.is_Across(c.orientation) {
+        return across_label_ops(c, plot, style)
+    }
     val ops = mutable_array_new<scene.Op>()
     // **The y labels, in the gutter that was already being reserved for them.** The first version
     // reserved the room and drew nothing in it, which looks like a margin rather than like a
     // missing axis -- so the chart read as though its numbers were self-evident.
     val range = y_range(c)
-    val lines = y_gaps(c)
-    var g = 0
-    while g <= lines {
-        val share = (g as float) / (lines as float)
-        val value = range.y - (range.y - range.x) * share
-        push(ops, scene.text_of(
-            axis_number(value),
-            geom.point_of(plot.x - style.left_gutter, axis_baseline(plot, share, style)),
-            style.text_size,
-            style.font,
-            paint.solid(style.grid)
-        ))
-        g = g + 1
+    val left = plot.x - left_room(c, style)
+    if Ticks.is_Even(c.ticks) {
+        val lines = y_gaps(c)
+        var g = 0
+        while g <= lines {
+            val share = (g as float) / (lines as float)
+            val value = range.y - (range.y - range.x) * share
+            push(
+                ops,
+                axis_text(
+                    tick_said(c, value),
+                    geom.point_of(left, axis_baseline(plot, share, style)),
+                    style,
+                    style.grid
+                )
+            )
+            g = g + 1
+        }
+    } else {
+        for v in ticks(c) {
+            val share = (range.y - v) / (range.y - range.x)
+            push(
+                ops,
+                axis_text(tick_said(c, v), geom.point_of(left, axis_baseline(plot, share, style)), style, style.grid)
+            )
+        }
     }
     val measure = style.text_width
     for i in labels_shown(c, plot, style) {
         val width = label_width(c.labels[i], measure, style.text_size)
-        push(ops, scene.text_of(
+        push(ops, axis_text(
             c.labels[i],
             geom.point_of(label_start(c, i, width, plot, style), plot.y + plot.height + style.text_size),
-            style.text_size,
-            style.font,
-            paint.solid(style.ink)
+            style,
+            style.ink
         ))
+    }
+    var i = 0
+    while i < len(c.sublabels) && i < len(c.labels) {
+        val said = c.sublabels[i]
+        if said != "" {
+            val width = measure(said, style.text_size)
+            push(ops, axis_text(
+                said,
+                geom.point_of(label_start(c, i, width, plot, style), plot.y + plot.height + style.text_size * 2.2),
+                style,
+                style.ink
+            ))
+        }
+        i = i + 1
     }
     return snapshot(ops)
 }
 
-// Which x labels are drawn, by index, left to right.
+fn axis_text(said: string, at: Point, style: ChartStyle, ink: Color) -> scene.Op {
+    return scene.text_of(said, at, style.text_size, style.font, paint.solid(ink))
+}
+
+// Lying across: the values along the bottom, each centred under its gridline and held inside the
+// plot; the categories down the left, right-aligned against the plot and cut short with an ellipsis
+// where a name is longer than the room `left_room` gave them.
+fn across_label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
+    val ops = mutable_array_new<scene.Op>()
+    val measure = style.text_width
+    for v in ticks(c) {
+        val said = tick_said(c, v)
+        val width = measure(said, style.text_size)
+        val start = held(value_pos(c, v, plot, style) - width / 2.0, width, plot.x, plot.x + plot.width)
+        push(ops, axis_text(said, geom.point_of(start, plot.y + plot.height + style.text_size), style, style.grid))
+    }
+    val pad = style.text_size * 0.5
+    val room = left_room(c, style) - pad
+    for i in labels_shown(c, plot, style) {
+        val said = fitted(c.labels[i], room, measure, style.text_size)
+        if said != "" {
+            push(ops, axis_text(
+                said,
+                geom.point_of(
+                    plot.x - pad - measure(said, style.text_size),
+                    slot_pos(c, i, plot, style) + style.text_size * 0.35
+                ),
+                style,
+                style.ink
+            ))
+        }
+    }
+    return snapshot(ops)
+}
+
+fn held(start: float, width: float, least: float, most: float) -> float {
+    val latest = most - width
+    val h = if start > latest { latest } else { start }
+    return if h < least { least } else { h }
+}
+
+// A label cut to `room` with an ellipsis, or whole when it fits.
+fn fitted(label: string, room: float, measure: fn(string, float) -> float, size: float) -> string {
+    if label == "" || measure(label, size) <= room {
+        return label
+    }
+    val letters = chars(label)
+    var cut = len(letters)
+    while cut > 1 {
+        cut = cut - 1
+        val shorter = concat(join(separator: "", pieces: slice(letters, 0, cut)), "…")
+        if measure(shorter, size) <= room {
+            return shorter
+        }
+    }
+    return concat(letters[0], "…")
+}
+
+// Which category labels are drawn, by index, in order.
 //
 // **Every one of them when they fit, and otherwise the last and every `k`th before it**, with `k`
 // the smallest step at which no drawn label reaches the next. Thirty dates across a card drew
@@ -475,7 +1492,8 @@ fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
 // first application to draw one blanked all but every few labels itself, guessing at the width
 // it would be given -- and blanked them in the chart's table too, which is its accessible form.
 // `recharts` does this by default (`interval="preserveEnd"`), and this is that, kept evenly
-// spaced so a reader can count along the axis.
+// spaced so a reader can count along the axis. **Across**, the same rule by height: a row shorter
+// than a line of text shares its label with the rows around it.
 //
 // **The last one is the one kept** because on a chart of readings over time it is the newest, and
 // the newest is what a reader looks for first.
@@ -495,14 +1513,21 @@ pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int] {
     if n == 0 {
         return []
     }
-    val widths = mutable_array_new<float>()
-    val measure = style.text_width
-    for label in c.labels {
-        push(widths, label_width(label, measure, style.text_size))
-    }
     var step = 1
-    while step < n && !labels_fit(c, snapshot(widths), step, plot, style) {
-        step = step + 1
+    if Orientation.is_Across(c.orientation) {
+        val row = slot_step(c, plot)
+        while step < n && row * (step as float) < style.text_size * 1.15 {
+            step = step + 1
+        }
+    } else {
+        val widths = mutable_array_new<float>()
+        val measure = style.text_width
+        for label in c.labels {
+            push(widths, label_width(label, measure, style.text_size))
+        }
+        while step < n && !labels_fit(c, snapshot(widths), step, plot, style) {
+            step = step + 1
+        }
     }
     val shown = mutable_array_new<int>()
     var i = n - 1 - ((n - 1) / step) * step
@@ -564,11 +1589,11 @@ pub fn label_start(c: Chart, index: int, width: float, plot: Rect, style: ChartS
     return if held < plot.x { plot.x } else { held }
 }
 
-// A number on an axis.
+// A number on an even axis.
 //
 // **Whole numbers without a decimal point**, because an axis of counts reading "1.0, 2.0, 3.0"
 // says that something was measured to a tenth when it was counted.
-fn axis_number(v: float) -> string {
+pub fn axis_number(v: float) -> string {
     val whole = (v as int) as float
     if v - whole < 0.05 && whole - v < 0.05 {
         return str(v as int)
@@ -599,4 +1624,41 @@ fn axis_baseline(plot: Rect, share: float, style: ChartStyle) -> float {
         return floor
     }
     return wanted
+}
+
+// ------------------------------------------------------------- small multiples
+
+// One domain that covers every one of `charts`, for drawing them side by side.
+//
+// **Small multiples are many charts in a grid, and the grid is the caller's**: a chart has a box and
+// a scene, and laying several out is what a layout already does. What the grid cannot do is make
+// them comparable -- each chart chooses its own axis from its own data, and a panel whose 10 sits
+// where its neighbour's 50 does is a row of pictures that invites the wrong comparison. So this
+// is the one thing the library adds: the axis all of them would choose together, as a `Domain`
+// to give each. With `Nice` ticks it is itself a nice range, so each panel ticks the same values.
+//
+// The first chart's `ticks` decide how; an empty list is an open domain.
+pub fn shared_domain(charts: [Chart]) -> Domain {
+    if len(charts) == 0 {
+        return open_domain()
+    }
+    var low = 0.0
+    var high = 0.0
+    var seen = false
+    var whole = true
+    for c in charts {
+        val e = extent(c)
+        if e.seen {
+            if !seen || e.low < low {
+                low = e.low
+            }
+            if !seen || e.high > high {
+                high = e.high
+            }
+            seen = true
+        }
+        whole = whole && e.whole
+    }
+    val range = range_of(Extent { low: low, high: high, seen: seen, whole: whole, fixed: false }, charts[0].ticks)
+    return domain_of(range.x, range.y)
 }

@@ -442,19 +442,79 @@ pub fn decode_chunk(data: [byte], set: Charset) -> Result<string, Refusal>
 
 ## `chart`
 
-A line or a bar chart, drawn into a scene.
+A line, bar or dot chart, drawn into a scene.
 
 ```
 pub enum Mark {
     Line
     Bars
+    // A dot at each reading and nothing joining them: readings that are separate facts -- a lab
+    // result each time it was taken -- where a line would draw a trend between them that nobody
+    // measured.
+    Dots
 }
+
+pub enum Orientation {
+    Upright
+    Across
+}
+
+pub enum Scale {
+    Band
+    Point
+}
+
+pub enum Ticks {
+    // Four, five or three equal gaps over the data's own range, whole when the data is whole -- what
+    // this library has always drawn, and still the default.
+    Even
+    // `recharts`' arithmetic (`recharts-scale`): five ticks at a step rounded to a twentieth of its
+    // own power of ten, zero on one of them when the range crosses it, and the range widened to the
+    // first and last. Told both ends of its domain, it ticks from the bottom and ends on the top.
+    Nice
+    // **Exactly these values**, which is what an axis whose words are not numbers needs: an acuity
+    // chart ticked at the lines of an eye chart, labelled by `Chart.tick_words`. The axis reaches
+    // every one of them.
+    At([float])
+}
+
+pub struct Domain {
+    low: Option<float>
+    high: Option<float>
+}
+
+pub fn open_domain() -> Domain
+
+pub fn domain_of(low: float, high: float) -> Domain
+
+pub fn domain_from(low: float) -> Domain
 
 pub struct Series {
     name: string
     mark: Mark
     points: [float]
     ink: Color
+    // Which points are readings. **Empty means every one** -- the common case costs nothing; a
+    // `false` is a gap. `series_of` builds this from `[Option<float>]`.
+    known: [bool]
+    // A colour per point, for the bar or dot at that index; empty, or shorter than the points,
+    // leaves the rest in `ink`. A line itself stays `ink` -- a line is one thing.
+    inks: [Color]
+    // **Bars only: where each bar starts**, so a bar spans two values -- a blood pressure from
+    // diastolic to systolic, a day's low to its high. Empty, or shorter than the points, starts the
+    // rest from the baseline.
+    starts: [float]
+    // A line's dash, as on-off lengths; empty is solid.
+    dash: [float]
+    // A line's width; 0 is the style's.
+    width: float
+    // The radius of the dot at each reading; 0 is none on a line, and the style's own on `Dots`.
+    dot: float
+    // **A line steps over a gap rather than breaking at it** (`recharts`' `connectNulls`). Off by
+    // default, because a line drawn through a missing week says the week was measured.
+    bridge: bool
+    // Rounds the far end of a bar -- the end away from where it starts.
+    radius: float
 }
 
 pub struct Band {
@@ -464,11 +524,29 @@ pub struct Band {
 }
 
 pub struct Chart {
-    // One per position on the x axis. A series longer or shorter than this is drawn only as far as
-    // the two agree -- see `points_shown`.
+    // One per position on the category axis. A series longer or shorter than this is drawn only as
+    // far as the two agree -- see `points_shown`.
     labels: [string]
     series: [Series]
     bands: [Band]
+    orientation: Orientation
+    scale: Scale
+    domain: Domain
+    ticks: Ticks
+    // The value axis's words for a value, when they are not its number: `0.5` as `20/40`. `None`
+    // prints the number.
+    tick_words: Option<fn(float) -> string>
+    // A reading's words, where it is read out -- the card, the reader, the table -- when they are
+    // not the axis's: "2 times" where the axis says "2". `None` uses `tick_words`, and with neither
+    // a reading is a number in the reader's locale.
+    reading_words: Option<fn(float) -> string>
+    // The long form of each label, for the card and the reader: a whole date where the axis has
+    // room only for the day. Empty, or shorter than the labels, leaves the rest as the label.
+    long_labels: [string]
+    // **A second row under the labels, upright only**: the longer period each slot falls in -- the
+    // year under a run of dates -- given where it changes and blank elsewhere. Drawn where given,
+    // and not thinned: the caller has already chosen which to name.
+    sublabels: [string]
 }
 
 pub struct ChartStyle {
@@ -499,23 +577,85 @@ pub fn line_series(name: string, points: [float], ink: Color) -> Series
 
 pub fn bar_series(name: string, points: [float], ink: Color) -> Series
 
+pub fn dot_series(name: string, points: [float], ink: Color) -> Series
+
+pub fn series_of(name: string, mark: Mark, values: [Option<float>], ink: Color) -> Series
+
+pub fn range_series(name: string, lows: [float], highs: [float], ink: Color) -> Series
+
 pub fn points_shown(c: Chart, s: Series) -> int
+
+pub fn value_at(c: Chart, s: Series, i: int) -> Option<float>
+
+pub fn start_at(s: Series, i: int) -> Option<float>
+
+pub fn ink_at(s: Series, i: int) -> Color
+
+pub fn long_label(c: Chart, i: int) -> string
+
+pub struct Reading {
+    series: string
+    value: float
+    // A range bar's low end.
+    start: Option<float>
+    ink: Color
+}
+
+pub fn readings_at(c: Chart, i: int) -> [Reading]
 
 pub fn y_gaps(c: Chart) -> int
 
-pub fn y_range(c: Chart) -> geom.Point
+pub fn y_range(c: Chart) -> Point
+
+pub fn ticks(c: Chart) -> [float]
+
+pub fn format_step(rough: float, decimals: bool, correction: int) -> float
+
+pub fn nice_ticks(low: float, high: float, decimals: bool) -> [float]
+
+pub fn fixed_ticks(low: float, high: float, decimals: bool) -> [float]
+
+pub fn number_words(v: float) -> string
+
+pub fn tick_said(c: Chart, v: float) -> string
+
+pub fn reading_said(c: Chart, v: float) -> Option<string>
+
+pub fn left_room(c: Chart, style: ChartStyle) -> float
+
+pub fn bottom_room(c: Chart, style: ChartStyle) -> float
 
 pub fn plot_box(c: Chart, box: Rect, style: ChartStyle) -> Rect
 
 pub fn y_at(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float
 
+pub fn value_pos(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float
+
 pub fn x_at(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float
 
+pub fn slot_pos(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float
+
+pub fn slot_step(c: Chart, plot: Rect) -> float
+
+pub fn slot_box(c: Chart, index: int, plot: Rect, style: ChartStyle) -> Rect
+
+pub fn point_at(c: Chart, index: int, value: float, plot: Rect, style: ChartStyle) -> Point
+
+pub fn slot_at(c: Chart, p: Point, plot: Rect, style: ChartStyle) -> int
+
+pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -> Option<Rect>
+
 pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
+
+pub fn chart_scene_at(c: Chart, box: Rect, style: ChartStyle, at: int) -> scene.Scene
 
 pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int]
 
 pub fn label_start(c: Chart, index: int, width: float, plot: Rect, style: ChartStyle) -> float
+
+pub fn axis_number(v: float) -> string
+
+pub fn shared_domain(charts: [Chart]) -> Domain
 
 ```
 
@@ -1899,9 +2039,15 @@ pub struct ChartView {
     name: string
     label: string
     data: chart.Chart
-    // The row a keyboard or a pointer is on, or -1. **A chart's selection is a reading**, which is
+    // The reading a keyboard or a pointer is on, or -1. **A chart's selection is a reading**, which is
     // what a hover readout shows and what a reader is told.
     at: int
+    // The reading under the pointer, or -1 when the pointer is off the chart. **Kept apart from `at`**
+    // because the two end differently: a pointer that leaves takes its card with it, and a keyboard
+    // user's cursor stays where it was put.
+    hover: int
+    // The reading a press went down on, which a release on the same one opens -- a click.
+    armed: int
 }
 
 pub fn chart_view_of(name: string, label: string, data: chart.Chart) -> ChartView
@@ -1912,19 +2058,40 @@ pub fn chart_columns(v: ChartView) -> [Column]
 
 pub fn chart_said(v: ChartView, l: Locale) -> string
 
+pub fn chart_point_said(v: ChartView, i: int, l: Locale) -> string
+
 pub struct ChartStep {
     view: ChartView
-    // The reading moved. What an application watches to show a readout beside the chart.
+    // The reading moved, or the pointer came onto or left the chart. What an application watches to
+    // show a readout or a card beside the chart.
     moved: bool
+    // The reading Enter, Space or a click opened, or -1. Only a chart whose readings open something
+    // reads it.
+    opened: int
 }
 
 pub fn chart_input(v: ChartView, input: Input, bounds: Rect, f: Frame) -> ChartStep
 
 pub fn chart_slot_at(v: ChartView, p: Point, bounds: Rect, f: Frame) -> int
 
+pub fn chart_shown(v: ChartView, f: Frame) -> int
+
 pub fn chart_style_of(f: Frame) -> chart.ChartStyle
 
+pub fn chart_point_name(v: ChartView, i: int) -> string
+
 pub fn chart_widget(v: ChartView, f: Frame) -> widget.Widget
+
+pub struct ChartCardLine {
+    said: string
+    ink: Color
+}
+
+pub fn chart_card_lines(v: ChartView, i: int, l: Locale) -> [ChartCardLine]
+
+pub fn chart_card_layer(v: ChartView, bounds: Rect, within: Rect, f: Frame) -> Option<widget.Layer>
+
+pub fn chart_card_box(v: ChartView, i: int, bounds: Rect, wide: float, tall: float, within: Rect, f: Frame) -> Rect
 
 pub struct Card {
     panel: Panel

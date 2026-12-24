@@ -1,0 +1,61 @@
+use chart
+use geom
+use paint
+use scene
+
+// A chart is numbers against labels, drawn into a scene -- so the same chart goes into a window, a
+// PNG or a PDF. Everything a chart can do beyond a plain line is an option on it.
+fn demo() -> Result<unit, string> {
+    val none = Option<float>.None
+    // A reading per visit, with a visit where nothing was measured: a gap, not a zero.
+    val pressure = chart.series_of("Pressure", chart.Mark.Line, [
+        Option<float>.Some(14.0),
+        Option<float>.Some(17.0),
+        none,
+        Option<float>.Some(21.0)
+    ], paint.rgb8(28, 110, 214))
+    val c = with chart.chart_of(["Jan", "Mar", "Jun", "Sep"], [pressure]) {
+        // `recharts`' ticks, over a domain the axis covers at least, behind a normal range.
+        ticks: chart.Ticks.Nice,
+        domain: chart.domain_of(0.0, 24.0),
+        bands: [chart.Band { from: 10.0, to: 21.0, ink: paint.rgb8(228, 244, 228) }]
+    }
+    print(chart.ticks(c))
+    print(chart.value_at(c, pressure, 2))
+
+    // The line breaks at the gap: two runs, one stroke.
+    val style = chart.ChartStyle {
+        ink: paint.black(),
+        grid: paint.rgb8(200, 200, 200),
+        text_size: 10.0,
+        font: 0,
+        line_width: 2.0,
+        bar_fill: 0.6,
+        left_gutter: 30.0,
+        bottom_gutter: 20.0,
+        text_width: fn(text: string, size: float) -> float { return (len(text) as float) * size * 0.6 }
+    }
+    val drawn = chart.chart_scene(c, geom.rect_of(0.0, 0.0, 320.0, 160.0), style)
+    print(scene.op_count(drawn))
+
+    // A bar from a low to a high, lying across, each its own colour.
+    val ranges = with chart.chart_of(["Mon", "Tue"], [
+        with chart.range_series("Blood pressure", [80.0, 76.0], [122.0, 131.0], paint.rgb8(90, 90, 90)) {
+            inks: [paint.rgb8(30, 160, 60), paint.rgb8(200, 30, 30)]
+        }
+    ]) {
+        orientation: chart.Orientation.Across
+    }
+    for r in chart.readings_at(ranges, 1) {
+        if Some(low) = r.start {
+            printf("{} from {} to {}\n", r.series, low, r.value)
+        }
+    }
+    return unit
+}
+
+fn main() {
+    if Err(e) = demo() {
+        print(e)
+    }
+}

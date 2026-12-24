@@ -1,0 +1,28 @@
+// The "more kinds" chart demo, as design: four charts, two by two, and a line under them.
+use controls
+use widget
+
+val gap = 10.0
+val chart_height = 200.0
+
+pub struct Screen {
+    across: widget.Widget
+    ranges: widget.Widget
+    lines: widget.Widget
+    dots: widget.Widget
+    said: string
+}
+
+pub fn screen(it: Screen, f: controls.Frame) -> widget.Widget {
+    return widget.column_of(gap, [
+        widget.row_of(gap, [
+            widget.expand(widget.tall_of(chart_height, it.across)),
+            widget.expand(widget.tall_of(chart_height, it.ranges))
+        ]),
+        widget.row_of(gap, [
+            widget.expand(widget.tall_of(chart_height, it.lines)),
+            widget.expand(widget.tall_of(chart_height, it.dots))
+        ]),
+        widget.label_of(it.said, f.style.text.caption.size, f.style.ink)
+    ])
+}
