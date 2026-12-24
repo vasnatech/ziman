@@ -3700,6 +3700,52 @@ fn an_unscrollable_bar_draws_no_thumb() {
     test.assert_eq(box_named(l, thumb_name).height, 0.0 - 1.0)
 }
 
+// **A bar can lie along the bottom**, and then everything turns over and nothing else changes: the
+// track is the box's width, a press is read by its x, the thumb is laid out across. The same 100
+// points of track onto 250 of content.
+val across_box = geom.rect_of(0.0, 0.0, 100.0, 12.0)
+
+fn to_across(b: controls.ScrollBar, input: controls.Input, offset: float) -> controls.ScrollBarStep {
+    return controls.scroll_bar_input(b, input, across_box, bar_content, bar_view, offset, frame())
+}
+
+#[test]
+fn a_horizontal_bar_reads_its_track_across() {
+    val b = controls.horizontal_scroll_bar_of("across", 20.0)
+    // Past the thumb (0 to 40) pages forward a viewful; on it takes hold.
+    test.assert_eq(to_across(b, controls.Input.Press(geom.point_of(80.0, 6.0)), 0.0).offset, 100.0)
+    val held = to_across(b, controls.Input.Press(geom.point_of(10.0, 6.0)), 0.0)
+    test.assert(Option.is_Some(held.bar.grabbed))
+    // Sixty points of room for 150 of overhang: 24 across is 60 along, whatever y the pointer is at.
+    test.assert_eq(to_across(held.bar, controls.Input.Move(geom.point_of(34.0, 300.0)), 0.0).offset, 60.0)
+    // A sideways wheel moves it right; a plain one, all a mouse may have, moves it too.
+    test.assert_eq(to_across(b, controls.Input.Wheel(controls.Wheel {
+        at: geom.point_of(10.0, 6.0),
+        vertical: 0,
+        horizontal: 1
+    }), 0.0).offset, 20.0)
+    test.assert_eq(to_across(b, controls.Input.Wheel(controls.Wheel {
+        at: geom.point_of(10.0, 6.0),
+        vertical: 0 - 1,
+        horizontal: 0
+    }), 0.0).offset, 20.0)
+}
+
+#[test]
+fn a_horizontal_bar_lays_its_thumb_across() {
+    val b = controls.horizontal_scroll_bar_of("across", 20.0)
+    val l = widget.layout(
+        controls.scroll_bar_widget(b, 12.0, 100.0, bar_content, bar_view, 75.0, frame()),
+        across_box,
+        metrics()
+    )
+    val drawn = box_named(l, thumb_name)
+    val figured = controls.thumb_of(style(), 100.0, bar_content, bar_view, 75.0)
+    test.assert_eq(drawn.x, figured.start)
+    test.assert_eq(drawn.width, figured.length)
+    test.assert_eq(drawn.height, 12.0)
+}
+
 // Not a tab stop: the content takes the focus and its arrows scroll it, so a stop here would be
 // one a keyboard user tabs through and cannot use.
 #[test]
@@ -5718,16 +5764,19 @@ fn a_page_is_what_fits_in_the_body() {
         0
     )
     // Arrowing to the last row scrolls it into view by the least that works: six rows of content
-    // in a body of what is left under the header, so the end of it sits exactly there.
+    // in a body of what is left under the header **and above the sideways bar** -- these columns
+    // are wider than the box -- so the end of it sits exactly on top of the bar and not under it.
     test.assert_eq(
         to_table(table(), controls.Input.KeyDown(key(controls.Key.End))).table.offset,
-        row_tall() * 6.0 - (table_box.height - header_tall())
+        row_tall() * 6.0 - (table_box.height - header_tall() - bar_thickness)
     )
 }
 
 // **The columns scroll sideways and the rows do not come with them.** The sideways offset is
 // clamped against the columns' own width, so a table narrower than its columns can reach the last
-// one and no further: 240 of columns in a 200-point body stops at 40.
+// one and no further: 240 of columns in a 200-point body, less the vertical bar's gutter that
+// these six rows take, stops at 40 and a bar -- not at 40, which left the last column's end under
+// the vertical bar with nothing that could scroll it out.
 #[test]
 fn the_columns_scroll_sideways_within_their_own_width() {
     val right = to_table(table(), controls.Input.KeyDown(key(controls.Key.Right)))
@@ -5735,7 +5784,7 @@ fn the_columns_scroll_sideways_within_their_own_width() {
     test.assert_eq(right.table.offset, 0.0)
     test.assert_eq(
         to_table(with table() { offset_x: 30.0 }, controls.Input.KeyDown(key(controls.Key.Right))).table.offset_x,
-        40.0
+        40.0 + bar_thickness
     )
     test.assert_eq(to_table(table(), controls.Input.KeyDown(key(controls.Key.Left))).table.offset_x, 0.0)
     // A sideways wheel does the same, and is answered before the vertical component of the same
@@ -5846,6 +5895,286 @@ fn a_disabled_table_ignores_everything() {
     test.assert_eq(to_table(off, controls.Input.Press(geom.point_of(20.0, 45.0))).table.selected, 2)
     test.assert_false(to_table(off, controls.Input.KeyDown(key(controls.Key.Down))).moved)
     test.assert_eq(to_table(off, controls.Input.Press(geom.point_of(100.0, 10.0))).table.resizing, 0 - 1)
+}
+
+// ---- the sideways bar
+//
+// `table()` is 240 points of columns in a 200-point box with six rows that overflow downwards too,
+// so it has both bars. `narrow()` is the same rows in columns that fit beside the vertical bar,
+// and `one_row()` is the wide columns with a single row, which overflows sideways only.
+
+fn narrow() -> controls.Table {
+    return with table() {
+        columns: [
+            controls.column_of("Medicine", 80.0),
+            controls.numeric_column_of("Dose", 50.0),
+            controls.column_of("When", 60.0)
+        ]
+    }
+}
+
+fn one_row() -> controls.Table {
+    return controls.table_of("meds", "", table_columns(), [["Aspirin", "100mg", "daily"]])
+}
+
+// The bottom of the table's body, where the sideways bar's strip ends.
+fn table_floor() -> float {
+    return table_box.y + table_box.height
+}
+
+// A point in the middle of the sideways bar's strip, `x` points in.
+fn on_bar_x(x: float) -> geom.Point {
+    return geom.point_of(x, table_floor() - bar_thickness / 2.0)
+}
+
+fn table_bars(t: controls.Table) -> [scene.Op] {
+    return bars_over(laid_table(t))
+}
+
+// The laid viewport with this name, or the tree itself when there is none -- which a test then
+// notices, because its bounds are the whole table's.
+fn viewport_named(l: widget.Laid, name: string) -> widget.Laid {
+    if Some(found) = viewport_in(l, name) {
+        return found
+    }
+    return l
+}
+
+fn viewport_in(l: widget.Laid, name: string) -> Option<widget.Laid> {
+    if Scroll(v) = l.widget {
+        if v.name == name {
+            return Option<widget.Laid>.Some(l)
+        }
+    }
+    for child in l.children {
+        if Some(found) = viewport_in(child, name) {
+            return Option<widget.Laid>.Some(found)
+        }
+    }
+    return Option<widget.Laid>.None
+}
+
+// Every clip in a list of ops, nested ones included, as its bounds.
+fn clips_in(ops: [scene.Op], out: MutableArray<geom.Rect>) {
+    for op in ops {
+        if Nested(g) = op {
+            if Some(c) = g.clip {
+                push(out, shape.path_bounds(c))
+            }
+            clips_in(g.ops, out)
+        }
+    }
+}
+
+// The body's clip: the first one as wide as the table and starting where the body does, which is
+// the viewport's -- it is painted before anything inside it.
+fn body_clip(t: controls.Table) -> geom.Rect {
+    val top = controls.table_body(t, style(), table_box, metrics()).y
+    val all = mutable_array_new<geom.Rect>()
+    clips_in(widget.paint_ops(laid_table(t), metrics()), all)
+    for r in all {
+        if r.x == 0.0 && r.y == top && r.width == table_box.width {
+            return r
+        }
+    }
+    return geom.rect_of(0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0)
+}
+
+// **Columns that fit get no sideways bar and lay out as they did before it existed**: the rows are
+// the whole body, the body's clip is the whole body, the content is the view's width, and the only
+// bar painted is the vertical one -- its two fills, a track the body's full height.
+#[test]
+fn columns_that_fit_get_no_sideways_bar() {
+    val t = narrow()
+    test.assert(Option.is_None(controls.table_bar_x_box(t, style(), table_box, metrics())))
+    val body = controls.table_body(t, style(), table_box, metrics())
+    test.assert_eq(controls.table_rows_box(t, style(), table_box, metrics()), body)
+    val ops = table_bars(t)
+    test.assert_len(2, ops)
+    test.assert_eq(fill_box(ops[0]), geom.rect_of(table_box.width - bar_thickness, body.y, bar_thickness, body.height))
+    test.assert_eq(body_clip(t), body)
+    val view = viewport_named(laid_table(t), "meds/body")
+    test.assert_eq(view.bounds, body)
+    test.assert_eq(view.children[0].bounds.width, body.width - bar_thickness)
+    test.assert_eq(view.children[0].bounds.height, row_tall() * 6.0)
+    // And a press at the very bottom of the body is still a row, as it always was.
+    val bottom = geom.point_of(20.0, table_floor() - 1.0)
+    test.assert(to_table(with t { selected: 0 - 1 }, controls.Input.Press(bottom)).moved)
+}
+
+// **Columns wider than the view get a bar along the bottom, and the rows end where it starts.** The
+// strip is a bar thick and runs to the vertical bar; the rows' box, the body's clip and the
+// viewport's own view all stop on top of it. The thumb is the view's share of the columns.
+#[test]
+fn columns_too_wide_get_a_bar_and_the_rows_end_above_it() {
+    val t = table()
+    val body = controls.table_body(t, style(), table_box, metrics())
+    val above = body.height - bar_thickness
+    val strip = switch controls.table_bar_x_box(t, style(), table_box, metrics()) {
+        Some(r) { r }
+        None { geom.rect_of(0.0, 0.0, 0.0, 0.0) }
+    }
+    test.assert_eq(strip, geom.rect_of(0.0, body.y + above, table_box.width - bar_thickness, bar_thickness))
+    test.assert_eq(controls.table_rows_box(t, style(), table_box, metrics()).height, above)
+    test.assert_eq(body_clip(t).height, above)
+    test.assert_eq(widget.view_box(viewport_named(laid_table(t), "meds/body")).height, above)
+    // **A row is as wide as its columns**, scrolled or not. It measured nothing and was laid the
+    // view's width, and a fixed box clips -- so scrolled sideways, the cells past the view's edge
+    // were cut off there and the rows showed blank under the last titles.
+    test.assert_eq(box_named(laid_table(with t { offset_x: 48.0 }), controls.table_row_name(t, 0)).width, 240.0)
+    // Track then thumb, after the vertical bar's two: 192 of 240 seen, so four fifths of the track.
+    val ops = table_bars(t)
+    val track = fill_box(ops[2])
+    val thumb = fill_box(ops[3])
+    test.assert_eq(track, strip)
+    test.assert_eq(thumb.x, 0.0)
+    test.assert_eq(thumb.width, strip.width * strip.width / 240.0)
+    // Scrolled to the end, the thumb ends where the track does.
+    val end = fill_box(table_bars(with t { offset_x: 240.0 - strip.width })[3])
+    test.assert_eq(end.x + end.width, strip.x + strip.width)
+}
+
+// **Rows that fitted the body can stop fitting once the bar takes its strip**, and then the vertical
+// bar has to come too -- or the last row would sit under the sideways one with nothing to scroll it
+// out. Two rows in a box half a bar taller than they need: they fit the body, not the body less
+// the strip.
+#[test]
+fn a_sideways_bar_can_bring_the_vertical_one_with_it() {
+    val two = controls.table_of("meds", "", table_columns(), [["a", "b", "c"], ["d", "e", "f"]])
+    val snug = geom.rect_of(0.0, 0.0, 200.0, header_tall() + row_tall() * 2.0 + bar_thickness / 2.0)
+    val l = widget.layout(controls.table_widget(two, frame()), snug, metrics())
+    val ops = bars_over(l)
+    test.assert_len(5, ops)
+    test.assert_eq(fill_box(ops[0]).height, row_tall() * 2.0 - bar_thickness / 2.0)
+    // And the table's own input agrees that the rows scroll: End brings the last row to rest on
+    // top of the bar.
+    val end = controls.table_input(two, controls.Input.KeyDown(key(controls.Key.End)), snug, frame())
+    test.assert_eq(end.table.offset, bar_thickness / 2.0)
+}
+
+// One row in wide columns: the sideways bar alone, the whole width of the body, no corner.
+#[test]
+fn a_table_that_only_overflows_sideways_has_one_bar_the_full_width() {
+    val ops = table_bars(one_row())
+    test.assert_len(2, ops)
+    test.assert_eq(fill_box(ops[0]).width, table_box.width)
+    test.assert_eq(fill_box(ops[0]).y, table_floor() - bar_thickness)
+    test.assert_eq(fill_box(ops[1]).width, table_box.width * table_box.width / 240.0)
+}
+
+// **Both bars at once, and the corner is neither's.** The vertical track stops above the sideways
+// strip, the sideways one stops before the vertical gutter, and the square between is filled with
+// the track's face so that the rows running on under it are covered. A press there does nothing.
+#[test]
+fn both_bars_meet_at_a_corner_that_belongs_to_neither() {
+    val t = table()
+    val body = controls.table_body(t, style(), table_box, metrics())
+    val ops = table_bars(t)
+    test.assert_len(5, ops)
+    test.assert_eq(fill_box(ops[0]).height, body.height - bar_thickness)
+    test.assert_eq(fill_box(ops[2]).width, table_box.width - bar_thickness)
+    test.assert_eq(
+        fill_box(ops[4]),
+        geom.rect_of(table_box.width - bar_thickness, table_floor() - bar_thickness, bar_thickness, bar_thickness)
+    )
+    val corner = to_table(with t { selected: 2 }, controls.Input.Press(geom.point_of(196.0, table_floor() - 2.0)))
+    test.assert_eq(corner.table.selected, 2)
+    test.assert_eq(corner.table.offset, 0.0)
+    test.assert_eq(corner.table.offset_x, 0.0)
+    test.assert(Option.is_None(corner.table.bar.grabbed))
+    test.assert(Option.is_None(corner.table.bar_x.grabbed))
+}
+
+// **Dragging the thumb moves the columns, and the header goes with the rows.** 192 points of track,
+// a thumb of 153.6, so 38.4 points of room for 48 of overhang: a 19.2-point drag is 24 points of
+// columns. The header's titles are where the body's columns are, and the selection did not move.
+#[test]
+fn dragging_the_sideways_thumb_moves_the_header_and_the_rows_together() {
+    val held = to_table(table(), controls.Input.Press(on_bar_x(10.0)))
+    test.assert(Option.is_Some(held.table.bar_x.grabbed))
+    test.assert_eq(held.table.offset_x, 0.0)
+    test.assert_false(held.moved)
+    val dragged = to_table(held.table, controls.Input.Move(on_bar_x(29.2)))
+    test.assert_near(24.0, dragged.table.offset_x, 0.001)
+    test.assert_eq(dragged.table.selected, 0)
+    val l = laid_table(dragged.table)
+    test.assert_near(24.0, offset_x_named(l, "meds/header"), 0.001)
+    test.assert_near(24.0, offset_x_named(l, "meds/body"), 0.001)
+    test.assert_near(100.0 - 24.0, box_named(l, controls.column_header_name(table(), 1)).x, 0.001)
+    // **Where the content is laid, not only the number it was given**: the titles' strip and the
+    // rows start at the same x, so every title is over its column.
+    val titles = viewport_named(l, "meds/header").children[0].bounds
+    val cells = viewport_named(l, "meds/body").children[0].bounds
+    test.assert_near(0.0 - 24.0, cells.x, 0.001)
+    test.assert_eq(titles.x, cells.x)
+    // The thumb follows the pointer anywhere until it lets go, as the vertical one's does.
+    val far = to_table(dragged.table, controls.Input.Move(geom.point_of(29.2, 0.0)))
+    test.assert_eq(far.table.offset_x, dragged.table.offset_x)
+    val gone = to_table(far.table, controls.Input.Release(geom.point_of(900.0, 900.0)))
+    test.assert(Option.is_None(gone.table.bar_x.grabbed))
+    test.assert_eq(gone.table.offset_x, dragged.table.offset_x)
+}
+
+// **A press on the track past the thumb pages by a viewful, clamped at the end**; one before it
+// pages back to the start. Neither selects the row the strip is drawn over.
+#[test]
+fn pressing_the_sideways_track_pages_and_stops_at_both_ends() {
+    val paged = to_table(with table() { selected: 1 }, controls.Input.Press(on_bar_x(180.0)))
+    test.assert_eq(paged.table.offset_x, 48.0)
+    test.assert_eq(paged.table.selected, 1)
+    test.assert_false(paged.moved)
+    test.assert(Option.is_None(paged.table.bar_x.grabbed))
+    test.assert_eq(to_table(paged.table, controls.Input.Press(on_bar_x(180.0))).table.offset_x, 48.0)
+    val back = to_table(paged.table, controls.Input.Press(on_bar_x(5.0)))
+    test.assert_eq(back.table.offset_x, 0.0)
+    // A drag past either end stops there.
+    val held = to_table(table(), controls.Input.Press(on_bar_x(10.0)))
+    test.assert_eq(to_table(held.table, controls.Input.Move(on_bar_x(900.0))).table.offset_x, 48.0)
+    test.assert_eq(to_table(held.table, controls.Input.Move(on_bar_x(0.0 - 900.0))).table.offset_x, 0.0)
+    // And the wheel and the arrows stop at the same two places.
+    val wheeled = to_table(with table() { offset_x: 40.0 }, controls.Input.Wheel(controls.Wheel {
+        at: on_bar_x(50.0),
+        vertical: 0,
+        horizontal: 3
+    }))
+    test.assert_eq(wheeled.table.offset_x, 48.0)
+    test.assert_eq(
+        to_table(with table() { offset_x: 5.0 }, controls.Input.KeyDown(key(controls.Key.Left))).table.offset_x,
+        0.0
+    )
+}
+
+// **After a sideways scroll a press finds the column it is over, not the one that was there.** 48
+// points along, "When" (160 to 240) is drawn from 112 to 192, so a press on the header at 150 sorts
+// by it -- unscrolled, the same point is "Dose".
+#[test]
+fn a_press_after_scrolling_sideways_finds_the_column_under_it() {
+    val at = geom.point_of(150.0, header_tall() / 2.0)
+    test.assert_eq(to_table(table(), controls.Input.Press(at)).table.sorted_by, 1)
+    val across = to_table(table(), controls.Input.Press(on_bar_x(180.0))).table
+    test.assert_eq(to_table(across, controls.Input.Press(at)).table.sorted_by, 2)
+    test.assert_eq(box_named(laid_table(across), controls.column_header_name(table(), 2)).x, 112.0)
+    // A press on a row is still the row, whatever column it lands in.
+    test.assert_eq(to_table(across, controls.Input.Press(in_body(1, 150.0))).table.selected, 1)
+}
+
+// **The rows end above the bar for a press too.** A point in the strip over a row is the bar's: it
+// pages, and the row drawn under it is not chosen.
+#[test]
+fn a_press_on_the_sideways_bar_is_not_a_row() {
+    val t = with table() { selected: 0 - 1, offset: row_tall() }
+    val step = to_table(t, controls.Input.Press(on_bar_x(180.0)))
+    test.assert_eq(step.table.selected, 0 - 1)
+    test.assert_false(step.moved)
+    // And the hit test agrees: a point on the strip is on the viewport, not on a row beneath it.
+    val l = laid_table(t)
+    var on_the_viewport = false
+    if Some(hit) = widget.at(l, on_bar_x(50.0)) {
+        if Scroll(_) = hit.widget {
+            on_the_viewport = true
+        }
+    }
+    test.assert(on_the_viewport)
 }
 
 // ---------------------------------------------------- the radio group

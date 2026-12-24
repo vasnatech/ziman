@@ -210,6 +210,10 @@ pub struct Wheel {
     // Lines, signed: positive is away from the user. The same convention `window.ScrollStep` uses,
     // because converting between two sign conventions is a bug waiting to be written.
     vertical: int
+    // Lines sideways, positive to the right -- the way a sideways offset grows. **Shift with the
+    // plain wheel is delivered here and not in `vertical`**, turned by the desktop backend as GTK,
+    // Qt and macOS turn it, so a control that scrolls sideways reads one field and never a
+    // modifier.
     horizontal: int
 }
 ```
@@ -2176,6 +2180,13 @@ pub struct ScrollBar {
     // amount is a row of whatever is being scrolled and this control cannot know what that is.
     step: float
     disabled: bool
+    // **Laid along the bottom and moved sideways**, where a bar is otherwise down the side.
+    //
+    // **A field and not a second control**, because everything else about the two is one thing:
+    // the thumb is `thumb_of`'s, a press on the track pages by a viewful, a held thumb follows the
+    // pointer. Only which coordinate of a point is read, and which side of a box is the track, turn
+    // over -- and a copy of the whole control to change those two would be a copy that drifts.
+    horizontal: bool
 }
 ```
 
@@ -2203,6 +2214,14 @@ reader who needs it is the one who cannot see.
 ```
 pub fn scroll_bar_of(name: string, step: float) -> ScrollBar
 ```
+
+### `horizontal_scroll_bar_of`
+
+```
+pub fn horizontal_scroll_bar_of(name: string, step: float) -> ScrollBar
+```
+
+A bar along the bottom of a view that scrolls sideways. See `ScrollBar.horizontal`.
 
 ### `Thumb`
 
@@ -4110,6 +4129,13 @@ pub struct Table {
     // thing for the same reason.
     grabbed: Option<float>
     bar: ScrollBar
+    // The bar along the bottom of the rows, there only while the columns are wider than the view.
+    //
+    // **The table's sideways offset is `offset_x` and this holds none**, for `ScrollBar`'s own
+    // reason: it carries the drag and nothing else. Before it, a table wider than its box scrolled
+    // sideways by a wheel that most mice do not have and by Left and Right, and drew nothing at all
+    // to say so -- the columns past the edge simply looked cut off.
+    bar_x: ScrollBar
     disabled: bool
     // This table's own colours for its chosen row, or `None` for the look's -- `List.selection`,
     // for the same reason and with the same rules: face and ink together, paint only.
@@ -4283,6 +4309,32 @@ The box the rows are in: the control's box without the header.
 PageDown moves, the reveal that brings a selection into view, the scroll bar's track and
 whether a press landed on it. The header is the only thing between them and `bounds`, and it is
 the kind of subtraction that gets written four times and forgotten once.
+
+### `table_rows_box`
+
+```
+pub fn table_rows_box(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Rect
+```
+
+The box the rows are **seen** in: the body, less the sideways bar along its bottom while there is
+one.
+
+**Not `table_body` itself**, which stays the box under the header -- the box the table's viewport
+is given, and so the box both bars are measured against. This is the one the rows scroll in: a
+press below it is on the bar, a page is what fits in it, and the last row comes to rest at its
+foot and not under the bar. Where the columns fit it is `table_body` to the point.
+
+### `table_bar_x_box`
+
+```
+pub fn table_bar_x_box(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Option<Rect>
+```
+
+The strip the sideways bar is in, or `None` while the columns fit.
+
+**The same strip `paint_scrolled` draws it in**, because both ask `widget.view_room` with the
+same two gutters: the table's input reads it here and the painter reads it off the laid
+viewport, and a bar drawn in one place and grabbed in another is what one function prevents.
 
 ### `edge_at`
 

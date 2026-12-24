@@ -231,7 +231,10 @@ pub struct PointerPress {
 pub struct ScrollStep {
     x: int
     y: int
+    // Notches sideways, positive to the right. **Shift with the plain wheel arrives here**, turned
+    // sideways by the native, as a tilt wheel's own notches do -- see `controls.Wheel`.
     horizontal: int
+    // Notches, positive away from the user.
     vertical: int
 }
 ```

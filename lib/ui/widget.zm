@@ -1237,14 +1237,43 @@ pub struct Viewport {
     // cannot oscillate: narrowing content never makes it shorter, so content that overflowed the
     // full width overflows the narrowed width too.
     gutter: float
+    // **How much of the bottom edge is kept clear for a sideways bar**, in points, while the content
+    // is wider than the room beside `gutter`. Zero -- every viewport but the ones that ask -- is a
+    // viewport that never grows a bar along its bottom, whatever is in it.
+    //
+    // **Opt-in, where the trailing bar is not** -- `controls` draws that one over every viewport
+    // that overflows downwards. A viewport's content is laid out at its natural width, so
+    // a list holding one long label is wider than its box -- and a bar under it would be a bar that
+    // nothing drives, because a list has no sideways offset. The control that scrolls sideways is
+    // the one that knows it does, and it asks.
+    //
+    // **The two gutters are decided together**, by `view_room`, because each can cause the other:
+    // a sideways bar makes the view shorter, which can make the content overflow downwards, which
+    // takes the trailing gutter and makes the view narrower. Both only ever shrink the room, so two
+    // passes settle it and nothing can oscillate.
+    gutter_below: float
 }
 
 pub fn scroll_of(offset_y: float, child: Widget) -> Widget {
-    return Widget.Scroll(Viewport { offset_x: 0.0, offset_y: offset_y, child: child, name: "", gutter: 0.0 })
+    return Widget.Scroll(Viewport {
+        offset_x: 0.0,
+        offset_y: offset_y,
+        child: child,
+        name: "",
+        gutter: 0.0,
+        gutter_below: 0.0
+    })
 }
 
 pub fn named_scroll(name: string, offset_x: float, offset_y: float, child: Widget) -> Widget {
-    return Widget.Scroll(Viewport { offset_x: offset_x, offset_y: offset_y, child: child, name: name, gutter: 0.0 })
+    return Widget.Scroll(Viewport {
+        offset_x: offset_x,
+        offset_y: offset_y,
+        child: child,
+        name: name,
+        gutter: 0.0,
+        gutter_below: 0.0
+    })
 }
 
 // A viewport that keeps `gutter` points of its trailing edge clear for the bar drawn over it.
@@ -1254,13 +1283,85 @@ pub fn named_scroll(name: string, offset_x: float, offset_y: float, child: Widge
 // ask. `controls.scrolled` is the spelling an application wants -- it fills this in from the look
 // that its own `bar_ops` draws with, so the room made and the bar drawn in it are one number.
 pub fn scroll_with_gutter(name: string, offset_x: float, offset_y: float, gutter: float, child: Widget) -> Widget {
+    return scroll_with_gutters(name, offset_x, offset_y, gutter, 0.0, child)
+}
+
+// A viewport that keeps room for a bar down its trailing edge **and one along its bottom**, each
+// only while the content overflows that way. See `Viewport.gutter_below` for why the second is
+// asked for rather than assumed.
+pub fn scroll_with_gutters(
+    name: string,
+    offset_x: float,
+    offset_y: float,
+    gutter: float,
+    gutter_below: float,
+    child: Widget
+) -> Widget {
     return Widget.Scroll(Viewport {
         offset_x: offset_x,
         offset_y: offset_y,
         child: child,
         name: name,
-        gutter: gutter
+        gutter: gutter,
+        gutter_below: gutter_below
     })
+}
+
+// How much of a viewport its content is actually seen through, and which bars take the rest.
+//
+// `width` and `height` are the view -- the box less whichever gutters are in force -- and `down`
+// and `across` say which ones are. **One function for the layout, the painter, the hit test and
+// every control that scrolls**, which is `thumb_of`'s rule: a view measured by one calculation and
+// scrolled by another is a last row that sits under the bar it is scrolled to.
+pub struct ViewRoom {
+    width: float
+    height: float
+    // Content taller than the view: the trailing gutter is taken.
+    down: bool
+    // Content wider than the view, in a viewport that keeps a bottom gutter: that one is taken.
+    across: bool
+}
+
+// The view a box of `within` gives `content`, keeping `gutter` at the trailing edge while it
+// overflows downwards and `gutter_below` at the bottom while it overflows sideways.
+//
+// **Asked in the order each decision can change the other.** Down first, against the whole height;
+// then across, against the width that is left; then down again against the height *that* leaves,
+// because a sideways bar can push content that fitted into overflowing. A viewport with no bottom
+// gutter never gets past the first step, which is why every viewport that does not ask lays out
+// exactly as it did.
+pub fn view_room(within: Rect, content: Size, gutter: float, gutter_below: float) -> ViewRoom {
+    var down = content.height > within.height
+    var width = if down { within.width - gutter } else { within.width }
+    val across = gutter_below > 0.0 && content.width > width
+    val height = if across { within.height - gutter_below } else { within.height }
+    if !down && content.height > height {
+        down = true
+        width = within.width - gutter
+    }
+    return ViewRoom {
+        width: if width < 0.0 { 0.0 } else { width },
+        height: if height < 0.0 { 0.0 } else { height },
+        down: down,
+        across: across
+    }
+}
+
+// The part of a laid viewport its content is seen through: its box, cut off above the bottom
+// gutter when that is taken. **The trailing gutter is not cut off**, because the bar drawn there
+// has always been drawn over the content, and a viewport that does not scroll sideways must paint
+// and hit-test exactly as it did.
+pub fn view_box(l: Laid) -> Rect {
+    if Scroll(it) = l.widget {
+        if len(l.children) > 0 {
+            val content = l.children[0].bounds
+            val room = view_room(l.bounds, size_of(content.width, content.height), it.gutter, it.gutter_below)
+            if room.across {
+                return geom.rect_of(l.bounds.x, l.bounds.y, l.bounds.width, room.height)
+            }
+        }
+    }
+    return l.bounds
 }
 
 // The offset that brings a target into view, given the one in force now.
@@ -3055,14 +3156,14 @@ fn place(w: Widget, within: Rect, m: Metrics, index: int, parent_name: string) -
             // sight has bounds outside the viewport's, and `at` rejects the viewport before it ever
             // looks at the row.
             val natural = measure(it.child, m)
-            // **The room the bar needs, and only when there is a bar.** See `Viewport.gutter`.
-            val scrolling = natural.height > within.height
-            val room = if scrolling { within.width - it.gutter } else { within.width }
+            // **The room the bars need, and only when there is a bar.** See `Viewport.gutter` and
+            // `Viewport.gutter_below`.
+            val room = view_room(within, natural, it.gutter, it.gutter_below)
             val content = geom.rect_of(
                 within.x - it.offset_x,
                 within.y - it.offset_y,
-                if natural.width > room { natural.width } else { room },
-                if natural.height > within.height { natural.height } else { within.height }
+                if natural.width > room.width { natural.width } else { room.width },
+                if natural.height > room.height { natural.height } else { room.height }
             )
             laid_of(within, index, name, w, [place(it.child, content, m, 0, name)])
         }
@@ -3267,6 +3368,14 @@ fn name_of(w: Widget) -> string {
 pub fn at(l: Laid, p: Point) -> Option<Laid> {
     if !contains(l.bounds, p) {
         return Option<Laid>.None
+    }
+    // **A point on a viewport's bottom bar is on the viewport, not on what is scrolled under it.**
+    // The rows run on below the view, clipped, and a hit that reached one through the bar would
+    // light up a row the pointer is not over.
+    if Scroll(_) = l.widget {
+        if !contains(view_box(l), p) {
+            return Option<Laid>.Some(l)
+        }
     }
     var i = len(l.children) - 1
     while i >= 0 {
@@ -4037,13 +4146,17 @@ fn collect(
     // here will have the same hole.
     if Scroll(_) = l.widget {
         val inner = mutable_array_new<Op>()
+        // **The view and not the whole box**, which differ only above a bottom bar: a row half
+        // under it is cut at its edge like a row half past the bottom, rather than drawn on under
+        // a bar that a translucent look would let it show through.
+        val seen = view_box(l)
         for child in l.children {
             // The viewport, which is what makes the cull above possible. Not intersected with an
             // outer clip: a missed cull costs time and a wrong one costs a missing control, so
             // this errs the safe way and lets the outer level reject what it already rejected.
-            collect(child, m, inner, caret_for, inside, ring, over, Option<Rect>.Some(l.bounds))
+            collect(child, m, inner, caret_for, inside, ring, over, Option<Rect>.Some(seen))
         }
-        push(ops, scene.clipped(shape.rect_path(l.bounds), snapshot(inner)))
+        push(ops, scene.clipped(shape.rect_path(seen), snapshot(inner)))
         // **Outside the clip**, because a bar is drawn over its viewport rather than scrolled with
         // what is in it.
         push_over(l, ops, over)

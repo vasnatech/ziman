@@ -1391,6 +1391,87 @@ fn a_viewport_with_no_gutter_is_unchanged() {
     test.assert_eq(80.0, l.children[0].bounds.width)
 }
 
+// **A bottom gutter is kept only by a viewport that asks, and only while it overflows sideways.**
+// A wide child in `scroll_with_gutter` -- a list with one long label -- gets nothing, because
+// nothing there scrolls sideways to drive a bar.
+#[test]
+fn a_bottom_gutter_is_kept_only_when_asked_and_overflowing() {
+    val wide = widget.fixed_of(300.0, 50.0, widget.flex())
+    val unasked = laid(widget.scroll_with_gutter("s", 0.0, 0.0, 10.0, wide), 80.0, 100.0)
+    test.assert_eq(widget.view_box(unasked), unasked.bounds)
+    test.assert_eq(100.0, unasked.children[0].bounds.height)
+    val asked = laid(widget.scroll_with_gutters("s", 0.0, 0.0, 10.0, 10.0, wide), 80.0, 100.0)
+    test.assert_eq(90.0, widget.view_box(asked).height)
+    // The content is stretched to the view, not to the box: its foot is on top of the bar.
+    test.assert_eq(90.0, asked.children[0].bounds.height)
+    val narrow = widget.fixed_of(60.0, 50.0, widget.flex())
+    val fits = laid(widget.scroll_with_gutters("s", 0.0, 0.0, 10.0, 10.0, narrow), 80.0, 100.0)
+    test.assert_eq(widget.view_box(fits), fits.bounds)
+    test.assert_eq(100.0, fits.children[0].bounds.height)
+}
+
+// **Each gutter can bring the other.** Content 95 tall fits a 100-point box -- until a bottom bar
+// takes ten of it, and then it overflows downwards and the trailing gutter is taken too. And
+// content 75 wide fits an 80-point box until a trailing bar takes ten.
+#[test]
+fn each_gutter_can_bring_the_other() {
+    val box = geom.rect_of(0.0, 0.0, 80.0, 100.0)
+    val down = widget.view_room(box, widget.size_of(300.0, 95.0), 10.0, 10.0)
+    test.assert(down.across)
+    test.assert(down.down)
+    test.assert_eq(70.0, down.width)
+    test.assert_eq(90.0, down.height)
+    val across = widget.view_room(box, widget.size_of(75.0, 400.0), 10.0, 10.0)
+    test.assert(across.down)
+    test.assert(across.across)
+    // Neither: the whole box, and the first step is the only one a viewport without a bottom
+    // gutter ever takes.
+    val neither = widget.view_room(box, widget.size_of(75.0, 95.0), 10.0, 10.0)
+    test.assert_false(neither.down)
+    test.assert_false(neither.across)
+    test.assert_eq(80.0, neither.width)
+    test.assert_eq(100.0, neither.height)
+}
+
+fn hits_the_viewport(l: widget.Laid, p: geom.Point) -> bool {
+    if Some(hit) = widget.at(l, p) {
+        if Scroll(_) = hit.widget {
+            return true
+        }
+    }
+    return false
+}
+
+// **A point on the bottom bar hits the viewport and not what is scrolled beneath it**, and the
+// content is clipped at the view, so a row half under the bar is cut at its edge.
+#[test]
+fn the_bottom_gutter_is_the_viewports_own() {
+    val rows = widget.column_of(0.0, [
+        widget.fixed_of(300.0, 60.0, widget.Widget.Group(widget.Stack {
+            direction: widget.Direction.Row,
+            spacing: 0.0,
+            padding: widget.no_insets(),
+            surface: widget.filled(black()),
+            align: widget.stretched(),
+            children: [],
+            name: "row"
+        })),
+        widget.fixed_of(300.0, 60.0, widget.flex())
+    ])
+    val l = laid(widget.scroll_with_gutters("s", 0.0, 0.0, 10.0, 10.0, rows), 80.0, 100.0)
+    test.assert(hits_the_viewport(l, geom.point_of(20.0, 95.0)))
+    test.assert_false(hits_the_viewport(l, geom.point_of(20.0, 50.0)))
+    var clip = geom.rect_of(0.0, 0.0, 0.0, 0.0)
+    for op in widget.paint_ops(l, fake_metrics()) {
+        if Nested(g) = op {
+            if Some(c) = g.clip {
+                clip = shape.path_bounds(c)
+            }
+        }
+    }
+    test.assert_eq(geom.rect_of(0.0, 0.0, 80.0, 90.0), clip)
+}
+
 // ---- the ornament seam
 
 // What an ornament draws: a text op naming the node it was called for, so a list of ops reads back

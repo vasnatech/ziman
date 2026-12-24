@@ -48,6 +48,10 @@ pub struct Wheel {
     // Lines, signed: positive is away from the user. The same convention `window.ScrollStep` uses,
     // because converting between two sign conventions is a bug waiting to be written.
     vertical: int
+    // Lines sideways, positive to the right -- the way a sideways offset grows. **Shift with the
+    // plain wheel is delivered here and not in `vertical`**, turned by the desktop backend as GTK,
+    // Qt and macOS turn it, so a control that scrolls sideways reads one field and never a
+    // modifier.
     horizontal: int
 }
 
@@ -5190,10 +5194,32 @@ pub struct ScrollBar {
     // amount is a row of whatever is being scrolled and this control cannot know what that is.
     step: float
     disabled: bool
+    // **Laid along the bottom and moved sideways**, where a bar is otherwise down the side.
+    //
+    // **A field and not a second control**, because everything else about the two is one thing:
+    // the thumb is `thumb_of`'s, a press on the track pages by a viewful, a held thumb follows the
+    // pointer. Only which coordinate of a point is read, and which side of a box is the track, turn
+    // over -- and a copy of the whole control to change those two would be a copy that drifts.
+    horizontal: bool
 }
 
 pub fn scroll_bar_of(name: string, step: float) -> ScrollBar {
-    return ScrollBar { name: name, grabbed: Option<float>.None, step: step, disabled: false }
+    return ScrollBar { name: name, grabbed: Option<float>.None, step: step, disabled: false, horizontal: false }
+}
+
+// A bar along the bottom of a view that scrolls sideways. See `ScrollBar.horizontal`.
+pub fn horizontal_scroll_bar_of(name: string, step: float) -> ScrollBar {
+    return with scroll_bar_of(name, step) { horizontal: true }
+}
+
+// How far along its track a point is, for a bar of either direction.
+fn along_bar(b: ScrollBar, bounds: Rect, p: Point) -> float {
+    return if b.horizontal { p.x - bounds.x } else { p.y - bounds.y }
+}
+
+// How long a bar's track is: its box's height down the side, its width along the bottom.
+fn bar_track(b: ScrollBar, bounds: Rect) -> float {
+    return if b.horizontal { bounds.width } else { bounds.height }
 }
 
 // How tall the thumb is and where it starts, inside a track of `track` points.
@@ -5278,13 +5304,13 @@ pub fn scroll_bar_input(
     if b.disabled {
         return bar_still(b, offset)
     }
-    val thumb = thumb_of(style, bounds.height, content, view, offset)
+    val thumb = thumb_of(style, bar_track(b, bounds), content, view, offset)
     return switch input {
         Press(p) {
             if !widget.contains(bounds, p) {
                 bar_still(b, offset)
             } else {
-                val from = p.y - bounds.y
+                val from = along_bar(b, bounds, p)
                 if from < thumb.start {
                     bar_to(b, offset - view, view, content, offset)
                 } else {
@@ -5303,12 +5329,12 @@ pub fn scroll_bar_input(
         Move(p) {
             switch b.grabbed {
                 Some(held) {
-                    val room = bounds.height - thumb.length
+                    val room = bar_track(b, bounds) - thumb.length
                     val overhang = content - view
                     if room <= 0.0 || overhang <= 0.0 {
                         bar_still(b, offset)
                     } else {
-                        bar_to(b, (p.y - bounds.y - held) * overhang / room, view, content, offset)
+                        bar_to(b, (along_bar(b, bounds, p) - held) * overhang / room, view, content, offset)
                     }
                 }
                 None { bar_still(b, offset) }
@@ -5318,7 +5344,18 @@ pub fn scroll_bar_input(
         // bar is still a drag that ended, and a thumb left holding on would follow the pointer
         // around the window.
         Release(_) { ScrollBarStep { bar: with b { grabbed: Option<float>.None }, offset: offset, moved: false } }
-        Wheel(w) { bar_to(b, offset - (w.vertical as float) * b.step, view, content, offset) }
+        // **A sideways bar takes a sideways wheel, and a plain one when that is all there is**: a
+        // wheel over a bar that only moves sideways has one thing it can mean. Its signs are the
+        // table's -- sideways positive moves right, vertical positive is away from the user and so
+        // moves back towards the start.
+        Wheel(w) {
+            if b.horizontal {
+                val notches = if w.horizontal != 0 { w.horizontal } else { 0 - w.vertical }
+                bar_to(b, offset + (notches as float) * b.step, view, content, offset)
+            } else {
+                bar_to(b, offset - (w.vertical as float) * b.step, view, content, offset)
+            }
+        }
         KeyDown(_) { bar_still(b, offset) }
         KeyUp(_) { bar_still(b, offset) }
         Text(_) { bar_still(b, offset) }
@@ -5356,17 +5393,32 @@ pub fn scroll_bar_widget(
     // a thumb the colour of a button would disappear into the trough behind it.
     val face = parts_for(style, mood_of(b.disabled, grabbing(b.grabbed), false, hovered_in(f, b.name))).ink
     val parts = mutable_array_new<widget.Widget>()
-    push(parts, widget.fixed_of(0.0, thumb.start, widget.flex()))
+    // `width` is how thick the bar is and `track` how long, whichever way it lies; only which of a
+    // box's two sides each one is turns over.
+    push(parts, if b.horizontal {
+        widget.fixed_of(thumb.start, 0.0, widget.flex())
+    } else {
+        widget.fixed_of(0.0, thumb.start, widget.flex())
+    })
     if scrolls(content, view) {
-        push(parts, widget.fixed_of(0.0, thumb.length, widget.Widget.Group(widget.Stack {
-            direction: widget.Direction.Column,
+        val grip = widget.Widget.Group(widget.Stack {
+            direction: if b.horizontal { widget.Direction.Row } else { widget.Direction.Column },
             spacing: 0.0,
-            padding: widget.insets_of(2.0, 0.0, 2.0, 0.0),
+            padding: if b.horizontal {
+                widget.insets_of(0.0, 2.0, 0.0, 2.0)
+            } else {
+                widget.insets_of(2.0, 0.0, 2.0, 0.0)
+            },
             surface: highlight_of(style, face),
             align: widget.stretched(),
             children: [],
             name: thumb_name
-        })))
+        })
+        push(parts, if b.horizontal {
+            widget.fixed_of(thumb.length, 0.0, grip)
+        } else {
+            widget.fixed_of(0.0, thumb.length, grip)
+        })
     }
     push(parts, widget.expand(widget.flex()))
     return widget.Widget.Control(widget.Focusable {
@@ -5379,15 +5431,19 @@ pub fn scroll_bar_widget(
         // See the type's own note: the content takes the focus, and a stop here would do nothing.
         focus_part: "",
         tab_stop: false,
-        child: widget.fixed_of(width, track, widget.Widget.Group(widget.Stack {
-            direction: widget.Direction.Column,
-            spacing: 0.0,
-            padding: widget.no_insets(),
-            surface: surface_of(style, parts_for(style, mood_of(false, false, false, false))),
-            align: widget.stretched(),
-            children: snapshot(parts),
-            name: ""
-        }))
+        child: widget.fixed_of(
+            if b.horizontal { track } else { width },
+            if b.horizontal { width } else { track },
+            widget.Widget.Group(widget.Stack {
+                direction: if b.horizontal { widget.Direction.Row } else { widget.Direction.Column },
+                spacing: 0.0,
+                padding: widget.no_insets(),
+                surface: surface_of(style, parts_for(style, mood_of(false, false, false, false))),
+                align: widget.stretched(),
+                children: snapshot(parts),
+                name: ""
+            })
+        )
     })
 }
 
@@ -5483,31 +5539,66 @@ pub fn viewport_of(name: string, offset_x: float, offset_y: float, child: widget
 
 // The track and the thumb of one node's bar, or nothing at all for a node that is not a viewport
 // or whose content fits.
+//
+// **A sideways bar along the bottom, for a viewport that kept room for one** (`gutter_below`), drawn
+// the same way turned over: the same track, the same thumb, the same inset. With both, the square
+// where they would cross is filled with the track's face and belongs to neither -- each track
+// stops at it, so neither thumb can be dragged into the other's strip, and the content that runs
+// on under the corner is covered rather than showing through a hole.
 fn bar_ops(l: Laid, style: Style) -> [scene.Op] {
     if Scroll(it) = l.widget {
         if len(l.children) > 0 {
-            val view = l.bounds.height
-            val content = l.children[0].bounds.height
-            if scrolls(content, view) {
-                val thumb = thumb_of(style, view, content, view, it.offset_y)
-                val wide = bar_gutter(style)
-                val x = l.bounds.x + l.bounds.width - wide
-                return [
-                    scene.fill(
-                        shape.rect_path(geom.rect_of(x, l.bounds.y, wide, view)),
-                        paint.Paint.Solid(style.face)
-                    ),
-                    scene.fill(
-                        shape.rect_path(geom.rect_of(
-                            x + 1.0,
-                            l.bounds.y + thumb.start,
-                            wide - style.space.xs,
-                            thumb.length
-                        )),
-                        paint.Paint.Solid(style.states.disabled.ink)
-                    )
-                ]
+            val content = l.children[0].bounds
+            val room = widget.view_room(
+                l.bounds,
+                widget.size_of(content.width, content.height),
+                it.gutter,
+                it.gutter_below
+            )
+            val wide = bar_gutter(style)
+            val x = l.bounds.x + l.bounds.width - wide
+            val y = l.bounds.y + l.bounds.height - wide
+            // The vertical track ends where the sideways one starts, and the sideways one where
+            // the vertical one is: each is the box less the other's strip.
+            val tall = if room.across { l.bounds.height - wide } else { l.bounds.height }
+            val long = if room.down { l.bounds.width - wide } else { l.bounds.width }
+            val out = mutable_array_new<scene.Op>()
+            if room.down {
+                val thumb = thumb_of(style, tall, content.height, room.height, it.offset_y)
+                push(
+                    out,
+                    scene.fill(shape.rect_path(geom.rect_of(x, l.bounds.y, wide, tall)), paint.Paint.Solid(style.face))
+                )
+                push(out, scene.fill(
+                    shape.rect_path(geom.rect_of(
+                        x + 1.0,
+                        l.bounds.y + thumb.start,
+                        wide - style.space.xs,
+                        thumb.length
+                    )),
+                    paint.Paint.Solid(style.states.disabled.ink)
+                ))
             }
+            if room.across {
+                val thumb = thumb_of(style, long, content.width, room.width, it.offset_x)
+                push(
+                    out,
+                    scene.fill(shape.rect_path(geom.rect_of(l.bounds.x, y, long, wide)), paint.Paint.Solid(style.face))
+                )
+                push(out, scene.fill(
+                    shape.rect_path(geom.rect_of(
+                        l.bounds.x + thumb.start,
+                        y + 1.0,
+                        thumb.length,
+                        wide - style.space.xs
+                    )),
+                    paint.Paint.Solid(style.states.disabled.ink)
+                ))
+            }
+            if room.down && room.across {
+                push(out, scene.fill(shape.rect_path(geom.rect_of(x, y, wide, wide)), paint.Paint.Solid(style.face)))
+            }
+            return snapshot(out)
         }
     }
     return []
@@ -9967,6 +10058,13 @@ pub struct Table {
     // thing for the same reason.
     grabbed: Option<float>
     bar: ScrollBar
+    // The bar along the bottom of the rows, there only while the columns are wider than the view.
+    //
+    // **The table's sideways offset is `offset_x` and this holds none**, for `ScrollBar`'s own
+    // reason: it carries the drag and nothing else. Before it, a table wider than its box scrolled
+    // sideways by a wheel that most mice do not have and by Left and Right, and drew nothing at all
+    // to say so -- the columns past the edge simply looked cut off.
+    bar_x: ScrollBar
     disabled: bool
     // This table's own colours for its chosen row, or `None` for the look's -- `List.selection`,
     // for the same reason and with the same rules: face and ink together, paint only.
@@ -10001,6 +10099,7 @@ pub fn table_of(
         resizing: 0 - 1,
         grabbed: Option<float>.None,
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
+        bar_x: horizontal_scroll_bar_of(concat(name, "/bar-x"), 20.0),
         disabled: false,
         selection: Option<Selection>.None
     }
@@ -10290,6 +10389,45 @@ pub fn table_body(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Re
     return geom.rect_of(bounds.x, bounds.y + top, bounds.width, if height < 0.0 { 0.0 } else { height })
 }
 
+// The box the rows are **seen** in: the body, less the sideways bar along its bottom while there is
+// one.
+//
+// **Not `table_body` itself**, which stays the box under the header -- the box the table's viewport
+// is given, and so the box both bars are measured against. This is the one the rows scroll in: a
+// press below it is on the bar, a page is what fits in it, and the last row comes to rest at its
+// foot and not under the bar. Where the columns fit it is `table_body` to the point.
+pub fn table_rows_box(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Rect {
+    val body = table_body(t, style, bounds, m)
+    val room = table_room(t, style, body, row_height(m, style))
+    return geom.rect_of(body.x, body.y, body.width, room.height)
+}
+
+// The strip the sideways bar is in, or `None` while the columns fit.
+//
+// **The same strip `paint_scrolled` draws it in**, because both ask `widget.view_room` with the
+// same two gutters: the table's input reads it here and the painter reads it off the laid
+// viewport, and a bar drawn in one place and grabbed in another is what one function prevents.
+pub fn table_bar_x_box(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Option<Rect> {
+    val body = table_body(t, style, bounds, m)
+    val room = table_room(t, style, body, row_height(m, style))
+    if !room.across {
+        return Option<Rect>.None
+    }
+    return Option<Rect>.Some(geom.rect_of(body.x, body.y + room.height, room.width, body.height - room.height))
+}
+
+// How much of the body the rows and columns are seen through, and which bars take the rest.
+// **`widget.view_room` with the gutters `table_widget` gives its viewport**, so the input's view
+// and the layout's are one calculation.
+fn table_room(t: Table, style: Style, body: Rect, tall: float) -> widget.ViewRoom {
+    return widget.view_room(
+        body,
+        widget.size_of(columns_width(t), table_content(t, tall)),
+        bar_gutter(style),
+        bar_gutter(style)
+    )
+}
+
 // How tall the header band is here: the theme's header height, or nothing at all when this table
 // has no titles. **One function, so that the widget, the body and the hit test cannot disagree**
 // -- which is `table_body`'s own rule one level down.
@@ -10386,11 +10524,22 @@ pub fn table_input(t: Table, input: Input, bounds: Rect, f: Frame) -> TableStep 
     }
     val tall = row_height(m, style)
     val body = table_body(t, style, bounds, m)
+    val room = table_room(t, style, body, tall)
+    // **The rows' own box, which is the body less the sideways bar.** Every question about rows --
+    // which one a press is on, how far down they go, what a page is -- is asked of this and not of
+    // the body, so a row is never picked, paged to or revealed under the bar.
+    val rows = geom.rect_of(body.x, body.y, body.width, room.height)
     if Option.is_Some(t.grabbed) {
         return table_resized(t, input, style, bounds)
     }
-    if Option.is_Some(t.bar.grabbed) || table_for_the_bar(t, style, body, input, tall) {
-        return table_bar_step(t, input, body, tall, f)
+    if Option.is_Some(t.bar.grabbed) || table_for_the_bar(t, style, rows, input, tall) {
+        return table_bar_step(t, input, rows, tall, f)
+    }
+    if room.across {
+        val strip = geom.rect_of(body.x, body.y + room.height, room.width, body.height - room.height)
+        if Option.is_Some(t.bar_x.grabbed) || table_for_the_bar_x(strip, input) {
+            return table_bar_x_step(t, input, strip, room.width, f)
+        }
     }
     val last = len(t.rows) - 1
     return switch input {
@@ -10405,7 +10554,7 @@ pub fn table_input(t: Table, input: Input, bounds: Rect, f: Frame) -> TableStep 
                     resized: false
                 }
             } else {
-                if !widget.contains(body, p) {
+                if !widget.contains(rows, p) {
                     // **The header's titles sort.** A press here reached nothing before: the
                     // resize grips are `edge_at`'s and the rows are the body's, and the title
                     // between them was the one part of the control that did nothing at all.
@@ -10415,7 +10564,7 @@ pub fn table_input(t: Table, input: Input, bounds: Rect, f: Frame) -> TableStep 
                         table_still(t)
                     }
                 } else {
-                    val at = floor((p.y - body.y + t.offset) / tall)
+                    val at = floor((p.y - rows.y + t.offset) / tall)
                     val row = row_shown_at(t, at)
                     if at < 0 || at > last || row < 0 {
                         table_still(t)
@@ -10436,12 +10585,12 @@ pub fn table_input(t: Table, input: Input, bounds: Rect, f: Frame) -> TableStep 
         // can do it.
         Wheel(w) {
             if w.horizontal != 0 {
-                scrolled_sideways(t, t.offset_x + (w.horizontal as float) * tall, body)
+                scrolled_sideways(t, t.offset_x + (w.horizontal as float) * tall, room.width)
             } else {
-                scrolled_down(t, t.offset - (w.vertical as float) * tall, body, tall)
+                scrolled_down(t, t.offset - (w.vertical as float) * tall, rows, tall)
             }
         }
-        KeyDown(k) { table_key(t, k, body, tall) }
+        KeyDown(k) { table_key(t, k, rows, room.width, tall) }
         KeyUp(_) { table_still(t) }
         Text(_) { table_still(t) }
         Paste(_) { table_still(t) }
@@ -10467,6 +10616,28 @@ fn table_for_the_bar(t: Table, style: Style, body: Rect, input: Input, tall: flo
         return widget.contains(body, p) && on_the_bar(style, body, p, table_content(t, tall), body.height)
     }
     return false
+}
+
+// Whether a press is for the sideways bar: inside its strip, which `table_input` has already found
+// is there. **The strip and not merely its band of y**, so a press in the corner square, which
+// belongs to neither bar, is for nothing.
+fn table_for_the_bar_x(strip: Rect, input: Input) -> bool {
+    if Press(p) = input {
+        return widget.contains(strip, p)
+    }
+    return false
+}
+
+// The sideways bar's gesture, read by `scroll_bar_input` as the vertical one's is -- the same
+// press-to-page, the same held thumb -- and handed back as the table's `offset_x`.
+fn table_bar_x_step(t: Table, input: Input, strip: Rect, wide: float, f: Frame) -> TableStep {
+    val taken = scroll_bar_input(t.bar_x, input, strip, columns_width(t), wide, t.offset_x, f)
+    return TableStep {
+        table: with t { bar_x: taken.bar, offset_x: taken.offset },
+        moved: false,
+        activated: false,
+        resized: false
+    }
 }
 
 fn table_content(t: Table, tall: float) -> float {
@@ -10544,15 +10715,15 @@ fn table_resized(t: Table, input: Input, style: Style, bounds: Rect) -> TableSte
     }
 }
 
-fn table_key(t: Table, k: Keystroke, body: Rect, tall: float) -> TableStep {
+fn table_key(t: Table, k: Keystroke, body: Rect, wide: float, tall: float) -> TableStep {
     val last = len(t.rows) - 1
     // **Sideways first, because it works on an empty table.** A table with no rows still has
     // columns, and a user who cannot see the last one should still be able to scroll to it.
     if Key.is_Left(k.key) {
-        return scrolled_sideways(t, t.offset_x - tall, body)
+        return scrolled_sideways(t, t.offset_x - tall, wide)
     }
     if Key.is_Right(k.key) {
-        return scrolled_sideways(t, t.offset_x + tall, body)
+        return scrolled_sideways(t, t.offset_x + tall, wide)
     }
     if last < 0 {
         return table_still(t)
@@ -10613,9 +10784,12 @@ fn scrolled_down(t: Table, offset: float, body: Rect, tall: float) -> TableStep 
     }
 }
 
-fn scrolled_sideways(t: Table, offset: float, body: Rect) -> TableStep {
+// **Clamped against the view's width and not the body's.** While the rows scroll down, their
+// trailing gutter is the vertical bar's, and a clamp against the whole body stopped the last column
+// that many points short -- under the bar, where nothing could scroll it out.
+fn scrolled_sideways(t: Table, offset: float, wide: float) -> TableStep {
     return TableStep {
-        table: with t { offset_x: widget.clamp_offset(offset, body.width, columns_width(t)) },
+        table: with t { offset_x: widget.clamp_offset(offset, wide, columns_width(t)) },
         moved: false,
         activated: false,
         resized: false
@@ -10920,7 +11094,15 @@ pub fn table_widget(t: Table, f: Frame) -> widget.Widget {
         // **The line is under the row and inside its height**, for the reason the cell's is inside
         // its width: a row that grew a point would make `row_height` a lie, and every press that
         // divides by it would land a row lower further down the table.
-        push(rows, widget.fixed_of(0.0, tall, widget.Widget.Group(widget.Stack {
+        //
+        // **Its height fixed and its width its columns'**, where both were fixed and the width at
+        // nothing. A row that measured zero wide made the rows' viewport think its content fitted,
+        // so it was laid out the view's width, and a fixed box clips: scrolled sideways, every
+        // column past the view's edge was cut off at that edge and the rows showed blank where the
+        // header showed titles. Measured as wide as its columns it is the content the viewport
+        // scrolls, the sideways bar can be sized from it, and a table whose columns fit is still
+        // stretched to its view exactly as before.
+        push(rows, widget.tall_of(tall, widget.Widget.Group(widget.Stack {
             direction: widget.Direction.Column,
             spacing: 0.0,
             padding: widget.no_insets(),
@@ -10931,10 +11113,16 @@ pub fn table_widget(t: Table, f: Frame) -> widget.Widget {
         })))
         at = at + 1
     }
-    val body = widget.expand(widget.scroll_with_gutter(
+    // **Two gutters: the vertical bar's at the trailing edge and the sideways bar's along the
+    // bottom**, each kept only while the rows overflow that way -- so a table whose columns fit lays
+    // out and paints exactly as it did, and one whose columns do not keeps the bar's strip clear
+    // under the rows rather than drawing it over the last of them. `table_room` asks the same
+    // question with the same two numbers.
+    val body = widget.expand(widget.scroll_with_gutters(
         concat(t.name, "/body"),
         t.offset_x,
         t.offset,
+        bar_gutter(style),
         bar_gutter(style),
         widget.column_of(0.0, snapshot(rows))
     ))

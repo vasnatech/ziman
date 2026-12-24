@@ -1305,6 +1305,21 @@ pub struct Viewport {
     // cannot oscillate: narrowing content never makes it shorter, so content that overflowed the
     // full width overflows the narrowed width too.
     gutter: float
+    // **How much of the bottom edge is kept clear for a sideways bar**, in points, while the content
+    // is wider than the room beside `gutter`. Zero -- every viewport but the ones that ask -- is a
+    // viewport that never grows a bar along its bottom, whatever is in it.
+    //
+    // **Opt-in, where the trailing bar is not** -- `controls` draws that one over every viewport
+    // that overflows downwards. A viewport's content is laid out at its natural width, so
+    // a list holding one long label is wider than its box -- and a bar under it would be a bar that
+    // nothing drives, because a list has no sideways offset. The control that scrolls sideways is
+    // the one that knows it does, and it asks.
+    //
+    // **The two gutters are decided together**, by `view_room`, because each can cause the other:
+    // a sideways bar makes the view shorter, which can make the content overflow downwards, which
+    // takes the trailing gutter and makes the view narrower. Both only ever shrink the room, so two
+    // passes settle it and nothing can oscillate.
+    gutter_below: float
 }
 ```
 
@@ -1345,6 +1360,69 @@ A viewport that keeps `gutter` points of its trailing edge clear for the bar dra
 takes a number rather than reading one: `widget` neither draws a scroll bar nor has a `Style` to
 ask. `controls.scrolled` is the spelling an application wants -- it fills this in from the look
 that its own `bar_ops` draws with, so the room made and the bar drawn in it are one number.
+
+### `scroll_with_gutters`
+
+```
+pub fn scroll_with_gutters(
+    name: string,
+    offset_x: float,
+    offset_y: float,
+    gutter: float,
+    gutter_below: float,
+    child: Widget
+) -> Widget
+```
+
+A viewport that keeps room for a bar down its trailing edge **and one along its bottom**, each
+only while the content overflows that way. See `Viewport.gutter_below` for why the second is
+asked for rather than assumed.
+
+### `ViewRoom`
+
+```
+pub struct ViewRoom {
+    width: float
+    height: float
+    // Content taller than the view: the trailing gutter is taken.
+    down: bool
+    // Content wider than the view, in a viewport that keeps a bottom gutter: that one is taken.
+    across: bool
+}
+```
+
+How much of a viewport its content is actually seen through, and which bars take the rest.
+
+`width` and `height` are the view -- the box less whichever gutters are in force -- and `down`
+and `across` say which ones are. **One function for the layout, the painter, the hit test and
+every control that scrolls**, which is `thumb_of`'s rule: a view measured by one calculation and
+scrolled by another is a last row that sits under the bar it is scrolled to.
+
+### `view_room`
+
+```
+pub fn view_room(within: Rect, content: Size, gutter: float, gutter_below: float) -> ViewRoom
+```
+
+The view a box of `within` gives `content`, keeping `gutter` at the trailing edge while it
+overflows downwards and `gutter_below` at the bottom while it overflows sideways.
+
+**Asked in the order each decision can change the other.** Down first, against the whole height;
+then across, against the width that is left; then down again against the height *that* leaves,
+because a sideways bar can push content that fitted into overflowing. A viewport with no bottom
+gutter never gets past the first step, which is why every viewport that does not ask lays out
+exactly as it did.
+
+### `view_box`
+
+```
+pub fn view_box(l: Laid) -> Rect
+```
+
+The part of a laid viewport its content is seen through: its box, cut off above the bottom
+gutter when that is taken. **The trailing gutter is not cut off**, because the bar drawn there
+has always been drawn over the content, and a viewport that does not scroll sideways must paint
+and hit-test exactly as it did.
 
 ### `scroll_to_reveal`
 

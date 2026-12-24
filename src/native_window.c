@@ -1275,15 +1275,26 @@ static Value native_window_poll_raw(Value *args, int argc, int line, int col) {
         }
         case ButtonPress:
         case ButtonRelease:
-            /* Buttons 4 and 5 are the wheel on X11, not buttons. Reported as scroll so the Ziman
-             * half never has to know that. */
-            if (e.xbutton.button == 4 || e.xbutton.button == 5) {
+            /* Buttons 4 and 5 are the wheel on X11, not buttons, and 6 and 7 are its sideways
+             * tilt. Reported as scroll so the Ziman half never has to know that.
+             *
+             * Sideways is positive to the right, which is the way the content's offset grows.
+             * **Shift turns the vertical wheel sideways**, as GTK, Qt and macOS all do: most mice
+             * have no tilt, and without it a view wider than its window could not be scrolled
+             * sideways from the wheel at all. Done here, once, so that every control that reads a
+             * sideways step gets it, rather than each one learning to read a modifier. Shift with
+             * the wheel away from the user (4) moves left, towards the start, the way the same
+             * wheel without Shift moves up. */
+            if (e.xbutton.button >= 4 && e.xbutton.button <= 7) {
                 if (e.type == ButtonPress) {
+                    unsigned int b = e.xbutton.button;
+                    int sideways = b == 6 || b == 7 || (e.xbutton.state & ShiftMask);
+                    int back = b == 4 || b == 6;
                     fields[0] = EV_SCROLL;
                     fields[1] = (int64_t)e.xbutton.x;
                     fields[2] = (int64_t)e.xbutton.y;
-                    fields[3] = 0;
-                    fields[4] = e.xbutton.button == 4 ? 1 : -1;
+                    fields[3] = sideways ? (back ? -1 : 1) : 0;
+                    fields[4] = sideways ? 0 : (back ? 1 : -1);
                     have = 1;
                 }
             } else {

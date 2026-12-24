@@ -902,6 +902,10 @@ pub struct Wheel {
     // Lines, signed: positive is away from the user. The same convention `window.ScrollStep` uses,
     // because converting between two sign conventions is a bug waiting to be written.
     vertical: int
+    // Lines sideways, positive to the right -- the way a sideways offset grows. **Shift with the
+    // plain wheel is delivered here and not in `vertical`**, turned by the desktop backend as GTK,
+    // Qt and macOS turn it, so a control that scrolls sideways reads one field and never a
+    // modifier.
     horizontal: int
 }
 
@@ -1650,9 +1654,18 @@ pub struct ScrollBar {
     // amount is a row of whatever is being scrolled and this control cannot know what that is.
     step: float
     disabled: bool
+    // **Laid along the bottom and moved sideways**, where a bar is otherwise down the side.
+    //
+    // **A field and not a second control**, because everything else about the two is one thing:
+    // the thumb is `thumb_of`'s, a press on the track pages by a viewful, a held thumb follows the
+    // pointer. Only which coordinate of a point is read, and which side of a box is the track, turn
+    // over -- and a copy of the whole control to change those two would be a copy that drifts.
+    horizontal: bool
 }
 
 pub fn scroll_bar_of(name: string, step: float) -> ScrollBar
+
+pub fn horizontal_scroll_bar_of(name: string, step: float) -> ScrollBar
 
 pub struct Thumb {
     start: float
@@ -2280,6 +2293,13 @@ pub struct Table {
     // thing for the same reason.
     grabbed: Option<float>
     bar: ScrollBar
+    // The bar along the bottom of the rows, there only while the columns are wider than the view.
+    //
+    // **The table's sideways offset is `offset_x` and this holds none**, for `ScrollBar`'s own
+    // reason: it carries the drag and nothing else. Before it, a table wider than its box scrolled
+    // sideways by a wheel that most mice do not have and by Left and Right, and drew nothing at all
+    // to say so -- the columns past the edge simply looked cut off.
+    bar_x: ScrollBar
     disabled: bool
     // This table's own colours for its chosen row, or `None` for the look's -- `List.selection`,
     // for the same reason and with the same rules: face and ink together, paint only.
@@ -2313,6 +2333,10 @@ pub fn column_x(t: Table, index: int) -> float
 pub fn columns_width(t: Table) -> float
 
 pub fn table_body(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Rect
+
+pub fn table_rows_box(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Rect
+
+pub fn table_bar_x_box(t: Table, style: Style, bounds: Rect, m: widget.Metrics) -> Option<Rect>
 
 pub fn edge_at(t: Table, style: Style, bounds: Rect, p: Point, m: widget.Metrics) -> int
 
@@ -8542,6 +8566,21 @@ pub struct Viewport {
     // cannot oscillate: narrowing content never makes it shorter, so content that overflowed the
     // full width overflows the narrowed width too.
     gutter: float
+    // **How much of the bottom edge is kept clear for a sideways bar**, in points, while the content
+    // is wider than the room beside `gutter`. Zero -- every viewport but the ones that ask -- is a
+    // viewport that never grows a bar along its bottom, whatever is in it.
+    //
+    // **Opt-in, where the trailing bar is not** -- `controls` draws that one over every viewport
+    // that overflows downwards. A viewport's content is laid out at its natural width, so
+    // a list holding one long label is wider than its box -- and a bar under it would be a bar that
+    // nothing drives, because a list has no sideways offset. The control that scrolls sideways is
+    // the one that knows it does, and it asks.
+    //
+    // **The two gutters are decided together**, by `view_room`, because each can cause the other:
+    // a sideways bar makes the view shorter, which can make the content overflow downwards, which
+    // takes the trailing gutter and makes the view narrower. Both only ever shrink the room, so two
+    // passes settle it and nothing can oscillate.
+    gutter_below: float
 }
 
 pub fn scroll_of(offset_y: float, child: Widget) -> Widget
@@ -8549,6 +8588,21 @@ pub fn scroll_of(offset_y: float, child: Widget) -> Widget
 pub fn named_scroll(name: string, offset_x: float, offset_y: float, child: Widget) -> Widget
 
 pub fn scroll_with_gutter(name: string, offset_x: float, offset_y: float, gutter: float, child: Widget) -> Widget
+
+pub fn scroll_with_gutters(
+
+pub struct ViewRoom {
+    width: float
+    height: float
+    // Content taller than the view: the trailing gutter is taken.
+    down: bool
+    // Content wider than the view, in a viewport that keeps a bottom gutter: that one is taken.
+    across: bool
+}
+
+pub fn view_room(within: Rect, content: Size, gutter: float, gutter_below: float) -> ViewRoom
+
+pub fn view_box(l: Laid) -> Rect
 
 pub fn scroll_to_reveal(view_extent: float, offset: float, target_start: float, target_extent: float) -> float
 
@@ -9111,7 +9165,10 @@ pub struct PointerPress {
 pub struct ScrollStep {
     x: int
     y: int
+    // Notches sideways, positive to the right. **Shift with the plain wheel arrives here**, turned
+    // sideways by the native, as a tilt wheel's own notches do -- see `controls.Wheel`.
     horizontal: int
+    // Notches, positive away from the user.
     vertical: int
 }
 

@@ -10,6 +10,10 @@
 // in the header and nowhere else, because four points from a boundary in the middle of the data
 // is a selection in every table ever written. The title between the grips is what sorts.
 //
+// **The columns are wider than the table**, so a bar runs along the bottom of the rows: drag its
+// thumb, press its track, tilt the wheel or hold Shift and turn it, or use Left and Right. The
+// header goes with the rows, and the last row comes to rest on top of the bar and not under it.
+//
 // **A cell holds a value, not a string**, which is `TableModel.getColumnClass` without the
 // reflection: the atomic numbers are `Whole`, the masses are `Number`, "Metal" is a `Flag` drawn
 // as a check box, and the years are `Code`. Nothing here was formatted by this demo -- the table
