@@ -2988,6 +2988,12 @@ pub struct ChartView {
     hover: int
     // The reading a press went down on, which a release on the same one opens -- a click.
     armed: int
+    // **The chart's look**, or `None` for the frame's (`chart_style_of`). On the view rather than
+    // an argument, because the drawing, the parts a reader walks, the slot a pointer is over and the
+    // card's place are all worked out from it, and a style given to one of them and not another
+    // would put a bar beside its part. Start one from `chart_style_of(f)` and change what the look
+    // changes with `with`.
+    style: Option<chart.ChartStyle>
 }
 ```
 
@@ -3010,6 +3016,14 @@ no other way, so it is a tab stop and its rows are what it announces.
 pub fn chart_view_of(name: string, label: string, data: chart.Chart) -> ChartView
 ```
 
+### `chart_style_for`
+
+```
+pub fn chart_style_for(v: ChartView, f: Frame) -> chart.ChartStyle
+```
+
+The style a chart view is drawn, walked and hit-tested in: its own, or the frame's.
+
 ### `chart_rows`
 
 ```
@@ -3021,7 +3035,8 @@ The chart as a table: one row per label, one column per series.
 **Built from the same `Chart` the drawing is built from**, which is the whole point: a reader
 and an eye are shown the same numbers because there is only one set of them. A reading the chart
 gives words to (`Chart.reading_words`, `Chart.tick_words`) is those words here too -- an acuity
-of `20/40` is not `0.5` to anyone reading the table -- and a range bar is its low and its high.
+of `20/40` is not `0.5` to anyone reading the table -- and a range bar is its two ends, worded as
+the chart words a range (`Chart.range_words`).
 
 ### `chart_columns`
 
@@ -3126,6 +3141,8 @@ The chart: one tab stop, its drawing, and a part over each reading.
 selected and ringed -- the toolkit's roving focus, as a list's rows have it. The parts are laid by
 the same numbers `plot_box` draws with, so the part a reader is on is the slot the eye is on.
 
+**Drawn in the view's look** (`ChartView.style`), or the frame's.
+
 ### `ChartCardLine`
 
 ```
@@ -3160,6 +3177,9 @@ the pointer would take the hover away from the chart, the card would go, and it 
 the next move. Upright it stands to the right of the slot, or the left where the right has no
 room; across, under the row, or over it. **It takes no keys** and is not a control, as a tooltip
 is not: the words on it are the reading's part's own name, which a reader already has.
+
+Its face and edge are the view's look's (`ChartStyle.card_face`, `card_edge`) where it gives them,
+and a popup's panel where it does not.
 
 ### `chart_card_box`
 

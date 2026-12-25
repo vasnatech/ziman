@@ -9,17 +9,18 @@ use shape
 use test
 
 fn style() -> chart.ChartStyle {
-    return chart.ChartStyle {
-        ink: paint.rgb8(0, 0, 0),
-        grid: paint.rgb8(200, 200, 200),
-        text_size: 10.0,
-        font: 0,
-        line_width: 2.0,
+    return with chart.style_of(
+        paint.rgb8(0, 0, 0),
+        paint.rgb8(200, 200, 200),
+        10.0,
+        0,
+        2.0,
+        // Six units a character, so a test can say how wide a label is.
+        fn(text: string, size: float) -> float { return (len(text) as float) * 6.0 }
+    ) {
         bar_fill: 0.6,
         left_gutter: 30.0,
-        bottom_gutter: 20.0,
-        // Six units a character, so a test can say how wide a label is.
-        text_width: fn(text: string, size: float) -> float { return (len(text) as float) * 6.0 }
+        bottom_gutter: 20.0
     }
 }
 
@@ -475,8 +476,9 @@ fn breakdown() -> chart.Chart {
 fn a_bar_lying_across_is_as_long_as_its_count() {
     val c = breakdown()
     val plot = chart.plot_box(c, box(), style())
-    // The longest name, `Injection`, is 54 wide; half an em of room beside it.
-    test.assert_eq(plot.x, 59.0)
+    // The longest name, `Injection`, is 54 wide; half an em of room either side of it -- the one
+    // before it is where a widget's focus ring goes.
+    test.assert_eq(plot.x, 64.0)
     test.assert_eq(chart.y_range(c).y, 4.0)
     val row = plot.height / 4.0
     var i = 0
@@ -524,7 +526,7 @@ fn a_chart_lying_across_names_its_rows_on_the_left() {
 #[test]
 fn a_long_name_across_is_cut_short() {
     val c = with breakdown() { labels: ["A procedure whose name goes on and on", "B", "C", "D"] }
-    test.assert_eq(chart.left_room(c, style()), 125.0)
+    test.assert_eq(chart.left_room(c, style()), 130.0)
     val names = texts_in(chart.chart_scene(c, box(), style()))
     var cut = ""
     for t in names {
@@ -902,6 +904,229 @@ fn the_cursor_rules_a_line_and_raises_its_reading() {
     val raised = fills_in(lit, ink())
     test.assert_eq(len(raised), 1)
     test.assert_near(raised[0].width, 10.0, 0.000001)
+}
+
+// --- a look
+
+fn white() -> paint.Color {
+    return paint.rgb8(255, 255, 255)
+}
+
+fn faint() -> paint.Color {
+    return paint.rgb8(243, 244, 246)
+}
+
+fn grey() -> paint.Color {
+    return paint.rgb8(156, 163, 175)
+}
+
+// **A look is a value**: every decoration in `ChartStyle` at its plain default is what `style_of`
+// answers, which is what lets a chart that asks for none draw what it always drew.
+#[test]
+fn a_plain_style_asks_for_no_decoration() {
+    val s = style()
+    test.assert(Option.is_None(s.number_ink))
+    test.assert_eq(len(s.grid_dash), 0)
+    test.assert_eq(s.grid_width, 0.0)
+    test.assert_false(s.slot_rules)
+    test.assert(Option.is_None(s.dot_face))
+    test.assert_eq(s.bar_opacity, 1.0)
+    test.assert_eq(s.bar_max, 0.0)
+    // The grid is half a line wide and solid, as it always was.
+    for k in strokes_in(chart.chart_scene(readings(), box(), s), s.grid) {
+        test.assert_eq(k.stroke.width, 1.0)
+        test.assert_eq(len(k.stroke.dash), 0)
+    }
+}
+
+// **A dashed grid with a rule at every slot**: the gridlines in their own dash and width, and a rule
+// through each slot's point -- upright, standing; across, along each row.
+#[test]
+fn a_look_dashes_its_grid_and_rules_every_slot() {
+    val look = with style() { grid: faint(), grid_dash: [3.0, 3.0], grid_width: 1.5, slot_rules: true }
+    val c = readings()
+    val plot = chart.plot_box(c, box(), look)
+    val lines = strokes_in(chart.chart_scene(c, box(), look), faint())
+    // Four slot rules, then a gridline per tick.
+    test.assert_eq(len(lines), 4 + chart.y_gaps(c) + 1)
+    var i = 0
+    for k in lines {
+        test.assert_eq(k.stroke.dash, [3.0, 3.0])
+        test.assert_eq(k.stroke.width, 1.5)
+        if i < 4 {
+            test.assert_eq(k.path.bounds.width, 0.0)
+            test.assert_eq(k.path.bounds.x, chart.x_at(c, i, plot, look))
+        } else {
+            test.assert_eq(k.path.bounds.height, 0.0)
+        }
+        i = i + 1
+    }
+    // Across, the rules lie along the rows.
+    val b = breakdown()
+    val bplot = chart.plot_box(b, box(), look)
+    val rows = strokes_in(chart.chart_scene(b, box(), look), faint())
+    var k = 0
+    while k < 4 {
+        test.assert_eq(rows[k].path.bounds.height, 0.0)
+        test.assert_eq(rows[k].path.bounds.y, chart.slot_pos(b, k, bplot, look))
+        k = k + 1
+    }
+}
+
+// **The numbers and the cursor in colours of their own**, apart from a faint grid: the value axis's
+// numbers in `number_ink` and the names still in `ink`; the cursor's band and rule as given, the rule
+// as wide as the grid.
+#[test]
+fn a_look_colours_the_numbers_and_the_cursor() {
+    val look = with style() {
+        grid: faint(),
+        number_ink: Option<paint.Color>.Some(grey()),
+        grid_width: 1.0,
+        cursor_band: Option<paint.Color>.Some(paint.fade(red(), 0.5)),
+        cursor_rule: Option<paint.Color>.Some(red())
+    }
+    val b = breakdown()
+    val lit = chart.chart_scene_at(b, box(), look, 1)
+    var numbers = 0
+    var names = 0
+    for op in lit.ops {
+        if Text(run) = op {
+            if Solid(c) = run.fill {
+                if run.text == "Biopsy" {
+                    test.assert_eq(c, look.ink)
+                    names = names + 1
+                }
+                if run.text == "4" {
+                    test.assert_eq(c, grey())
+                    numbers = numbers + 1
+                }
+            }
+        }
+    }
+    test.assert_eq(names, 1)
+    test.assert_eq(numbers, 1)
+    val band = fills_in(lit, paint.fade(red(), 0.5))
+    test.assert_eq(len(band), 1)
+    test.assert_eq(band[0], chart.slot_box(b, 1, chart.plot_box(b, box(), look), look))
+    val rule = strokes_in(chart.chart_scene_at(readings(), box(), look, 2), red())
+    test.assert_eq(len(rule), 1)
+    test.assert_eq(rule[0].stroke.width, 1.0)
+}
+
+// **Hollow dots and a ringed active dot**: each reading a face inside a ring of the line's colour, as
+// wide as the line; the cursor's reading filled, `active_grow` over the dot, and ringed outside.
+#[test]
+fn a_look_draws_hollow_dots_and_rings_the_active_one() {
+    val look = with style() {
+        dot_face: Option<paint.Color>.Some(white()),
+        active_grow: 2.0,
+        active_edge: Option<paint.Color>.Some(white()),
+        active_edge_width: 2.0
+    }
+    val c = chart.chart_of(
+        ["Mon", "Tue", "Wed", "Thu"],
+        [with chart.line_series("Weight", [80.0, 82.0, 81.0, 83.0], ink()) { dot: 2.0, width: 1.5 }]
+    )
+    val drawn = chart.chart_scene(c, box(), look)
+    val faces = fills_in(drawn, white())
+    test.assert_eq(len(faces), 4)
+    test.assert_near(faces[0].width, 4.0, 0.000001)
+    var rings = 0
+    for k in strokes_in(drawn, ink()) {
+        if k.path.bounds.width < 5.0 {
+            test.assert_eq(k.stroke.width, 1.5)
+            rings = rings + 1
+        }
+    }
+    test.assert_eq(rings, 4)
+    // The cursor's: filled in the line's colour, two over the dot, with a white ring round it.
+    val lit = chart.chart_scene_at(c, box(), look, 1)
+    val raised = fills_in(lit, ink())
+    test.assert_eq(len(raised), 1)
+    test.assert_near(raised[0].width, 8.0, 0.000001)
+    val edges = strokes_in(lit, white())
+    test.assert_eq(len(edges), 1)
+    test.assert_eq(edges[0].stroke.width, 2.0)
+    test.assert_eq(edges[0].path.bounds, raised[0])
+}
+
+// **The sublabels in a face and colour of their own** -- a year in bold under the dates -- while the
+// dates keep the labels'.
+#[test]
+fn a_look_weights_its_sublabels() {
+    val look = with style() {
+        sublabel_font: Option<int>.Some(7),
+        sublabel_ink: Option<paint.Color>.Some(grey())
+    }
+    val c = with readings() { sublabels: ["2025", "", "2026", ""] }
+    var years = 0
+    var days = 0
+    for op in chart.chart_scene(c, box(), look).ops {
+        if Text(run) = op {
+            if Solid(fill) = run.fill {
+                if starts_with(run.text, "202") {
+                    test.assert_eq(run.font, 7)
+                    test.assert_eq(fill, grey())
+                    years = years + 1
+                }
+                if run.text == "Tue" {
+                    test.assert_eq(run.font, 0)
+                    test.assert_eq(fill, look.ink)
+                    days = days + 1
+                }
+            }
+        }
+    }
+    test.assert_eq(years, 2)
+    test.assert_eq(days, 1)
+}
+
+// **A bar's thickness, rounding and opacity from the look**: no thicker than `bar_max`, rounded at
+// its far end by `bar_radius` where the series gives no radius of its own, and `bar_opacity` of the
+// colour it is drawn in.
+#[test]
+fn a_look_sets_a_bars_thickness_rounding_and_opacity() {
+    val look = with style() { bar_max: 5.0, bar_radius: 2.0, bar_opacity: 0.5 }
+    val b = breakdown()
+    val plot = chart.plot_box(b, box(), look)
+    if Some(bar) = chart.bar_box(b, b.series[0], 1, plot, look) {
+        test.assert_eq(bar.height, 5.0)
+        test.assert_near(bar.y + 2.5, chart.slot_pos(b, 1, plot, look), 0.000001)
+    } else {
+        test.fail("a bar with a count has a box")
+    }
+    val drawn = chart.chart_scene(b, box(), look)
+    var bars = 0
+    for op in drawn.ops {
+        if Fill(f) = op {
+            if Solid(c) = f.fill {
+                if c.red == ink().red && c.green == ink().green && c.blue == ink().blue {
+                    test.assert_near(c.alpha, 0.5, 0.000001)
+                    // Rounded: more than a rectangle's four sides.
+                    test.assert(len(f.path.segments) > 5)
+                    bars = bars + 1
+                }
+            }
+        }
+    }
+    test.assert_eq(bars, 4)
+    // A series' own radius wins over the look's.
+    val own = with b { series: [with b.series[0] { radius: 4.0 }] }
+    val by_style = chart.chart_scene(b, box(), with look { bar_radius: 4.0 })
+    test.assert_eq(chart.chart_scene(own, box(), look).ops, by_style.ops)
+}
+
+// **A range's words**: low to high by default, and as the chart says where it says.
+#[test]
+fn a_range_is_worded_as_the_chart_says() {
+    val c = chart.chart_of(["Mon"], [chart.range_series("Pressure", [91.0], [142.0], ink())])
+    test.assert_eq(chart.range_said(c, "91", "142"), "91–142")
+    val bp = with c {
+        range_words: Option<fn(string, string) -> string>.Some(fn(low: string, high: string) -> string {
+            return concat(high, "/", low)
+        })
+    }
+    test.assert_eq(chart.range_said(bp, "91", "142"), "142/91")
 }
 
 // --- small multiples

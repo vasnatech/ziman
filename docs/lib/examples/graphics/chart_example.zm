@@ -24,19 +24,24 @@ fn demo() -> Result<unit, string> {
     print(chart.value_at(c, pressure, 2))
 
     // The line breaks at the gap: two runs, one stroke.
-    val style = chart.ChartStyle {
-        ink: paint.black(),
-        grid: paint.rgb8(200, 200, 200),
-        text_size: 10.0,
-        font: 0,
-        line_width: 2.0,
-        bar_fill: 0.6,
-        left_gutter: 30.0,
-        bottom_gutter: 20.0,
-        text_width: fn(text: string, size: float) -> float { return (len(text) as float) * size * 0.6 }
-    }
+    val style = chart.style_of(
+        paint.black(),
+        paint.rgb8(200, 200, 200),
+        10.0,
+        0,
+        2.0,
+        fn(text: string, size: float) -> float { return (len(text) as float) * size * 0.6 }
+    )
     val drawn = chart.chart_scene(c, geom.rect_of(0.0, 0.0, 320.0, 160.0), style)
     print(scene.op_count(drawn))
+
+    // A look is a value: a dashed grid with a rule at every slot, and hollow dots.
+    val look = with style {
+        grid_dash: [3.0, 3.0],
+        slot_rules: true,
+        dot_face: Option<paint.Color>.Some(paint.white())
+    }
+    print(scene.op_count(chart.chart_scene(c, geom.rect_of(0.0, 0.0, 320.0, 160.0), look)))
 
     // A bar from a low to a high, lying across, each its own colour.
     val ranges = with chart.chart_of(["Mon", "Tue"], [
@@ -51,6 +56,14 @@ fn demo() -> Result<unit, string> {
             printf("{} from {} to {}\n", r.series, low, r.value)
         }
     }
+    // Read out low to high, unless the chart words its ranges: a pressure is its high over its low.
+    print(chart.range_said(ranges, "76", "131"))
+    val worded = with ranges {
+        range_words: Option<fn(string, string) -> string>.Some(fn(low: string, high: string) -> string {
+            return concat(high, "/", low)
+        })
+    }
+    print(chart.range_said(worded, "76", "131"))
     return unit
 }
 

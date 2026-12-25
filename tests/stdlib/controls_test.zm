@@ -8997,6 +8997,214 @@ fn a_focused_charts_cursor_is_drawn() {
     test.assert_eq(idle_shaded, 0)
 }
 
+// --- the chart's look, its ring and its range words
+
+fn magenta() -> paint.Color {
+    return paint.rgb8(255, 0, 255)
+}
+
+// Where a focus ring two points wide is inked, inside its part: the stroke's centreline is the
+// part's box less a point all round, so the inner edge is the box less two.
+fn ring_inside(drawn: scene.Scene) -> geom.Rect {
+    for op in drawn.ops {
+        if StrokePath(k) = op {
+            if Solid(c) = k.fill {
+                if c == magenta() {
+                    val b = k.path.bounds
+                    return geom.rect_of(b.x + 1.0, b.y + 1.0, b.width - 2.0, b.height - 2.0)
+                }
+            }
+        }
+    }
+    return geom.rect_of(0.0, 0.0, 0.0, 0.0)
+}
+
+fn caption_width(text: string) -> float {
+    val caption = frame().style.text.caption
+    return widget.width_in(metrics(), caption.face, text, caption.size)
+}
+
+// **The ring on a row lying across encloses the row's name and does not touch it.** A reading's part
+// lying across is its whole row, gutter and all, and the ring is drawn inside the part -- so with the
+// widest name set flush against the row's left edge, the ring ran over its first letter (reported by
+// the first application to draw a breakdown: "Cleaning / Prophylaxis" ringed through its C). The
+// gutter now has half an em before the name as well as after it.
+#[test]
+fn the_focus_ring_on_a_row_across_is_clear_of_its_name() {
+    val v = with controls.chart_view_of(
+        "kinds",
+        "Kind",
+        with chart.chart_of(
+            ["Filling", "Extraction", "Crown"],
+            [chart.bar_series("Count", [3.0, 1.0, 2.0], paint.rgb8(0, 0, 0))]
+        ) {
+            orientation: chart.Orientation.Across
+        }
+    ) {
+        at: 1
+    }
+    val area = geom.rect_of(20.0, 10.0, 300.0, 160.0)
+    val laid = widget.layout(controls.chart_widget(v, with frame() { focused: "kinds" }), area, metrics())
+    val drawn = widget.paint_focused(laid, metrics(), "kinds", magenta(), 2.0)
+    val inside = ring_inside(drawn)
+    test.assert(inside.width > 0.0)
+    val size = frame().style.text.caption.size
+    var seen = 0
+    for op in drawn.ops {
+        if Text(run) = op {
+            if run.text == "Extraction" {
+                // The widest name: its first letter is clear of the ring's ink, and its last of the plot.
+                test.assert(run.at.x >= inside.x + 1.0)
+                test.assert(run.at.x + caption_width(run.text) <= inside.x + inside.width)
+                test.assert(run.at.y - size >= inside.y)
+                test.assert(run.at.y + size * 0.25 <= inside.y + inside.height)
+                seen = seen + 1
+            }
+        }
+    }
+    test.assert_eq(seen, 1)
+}
+
+// **Upright, the ring is the slot's column and clear of every word**: the date under it starts below
+// the ring, and the axis's numbers end left of it.
+#[test]
+fn the_focus_ring_on_an_upright_slot_is_clear_of_the_words() {
+    val v = with readings_chart() { at: 0 }
+    val area = geom.rect_of(20.0, 10.0, 300.0, 160.0)
+    val laid = widget.layout(controls.chart_widget(v, with frame() { focused: "weight" }), area, metrics())
+    val drawn = widget.paint_focused(laid, metrics(), "weight", magenta(), 2.0)
+    val inside = ring_inside(drawn)
+    test.assert(inside.width > 0.0)
+    val outer_left = inside.x - 2.0
+    val outer_bottom = inside.y + inside.height + 2.0
+    val size = frame().style.text.caption.size
+    var dates = 0
+    var numbers = 0
+    for op in drawn.ops {
+        if Text(run) = op {
+            if run.text == "Mon" {
+                test.assert(run.at.y - size >= outer_bottom)
+                dates = dates + 1
+            } else if run.at.x < outer_left {
+                test.assert(run.at.x + caption_width(run.text) <= outer_left)
+                numbers = numbers + 1
+            }
+        }
+    }
+    test.assert_eq(dates, 1)
+    test.assert(numbers > 1)
+}
+
+// **A view's look reaches the drawing, the parts, the pointer and the card** -- one value, so a bar
+// cannot be drawn beside its part: a dashed grid in the drawing, a wider gutter moving the parts and
+// the slot a pointer is over alike, and the card's face and edge.
+#[test]
+fn a_views_look_reaches_the_drawing_the_parts_and_the_card() {
+    val look = with controls.chart_style_of(frame()) {
+        grid_dash: [3.0, 3.0],
+        left_gutter: 90.0,
+        card_face: Option<paint.Color>.Some(paint.rgb8(255, 255, 255)),
+        card_edge: Option<paint.Color>.Some(magenta())
+    }
+    val v = with readings_chart() { style: Option<chart.ChartStyle>.Some(look), hover: 1 }
+    test.assert_eq(
+        controls.chart_style_for(readings_chart(), frame()).left_gutter,
+        controls.chart_style_of(frame()).left_gutter
+    )
+    val laid = widget.layout(controls.chart_widget(v, frame()), chart_area, metrics())
+    var dashed = 0
+    for op in widget.paint(laid, metrics()).ops {
+        if StrokePath(k) = op {
+            if k.stroke.dash == [3.0, 3.0] {
+                dashed = dashed + 1
+            }
+        }
+    }
+    test.assert(dashed > 1)
+    val plot = chart.plot_box(v.data, chart_area, look)
+    test.assert_eq(plot.x, chart_area.x + 90.0)
+    if Some(part) = widget.node_named(laid, "weight/point/0") {
+        test.assert_near(part.bounds.x, chart.slot_box(v.data, 0, plot, look).x, 0.001)
+    } else {
+        test.fail("the first reading has a part")
+    }
+    // A pointer near the end of the first slot in the view's look is on the first reading, where the
+    // frame's look -- a narrower gutter, wider slots further left -- would put it on the second.
+    val near_end = geom.point_of(plot.x + chart.slot_step(v.data, plot) * 0.9, plot.y + 5.0)
+    test.assert_eq(controls.chart_slot_at(v, near_end, chart_area, frame()), 0)
+    test.assert_eq(
+        controls.chart_slot_at(with v { style: Option<chart.ChartStyle>.None }, near_end, chart_area, frame()),
+        1
+    )
+    if Some(layer) = controls.chart_card_layer(v, chart_area, geom.rect_of(0.0, 0.0, 800.0, 600.0), frame()) {
+        if Group(card) = layer.content {
+            test.assert_eq(card.surface.fill, Option<paint.Paint>.Some(paint.Paint.Solid(paint.rgb8(255, 255, 255))))
+            if Some(edge) = card.surface.border {
+                test.assert_eq(edge.colour, magenta())
+            } else {
+                test.fail("the card is edged")
+            }
+        } else {
+            test.fail("the card is a group")
+        }
+    } else {
+        test.fail("a hovered reading has a card")
+    }
+}
+
+// **A range is worded the chart's way in all three places it is read out**: the table, the reader
+// (the control's value and the reading's part) and the card. A blood pressure is its high over its
+// low; with no words given, a range is still its low to its high.
+#[test]
+fn a_range_is_worded_the_charts_way_everywhere() {
+    val plain = chart.chart_of(
+        ["Mon", "Tue"],
+        [chart.range_series("Pressure", [91.0, 88.0], [142.0, 135.0], paint.rgb8(0, 0, 0))]
+    )
+    val bp = with plain {
+        range_words: Option<fn(string, string) -> string>.Some(fn(low: string, high: string) -> string {
+            return concat(high, "/", low)
+        })
+    }
+    val v = with controls.chart_view_of("bp", "Day", bp) { at: 0, hover: 0 }
+    val l = locale.of("en-GB")
+    // The table.
+    test.assert_eq(controls.value_text(controls.chart_rows(v)[0][1], l), "142/91")
+    test.assert_eq(controls.value_text(controls.chart_rows(v)[1][1], l), "135/88")
+    // The reader: what the control says, and its reading's part's own name.
+    test.assert_eq(controls.chart_point_said(v, 0, l), "Mon, Pressure 142/91")
+    val tree = a11y.tree_of(widget.layout(controls.chart_widget(v, frame()), chart_area, metrics()), "Charts", "bp")
+    var named = 0
+    for n in tree.nodes {
+        if n.key == "bp/point/1" {
+            test.assert_eq(n.name, "Tue, Pressure 135/88")
+            named = named + 1
+        }
+    }
+    test.assert_eq(named, 1)
+    // The card: its line, and the words it draws.
+    test.assert_eq(controls.chart_card_lines(v, 0, l)[0].said, "Pressure 142/91")
+    if Some(layer) = controls.chart_card_layer(v, chart_area, geom.rect_of(0.0, 0.0, 800.0, 600.0), frame()) {
+        val card = widget.paint(
+            widget.layout(layer.content, geom.rect_of(0.0, 0.0, 300.0, 100.0), metrics()),
+            metrics()
+        )
+        var lines = 0
+        for op in card.ops {
+            if Text(run) = op {
+                if run.text == "Pressure 142/91" {
+                    lines = lines + 1
+                }
+            }
+        }
+        test.assert_eq(lines, 1)
+    } else {
+        test.fail("a hovered reading has a card")
+    }
+    // Unworded, low to high, as before.
+    test.assert_eq(controls.chart_point_said(with v { data: plain }, 0, l), "Mon, Pressure 91–142")
+}
+
 // --- scrolling to the end
 
 fn long_list() -> controls.List {

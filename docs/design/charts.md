@@ -1,7 +1,8 @@
 # Charts
 
 Status: **built, 2026-11-20; grown 2026-12-24** (§6) to draw what the first desktop application
-on this toolkit had to draw for itself. §4's shape is what shipped, unchanged: `lib/graphics/chart.zm`
+on this toolkit had to draw for itself, **and again the same day** (§7): a look as a value, a focus
+ring clear of a row's name, and a range's own words. §4's shape is what shipped, unchanged: `lib/graphics/chart.zm`
 (F332, the drawing) and `controls.ChartView` (F333, the widget, its keyboard and what §3 says a
 reader is told), each with a gallery demo. This is how **P1** of
 [the health-record port](health-record-port.md) §4.2 was answered -- build the layer, rather than
@@ -184,7 +185,8 @@ both show. The one exception is a fix, below.
   has the focus** -- a card only a pointer can raise leaves a keyboard user without it. Beside the
   slot and never on it, so the pointer is never on the card it raised.
 - **The table speaks the chart's words** (`chart_rows`): a long label, a reading in
-  `reading_words`/`tick_words` when given, a range as its low to its high, a gap blank.
+  `reading_words`/`tick_words` when given, a range in `range_words` (low to high when not given,
+  §7), a gap blank.
 
 ### Small multiples
 
@@ -217,10 +219,104 @@ the same values.
 | `Plot.said` (a reader's words per slot) | `chart_point_said`, from the labels and the chart's words |
 | `shown_in`, `card_lines`, `card_layer` | `chart_shown`, `chart_card_lines`, `chart_card_layer` |
 
-**Left with the application, deliberately:** the look -- `recharts`' own greys, a dashed grid with
-rules at every slot, hollow dots, a bar's `fillOpacity` (fade the inks), a breakdown growing 22
-points a bar (`tall` is the caller's layout), the `#E5EEE4` card edge; the wheel scrolling the page
+**Left with the application, deliberately:** the look's *values* -- `recharts`' own greys, the
+`#E5EEE4` card edge -- which since §7 it states as a `ChartStyle` rather than by repainting; a
+breakdown growing 22 points a bar (`tall` is the caller's layout); the wheel scrolling the page
 of charts, which is a viewport's; and "which chart of several is the card's", which is the page's
 (`chart_shown` per view answers it). Two places the application's arithmetic differs from
 `recharts` and the library follows `recharts`: one value of zero ticks 0 to 4, not -2 to 2
 (`getTickOfSingleValue`), and the ranges where `float` and `Decimal` disagree.
+
+## 7. A look, a ring and a range's words (2026-12-24)
+
+Three follow-ups the same application found once §6 had shipped. Its README listed them as toolkit
+gaps, and each is general: nothing below is named for it.
+
+### A look is a value (`ChartStyle`)
+
+**The gap:** `controls.chart_widget` drew in `chart_style_of(frame)` and took no style, so the
+application got its look by repainting the library's ops -- finding the grid by its colour, the
+cursor by being first, the lit dots by counting back from the words, the year by its baseline -- a
+second program that depended on the first's op order. **The answer is that every one of those is a
+property of a look**, so `ChartStyle` grew them, each defaulting to what was drawn before:
+
+| field | what it changes | default |
+|---|---|---|
+| `number_ink` | the value axis's numbers | `grid` |
+| `grid_dash`, `grid_width` | the gridlines' dash and width (and the cursor rule's width) | solid, half `line_width` |
+| `slot_rules` | a rule at every slot as well as every tick, both orientations | off |
+| `cursor_band`, `cursor_rule` | the cursor's shade behind a bar slot, its rule through a line's | `grid` at 45%, `grid` |
+| `dot_face` | hollow dots: this face inside a ring of the reading's colour, as wide as the line | filled |
+| `active_grow`, `active_edge`, `active_edge_width` | the cursor's dot: this much over the dot, ringed | ×1.6 (2.5 line widths on a dotless line), no ring |
+| `sublabel_ink`, `sublabel_font` | the second row's colour and face -- a bold year | `ink`, `font` |
+| `bar_max` | the thickest a bar is drawn (`maxBarSize`) | no limit |
+| `bar_radius` | a bar's far-end rounding where the series gives none | square |
+| `bar_opacity` | a bar's opacity over its colour (`fillOpacity`); bars only, so a card names the colour at full strength | 1 |
+| `card_face`, `card_edge` | the card `chart_card_layer` raises | a popup's panel |
+
+`chart.style_of(ink, grid, text_size, font, line_width, text_width)` answers the plain style,
+changed with `with`. **Adding the fields broke a struct literal**, which Ziman has no defaults for --
+the two in this repository (a test helper, the manual's example) now start from `style_of`.
+
+**The style travels on the view** (`ChartView.style`, `None` for the frame's; `chart_style_for`
+answers whichever), not as an argument to `chart_widget`: the drawing, the parts a reader walks, the
+slot a pointer is over (`chart_slot_at`) and the card's place (`chart_card_box`) are all worked out
+from it, and a look given to one and not the others would put a bar beside its part.
+
+**Default unchanged, checked op for op:** five upright charts covering every §6 feature, each in six
+cursor, hover and focus states with the focus ring, the card, the words and the table, are identical
+against the build before this change. The one chart that differed lies across -- the ring fix below.
+
+### The ring on a row lying across
+
+**The defect:** a reading's part lying across is its whole row, gutter included (§6), and a focus
+ring is drawn *inside* the part it rings. The gutter was the widest name plus half an em between it
+and the plot, so the widest name started at the row's left edge -- under the ring's first two points.
+
+**The fix is in `left_room`:** across, half an em on **both** sides of the name. What moved: the
+names, the plot, and everything in it shift right by `text_size * 0.5`, and the plot is that much
+narrower; the room a name may take before its ellipsis is unchanged (twelve ems at most). Upright,
+nothing moved: a slot's part is its column, which ends where the dates begin and starts right of
+the axis's numbers, and a test now holds both.
+
+### A range's words (`Chart.range_words`)
+
+**The gap:** a range bar was read out `low–high` -- "91–142" -- and a blood pressure is
+conventionally "142/91". The order and the joint belong to what the range *is*, so the chart takes
+`range_words: fn(low: string, high: string) -> string`, given the two ends already in the chart's
+words (`reading_words`, `tick_words`, or the locale's number) and answering the reading:
+`concat(high, "/", low, " mmHg")`. `None` is `low–high`, as before. `chart.range_said` is the one
+place it is applied, and `controls`' one reading-in-words function calls it, so **the table, the
+reader (the control's value and each reading's part) and the card** cannot word a range three ways.
+
+On the chart rather than the series, beside `reading_words`, whose words it joins: a chart of two
+different kinds of range is not one this library has met.
+
+### What the application writes to drop its repaint
+
+```ziman
+with controls.chart_style_of(look(f)) {
+    ink: if across { category_ink() } else { number_ink() },
+    grid: grid_ink(),                      // #F3F4F6
+    number_ink: Option<Color>.Some(number_ink()),
+    grid_dash: [3.0, 3.0],
+    grid_width: 1.0,
+    slot_rules: !across,
+    cursor_band: Option<Color>.Some(paint.fade(cursor_ink(), 0.5)),
+    cursor_rule: Option<Color>.Some(cursor_ink()),
+    dot_face: Option<Color>.Some(paint.white()),
+    active_grow: 2.0,
+    active_edge: Option<Color>.Some(paint.white()),
+    active_edge_width: 2.0,
+    sublabel_ink: Option<Color>.Some(year_ink()),
+    sublabel_font: Option<int>.Some(f.style.text.label.face),
+    bar_fill: if spans(c) { 0.8 * 0.3 } else { 0.8 },
+    bar_radius: 3.0,
+    bar_opacity: if across { 0.85 } else { 1.0 },
+    card_face: Option<Color>.Some(paint.white()),
+    card_edge: Option<Color>.Some(edge_ink())
+}
+```
+
+set as the view's `style`, and its `drawn`, `repainted` and the op-order walk go. The gallery's
+"More kinds" demo draws a chart in such a look, and a blood pressure worded high over low.

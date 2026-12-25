@@ -1,4 +1,4 @@
-// The "more kinds" chart demo, as design: four charts, two by two, and a line under them.
+// The "more kinds" chart demo, as design: six charts, two by three, and a line under them.
 use controls
 use widget
 
@@ -10,6 +10,8 @@ pub struct Screen {
     ranges: widget.Widget
     lines: widget.Widget
     dots: widget.Widget
+    styled: widget.Widget
+    pressure: widget.Widget
     said: string
 }
 
@@ -22,6 +24,10 @@ pub fn screen(it: Screen, f: controls.Frame) -> widget.Widget {
         widget.row_of(gap, [
             widget.expand(widget.tall_of(chart_height, it.lines)),
             widget.expand(widget.tall_of(chart_height, it.dots))
+        ]),
+        widget.row_of(gap, [
+            widget.expand(widget.tall_of(chart_height, it.styled)),
+            widget.expand(widget.tall_of(chart_height, it.pressure))
         ]),
         widget.label_of(it.said, f.style.text.caption.size, f.style.ink)
     ])

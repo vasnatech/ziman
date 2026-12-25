@@ -7934,10 +7934,32 @@ pub struct ChartView {
     hover: int
     // The reading a press went down on, which a release on the same one opens -- a click.
     armed: int
+    // **The chart's look**, or `None` for the frame's (`chart_style_of`). On the view rather than
+    // an argument, because the drawing, the parts a reader walks, the slot a pointer is over and the
+    // card's place are all worked out from it, and a style given to one of them and not another
+    // would put a bar beside its part. Start one from `chart_style_of(f)` and change what the look
+    // changes with `with`.
+    style: Option<chart.ChartStyle>
 }
 
 pub fn chart_view_of(name: string, label: string, data: chart.Chart) -> ChartView {
-    return ChartView { name: name, label: label, data: data, at: 0 - 1, hover: 0 - 1, armed: 0 - 1 }
+    return ChartView {
+        name: name,
+        label: label,
+        data: data,
+        at: 0 - 1,
+        hover: 0 - 1,
+        armed: 0 - 1,
+        style: Option<chart.ChartStyle>.None
+    }
+}
+
+// The style a chart view is drawn, walked and hit-tested in: its own, or the frame's.
+pub fn chart_style_for(v: ChartView, f: Frame) -> chart.ChartStyle {
+    if Some(style) = v.style {
+        return style
+    }
+    return chart_style_of(f)
 }
 
 // The chart as a table: one row per label, one column per series.
@@ -7945,7 +7967,8 @@ pub fn chart_view_of(name: string, label: string, data: chart.Chart) -> ChartVie
 // **Built from the same `Chart` the drawing is built from**, which is the whole point: a reader
 // and an eye are shown the same numbers because there is only one set of them. A reading the chart
 // gives words to (`Chart.reading_words`, `Chart.tick_words`) is those words here too -- an acuity
-// of `20/40` is not `0.5` to anyone reading the table -- and a range bar is its low and its high.
+// of `20/40` is not `0.5` to anyone reading the table -- and a range bar is its two ends, worded as
+// the chart words a range (`Chart.range_words`).
 pub fn chart_rows(v: ChartView) -> [[Value]] {
     val rows = mutable_array_new<[Value]>()
     var i = 0
@@ -7971,11 +7994,12 @@ pub fn chart_rows(v: ChartView) -> [[Value]] {
 }
 
 // A reading in words: the chart's own words for it, or the number in the locale; a range bar as
-// its low to its high.
+// its two ends joined the chart's way (`chart.range_said`) -- **the one place a range is worded**,
+// so the table, the reader and the card cannot word it three ways.
 fn reading_text(c: chart.Chart, value: float, start: Option<float>, l: Locale) -> string {
     val high = one_reading(c, value, l)
     if Some(low) = start {
-        return concat(one_reading(c, low, l), "–", high)
+        return chart.range_said(c, one_reading(c, low, l), high)
     }
     return high
 }
@@ -8097,7 +8121,7 @@ fn chart_moved(v: ChartView, to: int) -> ChartStep {
 // **Worked out from the same `plot_box` the drawing uses**, so the readout cannot name one slot
 // while the pointer stands over another -- the defect the calendar cost twenty-two points to.
 pub fn chart_slot_at(v: ChartView, p: Point, bounds: Rect, f: Frame) -> int {
-    val style = chart_style_of(f)
+    val style = chart_style_for(v, f)
     return chart.slot_at(v.data, p, chart.plot_box(v.data, bounds, style), style)
 }
 
@@ -8121,21 +8145,18 @@ pub fn chart_style_of(f: Frame) -> chart.ChartStyle {
     val style = f.style
     val metrics = f.metrics
     val face = style.text.caption.face
-    return chart.ChartStyle {
-        ink: style.states.disabled.ink,
-        grid: style.grid,
-        text_size: style.text.caption.size,
-        font: face,
-        line_width: style.stroke.line,
-        bar_fill: 0.62,
-        left_gutter: style.text.caption.size * 2.6,
-        bottom_gutter: style.text.caption.size * 1.9,
-        // **The window's own measurement of the face the labels are drawn in**, so the labels a
-        // chart decides there is room for are the ones that fit on this screen.
-        text_width: fn(text: string, size: float) -> float {
+    // **The window's own measurement of the face the labels are drawn in**, so the labels a chart
+    // decides there is room for are the ones that fit on this screen.
+    return chart.style_of(
+        style.states.disabled.ink,
+        style.grid,
+        style.text.caption.size,
+        face,
+        style.stroke.line,
+        fn(text: string, size: float) -> float {
             return widget.width_in(metrics, face, text, size)
         }
-    }
+    )
 }
 
 // A reading's part: `<name>/point/<i>`.
@@ -8148,9 +8169,11 @@ pub fn chart_point_name(v: ChartView, i: int) -> string {
 // **A list of readings to a reader**, each part named by `chart_point_said` and the cursor's one
 // selected and ringed -- the toolkit's roving focus, as a list's rows have it. The parts are laid by
 // the same numbers `plot_box` draws with, so the part a reader is on is the slot the eye is on.
+//
+// **Drawn in the view's look** (`ChartView.style`), or the frame's.
 pub fn chart_widget(v: ChartView, f: Frame) -> widget.Widget {
     val data = v.data
-    val style = chart_style_of(f)
+    val style = chart_style_for(v, f)
     val lit = chart_shown(v, f)
     val n = len(v.data.labels)
     return widget.Widget.Control(widget.Focusable {
@@ -8246,11 +8269,15 @@ pub fn chart_card_lines(v: ChartView, i: int, l: Locale) -> [ChartCardLine] {
 // the next move. Upright it stands to the right of the slot, or the left where the right has no
 // room; across, under the row, or over it. **It takes no keys** and is not a control, as a tooltip
 // is not: the words on it are the reading's part's own name, which a reader already has.
+//
+// Its face and edge are the view's look's (`ChartStyle.card_face`, `card_edge`) where it gives them,
+// and a popup's panel where it does not.
 pub fn chart_card_layer(v: ChartView, bounds: Rect, within: Rect, f: Frame) -> Option<widget.Layer> {
     val i = chart_shown(v, f)
     if i < 0 {
         return Option<widget.Layer>.None
     }
+    val look = chart_style_for(v, f)
     val style = f.style
     val size = style.text.caption.size
     val rows = mutable_array_new<widget.Widget>()
@@ -8263,7 +8290,7 @@ pub fn chart_card_layer(v: ChartView, bounds: Rect, within: Rect, f: Frame) -> O
         direction: widget.Direction.Column,
         spacing: style.space.xs,
         padding: widget.insets_of(pad, pad, pad, pad),
-        surface: raised_of(style, style.panel),
+        surface: chart_card_surface(raised_of(style, style.panel), look, style),
         align: widget.Alignment { across: widget.Across.Start, along: widget.Along.Start },
         children: snapshot(rows),
         name: concat(v.name, "/card")
@@ -8274,9 +8301,26 @@ pub fn chart_card_layer(v: ChartView, bounds: Rect, within: Rect, f: Frame) -> O
     )
 }
 
+// A card's surface in a chart's look: the panel's, with the look's face and edge where it has them.
+// An edge the panel had keeps its width; one it had not is a line of the look's stroke.
+fn chart_card_surface(raised: widget.Surface, look: chart.ChartStyle, style: Style) -> widget.Surface {
+    var out = raised
+    if Some(face) = look.card_face {
+        out = with out { fill: Option<Paint>.Some(Paint.Solid(face)) }
+    }
+    if Some(edge) = look.card_edge {
+        val width = switch raised.border {
+            Some(b) { b.width }
+            None { style.stroke.line }
+        }
+        out = with out { border: Option<widget.Border>.Some(widget.border_of(edge, width)) }
+    }
+    return out
+}
+
 // Where the card for reading `i` goes: see `chart_card_layer`.
 pub fn chart_card_box(v: ChartView, i: int, bounds: Rect, wide: float, tall: float, within: Rect, f: Frame) -> Rect {
-    val style = chart_style_of(f)
+    val style = chart_style_for(v, f)
     val plot = chart.plot_box(v.data, bounds, style)
     val slot = chart.slot_box(v.data, i, plot, style)
     if chart.Orientation.is_Across(v.data.orientation) {

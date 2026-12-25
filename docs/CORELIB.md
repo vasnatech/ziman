@@ -547,10 +547,18 @@ pub struct Chart {
     // year under a run of dates -- given where it changes and blank elsewhere. Drawn where given,
     // and not thinned: the caller has already chosen which to name.
     sublabels: [string]
+    // **How a range bar's reading is worded**, given its two ends already in the chart's words (low,
+    // then high). `None` says `low–high`. A blood pressure is conventionally its high over its low,
+    // `142/91`, and a day's temperatures `9 to 17 °C`: the order and the joint are the reading's,
+    // not the chart's. Used wherever a reading is read out -- the card, the reader, the table.
+    range_words: Option<fn(string, string) -> string>
 }
 
 pub struct ChartStyle {
+    // The category labels, and the sublabels unless `sublabel_ink` says otherwise.
     ink: Color
+    // The gridlines; and the value axis's numbers and the cursor, unless the fields for those say
+    // otherwise.
     grid: Color
     // The axis labels.
     text_size: float
@@ -569,7 +577,53 @@ pub struct ChartStyle {
     // should not have to carry. A window passes its own metrics; an export passes the face it
     // embeds.
     text_width: fn(string, float) -> float
+    // The value axis's numbers; `None` is `grid`. A look whose grid is faint and whose numbers are
+    // not -- `recharts`' own, a near-white grid under grey numbers -- needs the two apart.
+    number_ink: Option<Color>
+    // The gridlines' dash, as on-off lengths; empty is solid.
+    grid_dash: [float]
+    // The gridlines' width; 0 is half `line_width`. The cursor's rule is drawn this wide too.
+    grid_width: float
+    // **A rule at every slot as well as at every tick**, in the grid's colour, width and dash:
+    // through each slot's point upright, along each row across -- `recharts`' `<CartesianGrid>`,
+    // which rules both ways.
+    slot_rules: bool
+    // The band shaded behind the cursor's slot on a chart with bars, as given; `None` is `grid` at
+    // 45%.
+    cursor_band: Option<Color>
+    // The rule through the cursor's slot on a chart of lines and dots; `None` is `grid`.
+    cursor_rule: Option<Color>
+    // **A dot's face.** `None` fills each dot in its reading's colour; a colour draws every dot a
+    // series puts at its readings hollow -- filled with this and ringed in the reading's colour, as
+    // wide as the line it sits on. A lone reading on a line with no dots is still filled: there it
+    // stands for the line.
+    dot_face: Option<Color>
+    // How much larger the cursor's dot is than the dot at the reading: 0 is this library's own rule
+    // (a dot half as large again; on a line with no dots, two and a half line widths), and more is
+    // that many units over the dot's radius.
+    active_grow: float
+    // A ring on the edge of the cursor's dot, and how wide; `None` is none.
+    active_edge: Option<Color>
+    active_edge_width: float
+    // The row of sublabels: its colour (`None` is `ink`) and its face (`None` is `font`) -- a year
+    // under the dates in a heavier weight.
+    sublabel_ink: Option<Color>
+    sublabel_font: Option<int>
+    // The thickest a bar is drawn, however wide its slot; 0 is no limit (`recharts`' `maxBarSize`).
+    bar_max: float
+    // The rounding of a bar's far end for a series that gives none of its own (`Series.radius`).
+    bar_radius: float
+    // How opaque a bar is, 0 to 1, over whatever its colour says (`fillOpacity`). Bars only: the
+    // card and the reader name the colour at full strength.
+    bar_opacity: float
+    // **The card a widget raises beside a reading**: its face and its edge, `None` for the look's
+    // own. The drawing has no card; these are here so that one value is the whole of a chart's look
+    // -- see `controls.chart_card_layer`.
+    card_face: Option<Color>
+    card_edge: Option<Color>
 }
+
+pub fn style_of(
 
 pub fn chart_of(labels: [string], series: [Series]) -> Chart
 
@@ -621,6 +675,8 @@ pub fn tick_said(c: Chart, v: float) -> string
 
 pub fn reading_said(c: Chart, v: float) -> Option<string>
 
+pub fn range_said(c: Chart, low: string, high: string) -> string
+
 pub fn left_room(c: Chart, style: ChartStyle) -> float
 
 pub fn bottom_room(c: Chart, style: ChartStyle) -> float
@@ -644,6 +700,8 @@ pub fn point_at(c: Chart, index: int, value: float, plot: Rect, style: ChartStyl
 pub fn slot_at(c: Chart, p: Point, plot: Rect, style: ChartStyle) -> int
 
 pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -> Option<Rect>
+
+pub fn bar_thickness(c: Chart, plot: Rect, style: ChartStyle) -> float
 
 pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 
@@ -2048,9 +2106,17 @@ pub struct ChartView {
     hover: int
     // The reading a press went down on, which a release on the same one opens -- a click.
     armed: int
+    // **The chart's look**, or `None` for the frame's (`chart_style_of`). On the view rather than
+    // an argument, because the drawing, the parts a reader walks, the slot a pointer is over and the
+    // card's place are all worked out from it, and a style given to one of them and not another
+    // would put a bar beside its part. Start one from `chart_style_of(f)` and change what the look
+    // changes with `with`.
+    style: Option<chart.ChartStyle>
 }
 
 pub fn chart_view_of(name: string, label: string, data: chart.Chart) -> ChartView
+
+pub fn chart_style_for(v: ChartView, f: Frame) -> chart.ChartStyle
 
 pub fn chart_rows(v: ChartView) -> [[Value]]
 

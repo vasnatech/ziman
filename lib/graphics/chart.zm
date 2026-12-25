@@ -21,6 +21,10 @@
 //   (`Ticks`): the even division this library always drew, `recharts`' "nice" ticks, or values the
 //   caller names -- printed by a function of the value when numbers are not the axis's words.
 // - **A cursor** (`chart_scene_at`): the slot a pointer or a keyboard is on, drawn.
+// - **A look** (`ChartStyle`): the grid's dash, a rule at every slot, the cursor's colours, hollow
+//   dots and a ringed active dot, the sublabels' face, bar thickness, rounding and opacity, and the
+//   card's face and edge -- each defaulting to what this library drew before it was asked.
+// - **A range's words** (`Chart.range_words`): "142/91" where the default says "91–142".
 use geom
 use geom.Point
 use geom.Rect
@@ -172,11 +176,25 @@ pub struct Chart {
     // year under a run of dates -- given where it changes and blank elsewhere. Drawn where given,
     // and not thinned: the caller has already chosen which to name.
     sublabels: [string]
+    // **How a range bar's reading is worded**, given its two ends already in the chart's words (low,
+    // then high). `None` says `low–high`. A blood pressure is conventionally its high over its low,
+    // `142/91`, and a day's temperatures `9 to 17 °C`: the order and the joint are the reading's,
+    // not the chart's. Used wherever a reading is read out -- the card, the reader, the table.
+    range_words: Option<fn(string, string) -> string>
 }
 
 // The colours and sizes a chart draws with, which belong to the caller's look rather than here.
+//
+// **A look is a value, not a repaint.** Everything below `text_width` is decoration a look may ask
+// for and a chart that asks for none draws exactly as it did before they existed: a solid grid in
+// `grid`, no slot rules, the cursor in the grid's colour, filled dots, a filled active dot, the
+// sublabels as the labels, a bar as thick as its share of the slot, square and opaque. Build one with
+// `style_of` and change what the look changes with `with`.
 pub struct ChartStyle {
+    // The category labels, and the sublabels unless `sublabel_ink` says otherwise.
     ink: Color
+    // The gridlines; and the value axis's numbers and the cursor, unless the fields for those say
+    // otherwise.
     grid: Color
     // The axis labels.
     text_size: float
@@ -195,6 +213,93 @@ pub struct ChartStyle {
     // should not have to carry. A window passes its own metrics; an export passes the face it
     // embeds.
     text_width: fn(string, float) -> float
+    // The value axis's numbers; `None` is `grid`. A look whose grid is faint and whose numbers are
+    // not -- `recharts`' own, a near-white grid under grey numbers -- needs the two apart.
+    number_ink: Option<Color>
+    // The gridlines' dash, as on-off lengths; empty is solid.
+    grid_dash: [float]
+    // The gridlines' width; 0 is half `line_width`. The cursor's rule is drawn this wide too.
+    grid_width: float
+    // **A rule at every slot as well as at every tick**, in the grid's colour, width and dash:
+    // through each slot's point upright, along each row across -- `recharts`' `<CartesianGrid>`,
+    // which rules both ways.
+    slot_rules: bool
+    // The band shaded behind the cursor's slot on a chart with bars, as given; `None` is `grid` at
+    // 45%.
+    cursor_band: Option<Color>
+    // The rule through the cursor's slot on a chart of lines and dots; `None` is `grid`.
+    cursor_rule: Option<Color>
+    // **A dot's face.** `None` fills each dot in its reading's colour; a colour draws every dot a
+    // series puts at its readings hollow -- filled with this and ringed in the reading's colour, as
+    // wide as the line it sits on. A lone reading on a line with no dots is still filled: there it
+    // stands for the line.
+    dot_face: Option<Color>
+    // How much larger the cursor's dot is than the dot at the reading: 0 is this library's own rule
+    // (a dot half as large again; on a line with no dots, two and a half line widths), and more is
+    // that many units over the dot's radius.
+    active_grow: float
+    // A ring on the edge of the cursor's dot, and how wide; `None` is none.
+    active_edge: Option<Color>
+    active_edge_width: float
+    // The row of sublabels: its colour (`None` is `ink`) and its face (`None` is `font`) -- a year
+    // under the dates in a heavier weight.
+    sublabel_ink: Option<Color>
+    sublabel_font: Option<int>
+    // The thickest a bar is drawn, however wide its slot; 0 is no limit (`recharts`' `maxBarSize`).
+    bar_max: float
+    // The rounding of a bar's far end for a series that gives none of its own (`Series.radius`).
+    bar_radius: float
+    // How opaque a bar is, 0 to 1, over whatever its colour says (`fillOpacity`). Bars only: the
+    // card and the reader name the colour at full strength.
+    bar_opacity: float
+    // **The card a widget raises beside a reading**: its face and its edge, `None` for the look's
+    // own. The drawing has no card; these are here so that one value is the whole of a chart's look
+    // -- see `controls.chart_card_layer`.
+    card_face: Option<Color>
+    card_edge: Option<Color>
+}
+
+// A style in these colours and sizes, with every decoration at its plain default: a solid grid, no
+// slot rules, filled dots, opaque square bars. **The starting point for a look**, changed with `with`.
+//
+// The proportions are the ones a window has always drawn a chart in: a bar fills 62% of its slot,
+// and the gutters are 2.6 and 1.9 times the text.
+pub fn style_of(
+    ink: Color,
+    grid: Color,
+    text_size: float,
+    font: int,
+    line_width: float,
+    text_width: fn(string, float) -> float
+) -> ChartStyle {
+    return ChartStyle {
+        ink: ink,
+        grid: grid,
+        text_size: text_size,
+        font: font,
+        line_width: line_width,
+        bar_fill: 0.62,
+        left_gutter: text_size * 2.6,
+        bottom_gutter: text_size * 1.9,
+        text_width: text_width,
+        number_ink: Option<Color>.None,
+        grid_dash: [],
+        grid_width: 0.0,
+        slot_rules: false,
+        cursor_band: Option<Color>.None,
+        cursor_rule: Option<Color>.None,
+        dot_face: Option<Color>.None,
+        active_grow: 0.0,
+        active_edge: Option<Color>.None,
+        active_edge_width: 0.0,
+        sublabel_ink: Option<Color>.None,
+        sublabel_font: Option<int>.None,
+        bar_max: 0.0,
+        bar_radius: 0.0,
+        bar_opacity: 1.0,
+        card_face: Option<Color>.None,
+        card_edge: Option<Color>.None
+    }
 }
 
 pub fn chart_of(labels: [string], series: [Series]) -> Chart {
@@ -209,7 +314,8 @@ pub fn chart_of(labels: [string], series: [Series]) -> Chart {
         tick_words: Option<fn(float) -> string>.None,
         reading_words: Option<fn(float) -> string>.None,
         long_labels: [],
-        sublabels: []
+        sublabels: [],
+        range_words: Option<fn(string, string) -> string>.None
     }
 }
 
@@ -884,6 +990,14 @@ pub fn reading_said(c: Chart, v: float) -> Option<string> {
     return Option<string>.None
 }
 
+// A range bar's reading, from its two ends already in words: the chart's `range_words`, or `low–high`.
+pub fn range_said(c: Chart, low: string, high: string) -> string {
+    if Some(words) = c.range_words {
+        return words(low, high)
+    }
+    return concat(low, "–", high)
+}
+
 // ----------------------------------------------------------------- the geometry
 
 // Room left of the plot.
@@ -892,6 +1006,12 @@ pub fn reading_said(c: Chart, v: float) -> Option<string> {
 // five-digit axis, or words like `20/200` -- in which case enough for that, so a label never runs
 // into the plot it labels. **Across, the widest category name**, held to twelve ems so one long
 // name cannot squeeze the bars away; a name longer than that is cut short with an ellipsis.
+//
+// **Across, with half an em on both sides of the name**: against the plot, and before it. The second
+// is for a widget: a reading's part lying across is its whole row, gutter and all, and a focus ring
+// is drawn inside the part it rings -- so with the widest name set flush against the row's left
+// edge, the ring ran over its first letter. The plot, and everything in it, sits half an em further
+// right than it did before 2026-12-24 for it.
 pub fn left_room(c: Chart, style: ChartStyle) -> float {
     val measure = style.text_width
     val pad = style.text_size * 0.5
@@ -904,7 +1024,7 @@ pub fn left_room(c: Chart, style: ChartStyle) -> float {
             }
         }
         val most = style.text_size * 12.0
-        return (if widest > most { most } else { widest }) + pad
+        return pad + (if widest > most { most } else { widest }) + pad
     }
     var widest = 0.0
     for v in ticks(c) {
@@ -1064,7 +1184,7 @@ pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -
         Some(v) { v }
         None { return Option<Rect>.None }
     }
-    val width = slot_step(c, plot) * style.bar_fill
+    val width = bar_thickness(c, plot, style)
     val from_value = switch start_at(s, index) {
         Some(v) { v }
         None { baseline_of(c) }
@@ -1083,6 +1203,15 @@ pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -
     val from = if top < base { top } else { base }
     val height = if top < base { base - top } else { top - base }
     return Option<Rect>.Some(geom.rect_of(centre - width * 0.5, from, width, height))
+}
+
+// How thick a bar is: its share of the slot, and no more than the style's most.
+pub fn bar_thickness(c: Chart, plot: Rect, style: ChartStyle) -> float {
+    val share = slot_step(c, plot) * style.bar_fill
+    if style.bar_max > 0.0 && share > style.bar_max {
+        return style.bar_max
+    }
+    return share
 }
 
 // --------------------------------------------------------------------- drawing
@@ -1149,7 +1278,11 @@ pub fn chart_scene_at(c: Chart, box: Rect, style: ChartStyle, at: int) -> scene.
 
 fn cursor_op(c: Chart, at: int, plot: Rect, style: ChartStyle) -> scene.Op {
     if holds_bars(c) {
-        return scene.fill(shape.rect_path(slot_box(c, at, plot, style)), paint.solid(paint.fade(style.grid, 0.45)))
+        val band = switch style.cursor_band {
+            Some(ink) { ink }
+            None { paint.fade(style.grid, 0.45) }
+        }
+        return scene.fill(shape.rect_path(slot_box(c, at, plot, style)), paint.solid(band))
     }
     val along = slot_pos(c, at, plot, style)
     val path = if Orientation.is_Across(c.orientation) {
@@ -1157,7 +1290,15 @@ fn cursor_op(c: Chart, at: int, plot: Rect, style: ChartStyle) -> scene.Op {
     } else {
         shape.line_path(geom.point_of(along, plot.y), geom.point_of(along, plot.y + plot.height))
     }
-    return scene.stroke(path, paint.solid(style.grid), paint.stroke_of(style.line_width * 0.5))
+    val rule = switch style.cursor_rule {
+        Some(ink) { ink }
+        None { style.grid }
+    }
+    return scene.stroke(path, paint.solid(rule), paint.stroke_of(grid_width(style)))
+}
+
+fn grid_width(style: ChartStyle) -> float {
+    return if style.grid_width > 0.0 { style.grid_width } else { style.line_width * 0.5 }
 }
 
 fn band_op(c: Chart, b: Band, plot: Rect, style: ChartStyle) -> scene.Op {
@@ -1180,6 +1321,18 @@ fn band_op(c: Chart, b: Band, plot: Rect, style: ChartStyle) -> scene.Op {
 
 fn grid_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
+    if style.slot_rules {
+        var i = 0
+        while i < len(c.labels) {
+            val along = slot_pos(c, i, plot, style)
+            if Orientation.is_Across(c.orientation) {
+                push(ops, grid_line(geom.point_of(plot.x, along), geom.point_of(plot.x + plot.width, along), style))
+            } else {
+                push(ops, grid_line(geom.point_of(along, plot.y), geom.point_of(along, plot.y + plot.height), style))
+            }
+            i = i + 1
+        }
+    }
     if Orientation.is_Upright(c.orientation) {
         if Ticks.is_Even(c.ticks) {
             // The even axis as it has always been drawn: equal shares of the plot, top down.
@@ -1208,10 +1361,11 @@ fn grid_line(from: Point, to: Point, style: ChartStyle) -> scene.Op {
     val path = shape.path_builder()
     shape.move_to(path, from)
     shape.line_to(path, to)
+    val width = grid_width(style)
     return scene.stroke(
         shape.path_of(snapshot(path.segments), shape.Winding.NonZero),
         paint.solid(style.grid),
-        paint.stroke_of(style.line_width * 0.5)
+        if len(style.grid_dash) > 0 { paint.dashed(width, style.grid_dash) } else { paint.stroke_of(width) }
     )
 }
 
@@ -1221,19 +1375,28 @@ fn bar_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
     var i = 0
     while i < n {
         if Some(r) = bar_box(c, s, i, plot, style) {
-            push(ops, scene.fill(bar_path(c, s, i, r, plot, style), paint.solid(ink_at(s, i))))
+            push(ops, scene.fill(bar_path(c, s, i, r, plot, style), paint.solid(bar_ink(ink_at(s, i), style))))
         }
         i = i + 1
     }
     return snapshot(ops)
 }
 
-// A bar's outline: square, or rounded at the end away from where it starts.
+// A bar's colour, at the style's opacity.
+fn bar_ink(ink: Color, style: ChartStyle) -> Color {
+    if style.bar_opacity >= 1.0 {
+        return ink
+    }
+    return paint.fade(ink, ink.alpha * style.bar_opacity)
+}
+
+// A bar's outline: square, or rounded at the end away from where it starts -- by the series' own
+// radius, or the style's where the series gives none.
 fn bar_path(c: Chart, s: Series, i: int, r: Rect, plot: Rect, style: ChartStyle) -> shape.Path {
-    if s.radius <= 0.0 {
+    val k = if s.radius > 0.0 { s.radius } else { style.bar_radius }
+    if k <= 0.0 {
         return shape.rect_path(r)
     }
-    val k = s.radius
     val from_value = switch start_at(s, i) {
         Some(v) { v }
         None { baseline_of(c) }
@@ -1336,10 +1499,18 @@ fn dot_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
     var i = 0
     while i < n {
         if Some(v) = value_at(c, s, i) {
-            push(ops, scene.fill(
-                shape.circle_path(point_at(c, i, v, plot, style), dot_radius(s, style)),
-                paint.solid(ink_at(s, i))
-            ))
+            val dot = shape.circle_path(point_at(c, i, v, plot, style), dot_radius(s, style))
+            if Some(face) = style.dot_face {
+                // **Hollow**: the face inside a ring of the reading's colour, as wide as the line.
+                push(ops, scene.fill(dot, paint.solid(face)))
+                push(ops, scene.stroke(
+                    dot,
+                    paint.solid(ink_at(s, i)),
+                    paint.stroke_of(if s.width > 0.0 { s.width } else { style.line_width })
+                ))
+            } else {
+                push(ops, scene.fill(dot, paint.solid(ink_at(s, i))))
+            }
         }
         i = i + 1
     }
@@ -1352,15 +1523,35 @@ fn active_ops(c: Chart, at: int, plot: Rect, style: ChartStyle) -> [scene.Op] {
     for s in c.series {
         if !Mark.is_Bars(s.mark) {
             if Some(v) = value_at(c, s, at) {
-                val r = if Mark.is_Line(s.mark) && s.dot <= 0.0 { style.line_width * 2.5 } else { dot_radius(
-                    s,
-                    style
-                ) * 1.6 }
-                push(ops, scene.fill(shape.circle_path(point_at(c, at, v, plot, style), r), paint.solid(ink_at(s, at))))
+                val dot = shape.circle_path(point_at(c, at, v, plot, style), active_radius(s, style))
+                push(ops, scene.fill(dot, paint.solid(ink_at(s, at))))
+                if Some(edge) = style.active_edge {
+                    push(ops, scene.stroke(dot, paint.solid(edge), paint.stroke_of(style.active_edge_width)))
+                }
             }
         }
     }
     return snapshot(ops)
+}
+
+// The cursor's dot: half as large again as the reading's (two and a half line widths on a line with
+// no dots), or the style's `active_grow` over it.
+fn active_radius(s: Series, style: ChartStyle) -> float {
+    if style.active_grow > 0.0 {
+        return dot_radius(s, style) + style.active_grow
+    }
+    if Mark.is_Line(s.mark) && s.dot <= 0.0 {
+        return style.line_width * 2.5
+    }
+    return dot_radius(s, style) * 1.6
+}
+
+// The value axis's numbers' colour.
+fn number_ink(style: ChartStyle) -> Color {
+    return switch style.number_ink {
+        Some(ink) { ink }
+        None { style.grid }
+    }
 }
 
 fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
@@ -1385,7 +1576,7 @@ fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
                     tick_said(c, value),
                     geom.point_of(left, axis_baseline(plot, share, style)),
                     style,
-                    style.grid
+                    number_ink(style)
                 )
             )
             g = g + 1
@@ -1395,7 +1586,12 @@ fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
             val share = (range.y - v) / (range.y - range.x)
             push(
                 ops,
-                axis_text(tick_said(c, v), geom.point_of(left, axis_baseline(plot, share, style)), style, style.grid)
+                axis_text(
+                    tick_said(c, v),
+                    geom.point_of(left, axis_baseline(plot, share, style)),
+                    style,
+                    number_ink(style)
+                )
             )
         }
     }
@@ -1414,11 +1610,18 @@ fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
         val said = c.sublabels[i]
         if said != "" {
             val width = measure(said, style.text_size)
-            push(ops, axis_text(
+            push(ops, scene.text_of(
                 said,
                 geom.point_of(label_start(c, i, width, plot, style), plot.y + plot.height + style.text_size * 2.2),
-                style,
-                style.ink
+                style.text_size,
+                switch style.sublabel_font {
+                    Some(face) { face }
+                    None { style.font }
+                },
+                paint.solid(switch style.sublabel_ink {
+                    Some(ink) { ink }
+                    None { style.ink }
+                })
             ))
         }
         i = i + 1
@@ -1440,10 +1643,13 @@ fn across_label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
         val said = tick_said(c, v)
         val width = measure(said, style.text_size)
         val start = held(value_pos(c, v, plot, style) - width / 2.0, width, plot.x, plot.x + plot.width)
-        push(ops, axis_text(said, geom.point_of(start, plot.y + plot.height + style.text_size), style, style.grid))
+        push(
+            ops,
+            axis_text(said, geom.point_of(start, plot.y + plot.height + style.text_size), style, number_ink(style))
+        )
     }
     val pad = style.text_size * 0.5
-    val room = left_room(c, style) - pad
+    val room = left_room(c, style) - pad * 2.0
     for i in labels_shown(c, plot, style) {
         val said = fitted(c.labels[i], room, measure, style.text_size)
         if said != "" {

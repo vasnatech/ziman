@@ -7,6 +7,12 @@
 //   zero, and the axis is ticked at four values with words instead of numbers.
 // - **Dots in a colour each**, the ones outside the band marked out, on a point scale with the year
 //   under the months where it changes.
+// - **A chart in a look of its own** (`ChartView.style`): a dashed grid ruled at every slot, grey
+//   numbers, hollow dots, a ringed dot at the cursor, the year in bold and a white card. The same
+//   chart as the others underneath -- a look is a `chart.ChartStyle` value, not a repaint.
+// - **A blood pressure**, a range bar per reading, thin and rounded, worded the way a pressure is
+//   read -- high over low, `128/84 mmHg` -- in the card, the table and to a reader
+//   (`Chart.range_words`).
 //
 // **Tab to a chart and walk it with the arrows** -- Up and Down on the one lying across -- or hover
 // over it: the card beside the reading is the pointer's, and the keyboard's while the chart has the
@@ -26,6 +32,8 @@ pub struct Demo {
     ranges: controls.ChartView
     lines: controls.ChartView
     dots: controls.ChartView
+    styled: controls.ChartView
+    pressure: controls.ChartView
     // The chart the pointer or the keyboard last moved on: the one whose card is up.
     last: string
 }
@@ -147,31 +155,110 @@ fn dots_data() -> chart.Chart {
     }
 }
 
+fn styled_data() -> chart.Chart {
+    return with chart.chart_of(
+        ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"],
+        [
+            with chart.line_series("Resting", [64.0, 62.0, 66.0, 61.0, 59.0, 60.0], blue()) { dot: 2.0 },
+            with chart.line_series("Walking", [92.0, 95.0, 90.0, 88.0, 91.0, 86.0], amber()) {
+                dot: 2.0,
+                dash: [4.0, 3.0]
+            }
+        ]
+    ) {
+        scale: chart.Scale.Point,
+        ticks: chart.Ticks.Nice,
+        sublabels: ["2025", "", "", "2026", "", ""],
+        long_labels: ["October 2025", "November 2025", "December 2025", "January 2026", "February 2026", "March 2026"]
+    }
+}
+
+fn grey(level: int) -> paint.Color {
+    return paint.rgb8(level, level, level + 8)
+}
+
+// **A look, as a value**: the frame's chart style with what this look changes.
+fn styled_look(f: controls.Frame) -> chart.ChartStyle {
+    return with controls.chart_style_of(f) {
+        grid: grey(236),
+        number_ink: Option<paint.Color>.Some(grey(150)),
+        grid_dash: [3.0, 3.0],
+        grid_width: 1.0,
+        slot_rules: true,
+        cursor_rule: Option<paint.Color>.Some(grey(200)),
+        dot_face: Option<paint.Color>.Some(paint.white()),
+        active_grow: 2.0,
+        active_edge: Option<paint.Color>.Some(paint.white()),
+        active_edge_width: 2.0,
+        sublabel_font: Option<int>.Some(f.style.text.label.face),
+        sublabel_ink: Option<paint.Color>.Some(grey(100)),
+        card_face: Option<paint.Color>.Some(paint.white()),
+        card_edge: Option<paint.Color>.Some(paint.rgb8(229, 238, 228))
+    }
+}
+
+fn pressure_data() -> chart.Chart {
+    return with chart.chart_of(
+        ["1 Mar", "8 Mar", "15 Mar", "22 Mar", "29 Mar"],
+        [chart.range_series("Pressure", [84.0, 91.0, 79.0, 88.0, 82.0], [128.0, 142.0, 121.0, 135.0, 126.0], red())]
+    ) {
+        ticks: chart.Ticks.Nice,
+        bands: [chart.Band { from: 80.0, to: 120.0, ink: band() }],
+        // **High over low**, as a pressure is read: `128/84 mmHg`, not `84–128`.
+        range_words: Option<fn(string, string) -> string>.Some(fn(low: string, high: string) -> string {
+            return concat(high, "/", low, " mmHg")
+        })
+    }
+}
+
+// A candlestick: a thin bar, rounded, whatever the width of its slot.
+fn pressure_look(f: controls.Frame) -> chart.ChartStyle {
+    return with controls.chart_style_of(f) { bar_max: 6.0, bar_radius: 3.0 }
+}
+
 pub fn demo() -> Demo {
     return Demo {
         across: controls.chart_view_of("kinds-across", "Language", across_data()),
         ranges: controls.chart_view_of("kinds-ranges", "Day", ranges_data()),
         lines: controls.chart_view_of("kinds-lines", "Week", lines_data()),
         dots: controls.chart_view_of("kinds-dots", "Month", dots_data()),
+        styled: controls.chart_view_of("kinds-styled", "Month", styled_data()),
+        pressure: controls.chart_view_of("kinds-pressure", "Day", pressure_data()),
         last: ""
     }
 }
 
+// The demo with each view wearing its look in this frame. **The look travels on the view**, so the
+// drawing, the parts, the pointer and the card all use it.
+fn looked(d: Demo, f: controls.Frame) -> Demo {
+    return with d {
+        styled: with d.styled { style: Option<chart.ChartStyle>.Some(styled_look(f)) },
+        pressure: with d.pressure { style: Option<chart.ChartStyle>.Some(pressure_look(f)) }
+    }
+}
+
+fn views(d: Demo) -> [controls.ChartView] {
+    return [d.across, d.ranges, d.lines, d.dots, d.styled, d.pressure]
+}
+
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
+    val it = looked(d, f)
     return chart_kinds_ui.screen(
         chart_kinds_ui.Screen {
-            across: controls.chart_widget(d.across, f),
-            ranges: controls.chart_widget(d.ranges, f),
-            lines: controls.chart_widget(d.lines, f),
-            dots: controls.chart_widget(d.dots, f),
-            said: said(d)
+            across: controls.chart_widget(it.across, f),
+            ranges: controls.chart_widget(it.ranges, f),
+            lines: controls.chart_widget(it.lines, f),
+            dots: controls.chart_widget(it.dots, f),
+            styled: controls.chart_widget(it.styled, f),
+            pressure: controls.chart_widget(it.pressure, f),
+            said: said(it)
         },
         f
     )
 }
 
 fn said(d: Demo) -> string {
-    for v in [d.across, d.ranges, d.lines, d.dots] {
+    for v in views(d) {
         if v.name == d.last {
             val words = controls.chart_said(v, locale.default())
             if words != "" {
@@ -190,7 +277,7 @@ pub fn anchor(d: Demo) -> string {
 // Its card, if it has one up -- `chart_card_layer` answers `None` once the pointer has gone and the
 // chart is not focused.
 pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> Option<widget.Layer> {
-    for v in [d.across, d.ranges, d.lines, d.dots] {
+    for v in views(looked(d, f)) {
         if v.name == d.last {
             return controls.chart_card_layer(v, at, within, f)
         }
@@ -206,20 +293,29 @@ pub fn input(
     f: controls.Frame
 ) -> Demo {
     // **The pointer is every chart's business**: moving off one is how its card goes.
-    var out = d
+    val it = looked(d, f)
+    var out = it
     if Move(_) = input {
         out = with out {
             across: stepped(out, out.across, input, laid, f),
             ranges: stepped(out, out.ranges, input, laid, f),
             lines: stepped(out, out.lines, input, laid, f),
-            dots: stepped(out, out.dots, input, laid, f)
+            dots: stepped(out, out.dots, input, laid, f),
+            styled: stepped(out, out.styled, input, laid, f),
+            pressure: stepped(out, out.pressure, input, laid, f)
         }
-        for v in [out.across, out.ranges, out.lines, out.dots] {
+        for v in views(out) {
             if v.hover >= 0 {
                 out = with out { last: v.name }
             }
         }
         return out
+    }
+    if name == d.styled.name {
+        return with d { styled: stepped(it, it.styled, input, laid, f), last: name }
+    }
+    if name == d.pressure.name {
+        return with d { pressure: stepped(it, it.pressure, input, laid, f), last: name }
     }
     if name == d.across.name {
         return with d { across: stepped(d, d.across, input, laid, f), last: name }
