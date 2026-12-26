@@ -1646,27 +1646,151 @@ fn fill_paths(s: scene.Scene, colour: paint.Color) -> [shape.Path] {
     return snapshot(out)
 }
 
-// **A column is rounded once, at its top**, by the stack's radius: the top segment drawn, which is the
-// last series wherever it has something and the one below it where it has nothing -- `recharts`'
-// `<BarStack radius>`, where a `radius` on only the last `<Bar>` would leave Tuesday square.
-#[test]
-fn a_stack_is_rounded_once_at_its_top() {
-    val drawn = chart.chart_scene(calories(), box(), style())
-    val snacks = fill_paths(drawn, snack())
-    test.assert(rounded(snacks[0]))
-    test.assert(rounded(snacks[1]))
-    // Tuesday and Thursday have no snack: dinner and lunch are their tops.
-    val dinners = fill_paths(drawn, dinner())
-    test.assert_false(rounded(dinners[0]))
-    test.assert(rounded(dinners[1]))
-    test.assert_false(rounded(dinners[2]))
-    val lunches = fill_paths(drawn, lunch())
-    test.assert_false(rounded(lunches[0]))
-    test.assert_false(rounded(lunches[1]))
-    test.assert(rounded(lunches[2]))
-    for p in fill_paths(drawn, breakfast()) {
-        test.assert_false(rounded(p))
+// A bar's box, or a box of nothing where it has none.
+fn box_of(c: chart.Chart, k: int, i: int, look: chart.ChartStyle) -> Rect {
+    if Some(r) = chart.bar_box(c, c.series[k], i, chart.plot_box(c, box(), look), look) {
+        return r
     }
+    return geom.rect_of(0.0, 0.0, 0.0, 0.0)
+}
+
+// **A bare stack rounds each segment by its own series' radius**, at that segment's far end:
+// `recharts`' `stackId` without a `<BarStack>`. `recharts` 3.8.1, rendered in jsdom over this data with
+// `radius={[3, 3, 0, 0]}` on Snack alone, draws two arcs at the top of Monday's and Wednesday's snacks
+// and none anywhere else -- Tuesday's column, which has no snack, ends in a square dinner and
+// Thursday's in a square lunch. **The look's `bar_radius` is a bar's and not a segment's**: a look
+// that rounds its bars leaves every unrounded series' segment square.
+#[test]
+fn a_bare_stack_rounds_each_segment_by_its_own_radius() {
+    for look in [style(), with style() { bar_radius: 4.0 }] {
+        val c = calories()
+        val drawn = chart.chart_scene(c, box(), look)
+        val snacks = fill_paths(drawn, snack())
+        test.assert_len(2, snacks)
+        test.assert_eq(snacks[0], shape.round_rect_path(box_of(c, 3, 0, look), 3.0, 3.0, 0.0, 0.0))
+        test.assert_eq(snacks[1], shape.round_rect_path(box_of(c, 3, 2, look), 3.0, 3.0, 0.0, 0.0))
+        for colour in [breakfast(), lunch(), dinner()] {
+            for p in fill_paths(drawn, colour) {
+                test.assert_false(rounded(p))
+            }
+        }
+    }
+}
+
+// **A falling segment is rounded where it ends, at its bottom**: `recharts` draws a stacked `-2`
+// from 5 down to 3 as a `Rectangle` whose `y` is the end and whose height is negative, so its
+// `radius={[3, 3, 0, 0]}` arcs at the lower edge -- rendered in jsdom, `M20,184.5A 3,3 ... 23,187.5`
+// on a segment from 112.5 to 187.5. Lying across, the far end is the left.
+#[test]
+fn a_falling_segment_is_rounded_where_it_ends() {
+    val signed = chart.chart_of(
+        ["a"],
+        [
+            with chart.bar_series("a", [5.0], red()) { stack: Option<string>.Some("s") },
+            with chart.bar_series("b", [0.0 - 2.0], green()) { stack: Option<string>.Some("s"), radius: 3.0 },
+            with chart.bar_series("c", [3.0], ink()) { stack: Option<string>.Some("s") }
+        ]
+    )
+    val falls = fill_paths(chart.chart_scene(signed, box(), style()), green())
+    test.assert_len(1, falls)
+    test.assert_eq(falls[0], shape.round_rect_path(box_of(signed, 1, 0, style()), 0.0, 0.0, 3.0, 3.0))
+    val across = with signed { orientation: chart.Orientation.Across }
+    val left = fill_paths(chart.chart_scene(across, box(), style()), green())
+    test.assert_eq(left[0], shape.round_rect_path(box_of(across, 1, 0, style()), 3.0, 0.0, 0.0, 3.0))
+}
+
+// A segment drawn inside a clip: the clip and the segment's own outline.
+struct Clipped {
+    clip: shape.Path
+    path: shape.Path
+}
+
+fn clipped_in(s: scene.Scene, colour: paint.Color) -> [Clipped] {
+    val out = mutable_array_new<Clipped>()
+    for op in s.ops {
+        if Nested(g) = op {
+            if Some(clip) = g.clip {
+                for inner in g.ops {
+                    if Fill(f) = inner {
+                        if Solid(c) = f.fill {
+                            if c == colour {
+                                push(out, Clipped { clip: clip, path: f.path })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+// The box round several boxes.
+fn union_of(boxes: [Rect]) -> Rect {
+    var left = boxes[0].x
+    var top = boxes[0].y
+    var right = boxes[0].x + boxes[0].width
+    var bottom = boxes[0].y + boxes[0].height
+    for r in boxes {
+        left = math.min(left, r.x)
+        top = math.min(top, r.y)
+        right = math.max(right, r.x + r.width)
+        bottom = math.max(bottom, r.y + r.height)
+    }
+    return geom.rect_of(left, top, right - left, bottom - top)
+}
+
+// **`stack_radius` rounds each column as one**, `recharts`' `<BarStack radius>`: rendered in jsdom
+// with `radius={[10, 10, 0, 0]}` over this data, one `clipPath` per column -- a `Rectangle` over
+// every segment the column draws (Tuesday's from its dinner's top to the baseline, its missing lunch
+// and zero snack adding nothing), arced 10 at its top -- with every segment drawn inside it, and
+// Snack's own `radius` still rounding Snack's two segments within it.
+#[test]
+fn a_stack_radius_rounds_each_column_as_one() {
+    val c = with calories() { stack_radius: Option<float>.Some(10.0) }
+    val drawn = chart.chart_scene(c, box(), style())
+    // Every drawn segment is in a clip, and none is drawn outside one.
+    test.assert_len(0, fill_paths(drawn, breakfast()))
+    test.assert_len(3, clipped_in(drawn, breakfast()))
+    test.assert_len(3, clipped_in(drawn, lunch()))
+    test.assert_len(3, clipped_in(drawn, dinner()))
+    val snacks = clipped_in(drawn, snack())
+    test.assert_len(2, snacks)
+    test.assert_eq(snacks[0].path, shape.round_rect_path(box_of(c, 3, 0, style()), 3.0, 3.0, 0.0, 0.0))
+    test.assert_false(rounded(clipped_in(drawn, dinner())[1].path))
+    // Monday's column: four segments; Tuesday's: breakfast and dinner.
+    val monday = union_of([box_of(c, 0, 0, style()), box_of(c, 1, 0, style()), box_of(c, 2, 0, style()),
+        box_of(c, 3, 0, style())])
+    test.assert_eq(snacks[0].clip, shape.round_rect_path(monday, 10.0, 10.0, 0.0, 0.0))
+    test.assert_eq(clipped_in(drawn, breakfast())[0].clip, snacks[0].clip)
+    val tuesday = union_of([box_of(c, 0, 1, style()), box_of(c, 2, 1, style())])
+    test.assert_eq(clipped_in(drawn, dinner())[1].clip, shape.round_rect_path(tuesday, 10.0, 10.0, 0.0, 0.0))
+    test.assert_eq(clipped_in(drawn, breakfast())[1].clip, clipped_in(drawn, dinner())[1].clip)
+    // A column that only falls is rounded at its bottom; lying across, at its right.
+    val falling = with chart.chart_of(
+        ["a"],
+        [
+            with chart.bar_series("a", [0.0 - 5.0], red()) { stack: Option<string>.Some("s") },
+            with chart.bar_series("b", [0.0 - 2.0], green()) { stack: Option<string>.Some("s") }
+        ]
+    ) {
+        stack_radius: Option<float>.Some(4.0)
+    }
+    val down = union_of([box_of(falling, 0, 0, style()), box_of(falling, 1, 0, style())])
+    test.assert_eq(
+        clipped_in(chart.chart_scene(falling, box(), style()), red())[0].clip,
+        shape.round_rect_path(down, 0.0, 0.0, 4.0, 4.0)
+    )
+    val across = with c { orientation: chart.Orientation.Across }
+    val row = union_of([box_of(across, 0, 0, style()), box_of(across, 1, 0, style()), box_of(across, 2, 0, style()),
+        box_of(across, 3, 0, style())])
+    test.assert_eq(
+        clipped_in(chart.chart_scene(across, box(), style()), lunch())[0].clip,
+        shape.round_rect_path(row, 0.0, 10.0, 10.0, 0.0)
+    )
+    // **No radius, no clip**: a stack the chart does not round draws as it did.
+    val none = with calories() { stack_radius: Option<float>.Some(0.0) }
+    test.assert_eq(chart.chart_scene(none, box(), style()), chart.chart_scene(calories(), box(), style()))
 }
 
 // **Lying across**, a stack runs from the left: each segment starts where the one before it ends.
@@ -1940,4 +2064,136 @@ fn a_look_fills_the_active_dot_in_its_series_colour() {
     val plain = chart.chart_scene_at(c, box(), style(), 1)
     test.assert_len(2, fills_in(plain, red()))
     test.assert_len(2, fills_in(plain, green()))
+}
+
+// **No dot at the cursor for a series that asks for none** (`Series.active_dot`), `recharts`'
+// `activeDot={false}`: the cursor's rule is still drawn and the dots at rest are as they were, so the
+// scene is the one without a cursor with only the rule added. A series beside it that keeps its
+// active dot still has one.
+#[test]
+fn a_series_can_ask_for_no_active_dot() {
+    val c = chart.chart_of(
+        ["a", "b", "c"],
+        [
+            with chart.dot_series("Scale", [1.0, 3.0, 2.0], red()) { dot: 7.0, active_dot: false },
+            with chart.line_series("Weight", [2.0, 2.5, 3.0], green()) { active_dot: false }
+        ]
+    )
+    val look = with style() {
+        dot_edge: Option<paint.Color>.Some(white()),
+        active_grow: 2.0,
+        active_edge: Option<paint.Color>.Some(white()),
+        active_edge_width: 2.0
+    }
+    val rest = chart.chart_scene(c, box(), look)
+    val lit = chart.chart_scene_at(c, box(), look, 1)
+    test.assert_eq(len(lit.ops), len(rest.ops) + 1)
+    test.assert_eq(slice(lit.ops, 1, len(lit.ops)), rest.ops)
+    if StrokePath(rule) = lit.ops[0] {
+        test.assert_eq(rule.fill, paint.solid(look.grid))
+    } else {
+        test.fail("the cursor's rule is not drawn first")
+    }
+    // The line beside it keeps its active dot: two over the dot it does not draw at rest.
+    val one = with c { series: [c.series[0], with c.series[1] { active_dot: true }] }
+    val raised = fills_in(chart.chart_scene_at(one, box(), look, 1), green())
+    test.assert_len(1, raised)
+    test.assert_len(3, fills_in(chart.chart_scene_at(one, box(), look, 1), red()))
+    test.assert(chart.line_series("x", [1.0], red()).active_dot)
+}
+
+// --- a band's words
+
+fn amber() -> paint.Color {
+    return paint.rgb8(146, 64, 14)
+}
+
+// Where words three characters wide (`Win`, 18 at six a character) start at size 10, in a band's box.
+fn win_at(position: chart.LabelPosition) -> geom.Point {
+    return chart.label_at(geom.rect_of(0.0, 225.0, 400.0, 37.5), position, 5.0, 18.0, 10.0)
+}
+
+fn point_said(p: geom.Point) -> string {
+    return concat(str(p.x), ",", str(p.y))
+}
+
+// **Each inside position where `recharts` puts it.** Rendered by `recharts` 3.8.1 in jsdom: a
+// `<ReferenceArea y1={1} y2={2} label={{ value: 'Win', position, fontSize: 10 }}>` on a 400 by 300 plot
+// over 0 to 8, whose box is `M 0,225 h 400 v 37.5`, writes its `<text>` at these `x`, `y`, anchors and
+// first-line `dy` -- here as the baseline's left end, `y + dy` down and the anchor's share of the
+// width back: insideTopRight is `x="395" y="230" text-anchor="end" dy="0.71em"`.
+#[test]
+fn a_band_label_stands_where_recharts_puts_it() {
+    test.assert_eq(point_said(win_at(chart.LabelPosition.Inside)), "191.0,247.3")
+    test.assert_eq(point_said(win_at(chart.LabelPosition.InsideTop)), "191.0,237.1")
+    test.assert_eq(point_said(win_at(chart.LabelPosition.InsideBottom)), "191.0,257.5")
+    test.assert_eq(point_said(win_at(chart.LabelPosition.InsideLeft)), "5.0,247.3")
+    test.assert_eq(point_said(win_at(chart.LabelPosition.InsideRight)), "377.0,247.3")
+    test.assert_eq(point_said(win_at(chart.LabelPosition.InsideTopLeft)), "5.0,237.1")
+    test.assert_eq(point_said(win_at(chart.LabelPosition.InsideTopRight)), "377.0,237.1")
+    test.assert_eq(point_said(win_at(chart.LabelPosition.InsideBottomLeft)), "5.0,257.5")
+    test.assert_eq(point_said(win_at(chart.LabelPosition.InsideBottomRight)), "377.0,257.5")
+}
+
+fn cycle() -> chart.Chart {
+    return with chart.chart_of(
+        ["Jan", "Feb", "Mar"],
+        [with chart.dot_series("Cycle day", [12.0, 9.0, 14.0], red()) { dot: 7.0 }]
+    ) {
+        domain: chart.domain_of(1.0, 28.0),
+        bands: [chart.Band { from: 10.0, to: 16.0, ink: faint() }, chart.Band { from: 1.0, to: 5.0, ink: grey() }],
+        band_labels: [with chart.band_label("Ovulation window", chart.LabelPosition.InsideTopRight, amber()) {
+            size: 8.0
+        }]
+    }
+}
+
+// **A band's words are set in its box and drawn last**, over the readings and the cursor's dot, as
+// `recharts` draws a label in its top layer -- in the label's colour and size, the style's face; a band
+// with no words beside it has none, and a chart with no labels draws what it drew before.
+#[test]
+fn a_band_label_is_drawn_last_in_its_band() {
+    val c = cycle()
+    val plot = chart.plot_box(c, box(), style())
+    val lit = chart.chart_scene_at(c, box(), style(), 1)
+    val last = lit.ops[len(lit.ops) - 1]
+    if Text(run) = last {
+        test.assert_eq(run.text, "Ovulation window")
+        test.assert_eq(run.size, 8.0)
+        test.assert_eq(run.font, style().font)
+        test.assert_eq(run.fill, paint.solid(amber()))
+        if Some(band) = chart.band_box(c, 0, plot) {
+            test.assert_near(band.y, chart.y_at(c, 16.0, plot, style()), 0.000001)
+            test.assert_near(band.y + band.height, chart.y_at(c, 10.0, plot, style()), 0.000001)
+            test.assert_eq(run.at, chart.label_at(band, chart.LabelPosition.InsideTopRight, 5.0, 96.0, 8.0))
+            test.assert_near(run.at.x, plot.x + plot.width - 5.0 - 96.0, 0.000001)
+            test.assert_near(run.at.y, band.y + 5.0 + 8.0 * 0.71, 0.000001)
+        } else {
+            test.fail("no box for the first band")
+        }
+    } else {
+        test.fail("the band's words are not the last thing drawn")
+    }
+    test.assert_eq(
+        texts_in(lit),
+        push(texts_in(chart.chart_scene_at(with c { band_labels: [] }, box(), style(), 1)), "Ovulation window")
+    )
+    test.assert_none(chart.band_box(c, 2, plot))
+    // Size 0 is the style's; lying across, the band is a column and its top right is the plot's top.
+    val plain = with c {
+        orientation: chart.Orientation.Across,
+        band_labels: [chart.band_label("Window", chart.LabelPosition.InsideTopRight, amber())]
+    }
+    val across = chart.plot_box(plain, box(), style())
+    for op in chart.chart_scene(plain, box(), style()).ops {
+        if Text(run) = op {
+            if run.text == "Window" {
+                test.assert_eq(run.size, 10.0)
+                if Some(band) = chart.band_box(plain, 0, across) {
+                    test.assert_near(run.at.x, band.x + band.width - 5.0 - 36.0, 0.000001)
+                    test.assert_near(run.at.y, across.y + 5.0 + 7.1, 0.000001)
+                }
+            }
+        }
+    }
 }

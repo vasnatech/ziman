@@ -38,6 +38,11 @@ for it drawing exactly what it drew:
   equal share of the axis.
 - **Two more dot looks** (`ChartStyle.dot_edge`, `active_fill`): a reading's dot ringed in a
   colour of the look's, and the cursor's dot filled in its series' colour, as `recharts` fills one.
+- **A stack rounded by its series or as one column** (`Series.radius` per segment, as a bare
+  `stackId` rounds; `Chart.stack_radius` for the whole column, as `<BarStack radius>` does).
+- **A band's words** (`Chart.band_labels`): "Ovulation window" set inside a band's top right, as
+  `<ReferenceArea label>` places one.
+- **No dot at the cursor for a series** (`Series.active_dot`), as `activeDot={false}`.
 
 `use chart` -- or `use chart.Name` to bring one item in bare.
 
@@ -88,6 +93,13 @@ fn demo() -> Result<unit, string> {
         dot_face: Option<paint.Color>.Some(paint.white())
     }
     print(scene.op_count(chart.chart_scene(c, geom.rect_of(0.0, 0.0, 320.0, 160.0), look)))
+
+    // A band's words, set in from its top right corner as `recharts` sets a `<ReferenceArea>`'s label:
+    // drawn last, one op more.
+    val labelled = with c {
+        band_labels: [chart.band_label("Normal", chart.LabelPosition.InsideTopRight, paint.rgb8(60, 120, 60))]
+    }
+    print(scene.op_count(chart.chart_scene(labelled, geom.rect_of(0.0, 0.0, 320.0, 160.0), style)))
 
     // A bar from a low to a high, lying across, each its own colour.
     val ranges = with chart.chart_of(["Mon", "Tue"], [
@@ -153,6 +165,7 @@ Output:
 None
 17
 21
+18
 Blood pressure from 76.0 to 131.0
 76–131
 131/76
@@ -360,7 +373,9 @@ pub struct Series {
     // **A line steps over a gap rather than breaking at it** (`recharts`' `connectNulls`). Off by
     // default, because a line drawn through a missing week says the week was measured.
     bridge: bool
-    // Rounds the far end of a bar -- the end away from where it starts.
+    // Rounds the far end of a bar -- the end away from where it starts. **In a stack, the series' own
+    // segment**, at its own far end, as a bare `stackId` rounds each `<Bar>` by its own `radius`; the
+    // whole column is `Chart.stack_radius`'s.
     radius: float
     // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
     // curve. Lines only; a run of two readings is straight either way, as in d3.
@@ -383,6 +398,11 @@ pub struct Series {
     // depends on is which reading it is -- which the caller knows when it builds the points, and a
     // function of the number cannot be told.
     words: [string]
+    // **Whether the series' reading at the cursor is drawn as a dot** -- lines and dots only, `true`
+    // by default. `false` is `recharts`' `activeDot={false}`: the reading keeps its dot at rest, and
+    // the cursor's rule or band, the card and every part a reader walks are as they were. Per series,
+    // as `recharts` sets it per `<Line>`.
+    active_dot: bool
 }
 ```
 
@@ -410,6 +430,57 @@ column on one lying across.
 
 **This is the feature that is not decoration.** A reading is meaningful against a range, and a
 chart that drew the line and left the range out has shown the number and hidden the meaning.
+
+### `LabelPosition`
+
+```
+pub enum LabelPosition {
+    // Centred in the band (`recharts`' `inside`, `middle` and `center`).
+    Inside
+    InsideTop
+    InsideBottom
+    InsideLeft
+    InsideRight
+    InsideTopLeft
+    InsideTopRight
+    InsideBottomLeft
+    InsideBottomRight
+}
+```
+
+Where a band's words go in it: `recharts`' `<Label position>` for an area, each set in from the
+band's edges by the label's `offset`.
+
+**Only the positions inside**: the band runs the plot's whole width (or height, lying across), so
+a word to its left or right would sit in the gutter over the axis's numbers.
+
+### `BandLabel`
+
+```
+pub struct BandLabel {
+    text: string
+    position: LabelPosition
+    ink: Color
+    // The text's size; 0 is the style's `text_size`.
+    size: float
+    // How far the words are set in from the band's edges, in the box's units: `recharts`' `offset`,
+    // 5 by default (`defaultLabelProps` in `recharts/es6/component/Label.js`).
+    offset: float
+}
+```
+
+**A band's words**: what the range is -- "Ovulation window", "Normal" -- set in it where `position`
+says. `recharts`' `<ReferenceArea label={{ value, position, fontSize, fill }}>`.
+
+Build one with `band_label` and change it with `with`.
+
+### `band_label`
+
+```
+pub fn band_label(text: string, position: LabelPosition, ink: Color) -> BandLabel
+```
+
+Words for a band, at the style's text size and set in 5 from its edges, as `recharts` sets a label.
 
 ### `Chart`
 
@@ -449,6 +520,16 @@ pub struct Chart {
     // words rather than the labels -- which still name each slot to a reader, in the table and in
     // the card.
     number_axis: Option<NumberAxis>
+    // **A stack's column rounded as one**, at its far end, by this radius: `recharts`' `<BarStack
+    // radius>`, which clips every segment of a column to one rounded rectangle. `None`, the default,
+    // is a bare `stackId`: each segment rounded at its own far end by its own series' `radius`, so a
+    // chart that rounds only its last series draws a square top on a day that series has nothing.
+    // Every stack on the chart is rounded the same way.
+    stack_radius: Option<float>
+    // **Words for each band**, one per band in `bands`' order (`BandLabel`); empty, or shorter than
+    // the bands, leaves the rest unworded. A list beside the bands, as `Series.inks` is beside the
+    // points, because a `Band` is written as a literal and a field more would break every one.
+    band_labels: [BandLabel]
 }
 ```
 
@@ -525,7 +606,8 @@ pub struct ChartStyle {
     dot_edge_width: float
     // How much larger the cursor's dot is than the dot at the reading: 0 is this library's own rule
     // (a dot half as large again; on a line with no dots, two and a half line widths), and more is
-    // that many units over the dot's radius.
+    // that many units over the dot's radius. A series that wants no dot at the cursor says so itself
+    // (`Series.active_dot`).
     active_grow: float
     // A ring on the edge of the cursor's dot, and how wide; `None` is none.
     active_edge: Option<Color>
@@ -540,6 +622,9 @@ pub struct ChartStyle {
     // The thickest a bar is drawn, however wide its slot; 0 is no limit (`recharts`' `maxBarSize`).
     bar_max: float
     // The rounding of a bar's far end for a series that gives none of its own (`Series.radius`).
+    // **Not a stacked segment's**: a look's rounding on every segment would scallop the column, and on
+    // the column would round a top the chart's series say is square -- a stack is rounded by its
+    // series' own `radius` and by `Chart.stack_radius`.
     bar_radius: float
     // How opaque a bar is, 0 to 1, over whatever its colour says (`fillOpacity`). Bars only: the
     // card and the reader name the colour at full strength.
@@ -1048,6 +1133,29 @@ The whole chart with a cursor on slot `at`, or none for -1.
 and this is the one place that knows: a shaded band behind the slot on a chart with bars, a rule
 through it on one of lines and dots, and each line's and dot series' reading there drawn larger.
 A cursor a keyboard moves and nothing shows is a cursor only a screen reader can follow.
+
+### `band_box`
+
+```
+pub fn band_box(c: Chart, index: int, plot: Rect) -> Option<Rect>
+```
+
+The box band `index` of a chart covers in `plot`, or `None` for a band it does not have.
+
+### `label_at`
+
+```
+pub fn label_at(box: Rect, position: LabelPosition, offset: float, wide: float, size: float) -> Point
+```
+
+Where words `wide` across at `size` start, set in a box at a position: the baseline's left end.
+
+**`recharts`' arithmetic** (`getCartesianPosition` in `recharts/es6/cartesian/getCartesianPosition.js`,
+which `Label` calls for a `<ReferenceArea>`'s box): a point `offset` in from the edges a position
+names, or the middle, with the text anchored at its start, middle or end across and its top, middle
+or bottom down. **Down, as `recharts/es6/component/Text.js` sets one line**: anchored at the top
+its baseline is a cap height (`0.71em`) below the point, at the middle half that, at the bottom on
+the point.
 
 ### `curve_through`
 

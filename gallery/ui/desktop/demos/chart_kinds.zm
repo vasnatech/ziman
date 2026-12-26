@@ -16,10 +16,13 @@
 //   above the highest or below the lowest of the two it joins.
 // - **A blood pressure**, a range bar per reading, thin and rounded, worded the way a pressure is
 //   read -- high over low, `128/84 mmHg` -- in the card, the table and to a reader
-//   (`Chart.range_words`).
+//   (`Chart.range_words`). **Its normal range says what it is** (`Chart.band_labels`): "Normal" in
+//   the band's top right, as `recharts`' `<ReferenceArea label>` sets one.
 // - **A day's calories, stacked by meal** (`Series.stack`): a column a day, breakfast at the bottom,
-//   the axis over the totals and the column's top rounded once. Each segment is still its own
-//   meal's reading -- "Lunch 640 kcal" -- and a meal not recorded is a gap, not a zero.
+//   the axis over the totals. **Only the snack is rounded** (`Series.radius` on its series, as a bare
+//   `stackId` rounds), so a day without one -- Tuesday, Friday -- ends in a square dinner. Each
+//   segment is still its own meal's reading -- "Lunch 640 kcal" -- and a meal not recorded is a gap,
+//   not a zero.
 // - **Growth against percentile curves, on an axis in years** (`Chart.number_axis`): three curves
 //   given every quarter year and a child measured whenever it was, each reading at its own age on a
 //   linear axis ticked as `recharts`' `type="number" tickCount={9}`. The pointer finds the nearest
@@ -231,6 +234,9 @@ fn pressure_data() -> chart.Chart {
     ) {
         ticks: chart.Ticks.Nice,
         bands: [chart.Band { from: 80.0, to: 120.0, ink: band() }],
+        band_labels: [with chart.band_label("Normal", chart.LabelPosition.InsideTopRight, paint.rgb8(60, 120, 60)) {
+            size: 9.0
+        }],
         // **High over low**, as a pressure is read: `128/84 mmHg`, not `84–128`.
         range_words: Option<fn(string, string) -> string>.Some(fn(low: string, high: string) -> string {
             return concat(high, "/", low, " mmHg")
@@ -251,7 +257,8 @@ fn stacked_data() -> chart.Chart {
             meal("Breakfast", [k(420.0), k(380.0), k(0.0), k(450.0), k(400.0), k(520.0), k(610.0)], amber()),
             meal("Lunch", [k(640.0), none, k(590.0), k(700.0), k(560.0), k(880.0), k(720.0)], green()),
             meal("Dinner", [k(810.0), k(760.0), k(900.0), k(690.0), k(980.0), k(1040.0), k(760.0)], blue()),
-            // The stack's rounding, given once: on whichever segment is a column's top.
+            // The snack's own rounding, as a bare `stackId` rounds a `<Bar radius>`: its segment's top,
+            // and on a day with no snack nothing at all.
             with meal(
                 "Snack",
                 [k(150.0), k(0.0), k(220.0), k(90.0), k(0.0), k(310.0), k(120.0)],

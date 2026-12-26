@@ -9348,6 +9348,47 @@ fn a_stacked_segment_is_read_out_as_its_own_reading() {
     test.assert_eq(lines[2].ink, paint.rgb8(70, 110, 220))
 }
 
+// **No dot at the cursor changes nothing a reader is told** (`Series.active_dot`): the parts, the
+// control's value, the table and the card are the same with the dot as without it, and the drawing
+// loses only the dot -- the cursor's rule is still there.
+#[test]
+fn a_series_with_no_active_dot_reads_the_same() {
+    val l = locale.of("en-GB")
+    val lit = with controls.chart_view_of(
+        "cycle",
+        "Month",
+        chart.chart_of(
+            ["Jan", "Feb", "Mar"],
+            [with chart.dot_series("Cycle day", [12.0, 9.0, 14.0], paint.rgb8(200, 50, 50)) { dot: 4.0 }]
+        )
+    ) {
+        at: 1,
+        hover: 1
+    }
+    val dark = with lit { data: with lit.data { series: [with lit.data.series[0] { active_dot: false }] } }
+    val f = with frame() { focused: "cycle" }
+    val one = widget.layout(controls.chart_widget(lit, f), chart_area, metrics())
+    val two = widget.layout(controls.chart_widget(dark, f), chart_area, metrics())
+    test.assert_eq(a11y.tree_of(two, "x", "cycle"), a11y.tree_of(one, "x", "cycle"))
+    test.assert_eq(controls.chart_rows(dark), controls.chart_rows(lit))
+    test.assert_eq(controls.chart_card_lines(dark, 1, l), controls.chart_card_lines(lit, 1, l))
+    test.assert_eq(controls.chart_said(dark, l), controls.chart_said(lit, l))
+    test.assert_eq(ops_counted(widget.paint(two, metrics()).ops), ops_counted(widget.paint(one, metrics()).ops) - 1)
+}
+
+// Every op in a list, those inside groups included.
+fn ops_counted(ops: [scene.Op]) -> int {
+    var n = 0
+    for op in ops {
+        if Nested(g) = op {
+            n = n + ops_counted(g.ops)
+        } else {
+            n = n + 1
+        }
+    }
+    return n
+}
+
 fn growth_view() -> controls.ChartView {
     val none = Option<float>.None
     return controls.chart_view_of(

@@ -36,6 +36,11 @@
 //   equal share of the axis.
 // - **Two more dot looks** (`ChartStyle.dot_edge`, `active_fill`): a reading's dot ringed in a
 //   colour of the look's, and the cursor's dot filled in its series' colour, as `recharts` fills one.
+// - **A stack rounded by its series or as one column** (`Series.radius` per segment, as a bare
+//   `stackId` rounds; `Chart.stack_radius` for the whole column, as `<BarStack radius>` does).
+// - **A band's words** (`Chart.band_labels`): "Ovulation window" set inside a band's top right, as
+//   `<ReferenceArea label>` places one.
+// - **No dot at the cursor for a series** (`Series.active_dot`), as `activeDot={false}`.
 use geom
 use geom.Point
 use geom.Rect
@@ -208,7 +213,9 @@ pub struct Series {
     // **A line steps over a gap rather than breaking at it** (`recharts`' `connectNulls`). Off by
     // default, because a line drawn through a missing week says the week was measured.
     bridge: bool
-    // Rounds the far end of a bar -- the end away from where it starts.
+    // Rounds the far end of a bar -- the end away from where it starts. **In a stack, the series' own
+    // segment**, at its own far end, as a bare `stackId` rounds each `<Bar>` by its own `radius`; the
+    // whole column is `Chart.stack_radius`'s.
     radius: float
     // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
     // curve. Lines only; a run of two readings is straight either way, as in d3.
@@ -231,6 +238,11 @@ pub struct Series {
     // depends on is which reading it is -- which the caller knows when it builds the points, and a
     // function of the number cannot be told.
     words: [string]
+    // **Whether the series' reading at the cursor is drawn as a dot** -- lines and dots only, `true`
+    // by default. `false` is `recharts`' `activeDot={false}`: the reading keeps its dot at rest, and
+    // the cursor's rule or band, the card and every part a reader walks are as they were. Per series,
+    // as `recharts` sets it per `<Line>`.
+    active_dot: bool
 }
 
 // A shaded range across the whole plot, behind everything: horizontal on an upright chart, a
@@ -242,6 +254,44 @@ pub struct Band {
     from: float
     to: float
     ink: Color
+}
+
+// Where a band's words go in it: `recharts`' `<Label position>` for an area, each set in from the
+// band's edges by the label's `offset`.
+//
+// **Only the positions inside**: the band runs the plot's whole width (or height, lying across), so
+// a word to its left or right would sit in the gutter over the axis's numbers.
+pub enum LabelPosition {
+    // Centred in the band (`recharts`' `inside`, `middle` and `center`).
+    Inside
+    InsideTop
+    InsideBottom
+    InsideLeft
+    InsideRight
+    InsideTopLeft
+    InsideTopRight
+    InsideBottomLeft
+    InsideBottomRight
+}
+
+// **A band's words**: what the range is -- "Ovulation window", "Normal" -- set in it where `position`
+// says. `recharts`' `<ReferenceArea label={{ value, position, fontSize, fill }}>`.
+//
+// Build one with `band_label` and change it with `with`.
+pub struct BandLabel {
+    text: string
+    position: LabelPosition
+    ink: Color
+    // The text's size; 0 is the style's `text_size`.
+    size: float
+    // How far the words are set in from the band's edges, in the box's units: `recharts`' `offset`,
+    // 5 by default (`defaultLabelProps` in `recharts/es6/component/Label.js`).
+    offset: float
+}
+
+// Words for a band, at the style's text size and set in 5 from its edges, as `recharts` sets a label.
+pub fn band_label(text: string, position: LabelPosition, ink: Color) -> BandLabel {
+    return BandLabel { text: text, position: position, ink: ink, size: 0.0, offset: 5.0 }
 }
 
 pub struct Chart {
@@ -279,6 +329,16 @@ pub struct Chart {
     // words rather than the labels -- which still name each slot to a reader, in the table and in
     // the card.
     number_axis: Option<NumberAxis>
+    // **A stack's column rounded as one**, at its far end, by this radius: `recharts`' `<BarStack
+    // radius>`, which clips every segment of a column to one rounded rectangle. `None`, the default,
+    // is a bare `stackId`: each segment rounded at its own far end by its own series' `radius`, so a
+    // chart that rounds only its last series draws a square top on a day that series has nothing.
+    // Every stack on the chart is rounded the same way.
+    stack_radius: Option<float>
+    // **Words for each band**, one per band in `bands`' order (`BandLabel`); empty, or shorter than
+    // the bands, leaves the rest unworded. A list beside the bands, as `Series.inks` is beside the
+    // points, because a `Band` is written as a literal and a field more would break every one.
+    band_labels: [BandLabel]
 }
 
 // What a reading's dot is filled with at the cursor.
@@ -353,7 +413,8 @@ pub struct ChartStyle {
     dot_edge_width: float
     // How much larger the cursor's dot is than the dot at the reading: 0 is this library's own rule
     // (a dot half as large again; on a line with no dots, two and a half line widths), and more is
-    // that many units over the dot's radius.
+    // that many units over the dot's radius. A series that wants no dot at the cursor says so itself
+    // (`Series.active_dot`).
     active_grow: float
     // A ring on the edge of the cursor's dot, and how wide; `None` is none.
     active_edge: Option<Color>
@@ -368,6 +429,9 @@ pub struct ChartStyle {
     // The thickest a bar is drawn, however wide its slot; 0 is no limit (`recharts`' `maxBarSize`).
     bar_max: float
     // The rounding of a bar's far end for a series that gives none of its own (`Series.radius`).
+    // **Not a stacked segment's**: a look's rounding on every segment would scallop the column, and on
+    // the column would round a top the chart's series say is square -- a stack is rounded by its
+    // series' own `radius` and by `Chart.stack_radius`.
     bar_radius: float
     // How opaque a bar is, 0 to 1, over whatever its colour says (`fillOpacity`). Bars only: the
     // card and the reader name the colour at full strength.
@@ -439,7 +503,9 @@ pub fn chart_of(labels: [string], series: [Series]) -> Chart {
         long_labels: [],
         sublabels: [],
         range_words: Option<fn(string, string) -> string>.None,
-        number_axis: Option<NumberAxis>.None
+        number_axis: Option<NumberAxis>.None,
+        stack_radius: Option<float>.None,
+        band_labels: []
     }
 }
 
@@ -459,7 +525,8 @@ fn plain_series(name: string, mark: Mark, points: [float], ink: Color) -> Series
         radius: 0.0,
         curve: Curve.Straight,
         stack: Option<string>.None,
-        words: []
+        words: [],
+        active_dot: true
     }
 }
 
@@ -1822,6 +1889,13 @@ pub fn chart_scene_at(c: Chart, box: Rect, style: ChartStyle, at: int) -> scene.
     for op in label_ops(c, ax, plot, style) {
         push(ops, op)
     }
+    // **A band's words last, over everything**: `recharts` draws a `<ReferenceArea>`'s label in the
+    // label layer (`DefaultZIndexes.label`, 2000, in `recharts/es6/zIndex/DefaultZIndexes.js`), above
+    // the bars (300), the lines (400), the axes (500) and the cursor's dot (1200), so a reading drawn
+    // through the band does not hide what the band is.
+    for op in band_label_ops(c, ax, plot, style) {
+        push(ops, op)
+    }
     return scene.with_ops(scene.scene_of(box.width, box.height), snapshot(ops))
 }
 
@@ -1851,21 +1925,80 @@ fn grid_width(style: ChartStyle) -> float {
 }
 
 fn band_op(c: Chart, ax: Axes, b: Band, plot: Rect) -> scene.Op {
+    return scene.fill(shape.rect_path(band_box_in(c, ax, b, plot)), paint.solid(b.ink))
+}
+
+// The box a band covers: the plot's width between its two values, or lying across, the plot's
+// height.
+fn band_box_in(c: Chart, ax: Axes, b: Band, plot: Rect) -> Rect {
     val high = if b.from > b.to { b.from } else { b.to }
     val low = if b.from < b.to { b.from } else { b.to }
     if Orientation.is_Across(c.orientation) {
         val left = value_in(c, ax, low, plot)
-        return scene.fill(
-            shape.rect_path(geom.rect_of(left, plot.y, value_in(c, ax, high, plot) - left, plot.height)),
-            paint.solid(b.ink)
-        )
+        return geom.rect_of(left, plot.y, value_in(c, ax, high, plot) - left, plot.height)
     }
     val top = y_in(ax, high, plot)
     val bottom = y_in(ax, low, plot)
-    return scene.fill(
-        shape.rect_path(geom.rect_of(plot.x, top, plot.width, bottom - top)),
-        paint.solid(b.ink)
-    )
+    return geom.rect_of(plot.x, top, plot.width, bottom - top)
+}
+
+// The box band `index` of a chart covers in `plot`, or `None` for a band it does not have.
+pub fn band_box(c: Chart, index: int, plot: Rect) -> Option<Rect> {
+    if index < 0 || index >= len(c.bands) {
+        return Option<Rect>.None
+    }
+    return Option<Rect>.Some(band_box_in(c, axes_of(c), c.bands[index], plot))
+}
+
+// Each band's words (`Chart.band_labels`), placed in its box.
+fn band_label_ops(c: Chart, ax: Axes, plot: Rect, style: ChartStyle) -> [scene.Op] {
+    val ops = mutable_array_new<scene.Op>()
+    var i = 0
+    while i < len(c.bands) && i < len(c.band_labels) {
+        val label = c.band_labels[i]
+        if label.text != "" {
+            val size = if label.size > 0.0 { label.size } else { style.text_size }
+            val at = label_at(
+                band_box_in(c, ax, c.bands[i], plot),
+                label.position,
+                label.offset,
+                style.text_width(label.text, size),
+                size
+            )
+            push(ops, scene.text_of(label.text, at, size, style.font, paint.solid(label.ink)))
+        }
+        i = i + 1
+    }
+    return snapshot(ops)
+}
+
+// Where words `wide` across at `size` start, set in a box at a position: the baseline's left end.
+//
+// **`recharts`' arithmetic** (`getCartesianPosition` in `recharts/es6/cartesian/getCartesianPosition.js`,
+// which `Label` calls for a `<ReferenceArea>`'s box): a point `offset` in from the edges a position
+// names, or the middle, with the text anchored at its start, middle or end across and its top, middle
+// or bottom down. **Down, as `recharts/es6/component/Text.js` sets one line**: anchored at the top
+// its baseline is a cap height (`0.71em`) below the point, at the middle half that, at the bottom on
+// the point.
+pub fn label_at(box: Rect, position: LabelPosition, offset: float, wide: float, size: float) -> Point {
+    val left = box.x + offset
+    val centre = box.x + box.width * 0.5
+    val right = box.x + box.width - offset
+    val top = box.y + offset
+    val middle = box.y + box.height * 0.5
+    val bottom = box.y + box.height - offset
+    val cap = size * 0.71
+    return switch position {
+        Inside { geom.point_of(centre - wide * 0.5, middle + cap * 0.5) }
+        InsideTop { geom.point_of(centre - wide * 0.5, top + cap) }
+        InsideBottom { geom.point_of(centre - wide * 0.5, bottom) }
+        InsideLeft { geom.point_of(left, middle + cap * 0.5) }
+        InsideRight { geom.point_of(right - wide, middle + cap * 0.5) }
+        InsideTopLeft { geom.point_of(left, top + cap) }
+        InsideTopRight { geom.point_of(right - wide, top + cap) }
+        InsideBottomLeft { geom.point_of(left, bottom) }
+        InsideBottomRight { geom.point_of(right - wide, bottom) }
+    }
 }
 
 fn grid_ops(c: Chart, ax: Axes, plot: Rect, style: ChartStyle) -> [scene.Op] {
@@ -1951,13 +2084,15 @@ fn bar_ops(c: Chart, ax: Axes, s: Series, k: int, plot: Rect, style: ChartStyle)
         if Some(ends) = ends_in(c, ax, s, k, i) {
             // **A stack draws no segment of nothing**: a reading of zero has no height, and
             // `recharts` leaves a zero-sized bar out (`computeBarRectangles`), so a column's top is
-            // its top drawn segment's -- which is the one that is rounded.
+            // its top drawn segment's.
             if !stacked(s) || ends.y != ends.x {
                 if Some(r) = bar_box_in(c, ax, s, k, i, plot, style) {
-                    push(
-                        ops,
-                        scene.fill(bar_path(c, s, k, i, ends, r, style), paint.solid(bar_ink(ink_at(s, i), style)))
-                    )
+                    val bar = scene.fill(bar_path(c, s, ends, r, style), paint.solid(bar_ink(ink_at(s, i), style)))
+                    if Some(column) = column_clip(c, ax, s, i, plot, style) {
+                        push(ops, scene.clipped(column, [bar]))
+                    } else {
+                        push(ops, bar)
+                    }
                 }
             }
         }
@@ -1977,48 +2112,80 @@ fn bar_ink(ink: Color, style: ChartStyle) -> Color {
 // A bar's outline: square, or rounded at the end away from where it starts -- by the series' own
 // radius, or the style's where the series gives none.
 //
-// **A stack is rounded once, at its far end**: only the segment at the end of its column, by the
-// largest radius any series in the stack gives (or the style's). That is `recharts`' `<BarStack
-// radius>`, which clips the whole column to one rounded rectangle (`recharts/es6/cartesian/BarStack.js`);
-// a `stackId` alone rounds each `<Bar>` by its own `radius`, and a chart that rounds only its last
-// series -- as a stack is usually written -- then draws a square top wherever that series has
-// nothing. Here the top is round wherever the column has one.
-fn bar_path(c: Chart, s: Series, which: int, i: int, ends: Point, r: Rect, style: ChartStyle) -> shape.Path {
-    val own = if s.radius > 0.0 { s.radius } else { style.bar_radius }
-    val radius = if stacked(s) { stack_radius(c, s, which, i, style) } else { own }
-    if radius <= 0.0 {
+// **A stacked segment is rounded by its own series' radius alone**, at its own far end: a bare
+// `stackId` in `recharts` rounds each `<Bar>` by its `radius` (`recharts/es6/cartesian/Bar.js` draws
+// each segment as a `Rectangle` of its own), so a chart that rounds only its last series draws a
+// square top on a day that series has nothing. **Which corners** is the segment's own direction: a
+// `Rectangle`'s first two corners are at its `y`, which `computeBarRectangles` sets to where the
+// segment *ends* -- the top of a segment going up, the bottom of one going down (a negative height)
+// -- so `radius={[3, 3, 0, 0]}` rounds a falling segment's bottom. The whole column is `column_clip`'s.
+fn bar_path(c: Chart, s: Series, ends: Point, r: Rect, style: ChartStyle) -> shape.Path {
+    val radius = if stacked(s) || s.radius > 0.0 { s.radius } else { style.bar_radius }
+    return far_end_path(r, ends.y >= ends.x, Orientation.is_Across(c.orientation), radius)
+}
+
+// A box rounded by `k` at its far end: the top of one rising, the bottom of one falling, and lying
+// across, the right or the left.
+fn far_end_path(r: Rect, rising: bool, across: bool, k: float) -> shape.Path {
+    if k <= 0.0 {
         return shape.rect_path(r)
     }
-    val rising = ends.y >= ends.x
-    val k = radius
-    if Orientation.is_Across(c.orientation) {
+    if across {
         return if rising { shape.round_rect_path(r, 0.0, k, k, 0.0) } else { shape.round_rect_path(r, k, 0.0, 0.0, k) }
     }
     return if rising { shape.round_rect_path(r, k, k, 0.0, 0.0) } else { shape.round_rect_path(r, 0.0, 0.0, k, k) }
 }
 
-// The rounding of the segment series `k` draws at slot `i` in its stack: the stack's, if this is the
-// segment at the end of its column -- no series after it in the stack has a reading there that is
-// not zero -- and none otherwise.
-fn stack_radius(c: Chart, s: Series, k: int, i: int, style: ChartStyle) -> float {
-    var most = 0.0
+// **The clip a stacked segment is drawn in when the column is rounded as one** (`Chart.stack_radius`):
+// the box round every segment the column draws at slot `i`, rounded at its far end. `None` for a bar
+// of its own, or a chart that does not round its columns.
+//
+// **`recharts`' `<BarStack radius>`** (`recharts/es6/cartesian/BarStack.js`): one `clipPath` per
+// column, a `Rectangle` over the union of the column's segments (`expandRectangle` in
+// `recharts/es6/state/selectors/barStackSelectors.js`), and every segment drawn inside it -- so a
+// radius larger than the top segment rounds into the one below, and a segment's own `radius` still
+// rounds it within the clip. **The far end is the column's**: its top when it reaches above zero,
+// which is `radius={[r, r, 0, 0]}`, and its bottom when it only falls.
+fn column_clip(c: Chart, ax: Axes, s: Series, i: int, plot: Rect, style: ChartStyle) -> Option<shape.Path> {
+    if !stacked(s) {
+        return Option<shape.Path>.None
+    }
+    val radius = switch c.stack_radius {
+        Some(r) { r }
+        None { return Option<shape.Path>.None }
+    }
+    if radius <= 0.0 {
+        return Option<shape.Path>.None
+    }
+    var left = 0.0
+    var top = 0.0
+    var right = 0.0
+    var bottom = 0.0
+    var seen = false
+    var rising = false
     var j = 0
     for other in c.series {
         if same_stack(other, s) {
-            if j > k {
-                if Some(v) = value_at(c, other, i) {
-                    if v != 0.0 {
-                        return 0.0
+            if Some(ends) = ends_in(c, ax, other, j, i) {
+                if ends.y != ends.x {
+                    if Some(r) = bar_box_in(c, ax, other, j, i, plot, style) {
+                        left = if !seen || r.x < left { r.x } else { left }
+                        top = if !seen || r.y < top { r.y } else { top }
+                        right = if !seen || r.x + r.width > right { r.x + r.width } else { right }
+                        bottom = if !seen || r.y + r.height > bottom { r.y + r.height } else { bottom }
+                        seen = true
                     }
+                    rising = rising || ends.y > 0.0 || ends.x > 0.0
                 }
-            }
-            if other.radius > most {
-                most = other.radius
             }
         }
         j = j + 1
     }
-    return if most > 0.0 { most } else { style.bar_radius }
+    if !seen {
+        return Option<shape.Path>.None
+    }
+    val column = geom.rect_of(left, top, right - left, bottom - top)
+    return Option<shape.Path>.Some(far_end_path(column, rising, Orientation.is_Across(c.orientation), radius))
 }
 
 // Where a bar starts from.
@@ -2262,10 +2429,13 @@ fn dot_ops(c: Chart, ax: Axes, s: Series, plot: Rect, style: ChartStyle) -> [sce
 // Each line's and dot series' reading at the cursor, drawn larger than the rest, and filled as the
 // look says (`active_fill`): in the reading's colour, or the series' as `recharts` fills an active
 // dot -- `fill: mainColor`, the `<Line>`'s `stroke`, in `recharts/es6/component/ActivePoints.js`.
+//
+// **None for a series that asks for none** (`Series.active_dot`): `ActivePoints` returns nothing for
+// `activeDot={false}`, and the dot at rest is what is left there.
 fn active_ops(c: Chart, ax: Axes, at: int, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
     for s in c.series {
-        if !Mark.is_Bars(s.mark) {
+        if !Mark.is_Bars(s.mark) && s.active_dot {
             if Some(v) = value_at(c, s, at) {
                 val dot = shape.circle_path(point_in(c, ax, at, v, plot), active_radius(s, style))
                 val fill = if ActiveFill.is_Series(style.active_fill) { s.ink } else { ink_at(s, at) }

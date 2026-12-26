@@ -43,6 +43,13 @@ fn demo() -> Result<unit, string> {
     }
     print(scene.op_count(chart.chart_scene(c, geom.rect_of(0.0, 0.0, 320.0, 160.0), look)))
 
+    // A band's words, set in from its top right corner as `recharts` sets a `<ReferenceArea>`'s label:
+    // drawn last, one op more.
+    val labelled = with c {
+        band_labels: [chart.band_label("Normal", chart.LabelPosition.InsideTopRight, paint.rgb8(60, 120, 60))]
+    }
+    print(scene.op_count(chart.chart_scene(labelled, geom.rect_of(0.0, 0.0, 320.0, 160.0), style)))
+
     // A bar from a low to a high, lying across, each its own colour.
     val ranges = with chart.chart_of(["Mon", "Tue"], [
         with chart.range_series("Blood pressure", [80.0, 76.0], [122.0, 131.0], paint.rgb8(90, 90, 90)) {

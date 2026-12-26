@@ -539,7 +539,9 @@ pub struct Series {
     // **A line steps over a gap rather than breaking at it** (`recharts`' `connectNulls`). Off by
     // default, because a line drawn through a missing week says the week was measured.
     bridge: bool
-    // Rounds the far end of a bar -- the end away from where it starts.
+    // Rounds the far end of a bar -- the end away from where it starts. **In a stack, the series' own
+    // segment**, at its own far end, as a bare `stackId` rounds each `<Bar>` by its own `radius`; the
+    // whole column is `Chart.stack_radius`'s.
     radius: float
     // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
     // curve. Lines only; a run of two readings is straight either way, as in d3.
@@ -562,6 +564,11 @@ pub struct Series {
     // depends on is which reading it is -- which the caller knows when it builds the points, and a
     // function of the number cannot be told.
     words: [string]
+    // **Whether the series' reading at the cursor is drawn as a dot** -- lines and dots only, `true`
+    // by default. `false` is `recharts`' `activeDot={false}`: the reading keeps its dot at rest, and
+    // the cursor's rule or band, the card and every part a reader walks are as they were. Per series,
+    // as `recharts` sets it per `<Line>`.
+    active_dot: bool
 }
 
 pub struct Band {
@@ -569,6 +576,32 @@ pub struct Band {
     to: float
     ink: Color
 }
+
+pub enum LabelPosition {
+    // Centred in the band (`recharts`' `inside`, `middle` and `center`).
+    Inside
+    InsideTop
+    InsideBottom
+    InsideLeft
+    InsideRight
+    InsideTopLeft
+    InsideTopRight
+    InsideBottomLeft
+    InsideBottomRight
+}
+
+pub struct BandLabel {
+    text: string
+    position: LabelPosition
+    ink: Color
+    // The text's size; 0 is the style's `text_size`.
+    size: float
+    // How far the words are set in from the band's edges, in the box's units: `recharts`' `offset`,
+    // 5 by default (`defaultLabelProps` in `recharts/es6/component/Label.js`).
+    offset: float
+}
+
+pub fn band_label(text: string, position: LabelPosition, ink: Color) -> BandLabel
 
 pub struct Chart {
     // One per position on the category axis. A series longer or shorter than this is drawn only as
@@ -605,6 +638,16 @@ pub struct Chart {
     // words rather than the labels -- which still name each slot to a reader, in the table and in
     // the card.
     number_axis: Option<NumberAxis>
+    // **A stack's column rounded as one**, at its far end, by this radius: `recharts`' `<BarStack
+    // radius>`, which clips every segment of a column to one rounded rectangle. `None`, the default,
+    // is a bare `stackId`: each segment rounded at its own far end by its own series' `radius`, so a
+    // chart that rounds only its last series draws a square top on a day that series has nothing.
+    // Every stack on the chart is rounded the same way.
+    stack_radius: Option<float>
+    // **Words for each band**, one per band in `bands`' order (`BandLabel`); empty, or shorter than
+    // the bands, leaves the rest unworded. A list beside the bands, as `Series.inks` is beside the
+    // points, because a `Band` is written as a literal and a field more would break every one.
+    band_labels: [BandLabel]
 }
 
 pub enum ActiveFill {
@@ -667,7 +710,8 @@ pub struct ChartStyle {
     dot_edge_width: float
     // How much larger the cursor's dot is than the dot at the reading: 0 is this library's own rule
     // (a dot half as large again; on a line with no dots, two and a half line widths), and more is
-    // that many units over the dot's radius.
+    // that many units over the dot's radius. A series that wants no dot at the cursor says so itself
+    // (`Series.active_dot`).
     active_grow: float
     // A ring on the edge of the cursor's dot, and how wide; `None` is none.
     active_edge: Option<Color>
@@ -682,6 +726,9 @@ pub struct ChartStyle {
     // The thickest a bar is drawn, however wide its slot; 0 is no limit (`recharts`' `maxBarSize`).
     bar_max: float
     // The rounding of a bar's far end for a series that gives none of its own (`Series.radius`).
+    // **Not a stacked segment's**: a look's rounding on every segment would scallop the column, and on
+    // the column would round a top the chart's series say is square -- a stack is rounded by its
+    // series' own `radius` and by `Chart.stack_radius`.
     bar_radius: float
     // How opaque a bar is, 0 to 1, over whatever its colour says (`fillOpacity`). Bars only: the
     // card and the reader name the colour at full strength.
@@ -797,6 +844,10 @@ pub fn bar_thickness(c: Chart, plot: Rect, style: ChartStyle) -> float
 pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 
 pub fn chart_scene_at(c: Chart, box: Rect, style: ChartStyle, at: int) -> scene.Scene
+
+pub fn band_box(c: Chart, index: int, plot: Rect) -> Option<Rect>
+
+pub fn label_at(box: Rect, position: LabelPosition, offset: float, wide: float, size: float) -> Point
 
 pub fn curve_through(path: shape.PathBuilder, points: [Point], curve: Curve, across: bool)
 
