@@ -2,7 +2,8 @@
 
 Status: **built, 2026-11-20; grown 2026-12-24** (§6) to draw what the first desktop application
 on this toolkit had to draw for itself, **and again the same day** (§7): a look as a value, a focus
-ring clear of a row's name, and a range's own words. §4's shape is what shipped, unchanged: `lib/graphics/chart.zm`
+ring clear of a row's name, and a range's own words; **and on 2026-12-25** (§8): a line that curves
+as `recharts`' `type="monotone"` does, and a reading worded its own way. §4's shape is what shipped, unchanged: `lib/graphics/chart.zm`
 (F332, the drawing) and `controls.ChartView` (F333, the widget, its keyboard and what §3 says a
 reader is told), each with a gallery demo. This is how **P1** of
 [the health-record port](health-record-port.md) §4.2 was answered -- build the layer, rather than
@@ -320,3 +321,103 @@ with controls.chart_style_of(look(f)) {
 
 set as the view's `style`, and its `drawn`, `repainted` and the op-order walk go. The gallery's
 "More kinds" demo draws a chart in such a look, and a blood pressure worded high over low.
+
+## 8. A curve, and a reading's own words (2026-12-25)
+
+Two more gaps from the same application's README, both general.
+
+### A curve (`Series.curve`)
+
+**The gap:** `recharts` draws `<Line type="monotone">`, and every line chart in the target is one;
+this library drew straight segments, so a ported chart's lines had corners where the target's curve.
+
+**`Curve.Straight | Monotone`, on the series**, default `Straight`. On the series because
+`recharts` sets `type` per `<Line>` and a chart may hold a curved trend over a straight target;
+lines only, since a bar or a dot has nothing to curve. **No areas**: the library fills nothing under
+a line (§5), so there is no second shape to keep in step.
+
+**`Monotone` is d3-shape's `curveMonotoneX`, ported step for step** (`chart.curve_through`), the
+curve `recharts` hands to d3 for `type="monotone"`. A cubic Hermite spline whose tangents are
+Steffen's (1990), written as Béziers:
+
+- **An inner point's tangent** (`slope3`): with `h0`, `h1` the gaps either side and `s0`, `s1` the
+  slopes over them, `p = (s0·h1 + s1·h0) / (h0 + h1)` and the tangent is
+  `(sign s0 + sign s1) · min(|s0|, |s1|, ½|p|)` -- **zero at a peak, a trough or a flat**, because
+  the two signs cancel, and never steeper than either neighbour allows.
+- **An end's tangent** (`slope2`): `(3·(y1 − y0)/h − t) / 2`, from the one gap and the tangent at
+  its other end.
+- **The controls sit a third of the way along each gap**: from `(x0, y0)` to `(x1, y1)` with
+  tangents `t0`, `t1` and `dx = (x1 − x0)/3`, the cubic `(x0 + dx, y0 + dx·t0)`,
+  `(x1 − dx, y1 − dx·t1)`, `(x1, y1)`.
+- **d3's edges, kept**: a run of one point is a move, of two a straight line; a point equal to the
+  one before it is skipped; a gap of zero width divides as a signed zero and a NaN tangent is
+  flat (`|| 0`). A plot only reaches those with no width, and they are pinned anyway.
+
+**Never overshooting is the reason to have this curve and not another**: a curve between two
+readings stays between them, so a peak is drawn as high as it was measured and a run of equal
+readings is a flat line -- where a natural spline would draw values nobody took. **Lying across**,
+the same curve along the rows, `curveMonotoneY`, which is what `recharts` picks for
+`layout="vertical"`. **Gaps are runs**, as d3's `defined` makes them: a line that breaks curves each
+run on its own, and a bridged one (`connectNulls`, which `recharts` does by filtering first) is one
+curve over an uneven step.
+
+**Tested against d3 itself, not against this port**: every expected number in `chart_test.zm` was
+computed by d3-shape 3.2.0 (the copy `recharts` 3.8.1 draws with) drawing into a context that
+records its calls -- even and uneven gaps, rising, falling, flat runs, one, two and three points,
+a repeated point, points stacked on one x, a gap broken and bridged on a chart upright and across.
+**What a curve does not move**: the dots, the cursor's rule and band, the larger dot at the cursor,
+the slot under a pointer and every part a reader walks are where the readings are, and a test holds
+a monotone chart's scene op for op against the straight one's in four cursor states, the line's
+own path the only difference.
+
+### A reading's own words (`Series.words`)
+
+**The gap:** a reading was worded by the chart -- `reading_words`, a function of the number --
+and read out as "long label, series words". So a flag could not follow the value ("13.1 g/dL,
+Low"), and a reading filed in a unit other than its series' -- drawn converted, as it must be to
+share an axis -- was said in the series' unit. The application put the flag on the long label,
+before the value, and said such a reading in a unit it was not taken in.
+
+**`Series.words: [string]`, a phrase per point**, standing in for the whole reading -- a range's
+two ends and its joint included -- wherever a reading is read out: the table's cell, the reader
+(the control's value and each reading's part, `chart_point_said`) and the card's line. Empty,
+shorter than the points, or `""` at a point leaves the chart's words; a gap has no reading to
+word. `chart.words_at` reads it and `Reading.words` carries it, and `controls`' one
+reading-in-words function puts it first, so the three places cannot disagree. A cell with words is
+text; a reading nobody worded is still a number the table sorts.
+
+**Why a list on the series and not a function on the chart.** The chart's three word functions
+(`tick_words`, `reading_words`, `range_words`) are functions of *numbers*, because what they say
+depends only on the number. What this says depends on *which reading it is* -- its flag, the unit
+it was filed in -- which the caller knows at exactly one moment, when it builds the points from its
+records. A list beside the points is what `inks` (a colour per reading), `starts` and `known`
+already are for the same reason, and what `long_labels` is for a label. A `fn(series, index)` would
+make the caller keep those records alive and index them again from inside the drawing.
+
+**Why the reading's words and not the whole sentence.** The sentence a reader hears is the card
+read top to bottom: the long label, then a line per series. A per-reading phrase that replaced
+the sentence would have to repeat the date for every series at that slot, and could not fill the
+table's cell or the card's line, which are a reading without its label. So the date stays first,
+as the card's heading is, and the reading's own words follow its series' name.
+
+### What the application writes
+
+```ziman
+// (a) every line it draws, curved as recharts' type="monotone"
+with chart.line_series(name, points, ink) { curve: chart.Curve.Monotone }
+
+// (b) a lab reading with its flag after the value, in the unit it was filed in
+with chart.line_series(g.name, points, line_ink()) {
+    words: words   // per reading: "13.1 g/dL, Low", "8.4 mmol/L", or "" for the chart's
+}
+```
+
+and drops the flag from its long labels. The part is then "02/11/2025, Hemoglobin 13.1 g/dL, Low",
+the card's line "Hemoglobin 13.1 g/dL, Low" and the table's cell "13.1 g/dL, Low". The gallery's
+"More kinds" demo curves its styled chart's two lines and words its out-of-range dots their own
+way, one in mg/dL on an axis in mmol/L.
+
+**Default unchanged, checked op for op**: the gallery's nine charts (both orientations, every §6
+and §7 feature), each in six cursor and hover states under ten focus states, with every op, every
+reading's part and the control's value, the card's ops, the table and the card's lines -- 18,063
+lines -- are identical against the build before this change.

@@ -9205,6 +9205,98 @@ fn a_range_is_worded_the_charts_way_everywhere() {
     test.assert_eq(controls.chart_point_said(with v { data: plain }, 0, l), "Mon, Pressure 91–142")
 }
 
+// **A reading in words of its own is those words in every place a reading is read out**: the table,
+// the reader (the control's value and the reading's part) and the card. A flag after the value, and
+// a reading filed in another unit than the line is drawn in; the readings with none keep the chart's
+// words, and a number nobody worded stays a number the table can sort.
+#[test]
+fn a_reading_in_its_own_words_is_said_so_everywhere() {
+    val l = locale.of("en-GB")
+    val data = with chart.chart_of(
+        ["1 Jan", "2 Nov", "3 Dec"],
+        [with chart.line_series("Hemoglobin", [13.9, 13.1, 13.5], paint.rgb8(0, 0, 0)) {
+            // The third was filed in mmol/L and is drawn converted; its words say what was filed.
+            words: ["", "13.1 g/dL, Low", "8.4 mmol/L"]
+        }]
+    ) {
+        long_labels: ["01/01/2025", "02/11/2025", "03/12/2025"],
+        reading_words: Option<fn(float) -> string>.Some(fn(n: float) -> string {
+            return concat(chart.number_words(n), " g/dL")
+        })
+    }
+    val v = with controls.chart_view_of("hb", "Date", data) { at: 1, hover: 1 }
+    // The table.
+    val rows = controls.chart_rows(v)
+    test.assert_eq(controls.value_text(rows[0][1], l), "13.9 g/dL")
+    test.assert_eq(controls.value_text(rows[1][1], l), "13.1 g/dL, Low")
+    test.assert_eq(controls.value_text(rows[2][1], l), "8.4 mmol/L")
+    // The reader: the control's value, and each reading's part.
+    test.assert_eq(controls.chart_said(v, l), "02/11/2025, Hemoglobin 13.1 g/dL, Low")
+    val tree = a11y.tree_of(widget.layout(controls.chart_widget(v, frame()), chart_area, metrics()), "Charts", "hb")
+    var named = 0
+    for n in tree.nodes {
+        if n.key == "hb/point/1" {
+            test.assert_eq(n.name, "02/11/2025, Hemoglobin 13.1 g/dL, Low")
+            named = named + 1
+        }
+        if n.key == "hb/point/2" {
+            test.assert_eq(n.name, "03/12/2025, Hemoglobin 8.4 mmol/L")
+            named = named + 1
+        }
+        if n.key == "hb" {
+            test.assert_eq(n.value, "02/11/2025, Hemoglobin 13.1 g/dL, Low")
+            named = named + 1
+        }
+    }
+    test.assert_eq(named, 3)
+    // The card: its line, and the words it draws.
+    test.assert_eq(controls.chart_card_lines(v, 1, l)[0].said, "Hemoglobin 13.1 g/dL, Low")
+    test.assert_eq(controls.chart_card_lines(v, 0, l)[0].said, "Hemoglobin 13.9 g/dL")
+    if Some(layer) = controls.chart_card_layer(v, chart_area, geom.rect_of(0.0, 0.0, 800.0, 600.0), frame()) {
+        val card = widget.paint(
+            widget.layout(layer.content, geom.rect_of(0.0, 0.0, 300.0, 100.0), metrics()),
+            metrics()
+        )
+        var lines = 0
+        for op in card.ops {
+            if Text(run) = op {
+                if run.text == "Hemoglobin 13.1 g/dL, Low" {
+                    lines = lines + 1
+                }
+            }
+        }
+        test.assert_eq(lines, 1)
+    } else {
+        test.fail("a hovered reading has a card")
+    }
+    // With no words of the chart's, an unworded reading is still a number in the table.
+    val plain = with v { data: with data { reading_words: Option<fn(float) -> string>.None } }
+    test.assert_eq(controls.chart_rows(plain)[0][1], controls.Value.Number(13.9))
+    test.assert_eq(controls.value_text(controls.chart_rows(plain)[1][1], l), "13.1 g/dL, Low")
+}
+
+// **A range's own words are the whole reading**: they stand in for the two ends and the chart's
+// way of joining them.
+#[test]
+fn a_range_in_its_own_words_is_not_joined_again() {
+    val l = locale.of("en-GB")
+    val data = with chart.chart_of(
+        ["Mon", "Tue"],
+        [with chart.range_series("Pressure", [91.0, 88.0], [142.0, 135.0], paint.rgb8(0, 0, 0)) {
+            words: ["142/91 mmHg, sitting"]
+        }]
+    ) {
+        range_words: Option<fn(string, string) -> string>.Some(fn(low: string, high: string) -> string {
+            return concat(high, "/", low)
+        })
+    }
+    val v = controls.chart_view_of("bp", "Day", data)
+    test.assert_eq(controls.chart_point_said(v, 0, l), "Mon, Pressure 142/91 mmHg, sitting")
+    test.assert_eq(controls.chart_point_said(v, 1, l), "Tue, Pressure 135/88")
+    test.assert_eq(controls.value_text(controls.chart_rows(v)[0][1], l), "142/91 mmHg, sitting")
+    test.assert_eq(controls.chart_card_lines(v, 0, l)[0].said, "Pressure 142/91 mmHg, sitting")
+}
+
 // --- scrolling to the end
 
 fn long_list() -> controls.List {

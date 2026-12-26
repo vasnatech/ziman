@@ -27,6 +27,10 @@ for it drawing exactly what it drew:
   dots and a ringed active dot, the sublabels' face, bar thickness, rounding and opacity, and the
   card's face and edge -- each defaulting to what this library drew before it was asked.
 - **A range's words** (`Chart.range_words`): "142/91" where the default says "91–142".
+- **A curve** (`Series.curve`): a line through its readings as `recharts`' `type="monotone"`
+  draws one -- d3's monotone cubic, which never overshoots a reading -- rather than straight.
+- **A reading's own words** (`Series.words`): "13.1 g/dL, Low" for the one reading that says so,
+  where the chart's words are a function of the number alone.
 
 `use chart` -- or `use chart.Name` to bring one item in bare.
 
@@ -135,6 +139,27 @@ pub enum Mark {
 ```
 
 How a series is drawn.
+
+### `Curve`
+
+```
+pub enum Curve {
+    // A straight segment between each two readings: what this library always drew, and still the
+    // default.
+    Straight
+    Monotone
+}
+```
+
+How a line runs from one reading to the next.
+
+**`Monotone` is d3-shape's `curveMonotoneX`, ported exactly** -- what `recharts` draws for
+`<Line type="monotone">`, and so what a chart ported from one is compared against. A cubic
+Hermite spline with Steffen's tangents (1990): **it never overshoots**, so a curve between two
+readings stays between them, a run of equal readings stays flat, and a peak is not drawn higher
+than it was measured -- the property that makes a curve honest on a chart of readings, where a
+natural spline would draw a value nobody took. Lying across, the same curve along the rows
+(`curveMonotoneY`, as `recharts` picks for `layout="vertical"`).
 
 ### `Orientation`
 
@@ -254,6 +279,19 @@ pub struct Series {
     bridge: bool
     // Rounds the far end of a bar -- the end away from where it starts.
     radius: float
+    // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
+    // curve. Lines only; a run of two readings is straight either way, as in d3.
+    curve: Curve
+    // **A reading's own words**, one per point, for where a reading is read out -- the card, the
+    // reader, the table -- in place of the chart's words for its number (`Chart.reading_words`,
+    // `range_words`). Empty, or shorter than the points, or `""` at a point, leaves the chart's.
+    //
+    // **For what a function of the number cannot say**: a flag after the value ("13.1 g/dL, Low"),
+    // or a reading filed in a unit of its own while the axis is in the series' ("101 mg/dL" on a
+    // line drawn in mmol/L). A list beside the points, as `inks` and `starts` are, because what it
+    // depends on is which reading it is -- which the caller knows when it builds the points, and a
+    // function of the number cannot be told.
+    words: [string]
 }
 ```
 
@@ -493,6 +531,15 @@ pub fn ink_at(s: Series, i: int) -> Color
 
 The colour of the bar or dot at a position.
 
+### `words_at`
+
+```
+pub fn words_at(s: Series, i: int) -> Option<string>
+```
+
+A reading's own words at a position, when the series gives them (`Series.words`); `None` leaves
+the chart's words for its number.
+
 ### `long_label`
 
 ```
@@ -510,6 +557,9 @@ pub struct Reading {
     // A range bar's low end.
     start: Option<float>
     ink: Color
+    // The reading's own words (`Series.words`), which stand for the whole reading -- a range's two
+    // ends included -- where given.
+    words: Option<string>
 }
 ```
 
@@ -775,6 +825,21 @@ The whole chart with a cursor on slot `at`, or none for -1.
 and this is the one place that knows: a shaded band behind the slot on a chart with bars, a rule
 through it on one of lines and dots, and each line's and dot series' reading there drawn larger.
 A cursor a keyboard moves and nothing shows is a cursor only a screen reader can follow.
+
+### `curve_through`
+
+```
+pub fn curve_through(path: shape.PathBuilder, points: [Point], curve: Curve, across: bool)
+```
+
+A run of points added to a path, from a move to its first: joined straight, or by the monotone
+curve (`Curve`) along the category axis -- x upright, y lying `across`.
+
+**The monotone curve is d3-shape's `curveMonotoneX` step for step**, so a chart here and one from
+`recharts` draw the same path: a run of one point is a move, of two a straight line, and from
+three a cubic per gap whose control points sit a third of the way along it, on a tangent from
+both neighbours at each inner point (d3's `slope3`) and from the one at each end (`slope2`). A
+point equal to the one before it is skipped, as d3 skips it.
 
 ### `labels_shown`
 

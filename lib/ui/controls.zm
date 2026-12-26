@@ -7968,7 +7968,8 @@ pub fn chart_style_for(v: ChartView, f: Frame) -> chart.ChartStyle {
 // and an eye are shown the same numbers because there is only one set of them. A reading the chart
 // gives words to (`Chart.reading_words`, `Chart.tick_words`) is those words here too -- an acuity
 // of `20/40` is not `0.5` to anyone reading the table -- and a range bar is its two ends, worded as
-// the chart words a range (`Chart.range_words`).
+// the chart words a range (`Chart.range_words`). A reading with words of its own (`Series.words`) is
+// those words.
 pub fn chart_rows(v: ChartView) -> [[Value]] {
     val rows = mutable_array_new<[Value]>()
     var i = 0
@@ -7977,10 +7978,15 @@ pub fn chart_rows(v: ChartView) -> [[Value]] {
         push(cells, Value.Text(chart.long_label(v.data, i)))
         for s in v.data.series {
             if Some(n) = chart.value_at(v.data, s, i) {
-                if Option.is_None(chart.start_at(s, i)) && Option.is_None(chart.reading_said(v.data, n)) {
+                val own = chart.words_at(s, i)
+                val start = chart.start_at(s, i)
+                // **A plain number stays a number**, so the table sorts it as one.
+                val worded = Option.is_Some(own) || Option.is_Some(chart.reading_said(v.data, n))
+                val plain = !worded && Option.is_None(start)
+                if plain {
                     push(cells, Value.Number(n))
                 } else {
-                    push(cells, Value.Text(reading_text(v.data, n, chart.start_at(s, i), locale.default())))
+                    push(cells, Value.Text(reading_text(v.data, n, start, own, locale.default())))
                 }
             } else {
                 // **Blank, not zero.** A missing reading drawn as zero is a reading.
@@ -7993,10 +7999,14 @@ pub fn chart_rows(v: ChartView) -> [[Value]] {
     return snapshot(rows)
 }
 
-// A reading in words: the chart's own words for it, or the number in the locale; a range bar as
-// its two ends joined the chart's way (`chart.range_said`) -- **the one place a range is worded**,
-// so the table, the reader and the card cannot word it three ways.
-fn reading_text(c: chart.Chart, value: float, start: Option<float>, l: Locale) -> string {
+// A reading in words: its own words where the series gives them (`Series.words`), else the chart's
+// words for its number, or the number in the locale; a range bar as its two ends joined the chart's
+// way (`chart.range_said`) -- **the one place a reading is worded**, so the table, the reader and
+// the card cannot word it three ways.
+fn reading_text(c: chart.Chart, value: float, start: Option<float>, own: Option<string>, l: Locale) -> string {
+    if Some(words) = own {
+        return words
+    }
     val high = one_reading(c, value, l)
     if Some(low) = start {
         return chart.range_said(c, one_reading(c, low, l), high)
@@ -8038,7 +8048,7 @@ pub fn chart_point_said(v: ChartView, i: int, l: Locale) -> string {
         append(out, ", ")
         append(out, r.series)
         append(out, " ")
-        append(out, reading_text(v.data, r.value, r.start, l))
+        append(out, reading_text(v.data, r.value, r.start, r.words, l))
     }
     return snapshot(out)
 }
@@ -8256,7 +8266,10 @@ pub struct ChartCardLine {
 pub fn chart_card_lines(v: ChartView, i: int, l: Locale) -> [ChartCardLine] {
     val out = mutable_array_new<ChartCardLine>()
     for r in chart.readings_at(v.data, i) {
-        push(out, ChartCardLine { said: concat(r.series, " ", reading_text(v.data, r.value, r.start, l)), ink: r.ink })
+        push(out, ChartCardLine {
+            said: concat(r.series, " ", reading_text(v.data, r.value, r.start, r.words, l)),
+            ink: r.ink
+        })
     }
     return snapshot(out)
 }

@@ -25,6 +25,10 @@
 //   dots and a ringed active dot, the sublabels' face, bar thickness, rounding and opacity, and the
 //   card's face and edge -- each defaulting to what this library drew before it was asked.
 // - **A range's words** (`Chart.range_words`): "142/91" where the default says "91–142".
+// - **A curve** (`Series.curve`): a line through its readings as `recharts`' `type="monotone"`
+//   draws one -- d3's monotone cubic, which never overshoots a reading -- rather than straight.
+// - **A reading's own words** (`Series.words`): "13.1 g/dL, Low" for the one reading that says so,
+//   where the chart's words are a function of the number alone.
 use geom
 use geom.Point
 use geom.Rect
@@ -42,6 +46,22 @@ pub enum Mark {
     // result each time it was taken -- where a line would draw a trend between them that nobody
     // measured.
     Dots
+}
+
+// How a line runs from one reading to the next.
+//
+// **`Monotone` is d3-shape's `curveMonotoneX`, ported exactly** -- what `recharts` draws for
+// `<Line type="monotone">`, and so what a chart ported from one is compared against. A cubic
+// Hermite spline with Steffen's tangents (1990): **it never overshoots**, so a curve between two
+// readings stays between them, a run of equal readings stays flat, and a peak is not drawn higher
+// than it was measured -- the property that makes a curve honest on a chart of readings, where a
+// natural spline would draw a value nobody took. Lying across, the same curve along the rows
+// (`curveMonotoneY`, as `recharts` picks for `layout="vertical"`).
+pub enum Curve {
+    // A straight segment between each two readings: what this library always drew, and still the
+    // default.
+    Straight
+    Monotone
 }
 
 // Which way the chart stands.
@@ -139,6 +159,19 @@ pub struct Series {
     bridge: bool
     // Rounds the far end of a bar -- the end away from where it starts.
     radius: float
+    // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
+    // curve. Lines only; a run of two readings is straight either way, as in d3.
+    curve: Curve
+    // **A reading's own words**, one per point, for where a reading is read out -- the card, the
+    // reader, the table -- in place of the chart's words for its number (`Chart.reading_words`,
+    // `range_words`). Empty, or shorter than the points, or `""` at a point, leaves the chart's.
+    //
+    // **For what a function of the number cannot say**: a flag after the value ("13.1 g/dL, Low"),
+    // or a reading filed in a unit of its own while the axis is in the series' ("101 mg/dL" on a
+    // line drawn in mmol/L). A list beside the points, as `inks` and `starts` are, because what it
+    // depends on is which reading it is -- which the caller knows when it builds the points, and a
+    // function of the number cannot be told.
+    words: [string]
 }
 
 // A shaded range across the whole plot, behind everything: horizontal on an upright chart, a
@@ -332,7 +365,9 @@ fn plain_series(name: string, mark: Mark, points: [float], ink: Color) -> Series
         width: 0.0,
         dot: 0.0,
         bridge: false,
-        radius: 0.0
+        radius: 0.0,
+        curve: Curve.Straight,
+        words: []
     }
 }
 
@@ -411,6 +446,15 @@ pub fn ink_at(s: Series, i: int) -> Color {
     return s.ink
 }
 
+// A reading's own words at a position, when the series gives them (`Series.words`); `None` leaves
+// the chart's words for its number.
+pub fn words_at(s: Series, i: int) -> Option<string> {
+    if i >= 0 && i < len(s.words) && s.words[i] != "" {
+        return Option<string>.Some(s.words[i])
+    }
+    return Option<string>.None
+}
+
 // A position's long label: the long form when given, else the label.
 pub fn long_label(c: Chart, i: int) -> string {
     if i >= 0 && i < len(c.long_labels) && c.long_labels[i] != "" {
@@ -426,6 +470,9 @@ pub struct Reading {
     // A range bar's low end.
     start: Option<float>
     ink: Color
+    // The reading's own words (`Series.words`), which stand for the whole reading -- a range's two
+    // ends included -- where given.
+    words: Option<string>
 }
 
 // Every series' reading at a position, in series order, leaving out the ones with none there.
@@ -436,7 +483,13 @@ pub fn readings_at(c: Chart, i: int) -> [Reading] {
     val out = mutable_array_new<Reading>()
     for s in c.series {
         if Some(v) = value_at(c, s, i) {
-            push(out, Reading { series: s.name, value: v, start: start_at(s, i), ink: ink_at(s, i) })
+            push(out, Reading {
+                series: s.name,
+                value: v,
+                start: start_at(s, i),
+                ink: ink_at(s, i),
+                words: words_at(s, i)
+            })
         }
     }
     return snapshot(out)
@@ -1453,19 +1506,12 @@ fn line_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val path = shape.path_builder()
     var drawn = false
     val alone = mutable_array_new<Point>()
+    val across = Orientation.is_Across(c.orientation)
     for run in line_runs(c, s, plot, style) {
         if len(run) == 1 {
             push(alone, run[0])
         } else {
-            var k = 0
-            for at in run {
-                if k == 0 {
-                    shape.move_to(path, at)
-                } else {
-                    shape.line_to(path, at)
-                }
-                k = k + 1
-            }
+            curve_through(path, run, s.curve, across)
             drawn = true
         }
     }
@@ -1487,6 +1533,131 @@ fn line_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
         }
     }
     return snapshot(ops)
+}
+
+// A run of points added to a path, from a move to its first: joined straight, or by the monotone
+// curve (`Curve`) along the category axis -- x upright, y lying `across`.
+//
+// **The monotone curve is d3-shape's `curveMonotoneX` step for step**, so a chart here and one from
+// `recharts` draw the same path: a run of one point is a move, of two a straight line, and from
+// three a cubic per gap whose control points sit a third of the way along it, on a tangent from
+// both neighbours at each inner point (d3's `slope3`) and from the one at each end (`slope2`). A
+// point equal to the one before it is skipped, as d3 skips it.
+pub fn curve_through(path: shape.PathBuilder, points: [Point], curve: Curve, across: bool) {
+    if Straight = curve {
+        var k = 0
+        for at in points {
+            if k == 0 {
+                shape.move_to(path, at)
+            } else {
+                shape.line_to(path, at)
+            }
+            k = k + 1
+        }
+        return
+    }
+    // d3's state, in the curve's own frame: `x` along the category axis, `y` the value.
+    var x0 = 0.0
+    var y0 = 0.0
+    var x1 = 0.0
+    var y1 = 0.0
+    var t0 = 0.0
+    var seen = 0
+    for p in points {
+        val x = if across { p.y } else { p.x }
+        val y = if across { p.x } else { p.y }
+        if seen > 0 && x == x1 && y == y1 {
+            continue
+        }
+        var t1 = 0.0
+        if seen == 0 {
+            shape.move_to(path, framed(x, y, across))
+        } else if seen == 2 {
+            t1 = monotone_slope(x0, y0, x1, y1, x, y)
+            hermite_to(path, x0, y0, x1, y1, end_slope(x0, y0, x1, y1, t1), t1, across)
+        } else if seen > 2 {
+            t1 = monotone_slope(x0, y0, x1, y1, x, y)
+            hermite_to(path, x0, y0, x1, y1, t0, t1, across)
+        }
+        if seen < 3 {
+            seen = seen + 1
+        }
+        x0 = x1
+        x1 = x
+        y0 = y1
+        y1 = y
+        t0 = t1
+    }
+    if seen == 2 {
+        shape.line_to(path, framed(x1, y1, across))
+    } else if seen == 3 {
+        hermite_to(path, x0, y0, x1, y1, t0, end_slope(x0, y0, x1, y1, t0), across)
+    }
+}
+
+// A point in the curve's frame back in the chart's.
+fn framed(x: float, y: float, across: bool) -> Point {
+    return if across { geom.point_of(y, x) } else { geom.point_of(x, y) }
+}
+
+// The cubic from one point to the next with these tangents, its controls a third of the way along:
+// a Hermite segment written as a Bezier.
+fn hermite_to(path: shape.PathBuilder, x0: float, y0: float, x1: float, y1: float, t0: float, t1: float, across: bool) {
+    val dx = (x1 - x0) / 3.0
+    shape.cubic_to(
+        path,
+        framed(x0 + dx, y0 + dx * t0, across),
+        framed(x1 - dx, y1 - dx * t1, across),
+        framed(x1, y1, across)
+    )
+}
+
+// The tangent at the middle of three points (d3's `slope3`, after Steffen): **zero at a peak, a
+// trough or a flat**, and otherwise the smallest of the two slopes either side and half their
+// weighted mean -- which is what keeps the curve from overshooting either neighbour.
+fn monotone_slope(x0: float, y0: float, x1: float, y1: float, x2: float, y2: float) -> float {
+    val h0 = x1 - x0
+    val h1 = x2 - x1
+    val s0 = (y1 - y0) / js_step(h0, h1)
+    val s1 = (y2 - y1) / js_step(h1, h0)
+    val p = (s0 * h1 + s1 * h0) / (h0 + h1)
+    val least = js_min(math.abs(s0), js_min(math.abs(s1), 0.5 * math.abs(p)))
+    val t = ((js_sign(s0) + js_sign(s1)) as float) * least
+    // JavaScript's `|| 0`: a NaN from two points stacked on one x is no slope at all.
+    return if math.is_nan(t) { 0.0 } else { t }
+}
+
+// The tangent at an end, from the slope of its one gap and the tangent at the other end of it
+// (d3's `slope2`).
+fn end_slope(x0: float, y0: float, x1: float, y1: float, t: float) -> float {
+    val h = x1 - x0
+    if h == 0.0 {
+        return t
+    }
+    return (3.0 * (y1 - y0) / h - t) / 2.0
+}
+
+// d3's `h0 || h1 < 0 && -0`: a gap of zero divides as a signed zero, so the slope over it is an
+// infinity of the right sign rather than an error.
+fn js_step(h: float, other: float) -> float {
+    if h != 0.0 {
+        return h
+    }
+    val zero = 0.0
+    return if other < 0.0 { -zero } else { zero }
+}
+
+// d3's `sign`: -1 below zero and 1 otherwise -- zero and NaN included.
+fn js_sign(v: float) -> int {
+    return if v < 0.0 { 0 - 1 } else { 1 }
+}
+
+// `Math.min` of two: NaN when either is.
+fn js_min(a: float, b: float) -> float {
+    if math.is_nan(a) || math.is_nan(b) {
+        return a + b
+    }
+    return if a < b { a } else { b }
 }
 
 fn dot_radius(s: Series, style: ChartStyle) -> float {

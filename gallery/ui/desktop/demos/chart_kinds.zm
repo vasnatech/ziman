@@ -6,10 +6,14 @@
 // - **Lines with gaps**, one dashed: a missing reading breaks the line rather than being drawn as a
 //   zero, and the axis is ticked at four values with words instead of numbers.
 // - **Dots in a colour each**, the ones outside the band marked out, on a point scale with the year
-//   under the months where it changes.
+//   under the months where it changes. **Those readings say so in their own words**
+//   (`Series.words`): "6.4 mmol/L, High" in the card, the table and to a reader, and the one taken in
+//   mg/dL says "101 mg/dL", drawn converted -- what a function of the number alone cannot word.
 // - **A chart in a look of its own** (`ChartView.style`): a dashed grid ruled at every slot, grey
 //   numbers, hollow dots, a ringed dot at the cursor, the year in bold and a white card. The same
-//   chart as the others underneath -- a look is a `chart.ChartStyle` value, not a repaint.
+//   chart as the others underneath -- a look is a `chart.ChartStyle` value, not a repaint. **Its
+//   lines curve** (`Series.curve`), as `recharts`' `type="monotone"`: through every reading, and never
+//   above the highest or below the lowest of the two it joins.
 // - **A blood pressure**, a range bar per reading, thin and rounded, worded the way a pressure is
 //   read -- high over low, `128/84 mmHg` -- in the card, the table and to a reader
 //   (`Chart.range_words`).
@@ -145,11 +149,20 @@ fn dots_data() -> chart.Chart {
     }
     return with chart.chart_of(
         ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Apr"],
-        [with chart.dot_series("Reading", values, green()) { inks: snapshot(inks), dot: 4.0 }]
+        [with chart.dot_series("Reading", values, green()) {
+            inks: snapshot(inks),
+            dot: 4.0,
+            // **A reading's own words**, where the number alone does not say it all: a flag after the
+            // value, and the January reading as it was taken, in mg/dL -- drawn at 5.6 mmol/L.
+            words: ["", "", "6.4 mmol/L, High", "101 mg/dL, High", "3.6 mmol/L, Low", "", ""]
+        }]
     ) {
         scale: chart.Scale.Point,
         ticks: chart.Ticks.Nice,
         domain: chart.domain_from(0.0),
+        reading_words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+            return concat(chart.number_words(v), " mmol/L")
+        }),
         bands: [chart.Band { from: 3.9, to: 5.5, ink: band() }],
         sublabels: ["2025", "", "", "2026", "", "", ""]
     }
@@ -159,10 +172,14 @@ fn styled_data() -> chart.Chart {
     return with chart.chart_of(
         ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"],
         [
-            with chart.line_series("Resting", [64.0, 62.0, 66.0, 61.0, 59.0, 60.0], blue()) { dot: 2.0 },
+            with chart.line_series("Resting", [64.0, 62.0, 66.0, 61.0, 59.0, 60.0], blue()) {
+                dot: 2.0,
+                curve: chart.Curve.Monotone
+            },
             with chart.line_series("Walking", [92.0, 95.0, 90.0, 88.0, 91.0, 86.0], amber()) {
                 dot: 2.0,
-                dash: [4.0, 3.0]
+                dash: [4.0, 3.0],
+                curve: chart.Curve.Monotone
             }
         ]
     ) {

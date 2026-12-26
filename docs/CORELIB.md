@@ -454,6 +454,13 @@ pub enum Mark {
     Dots
 }
 
+pub enum Curve {
+    // A straight segment between each two readings: what this library always drew, and still the
+    // default.
+    Straight
+    Monotone
+}
+
 pub enum Orientation {
     Upright
     Across
@@ -515,6 +522,19 @@ pub struct Series {
     bridge: bool
     // Rounds the far end of a bar -- the end away from where it starts.
     radius: float
+    // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
+    // curve. Lines only; a run of two readings is straight either way, as in d3.
+    curve: Curve
+    // **A reading's own words**, one per point, for where a reading is read out -- the card, the
+    // reader, the table -- in place of the chart's words for its number (`Chart.reading_words`,
+    // `range_words`). Empty, or shorter than the points, or `""` at a point, leaves the chart's.
+    //
+    // **For what a function of the number cannot say**: a flag after the value ("13.1 g/dL, Low"),
+    // or a reading filed in a unit of its own while the axis is in the series' ("101 mg/dL" on a
+    // line drawn in mmol/L). A list beside the points, as `inks` and `starts` are, because what it
+    // depends on is which reading it is -- which the caller knows when it builds the points, and a
+    // function of the number cannot be told.
+    words: [string]
 }
 
 pub struct Band {
@@ -645,6 +665,8 @@ pub fn start_at(s: Series, i: int) -> Option<float>
 
 pub fn ink_at(s: Series, i: int) -> Color
 
+pub fn words_at(s: Series, i: int) -> Option<string>
+
 pub fn long_label(c: Chart, i: int) -> string
 
 pub struct Reading {
@@ -653,6 +675,9 @@ pub struct Reading {
     // A range bar's low end.
     start: Option<float>
     ink: Color
+    // The reading's own words (`Series.words`), which stand for the whole reading -- a range's two
+    // ends included -- where given.
+    words: Option<string>
 }
 
 pub fn readings_at(c: Chart, i: int) -> [Reading]
@@ -706,6 +731,8 @@ pub fn bar_thickness(c: Chart, plot: Rect, style: ChartStyle) -> float
 pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 
 pub fn chart_scene_at(c: Chart, box: Rect, style: ChartStyle, at: int) -> scene.Scene
+
+pub fn curve_through(path: shape.PathBuilder, points: [Point], curve: Curve, across: bool)
 
 pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int]
 

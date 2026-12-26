@@ -3036,7 +3036,8 @@ The chart as a table: one row per label, one column per series.
 and an eye are shown the same numbers because there is only one set of them. A reading the chart
 gives words to (`Chart.reading_words`, `Chart.tick_words`) is those words here too -- an acuity
 of `20/40` is not `0.5` to anyone reading the table -- and a range bar is its two ends, worded as
-the chart words a range (`Chart.range_words`).
+the chart words a range (`Chart.range_words`). A reading with words of its own (`Series.words`) is
+those words.
 
 ### `chart_columns`
 

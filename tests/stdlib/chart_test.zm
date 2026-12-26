@@ -1148,3 +1148,355 @@ fn small_multiples_share_one_domain() {
     test.assert_eq(chart.ticks(left), chart.ticks(right))
     test.assert_eq(ticks_said(chart.ticks(left)), "0,1,2,3,4")
 }
+
+// --- a curve
+
+// A path's segments as numbers: `[0, x, y]` a move, `[1, x, y]` a line, `[2, c1, c2, end]` a cubic.
+fn segment_numbers(segments: [shape.Segment]) -> [[float]] {
+    val out = mutable_array_new<[float]>()
+    for seg in segments {
+        switch seg {
+            MoveTo(p) { push(out, [0.0, p.x, p.y]) }
+            LineTo(p) { push(out, [1.0, p.x, p.y]) }
+            CubicTo(c) { push(out, [2.0, c.control1.x, c.control1.y, c.control2.x, c.control2.y, c.end.x, c.end.y]) }
+            QuadTo(_) { push(out, [3.0]) }
+            Close { push(out, [4.0]) }
+        }
+    }
+    return snapshot(out)
+}
+
+fn assert_path(want: [[float]], got: [shape.Segment]) {
+    val numbers = segment_numbers(got)
+    test.assert_eq(len(want), len(numbers))
+    var i = 0
+    while i < len(want) {
+        test.assert_eq(len(want[i]), len(numbers[i]))
+        var j = 0
+        while j < len(want[i]) {
+            test.assert_near(want[i][j], numbers[i][j], 0.000000001)
+            j = j + 1
+        }
+        i = i + 1
+    }
+}
+
+fn traced(points: [[float]], curve: chart.Curve, across: bool) -> [shape.Segment] {
+    val at = mutable_array_new<geom.Point>()
+    for p in points {
+        push(at, geom.point_of(p[0], p[1]))
+    }
+    val path = shape.path_builder()
+    chart.curve_through(path, snapshot(at), curve, across)
+    return snapshot(path.segments)
+}
+
+fn monotone(points: [[float]]) -> [shape.Segment] {
+    return traced(points, chart.Curve.Monotone, false)
+}
+
+// **`Monotone` is d3-shape's `curveMonotoneX`, number for number.** Every expected value below was
+// computed by d3-shape 3.2.0 itself (the copy `recharts` 3.8 draws with), drawing each run into a
+// context that records its calls -- not by this port. Extremes take a flat tangent; a point between
+// a lower and a higher one takes Steffen's limited slope (`rising`); the two ends take the one-sided
+// slope; uneven gaps weight it (`uneven`).
+#[test]
+fn a_monotone_curve_is_d3s_curve_monotone_x() {
+    // Even gaps, a peak and a trough at every inner point.
+    assert_path(
+        [
+            [0.0, 0.0, 10.0],
+            [2.0, 3.3333333333333335, 20.0, 6.666666666666666, 30.0, 10.0, 30.0],
+            [2.0, 13.333333333333334, 30.0, 16.666666666666668, 20.0, 20.0, 20.0],
+            [2.0, 23.333333333333332, 20.0, 26.666666666666668, 50.0, 30.0, 50.0],
+            [2.0, 33.333333333333336, 50.0, 36.666666666666664, 45.0, 40.0, 40.0]
+        ],
+        monotone([[0.0, 10.0], [10.0, 30.0], [20.0, 20.0], [30.0, 50.0], [40.0, 40.0]])
+    )
+    // Rising all the way: every inner tangent is the limited one, none flat.
+    assert_path(
+        [
+            [0.0, 0.0, 0.0],
+            [2.0, 3.3333333333333335, 0.25, 6.666666666666666, 0.5, 10.0, 1.0],
+            [2.0, 13.333333333333334, 1.5, 16.666666666666668, 2.0, 20.0, 3.0],
+            [2.0, 23.333333333333332, 4.0, 26.666666666666668, 6.333333333333333, 30.0, 7.0],
+            [2.0, 33.333333333333336, 7.666666666666667, 36.666666666666664, 7.833333333333333, 40.0, 8.0]
+        ],
+        monotone([[0.0, 0.0], [10.0, 1.0], [20.0, 3.0], [30.0, 7.0], [40.0, 8.0]])
+    )
+    // Rising over uneven gaps -- what a bridged gap gives a line on an even axis.
+    assert_path(
+        [
+            [0.0, 0.0, 0.0],
+            [2.0, 0.3333333333333333, 0.8888888888888888, 0.6666666666666667, 1.7777777777777777, 1.0, 2.0],
+            [2.0, 2.0, 2.6666666666666665, 3.0, 2.3333333333333335, 4.0, 3.0],
+            [2.0, 4.333333333333333, 3.2222222222222223, 4.666666666666667, 9.904761904761905, 5.0, 10.0],
+            [2.0, 7.333333333333334, 10.666666666666666, 9.666666666666666, 10.833333333333334, 12.0, 11.0]
+        ],
+        monotone([[0.0, 0.0], [1.0, 2.0], [4.0, 3.0], [5.0, 10.0], [12.0, 11.0]])
+    )
+    // Uneven gaps up and down.
+    assert_path(
+        [
+            [0.0, 0.0, 0.0],
+            [2.0, 0.3333333333333333, 1.5, 0.6666666666666667, 3.0, 1.0, 3.0],
+            [2.0, 2.333333333333333, 3.0, 3.666666666666667, 1.0, 5.0, 1.0],
+            [2.0, 5.333333333333333, 1.0, 5.666666666666667, 4.0, 6.0, 4.0],
+            [2.0, 10.666666666666668, 4.0, 15.333333333333332, 3.0, 20.0, 2.0]
+        ],
+        monotone([[0.0, 0.0], [1.0, 3.0], [5.0, 1.0], [6.0, 4.0], [20.0, 2.0]])
+    )
+    // Falling, in a screen's numbers.
+    assert_path(
+        [
+            [0.0, 40.0, 150.5],
+            [2.0, 63.33333333333333, 145.41666666666666, 86.66666666666667, 140.33333333333334, 110.0, 120.25],
+            [2.0, 133.33333333333334, 100.16666666666667, 156.66666666666666, 33.333333333333336, 180.0, 30.0],
+            [2.0, 203.33333333333334, 26.666666666666668, 226.66666666666666, 25.833333333333332, 250.0, 25.0]
+        ],
+        monotone([[40.0, 150.5], [110.0, 120.25], [180.0, 30.0], [250.0, 25.0]])
+    )
+}
+
+// **A flat run stays flat** -- the overshoot a natural spline draws, a dip under a level stretch, is
+// the defect a monotone curve exists not to have -- and the edge cases are d3's: one point is only a
+// move, two a straight line, three the first curve, and a point equal to the one before is skipped.
+#[test]
+fn a_monotone_curve_keeps_a_flat_run_flat_and_d3s_edges() {
+    assert_path(
+        [
+            [0.0, 0.0, 5.0],
+            [2.0, 3.3333333333333335, 5.0, 6.666666666666666, 5.0, 10.0, 5.0],
+            [2.0, 13.333333333333334, 5.0, 16.666666666666668, 5.0, 20.0, 5.0],
+            [2.0, 23.333333333333332, 5.0, 26.666666666666668, 8.0, 30.0, 8.0],
+            [2.0, 33.333333333333336, 8.0, 36.666666666666664, 8.0, 40.0, 8.0],
+            [2.0, 43.333333333333336, 8.0, 46.666666666666664, 5.5, 50.0, 3.0]
+        ],
+        monotone([[0.0, 5.0], [10.0, 5.0], [20.0, 5.0], [30.0, 8.0], [40.0, 8.0], [50.0, 3.0]])
+    )
+    // d3 closes a lone point's subpath (`M Z`), which draws nothing; the chart draws a dot for it.
+    assert_path([[0.0, 0.0, 7.0]], monotone([[0.0, 7.0]]))
+    assert_path([[0.0, 0.0, 7.0], [1.0, 10.0, 3.0]], monotone([[0.0, 7.0], [10.0, 3.0]]))
+    assert_path(
+        [
+            [0.0, 0.0, 0.0],
+            [2.0, 3.3333333333333335, 5.0, 6.666666666666666, 10.0, 10.0, 10.0],
+            [2.0, 13.333333333333334, 10.0, 16.666666666666668, 5.0, 20.0, 0.0]
+        ],
+        monotone([[0.0, 0.0], [10.0, 10.0], [20.0, 0.0]])
+    )
+    assert_path(
+        [
+            [0.0, 0.0, 1.0],
+            [2.0, 3.3333333333333335, 3.0, 6.666666666666666, 5.0, 10.0, 5.0],
+            [2.0, 13.333333333333334, 5.0, 16.666666666666668, 3.5, 20.0, 2.0]
+        ],
+        monotone([[0.0, 1.0], [0.0, 1.0], [10.0, 5.0], [20.0, 2.0]])
+    )
+    // Two readings on one x -- a plot with no width -- divide by a signed zero, as d3's do, and come
+    // out as its numbers rather than as an error; going backwards along x too.
+    assert_path(
+        [
+            [0.0, 0.0, 1.0],
+            [2.0, 0.0, 1.0, 0.0, 3.0, 0.0, 3.0],
+            [2.0, 3.3333333333333335, 4.333333333333334, 6.666666666666666, 5.0, 10.0, 5.0],
+            [2.0, 13.333333333333334, 5.0, 16.666666666666668, 3.5, 20.0, 2.0]
+        ],
+        monotone([[0.0, 1.0], [0.0, 3.0], [10.0, 5.0], [20.0, 2.0]])
+    )
+    assert_path(
+        [
+            [0.0, 0.0, 1.0],
+            [2.0, 3.3333333333333335, 1.3333333333333333, 6.666666666666666, 1.6666666666666665, 10.0, 3.0],
+            [2.0, 10.0, 3.0, 10.0, 5.0, 10.0, 5.0],
+            [2.0, 8.333333333333334, 5.0, 6.666666666666667, 2.4444444444444446, 5.0, 2.0],
+            [2.0, 10.0, 3.333333333333333, 15.0, 3.6666666666666665, 20.0, 4.0]
+        ],
+        monotone([[0.0, 1.0], [10.0, 3.0], [10.0, 5.0], [5.0, 2.0], [20.0, 4.0]])
+    )
+    // Three on one x: a slope of no width either side is NaN, which d3's `|| 0` makes flat.
+    assert_path(
+        [
+            [0.0, 0.0, 1.0],
+            [2.0, 0.0, 1.0, 0.0, 3.0, 0.0, 3.0],
+            [2.0, 0.0, 3.0, 0.0, 5.0, 0.0, 5.0],
+            [2.0, 3.3333333333333335, 5.0, 6.666666666666666, 3.5, 10.0, 2.0]
+        ],
+        monotone([[0.0, 1.0], [0.0, 3.0], [0.0, 5.0], [10.0, 2.0]])
+    )
+    // **Every control point stays between the two readings it joins**, which is what never
+    // overshooting means for a Bezier: the curve is inside its controls' hull.
+    val run = [[0.0, 10.0], [10.0, 30.0], [20.0, 20.0], [30.0, 50.0], [40.0, 40.0], [50.0, 41.0], [60.0, 5.0]]
+    var from = run[0][1]
+    for seg in segment_numbers(monotone(run)) {
+        if seg[0] == 2.0 {
+            val low = if from < seg[6] { from } else { seg[6] }
+            val high = if from > seg[6] { from } else { seg[6] }
+            test.assert(seg[2] >= low - 0.000000001 && seg[2] <= high + 0.000000001)
+            test.assert(seg[4] >= low - 0.000000001 && seg[4] <= high + 0.000000001)
+            from = seg[6]
+        }
+    }
+    // Lying across, the same curve along y: d3's `curveMonotoneY`.
+    assert_path(
+        [
+            [0.0, 10.0, 0.0],
+            [2.0, 20.0, 3.3333333333333335, 30.0, 6.666666666666666, 30.0, 10.0],
+            [2.0, 30.0, 13.333333333333334, 20.0, 16.666666666666668, 20.0, 20.0],
+            [2.0, 20.0, 23.333333333333332, 35.0, 26.666666666666668, 50.0, 30.0]
+        ],
+        traced([[10.0, 0.0], [30.0, 10.0], [20.0, 20.0], [50.0, 30.0]], chart.Curve.Monotone, true)
+    )
+}
+
+// The one line stroke in a scene.
+fn line_stroke(drawn: scene.Scene) -> [shape.Segment] {
+    for op in drawn.ops {
+        if StrokePath(s) = op {
+            for seg in s.path.segments {
+                if CubicTo(_) = seg {
+                    return s.path.segments
+                }
+            }
+        }
+    }
+    return []
+}
+
+fn gapped(curve: chart.Curve, bridge: bool, across: bool) -> chart.Chart {
+    val none = Option<float>.None
+    return with chart.chart_of(
+        ["a", "b", "c", "d", "e", "f"],
+        [with chart.series_of("S", chart.Mark.Line, [
+            Option<float>.Some(1.0),
+            Option<float>.Some(4.0),
+            none,
+            Option<float>.Some(2.0),
+            Option<float>.Some(6.0),
+            Option<float>.Some(3.0)
+        ], paint.rgb8(0, 0, 0)) { curve: curve, bridge: bridge }]
+    ) {
+        orientation: if across { chart.Orientation.Across } else { chart.Orientation.Upright }
+    }
+}
+
+// **A chart's curve is the curve `recharts` would draw through the same points**: a line that
+// breaks at a gap is a run of two (straight, as d3 draws two) and a curve of three; one that
+// bridges it is a single curve over an uneven step. The expected numbers are d3's, given the
+// points this chart puts its readings at; lying across, `curveMonotoneY`, as `recharts` chooses for
+// `layout="vertical"`.
+#[test]
+fn a_chart_draws_d3s_monotone_path_through_its_readings() {
+    assert_path(
+        [
+            [0.0, 60.83333333333333, 200.0],
+            [1.0, 122.5, 80.0],
+            [0.0, 245.83333333333331, 160.0],
+            [2.0, 266.38888888888886, 80.0, 286.94444444444446, 0.0, 307.5, 0.0],
+            [2.0, 328.05555555555554, 0.0, 348.6111111111111, 60.0, 369.16666666666663, 120.0]
+        ],
+        line_stroke(chart.chart_scene(gapped(chart.Curve.Monotone, false, false), box(), style()))
+    )
+    assert_path(
+        [
+            [0.0, 60.83333333333333, 200.0],
+            [2.0, 81.38888888888889, 140.0, 101.94444444444444, 80.0, 122.5, 80.0],
+            [2.0, 163.61111111111111, 80.0, 204.7222222222222, 160.0, 245.83333333333331, 160.0],
+            [2.0, 266.38888888888886, 160.0, 286.94444444444446, 0.0, 307.5, 0.0],
+            [2.0, 328.05555555555554, 0.0, 348.6111111111111, 60.0, 369.16666666666663, 120.0]
+        ],
+        line_stroke(chart.chart_scene(gapped(chart.Curve.Monotone, true, false), box(), style()))
+    )
+    assert_path(
+        [
+            [0.0, 16.0, 16.666666666666668],
+            [1.0, 246.39999999999998, 50.0],
+            [0.0, 92.80000000000001, 116.66666666666667],
+            [2.0, 246.39999999999998, 127.77777777777779, 400.0, 138.88888888888889, 400.0, 150.0],
+            [2.0, 400.0, 161.11111111111111, 284.8, 172.22222222222223, 169.60000000000002, 183.33333333333334]
+        ],
+        line_stroke(chart.chart_scene(gapped(chart.Curve.Monotone, false, true), box(), style()))
+    )
+    assert_path(
+        [
+            [0.0, 16.0, 16.666666666666668],
+            [2.0, 131.2, 27.77777777777778, 246.39999999999998, 38.88888888888889, 246.39999999999998, 50.0],
+            [2.0, 246.39999999999998, 72.22222222222223, 92.80000000000001, 94.44444444444444, 92.80000000000001,
+                116.66666666666667],
+            [2.0, 92.80000000000001, 127.77777777777779, 400.0, 138.88888888888889, 400.0, 150.0],
+            [2.0, 400.0, 161.11111111111111, 284.8, 172.22222222222223, 169.60000000000002, 183.33333333333334]
+        ],
+        line_stroke(chart.chart_scene(gapped(chart.Curve.Monotone, true, true), box(), style()))
+    )
+}
+
+// **A curve changes the line and nothing else.** The dots, the cursor, the larger dot at the cursor,
+// the labels and the slot a point is in are about where the readings are, which a curve does not
+// move -- so a monotone chart's scene is the straight one's op for op but for the line's own path,
+// in every cursor state. And straight is the default: a line no one asked to curve has no cubic.
+#[test]
+fn a_curve_moves_only_the_line() {
+    val straight = with gapped(chart.Curve.Straight, true, false) {
+        series: [with gapped(chart.Curve.Straight, true, false).series[0] { dot: 3.0 }]
+    }
+    test.assert(chart.Curve.is_Straight(chart.line_series("x", [1.0], paint.rgb8(0, 0, 0)).curve))
+    test.assert_empty(line_stroke(chart.chart_scene(straight, box(), style())))
+    val curved = with straight { series: [with straight.series[0] { curve: chart.Curve.Monotone }] }
+    for at in [0 - 1, 0, 2, 4] {
+        val a = chart.chart_scene_at(straight, box(), style(), at).ops
+        val b = chart.chart_scene_at(curved, box(), style(), at).ops
+        test.assert_eq(len(a), len(b))
+        var differ = 0
+        var i = 0
+        while i < len(a) {
+            if a[i] != b[i] {
+                differ = differ + 1
+                if StrokePath(_) = b[i] {
+                    test.assert_not_empty(line_stroke(scene.with_ops(scene.scene_of(1.0, 1.0), [b[i]])))
+                } else {
+                    test.fail("only the line's stroke differs")
+                }
+            }
+            i = i + 1
+        }
+        test.assert_eq(1, differ)
+    }
+    val plot = chart.plot_box(curved, box(), style())
+    var x = plot.x
+    while x < plot.x + plot.width {
+        val p = geom.point_of(x, plot.y + 20.0)
+        test.assert_eq(chart.slot_at(straight, p, plot, style()), chart.slot_at(curved, p, plot, style()))
+        x = x + 7.0
+    }
+}
+
+// --- a reading's own words
+
+// **A reading's own words stand in for the whole reading**, a range's two ends included, where the
+// series gives them; an empty string, a point past the list, or a gap leaves the chart's.
+#[test]
+fn a_reading_carries_its_own_words() {
+    val s = with chart.line_series("Glucose", [5.2, 5.9, 4.1], paint.rgb8(0, 0, 0)) {
+        words: ["", "5.9 mmol/L, High"]
+    }
+    val c = chart.chart_of(["a", "b", "c"], [s])
+    test.assert_none(chart.words_at(s, 0))
+    test.assert_eq(Option<string>.Some("5.9 mmol/L, High"), chart.words_at(s, 1))
+    test.assert_none(chart.words_at(s, 2))
+    test.assert_eq(Option<string>.Some("5.9 mmol/L, High"), chart.readings_at(c, 1)[0].words)
+    test.assert_none(chart.readings_at(c, 0)[0].words)
+    val gap = with chart.series_of(
+        "Glucose",
+        chart.Mark.Line,
+        [Option<float>.Some(5.0), Option<float>.None],
+        paint.rgb8(0, 0, 0)
+    ) {
+        words: ["5.0 mmol/L", "never read"]
+    }
+    test.assert_len(0, chart.readings_at(chart.chart_of(["a", "b"], [gap]), 1))
+    // Words change no op: they are read out, not drawn.
+    test.assert_eq(
+        chart.chart_scene_at(c, box(), style(), 1).ops,
+        chart.chart_scene_at(with c { series: [with s { words: [] }] }, box(), style(), 1).ops
+    )
+}
