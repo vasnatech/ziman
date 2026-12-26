@@ -31,6 +31,13 @@ for it drawing exactly what it drew:
   draws one -- d3's monotone cubic, which never overshoots a reading -- rather than straight.
 - **A reading's own words** (`Series.words`): "13.1 g/dL, Low" for the one reading that says so,
   where the chart's words are a function of the number alone.
+- **Stacks** (`Series.stack`): bar series that share a name stand one on another, a column per
+  slot as `recharts`' `stackId` draws them, each segment still its own series' reading.
+- **A number axis** (`Chart.number_axis`): each slot standing at a number of its own -- an age in
+  years -- on a linear axis ticked as `recharts`' `type="number"` ticks one, rather than in an
+  equal share of the axis.
+- **Two more dot looks** (`ChartStyle.dot_edge`, `active_fill`): a reading's dot ringed in a
+  colour of the look's, and the cursor's dot filled in its series' colour, as `recharts` fills one.
 
 `use chart` -- or `use chart.Name` to bring one item in bare.
 
@@ -103,6 +110,32 @@ fn demo() -> Result<unit, string> {
         })
     }
     print(chart.range_said(worded, "76", "131"))
+
+    // Bars that share a stack stand one on another: the axis covers each column, and each segment is
+    // still its own series' reading.
+    val kcal = Option<string>.Some("kcal")
+    val meals = with chart.chart_of(["Mon", "Tue"], [
+        with chart.bar_series("Lunch", [640.0, 590.0], paint.rgb8(30, 160, 60)) { stack: kcal },
+        with chart.bar_series("Dinner", [810.0, 900.0], paint.rgb8(28, 110, 214)) { stack: kcal }
+    ]) {
+        ticks: chart.Ticks.Nice
+    }
+    print(chart.ticks(meals))
+    if Some(ends) = chart.bar_ends(meals, meals.series[1], 0) {
+        printf("Dinner on Monday stands from {} to {}\n", ends.x, ends.y)
+    }
+    print(chart.stack_total(meals, "kcal", 1))
+
+    // Slots at numbers of their own: ages in years on a linear axis, ticked at nine.
+    val ages = with chart.chart_of(["0.3y", "1.2y", "2y"], [
+        chart.line_series("Length", [61.0, 77.9, 87.8], paint.black())
+    ]) {
+        number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at([0.3, 1.2, 2.0]) {
+            domain: chart.domain_of(0.0, 2.0),
+            count: 9
+        })
+    }
+    print(chart.x_ticks(ages))
     return unit
 }
 
@@ -123,6 +156,10 @@ None
 Blood pressure from 76.0 to 131.0
 76–131
 131/76
+[0.0, 400.0, 800.0, 1200.0, 1600.0]
+Dinner on Monday stands from 640.0 to 1450.0
+Some(1490.0)
+[0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
 ```
 
 ### `Mark`
@@ -250,6 +287,52 @@ pub fn domain_from(low: float) -> Domain
 
 From `low` up to wherever the data goes: `recharts`' `[0, 'auto']` is `domain_from(0.0)`.
 
+### `NumberAxis`
+
+```
+pub struct NumberAxis {
+    // Where each slot stands, one per label and **in ascending order**, as `recharts`' rows are drawn
+    // in the order given. A label past the end of these has no place on the axis and no reading.
+    at: [float]
+    // The least the axis covers, as the value axis's `Domain` is: `open_domain()` is `recharts`'
+    // `['dataMin', 'dataMax']` widened to nice ticks, `domain_of(2.0, 20.0)` its `domain={[2, 20]}`,
+    // and its default for a number axis, `[0, 'auto']`, is `domain_from(0.0)`.
+    domain: Domain
+    // How the axis is ticked, as the value axis is (`Ticks`).
+    ticks: Ticks
+    // **How many ticks `Nice` asks for**: `recharts`' `tickCount`, 5 by default. The value axis asks
+    // for five; a number axis across a wide chart often wants more.
+    count: int
+    // The axis's words for a number: `${v}y`. `None` prints the number.
+    words: Option<fn(float) -> string>
+}
+```
+
+**A category axis that is a number line**: each slot stands at a number of its own -- an age in
+years, a week of a pregnancy -- on a linear scale, rather than in an equal share of the axis.
+`recharts`' `<XAxis type="number">`, and what a chart needs whose readings were not taken at evenly
+spaced moments: seven percentile curves given at every half month, and a child measured at 2.3,
+3.1 and 5.8 years, all on one axis in years.
+
+**Still slots, not pairs.** A slot is a row of the chart, as a row of `recharts`' `data` is: its
+number says where it stands, its label names it to a reader and in the card, and each series has a
+reading there or a gap. Readings of different series taken at different numbers are different
+slots with gaps in the other series -- the row `recharts` would be given -- so the table, the
+reader, the keyboard and the card stay one row per slot, and nothing about a reading changes.
+
+**The cursor goes to the nearest slot.** A pointer is on the slot whose number is nearest it --
+`recharts`' tooltip on a number axis, which snaps to the nearest of the data's own numbers, each
+owning the axis from the midpoint with the one before to the midpoint with the one after. The
+arrows step from slot to slot, in order.
+
+### `numbers_at`
+
+```
+pub fn numbers_at(at: [float]) -> NumberAxis
+```
+
+A number axis with its slots at these numbers, ticked `Nice` at five, over the data's own range.
+
 ### `Series`
 
 ```
@@ -282,6 +365,14 @@ pub struct Series {
     // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
     // curve. Lines only; a run of two readings is straight either way, as in d3.
     curve: Curve
+    // **Bars only: the stack the series stands in**, or `None` for a bar of its own -- `recharts`'
+    // `stackId`. Bar series with the same stack are drawn as one column per slot, a segment each, in
+    // series order from the baseline out: the first series' reading at the bottom, the next standing
+    // on it. **Each segment is still its own series' reading**, which is what the card, the reader
+    // and the table say -- "Lunch 640 kcal", not the 1,060 the segment's top reaches. A gap stands
+    // nothing there and the next segment stands where it would have; a stacked series' `starts` are
+    // not read, since a segment starts where the one below it ends.
+    stack: Option<string>
     // **A reading's own words**, one per point, for where a reading is read out -- the card, the
     // reader, the table -- in place of the chart's words for its number (`Chart.reading_words`,
     // `range_words`). Empty, or shorter than the points, or `""` at a point, leaves the chart's.
@@ -352,8 +443,31 @@ pub struct Chart {
     // `142/91`, and a day's temperatures `9 to 17 °C`: the order and the joint are the reading's,
     // not the chart's. Used wherever a reading is read out -- the card, the reader, the table.
     range_words: Option<fn(string, string) -> string>
+    // **A number axis** (`NumberAxis`): each slot at a number of its own on a linear axis, in place
+    // of an equal share of the category axis. `None`, the default, is the categorical axis `scale`
+    // lays out. With one, `scale` and `sublabels` are not read, and the axis prints its own ticks'
+    // words rather than the labels -- which still name each slot to a reader, in the table and in
+    // the card.
+    number_axis: Option<NumberAxis>
 }
 ```
+
+### `ActiveFill`
+
+```
+pub enum ActiveFill {
+    // The colour the reading is drawn in: its own (`Series.inks`), or the series'.
+    Reading
+    // The series' colour (`Series.ink`), as `recharts` fills it.
+    Series
+}
+```
+
+What a reading's dot is filled with at the cursor.
+
+`recharts` fills an active dot in its line's colour (`activeDot`'s `fill` is the `<Line>`'s
+`stroke`), whatever colour the dot at rest was given: a high reading's red dot lights up in the
+line's green. This library has filled it in the reading's colour, and still does by default.
 
 ### `ChartStyle`
 
@@ -402,6 +516,13 @@ pub struct ChartStyle {
     // wide as the line it sits on. A lone reading on a line with no dots is still filled: there it
     // stands for the line.
     dot_face: Option<Color>
+    // **A ring round every dot at rest, in this colour**: `recharts`' `dot={{ stroke: '#fff' }}`. On a
+    // filled dot, a ring of the look's round the reading's colour -- two readings side by side stay
+    // two; on a hollow one (`dot_face`), the ring's colour in place of the reading's. `None` rings a
+    // hollow dot in the reading's colour and a filled one not at all.
+    dot_edge: Option<Color>
+    // The ring's width, on a hollow dot or an edged one; 0 is the width of the line it sits on.
+    dot_edge_width: float
     // How much larger the cursor's dot is than the dot at the reading: 0 is this library's own rule
     // (a dot half as large again; on a line with no dots, two and a half line widths), and more is
     // that many units over the dot's radius.
@@ -409,6 +530,9 @@ pub struct ChartStyle {
     // A ring on the edge of the cursor's dot, and how wide; `None` is none.
     active_edge: Option<Color>
     active_edge_width: float
+    // **What the cursor's dot is filled with** (`ActiveFill`): the reading's colour, the default, or
+    // the series' as `recharts` fills it.
+    active_fill: ActiveFill
     // The row of sublabels: its colour (`None` is `ink`) and its face (`None` is `font`) -- a year
     // under the dates in a heavier weight.
     sublabel_ink: Option<Color>
@@ -432,9 +556,9 @@ The colours and sizes a chart draws with, which belong to the caller's look rath
 
 **A look is a value, not a repaint.** Everything below `text_width` is decoration a look may ask
 for and a chart that asks for none draws exactly as it did before they existed: a solid grid in
-`grid`, no slot rules, the cursor in the grid's colour, filled dots, a filled active dot, the
-sublabels as the labels, a bar as thick as its share of the slot, square and opaque. Build one with
-`style_of` and change what the look changes with `with`.
+`grid`, no slot rules, the cursor in the grid's colour, filled dots with no ring, an active dot
+filled in its reading's colour, the sublabels as the labels, a bar as thick as its share of the
+slot, square and opaque. Build one with `style_of` and change what the look changes with `with`.
 
 ### `style_of`
 
@@ -521,7 +645,8 @@ A series' reading at a position, or `None` -- past its end, or a gap.
 pub fn start_at(s: Series, i: int) -> Option<float>
 ```
 
-Where a bar at a position starts, when the series says: `None` is the baseline.
+Where a bar at a position starts, when the series says: `None` is the baseline -- or, for a series
+in a stack, the segment below it (`bar_ends`), since a stacked series' `starts` are not read.
 
 ### `ink_at`
 
@@ -575,6 +700,21 @@ Every series' reading at a position, in series order, leaving out the ones with 
 
 **What a hover card and a reader are told, from the same `Chart` the drawing is drawn from** --
 one set of numbers, so the words cannot drift from the picture.
+
+## Stacks
+
+### `stack_total`
+
+```
+pub fn stack_total(c: Chart, stack: string, i: int) -> Option<float>
+```
+
+A stack's total at a slot: the sum of the readings its series have there, or `None` where none
+has one.
+
+**Not said by the chart.** `recharts`' tooltip lists each series' own reading and no total
+(`combineTooltipPayload`), and so do the card, the reader and the table here. A caller that wants
+the total read out has it from this -- in the slot's long label, say.
 
 ## The value axis
 
@@ -636,14 +776,37 @@ pub fn nice_ticks(low: float, high: float, decimals: bool) -> [float]
 
 Five ticks over `[low, high]` as an axis left to choose its own draws them: `getNiceTickValues`.
 
+### `nice_ticks_of`
+
+```
+pub fn nice_ticks_of(low: float, high: float, count: int, decimals: bool) -> [float]
+```
+
+`count` ticks over `[low, high]`, as an axis left to choose its own draws them: `getNiceTickValues`
+at a `tickCount` (`recharts/es6/util/scale/getNiceTickValues.js`), widened to nice ends.
+
 ### `fixed_ticks`
 
 ```
 pub fn fixed_ticks(low: float, high: float, decimals: bool) -> [float]
 ```
 
-Ticks over a domain the axis was told: `getTickValuesFixedDomain` -- every step from the bottom
-until just short of the top, and then the top itself.
+Ticks over a domain the axis was told: `getTickValuesFixedDomain` at five.
+
+### `fixed_ticks_of`
+
+```
+pub fn fixed_ticks_of(low: float, high: float, count: int, decimals: bool) -> [float]
+```
+
+`count` ticks over a domain the axis was told: `getTickValuesFixedDomain` -- every step from the
+bottom that is still below the top, and then the top itself.
+
+**As `recharts` 3.8 draws them** (`recharts/es6/util/scale/getNiceTickValues.js`), which steps
+until the top (`rangeStep(min, max, step)`) and, without decimals, rounds every tick. Until
+2026-12-25 this was `recharts-scale`'s older rule, which stopped a whole step short of the top: an
+acuity axis told 0.1 to 1.25 was ticked 0.1, 0.4, 0.7, 1.25 where the chart it was ported from
+draws 0.1, 0.4, 0.7, 1, 1.25 -- without the line at 20/20.
 
 ## The words
 
@@ -719,6 +882,37 @@ pub fn plot_box(c: Chart, box: Rect, style: ChartStyle) -> Rect
 
 The box the data is drawn in: the chart's box less the room the labels need.
 
+## The number axis
+
+### `x_range`
+
+```
+pub fn x_range(c: Chart) -> Point
+```
+
+The range a number axis covers, low end first: its domain and every slot's number, widened to its
+ticks' ends as the value axis is (`y_range`). A chart without a number axis answers 0 to 1.
+
+### `x_ticks`
+
+```
+pub fn x_ticks(c: Chart) -> [float]
+```
+
+The numbers a number axis is ticked at, lowest first -- `recharts`' ticks for `<XAxis
+type="number" tickCount={count}>`: `getNiceTickValues` over an open end, `getTickValuesFixedDomain`
+over a domain given both ends. Empty on a categorical axis.
+
+### `x_tick_said`
+
+```
+pub fn x_tick_said(c: Chart, v: float) -> string
+```
+
+What a number axis prints at a tick: its words, or the number as `tick_said` prints one.
+
+## The places
+
 ### `y_at`
 
 ```
@@ -743,7 +937,8 @@ Where a value sits along the value axis: `y_at` upright, the same share from the
 pub fn x_at(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float
 ```
 
-Where a slot's centre sits, horizontally, on an upright chart.
+Where a slot's centre sits, horizontally, on an upright chart: an equal share of the axis, or on a
+number axis (`Chart.number_axis`) its number's place.
 
 ### `slot_pos`
 
@@ -759,7 +954,7 @@ Where a slot's centre sits along the category axis: `x_at` upright, down from th
 pub fn slot_step(c: Chart, plot: Rect) -> float
 ```
 
-How far one slot's centre is from the next.
+How far one slot's centre is from the next -- on a number axis, the closest two.
 
 ### `slot_box`
 
@@ -768,7 +963,17 @@ pub fn slot_box(c: Chart, index: int, plot: Rect, style: ChartStyle) -> Rect
 ```
 
 The band of the plot a slot owns: a column upright, a row across. On a `Point` axis the two end
-slots are halves, since their points stand on the plot's edges.
+slots are halves, since their points stand on the plot's edges; on a number axis each slot owns
+the stretch nearer its number than any other's, and the end ones reach the plot's edges.
+
+### `slot_shares`
+
+```
+pub fn slot_shares(c: Chart) -> [float]
+```
+
+The share of the category axis each slot's box takes (`slot_box`), one per label, together 1:
+what a widget lays a part per slot out by.
 
 ### `point_at`
 
@@ -787,13 +992,31 @@ pub fn slot_at(c: Chart, p: Point, plot: Rect, style: ChartStyle) -> int
 The slot a point in the plot's box is over, or -1 for a chart with none. A point outside the plot
 is held to the nearest end, so a pointer on the labels still names a slot.
 
+**On a number axis, the slot whose number is nearest**, a point midway between two going to the
+first: `recharts`' rule for its tooltip on a number axis (`calculateActiveTickIndex` in
+`recharts/es6/util/getActiveCoordinate.js`, over the data's own numbers).
+
+### `bar_ends`
+
+```
+pub fn bar_ends(c: Chart, s: Series, i: int) -> Option<Point>
+```
+
+A bar's two ends at a slot, as values -- where it starts (`x`) and where its reading takes it
+(`y`) -- or `None` where its series has no reading: from the baseline, from its own start
+(`Series.starts`), or in a stack from the top of the readings below it there.
+
+**A series is found in its chart by value**, the first series equal to it, since the ones before
+it in its stack are what it stands on; a series that is not in the chart stands alone.
+
 ### `bar_box`
 
 ```
 pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -> Option<Rect>
 ```
 
-The rectangle a bar is drawn as, or `None` where its series has no reading.
+The rectangle a bar is drawn as, or `None` where its series has no reading. In a stack, the
+series' own segment.
 
 ### `bar_thickness`
 
@@ -871,6 +1094,9 @@ the ones it did name rather than thinned a second time against gaps that hold no
 window's canvas, after layout -- so a caller choosing a step is guessing at a width it has not
 been given, which is exactly the workaround this replaces. A step larger than the one that fits
 would be a matter of taste with no caller asking for it.
+
+**On a number axis, none**: it prints its ticks' words (`x_ticks`, `x_tick_said`) where a
+categorical axis prints its labels, and the labels name the slots to a reader and in the card.
 
 ### `label_start`
 

@@ -3,7 +3,8 @@
 Status: **built, 2026-11-20; grown 2026-12-24** (§6) to draw what the first desktop application
 on this toolkit had to draw for itself, **and again the same day** (§7): a look as a value, a focus
 ring clear of a row's name, and a range's own words; **and on 2026-12-25** (§8): a line that curves
-as `recharts`' `type="monotone"` does, and a reading worded its own way. §4's shape is what shipped, unchanged: `lib/graphics/chart.zm`
+as `recharts`' `type="monotone"` does, and a reading worded its own way; and later the same day
+(§9): stacked bars, a number axis, and two more dot looks. §4's shape is what shipped, unchanged: `lib/graphics/chart.zm`
 (F332, the drawing) and `controls.ChartView` (F333, the widget, its keyboard and what §3 says a
 reader is told), each with a gallery demo. This is how **P1** of
 [the health-record port](health-record-port.md) §4.2 was answered -- build the layer, rather than
@@ -103,11 +104,13 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene
 ## 5. Not in scope
 
 - **Pie, area, radar.** §1: nothing uses them. (A scatter on a categorical axis is `Mark.Dots`, §6.)
-- **A continuous or time axis.** §1: every axis in the target is categorical.
+- **A time axis.** §1: every date axis in the target is categorical. (A *number* axis -- an age in
+  years -- is §9.)
 - **Zoom, brush, pan, animation.** Nothing uses them, and animation wants a clock the library does
   not have.
-- **Stacking, and bars grouped side by side.** No `stackId` appears in the target, and two bar
-  series still draw over each other -- a second quantity is a line over the bars.
+- **Bars grouped side by side.** Two bar series that do not share a stack still draw over each
+  other at the slot's centre -- a second quantity is a line over the bars. (Stacks are §9; this said
+  "no `stackId` appears in the target", which was wrong: three of its charts stack.)
 - **Anything about any particular application.** A series has a name, a mark and numbers. What
   those numbers are is the caller's business.
 
@@ -421,3 +424,171 @@ way, one in mg/dL on an axis in mmol/L.
 and §7 feature), each in six cursor and hover states under ten focus states, with every op, every
 reading's part and the control's value, the card's ops, the table and the card's lines -- 18,063
 lines -- are identical against the build before this change.
+
+## 9. Stacks, a number axis, and two dot looks (2026-12-25)
+
+Three more gaps from the same application, each general. **Where `recharts` decides a detail, it
+was read from its source** -- `recharts` 3.8.1 and the `d3-shape` it draws with, as installed beside
+the target -- and the numbers the tests expect were computed by that code in node, not by this port.
+
+### Stacks (`Series.stack`)
+
+**The gap:** three of the target's charts stack bars with `stackId` -- a day's calories by meal,
+its macros, a week's contractions by intensity -- and this library drew several bar series over one
+another at the slot's centre. Faking a stack with range bars (`starts`) drew the right picture and
+said the wrong thing: the card, the reader and the table read a segment as "1,060–1,870", its span,
+where the reading is "Dinner 810".
+
+**`Series.stack: Option<string>`**, `None` by default -- `recharts`' `stackId`, a name on the
+series, so the stack is wherever its series are and a chart may hold two. Bars only: `recharts`'
+`<Line>` has no `stackId`, and a line or dot series here ignores one.
+
+- **The arithmetic is d3's, as `recharts` calls it** (`getStackedData` in
+  `recharts/es6/util/ChartUtils.js`: `stack().order(stackOrderNone).offset(stackOffsetNone)`, the
+  default `stackOffset="none"`). Series in the order given, the first at the bottom; each segment
+  from the running total to the total plus its own reading; a gap counted as nothing, which is
+  `recharts`' `getValueByDataKey(d, key, 0)`. A negative reading goes down from the total below it,
+  as that default draws one; `stackOffset="sign"` is not ported -- no chart of readings this was
+  built for has a negative to stack. `chart.bar_ends(c, s, i)` answers a segment's two ends, and the
+  test's expected ends are d3's own `stack()` over the same data.
+- **The axis covers the columns** (`recharts`' `getDomainOfStackGroups`): every segment's two ends
+  are in the extent, so `Nice` ticks over a week of 2,020 kcal at most are 0, 550, 1,100, 1,650,
+  2,200 -- `getNiceTickValues`' answer -- where the meals side by side reach 900. A stack stands on
+  zero (it is a based bar), and its series' `starts` are not read.
+- **A segment of nothing is not drawn**: `recharts` leaves a zero-sized rectangle out
+  (`computeBarRectangles` in `recharts/es6/cartesian/Bar.js`), and so a column's top is its top
+  *drawn* segment.
+- **A column is rounded once, at its far end**, by the largest `radius` any series in the stack
+  gives (or the style's `bar_radius`), on whichever segment is that column's top. **This is
+  `<BarStack radius>`** (`recharts/es6/cartesian/BarStack.js`, since 3.6: one rounded clip over the
+  whole column), not a bare `stackId`, where each `<Bar>` rounds by its own `radius` -- the target
+  rounds only its last series, so on a day that series has nothing, its column is square. A
+  `stackId` chart whose last series always has something draws the same either way.
+- **Each segment is its own series' reading** to everything that reads one out: a stacked series'
+  `Reading.start` is `None`, so the table's cell is the number 640 (still sortable), the reader says
+  "Monday, Breakfast 420, Lunch 640, Dinner 810", and the card has a line per meal in its colour.
+  That is `recharts`' tooltip, whose payload is each series' own value
+  (`combineTooltipPayload.js`: `getValueByDataKey(tooltipPayload, finalDataKey)`), with no total.
+  **The total is not said by the chart** for the same reason; `chart.stack_total(c, stack, i)`
+  answers it for a caller that wants it read out -- in the long label, say.
+- **Not grouped.** Bar series that do not share a stack are drawn as they always were: each the
+  full bar width, centred on the slot, over one another in series order. A stack is one more such
+  column, and two stacks of different names overlap the same way. `recharts` would put them side by
+  side; nothing here has asked for that yet, and it would move every chart that holds two bar
+  series today.
+
+### A number axis (`Chart.number_axis`)
+
+**The gap:** the target's CDC growth chart is `<XAxis type="number" scale="linear" tickCount={9}
+domain={[xMin, xMax]}>` with ticks worded `${v}y`: seven percentile curves given every half month
+and the child's measurements at whatever ages they were taken. On a categorical axis every row is
+an equal step, so a measurement at 2.3 years between two at 2.0 and 5.8 stood halfway between them.
+
+**`Chart.number_axis: Option<NumberAxis>`**, `None` by default -- the categorical axis exactly as
+before. A `NumberAxis` is `at` (each slot's number, one per label, ascending), a `Domain`, `Ticks`, a
+tick `count` and the tick `words`; `chart.numbers_at(at)` starts one open, `Nice`, at five.
+
+- **Still slots.** A slot is a row, as a row of `recharts`' `data` is: its number places it, its
+  label names it to a reader and in the card, and each series has a reading there or a gap. The
+  child's measurement at an age no curve is given at is a row of its own with gaps in the curves --
+  the row the target builds -- so the table, the reader, the card and the keyboard are untouched.
+- **Ticks as `recharts` ticks a number axis** (`combineNiceTicks` in
+  `recharts/es6/state/selectors/axisSelectors.js`): `getNiceTickValues(domain, tickCount)` when an
+  end is open, widening the axis to the ticks' ends; `getTickValuesFixedDomain` when both are
+  given. 0 to 2 years at nine is every quarter; 2 to 20 steps by 3 and ends on 20. The tick count is
+  `NumberAxis.count`, and `nice_ticks_of` / `fixed_ticks_of` take one. Whole data ticks whole, the
+  library's counted-axis rule; ages in years are not whole.
+- **A fix found on the way, to the value axis too:** `fixed_ticks` was `recharts-scale`'s older
+  rule, stepping only to a whole step short of the top. `recharts` 3.8 steps until the top
+  (`rangeStep(min, max, step)`) and, without decimals, rounds every tick. The acuity axis the
+  application draws, `domain={[0.1, 1.25]}`, is 0.1, 0.4, 0.7, 1, 1.25 in the target -- a line at
+  20/20 -- and was 0.1, 0.4, 0.7, 1.25 here. Only a `Nice` axis told both ends moves; the default
+  `Even` axis and an open one do not.
+- **The cursor goes to the nearest slot**: a slot owns the axis from the midpoint with the slot
+  before to the midpoint with the one after, the first taking a point exactly midway -- `recharts`'
+  `calculateActiveTickIndex` (`recharts/es6/util/getActiveCoordinate.js`) over the data's own
+  numbers, which is what its tooltip on a number axis snaps to. `slot_box` is that stretch, so the
+  cursor's band, the card's place and **a reading's part** (`controls`, laid by
+  `chart.slot_shares`) are the reading a pointer there lights. The arrows step slot by slot.
+- **Lines and curves need nothing new**: a point is placed at its number, and the monotone curve was
+  already d3's over uneven steps -- a test holds a curve over a number axis against d3's path.
+- **A bar** is as thick as the closest two slots allow, `recharts`' `getBandSizeOfAxis` for a number
+  axis.
+- **The axis prints its ticks' words**, thinned as the labels are (the last kept, every `k`th
+  before it), centred under each and held inside the plot; `labels_shown` is empty, `sublabels` and
+  `scale` are not read. `slot_rules` rule the axis at its ticks, as `<CartesianGrid>` does on a
+  number axis. Lying across, the same axis runs down the page, smallest at the top -- `recharts`'
+  `selectYAxisRange` for `layout="vertical"` -- with its words in the gutter.
+
+**Placing a point used to cost a pass over every reading** -- `y_at` worked the value axis's range
+out afresh each time -- which a chart of eight series over two hundred rows, the size of the growth
+chart, made three seconds a frame. A drawing now works both ranges out once (`Axes`), and the
+public `y_at`, `x_at` and the rest answer the same numbers by working out only the one they need:
+the same chart draws in 60 ms.
+
+### Two dot looks (`ChartStyle.dot_edge`, `active_fill`)
+
+**The gap:** the application drew two dots itself, over the library's control: a dot in its
+reading's colour ringed in white (`<circle stroke="#fff" strokeWidth={1.5}>`), and the cursor's dot
+filled in the line's colour. `recharts`' dot is a circle with a fill and a stroke
+(`recharts/es6/component/Dots.js` merges the `<Line>`'s `fill`, `stroke` and `strokeWidth` under the
+`dot` prop's), and its active dot is filled with the line's `stroke` (`fill: mainColor` in
+`recharts/es6/component/ActivePoints.js`, `mainColor` being the `<Line>`'s `stroke`), whatever
+colour the dot at rest was.
+
+- **`dot_edge: Option<Color>`, `dot_edge_width: float`**: a ring in the look's colour round every
+  dot at rest. On a filled dot, round the reading's colour -- `dot={{ stroke: '#fff', strokeWidth:
+  1.5 }}`; on a hollow one (`dot_face`), the ring's colour in place of the reading's. The width is the
+  line's when 0, as the hollow ring's always was. `None`, the default, rings a hollow dot in its
+  reading's colour and a filled one not at all.
+- **`active_fill: ActiveFill`**, `Reading` (the default, as before) or `Series`: the cursor's dot in
+  the series' `ink` -- a high reading's red dot lights up in the line's green, as the target's does.
+
+### Default unchanged, checked op for op
+
+The gallery's nine charts as they were at c4c5301c (both orientations, every §6 to §8 feature),
+each in six cursor and hover states under ten focus states -- every op, every reading's part and
+the control's value, the card's ops, the table and the card's lines, 18,063 lines -- are identical
+from the build before this change and the build after. The gallery's "More kinds" demo gains a
+week of calories stacked by meal and a growth chart on an axis in years, whose child's dots are
+ringed in white and light up in the line's colour.
+
+### What the application writes
+
+```ziman
+// (1) a day's calories stacked by meal -- recharts' stackId="cal", radius on the top, fillOpacity
+val kcal = Option<string>.Some("cal")
+val meals = mutable_array_new<chart.Series>()
+for meal in present {                       // the meals some day has, in the target's MEAL_ORDER
+    push(meals, with chart.bar_series(meal_name(meal), totals(days, meal), meal_ink(meal)) { stack: kcal })
+}
+val calories = with chart.chart_of(day_labels, snapshot(meals)) {
+    ticks: chart.Ticks.Nice,
+    tick_words: Option<fn(float) -> string>.Some(thousands),     // `${v / 1000}k`
+    reading_words: Option<fn(float) -> string>.Some(kcal_said)
+}
+// in its look: bar_radius 3.0 rounds each column's top once; bar_opacity 0.85
+
+// (2) the CDC growth chart: seven curves and the patient's line on an axis in years
+val growth = with chart.chart_of(age_labels, push(curves, patient)) {   // a row per age, sorted
+    ticks: chart.Ticks.Nice,                                            // domain={['auto', 'auto']}
+    number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at(ages_in_years) {
+        domain: chart.domain_of(x_min, x_max),
+        count: 9,
+        words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+            return concat(chart.number_words(v), "y")
+        })
+    })
+}
+// each curve:  with chart.series_of(label, chart.Mark.Line, column, ink) { dash: dash, width: width }
+// the patient: with chart.series_of("Patient", chart.Mark.Line, column, ink) { dot: 5.0, width: 2.0 }
+// its look:    dot_edge white, dot_edge_width 2.0, active_grow 2.0, active_edge white at 2.0
+
+// (3) a lab reading's dot ringed in white, lit in the line's green -- and ringed_ops goes
+with style_of(c, f) {
+    dot_edge: Option<Color>.Some(paint.white()),
+    dot_edge_width: 1.5,
+    active_grow: 1.0,                         // activeDot r 5 over the dot's 4
+    active_fill: chart.ActiveFill.Series      // activeDot fill: the line's #2d7a5e
+}
+```

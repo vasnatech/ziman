@@ -9297,6 +9297,121 @@ fn a_range_in_its_own_words_is_not_joined_again() {
     test.assert_eq(controls.chart_card_lines(v, 0, l)[0].said, "Pressure 142/91 mmHg, sitting")
 }
 
+// --- a stack and a number axis
+
+fn meals_view() -> controls.ChartView {
+    val stack = Option<string>.Some("kcal")
+    return controls.chart_view_of(
+        "meals",
+        "Day",
+        with chart.chart_of(
+            ["Mon", "Tue"],
+            [
+                with chart.bar_series("Breakfast", [420.0, 380.0], paint.rgb8(250, 180, 40)) { stack: stack },
+                with chart.series_of(
+                    "Lunch",
+                    chart.Mark.Bars,
+                    [Option<float>.Some(640.0), Option<float>.None],
+                    paint.rgb8(60, 160, 90)
+                ) {
+                    stack: stack
+                },
+                with chart.bar_series("Dinner", [810.0, 760.0], paint.rgb8(70, 110, 220)) { stack: stack }
+            ]
+        ) {
+            long_labels: ["Monday", "Tuesday"]
+        }
+    )
+}
+
+// **A stacked segment is read out as its own series' reading** -- "Lunch 640", not the 1,060 its top
+// reaches or a range from the segment below -- in the table, to a reader and on the card, as
+// `recharts`' tooltip lists each series' own value; a gap is blank, and no total is added.
+#[test]
+fn a_stacked_segment_is_read_out_as_its_own_reading() {
+    val l = locale.of("en-GB")
+    val v = meals_view()
+    val rows = controls.chart_rows(v)
+    test.assert_eq(rows[0][2], controls.Value.Number(640.0))
+    test.assert_eq(rows[0][3], controls.Value.Number(810.0))
+    test.assert(controls.Value.is_Blank(rows[1][2]))
+    test.assert_eq(controls.chart_point_said(v, 0, l), "Monday, Breakfast 420, Lunch 640, Dinner 810")
+    test.assert_eq(controls.chart_point_said(v, 1, l), "Tuesday, Breakfast 380, Dinner 760")
+    val lines = controls.chart_card_lines(v, 0, l)
+    test.assert_len(3, lines)
+    test.assert_eq(lines[2].said, "Dinner 810")
+    // A stacked series' own starts are not read: still its reading, not a range.
+    val started = with v {
+        data: with v.data { series: [with v.data.series[0] { starts: [100.0, 100.0] }, v.data.series[1]] }
+    }
+    test.assert_eq(controls.chart_point_said(started, 0, l), "Monday, Breakfast 420, Lunch 640")
+    test.assert_eq(lines[2].ink, paint.rgb8(70, 110, 220))
+}
+
+fn growth_view() -> controls.ChartView {
+    val none = Option<float>.None
+    return controls.chart_view_of(
+        "growth",
+        "Age",
+        with chart.chart_of(
+            ["0y", "0.3y", "0.5y", "1.2y", "2y"],
+            [
+                chart.series_of(
+                    "50th",
+                    chart.Mark.Line,
+                    [Option<float>.Some(3.3), none, Option<float>.Some(7.8), none, Option<float>.Some(12.2)],
+                    paint.rgb8(100, 100, 100)
+                ),
+                chart.series_of(
+                    "Patient",
+                    chart.Mark.Line,
+                    [none, Option<float>.Some(6.1), none, Option<float>.Some(10.4), none],
+                    paint.rgb8(30, 160, 60)
+                )
+            ]
+        ) {
+            number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at([0.0, 0.3, 0.5, 1.2, 2.0]) {
+                domain: chart.domain_of(0.0, 2.0)
+            })
+        }
+    )
+}
+
+// **On a number axis a reading's part is the stretch of the axis nearest it** -- what a pointer there
+// lights -- so a reader walks the same readings, named by their labels, that a pointer finds; the
+// arrows step from one to the next.
+#[test]
+fn a_number_axis_lays_a_part_over_the_stretch_nearest_each_reading() {
+    val l = locale.of("en-GB")
+    val v = with growth_view() { at: 1 }
+    val laid = widget.layout(controls.chart_widget(v, frame()), chart_area, metrics())
+    val style = controls.chart_style_of(frame())
+    val plot = chart.plot_box(v.data, chart_area, style)
+    var i = 0
+    while i < 5 {
+        if Some(part) = widget.node_named(laid, concat("growth/point/", str(i))) {
+            val slot = chart.slot_box(v.data, i, plot, style)
+            test.assert_near(part.bounds.x, slot.x, 0.001)
+            test.assert_near(part.bounds.width, slot.width, 0.001)
+            // The middle of a part is a pointer on its reading.
+            val middle = geom.point_of(part.bounds.x + part.bounds.width / 2.0, plot.y + 5.0)
+            test.assert_eq(controls.chart_slot_at(v, middle, chart_area, frame()), i)
+        } else {
+            test.fail("every reading has a part")
+        }
+        i = i + 1
+    }
+    // Where the axis puts them: the second reading, at 0.3 of 2 years, owns from midway to the first
+    // (0.15) to midway to the third (0.4).
+    if Some(part) = widget.node_named(laid, "growth/point/1") {
+        test.assert_near(part.bounds.x, plot.x + plot.width * 0.075, 0.001)
+        test.assert_near(part.bounds.width, plot.width * 0.125, 0.001)
+    }
+    test.assert_eq(controls.chart_point_said(v, 1, l), "0.3y, Patient 6.1")
+    test.assert_eq(controls.chart_point_said(v, 2, l), "0.5y, 50th 7.8")
+    test.assert_eq(chart_key(v, controls.Key.Right).view.at, 2)
+}
+
 // --- scrolling to the end
 
 fn long_list() -> controls.List {

@@ -8212,9 +8212,15 @@ fn chart_filling(content: widget.Widget) -> widget.Layer {
 
 // The parts over the readings, laid out by `left_room` and `bottom_room` as the plot is. Across,
 // a reading's part is its whole row, so its name in the gutter is a target too.
+//
+// **On a number axis each part is the stretch of the axis nearest its reading** (`chart.slot_shares`):
+// the share of the plot a pointer names that slot from, so the part a reader is on is the reading a
+// pointer there would light.
 fn chart_points(v: ChartView, style: chart.ChartStyle) -> widget.Widget {
     val n = len(v.data.labels)
     val l = locale.default()
+    val numbered = Option.is_Some(v.data.number_axis)
+    val shares: [float] = if numbered { chart.slot_shares(v.data) } else { [] }
     val halves = chart.Scale.is_Point(v.data.scale) && n > 1
     val made = mutable_array_new<widget.Widget>()
     var i = 0
@@ -8234,7 +8240,14 @@ fn chart_points(v: ChartView, style: chart.ChartStyle) -> widget.Widget {
                 name: ""
             })
         )
-        push(made, widget.expand_of(if halves && (i == 0 || i == n - 1) { 0.5 } else { 1.0 }, part))
+        val weight = if numbered {
+            shares[i]
+        } else if halves && (i == 0 || i == n - 1) {
+            0.5
+        } else {
+            1.0
+        }
+        push(made, widget.expand_of(weight, part))
         i = i + 1
     }
     val below = widget.tall_of(chart.bottom_room(v.data, style), widget.Widget.Nothing)

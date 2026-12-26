@@ -751,7 +751,9 @@ fn nice_ticks_are_the_ones_recharts_draws() {
     // and the whole axis re-stepped by 0.4.
     test.assert_eq(ticks_said(chart.nice_ticks(0.0 - 1.05, 0.3, true)), "-1.05,-0.7,-0.35,0,0.35")
     test.assert_eq(ticks_said(chart.nice_ticks(0.0 - 0.3, 1.05, true)), "-0.35,0,0.35,0.7,1.05")
-    test.assert_eq(ticks_said(chart.fixed_ticks(0.1, 1.25, true)), "0.1,0.4,0.7,1.25")
+    // `recharts` 3.8 steps a told domain until its top, then ends on it: the acuity axis has its line
+    // at 1 (20/20), which `recharts-scale`'s older rule, a whole step short of the top, left out.
+    test.assert_eq(ticks_said(chart.fixed_ticks(0.1, 1.25, true)), "0.1,0.4,0.7,1,1.25")
     test.assert_eq(ticks_said(chart.fixed_ticks(0.0, 24.0, true)), "0,6,12,18,24")
     test.assert_eq(chart.number_words(chart.format_step(0.2875, true, 0)), "0.3")
     test.assert_eq(chart.number_words(chart.format_step(0.75, false, 0)), "1")
@@ -1499,4 +1501,443 @@ fn a_reading_carries_its_own_words() {
         chart.chart_scene_at(c, box(), style(), 1).ops,
         chart.chart_scene_at(with c { series: [with s { words: [] }] }, box(), style(), 1).ops
     )
+}
+
+// --- stacks
+
+fn breakfast() -> paint.Color {
+    return paint.rgb8(250, 180, 40)
+}
+
+fn lunch() -> paint.Color {
+    return paint.rgb8(60, 160, 90)
+}
+
+fn dinner() -> paint.Color {
+    return paint.rgb8(70, 110, 220)
+}
+
+fn snack() -> paint.Color {
+    return paint.rgb8(200, 80, 160)
+}
+
+fn some(v: float) -> Option<float> {
+    return Option<float>.Some(v)
+}
+
+// A day's calories by meal: Tuesday's lunch not recorded, a zero breakfast and dinner and snacks.
+fn meals(stack: Option<string>) -> chart.Chart {
+    val none = Option<float>.None
+    return chart.chart_of(
+        ["Mon", "Tue", "Wed", "Thu"],
+        [
+            with chart.series_of(
+                "Breakfast",
+                chart.Mark.Bars,
+                [some(420.0), some(380.0), some(0.0), some(450.0)],
+                breakfast()
+            ) {
+                stack: stack
+            },
+            with chart.series_of("Lunch", chart.Mark.Bars, [some(640.0), none, some(590.0), some(700.0)], lunch()) {
+                stack: stack
+            },
+            with chart.series_of(
+                "Dinner",
+                chart.Mark.Bars,
+                [some(810.0), some(760.0), some(900.0), some(0.0)],
+                dinner()
+            ) {
+                stack: stack
+            },
+            with chart.series_of("Snack", chart.Mark.Bars, [some(150.0), some(0.0), some(220.0), some(0.0)], snack()) {
+                stack: stack,
+                radius: 3.0
+            }
+        ]
+    )
+}
+
+fn calories() -> chart.Chart {
+    return meals(Option<string>.Some("calories"))
+}
+
+// A bar's two ends, `from-to`, or `-` where it has none.
+fn ends_said(c: chart.Chart, k: int, i: int) -> string {
+    if Some(e) = chart.bar_ends(c, c.series[k], i) {
+        return concat(chart.number_words(e.x), "-", chart.number_words(e.y))
+    }
+    return "-"
+}
+
+// **A stack stands each segment on the one below, in series order**, a gap adding nothing: the ends
+// below are the ones d3-shape's `stack()` computes for this data with `recharts`' own settings
+// (`stackOrderNone`, `stackOffsetNone`, a missing value as 0), run on the copy `recharts` 3.8 uses.
+#[test]
+fn a_stack_stands_each_segment_on_the_one_below() {
+    val c = calories()
+    val want = [
+        ["0-420", "0-380", "0-0", "0-450"],
+        ["420-1060", "-", "0-590", "450-1150"],
+        ["1060-1870", "380-1140", "590-1490", "1150-1150"],
+        ["1870-2020", "1140-1140", "1490-1710", "1150-1150"]
+    ]
+    var k = 0
+    while k < 4 {
+        var i = 0
+        while i < 4 {
+            test.assert_eq(want[k][i], ends_said(c, k, i))
+            i = i + 1
+        }
+        k = k + 1
+    }
+    // Drawn where its ends say, one on another in one column: Monday's lunch from breakfast's top.
+    val plot = chart.plot_box(c, box(), style())
+    val drawn = chart.chart_scene(c, box(), style())
+    val lunches = fills_in(drawn, lunch())
+    test.assert_eq(len(lunches), 3)
+    test.assert_near(lunches[0].y, chart.y_at(c, 1060.0, plot, style()), 0.000001)
+    test.assert_near(lunches[0].y + lunches[0].height, chart.y_at(c, 420.0, plot, style()), 0.000001)
+    val breakfasts = fills_in(drawn, breakfast())
+    test.assert_near(lunches[0].x, breakfasts[0].x, 0.000001)
+    test.assert_near(lunches[0].width, breakfasts[0].width, 0.000001)
+    // **A segment of nothing is not drawn**, as `recharts` leaves a zero-sized bar out: no breakfast
+    // on Wednesday, no snack on Tuesday or Thursday, no dinner on Thursday.
+    test.assert_eq(len(breakfasts), 3)
+    test.assert_eq(len(fills_in(drawn, snack())), 2)
+    test.assert_eq(len(fills_in(drawn, dinner())), 3)
+}
+
+// **The axis covers each column's total**, ticked as `recharts` ticks it: `getNiceTickValues` over 0
+// to 2020 is 0, 550, 1100, 1650, 2200 -- where the meals side by side would reach only 900.
+#[test]
+fn a_stacks_axis_covers_its_totals() {
+    val nice = with calories() { ticks: chart.Ticks.Nice }
+    test.assert_eq(ticks_said(chart.ticks(nice)), "0,550,1100,1650,2200")
+    test.assert_eq(chart.y_range(nice).y, 2200.0)
+    test.assert_eq(chart.y_range(meals(Option<string>.None)).y, 900.0)
+    test.assert(chart.y_range(calories()).y >= 2020.0)
+    test.assert_eq(chart.stack_total(calories(), "calories", 0), Option<float>.Some(2020.0))
+    test.assert_eq(chart.stack_total(calories(), "calories", 1), Option<float>.Some(1140.0))
+    test.assert_none(chart.stack_total(calories(), "protein", 0))
+}
+
+fn rounded(p: shape.Path) -> bool {
+    for seg in p.segments {
+        if CubicTo(_) = seg {
+            return true
+        }
+    }
+    return false
+}
+
+// The fills of a scene in a colour, as paths.
+fn fill_paths(s: scene.Scene, colour: paint.Color) -> [shape.Path] {
+    val out = mutable_array_new<shape.Path>()
+    for op in s.ops {
+        if Fill(f) = op {
+            if Solid(c) = f.fill {
+                if c == colour {
+                    push(out, f.path)
+                }
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+// **A column is rounded once, at its top**, by the stack's radius: the top segment drawn, which is the
+// last series wherever it has something and the one below it where it has nothing -- `recharts`'
+// `<BarStack radius>`, where a `radius` on only the last `<Bar>` would leave Tuesday square.
+#[test]
+fn a_stack_is_rounded_once_at_its_top() {
+    val drawn = chart.chart_scene(calories(), box(), style())
+    val snacks = fill_paths(drawn, snack())
+    test.assert(rounded(snacks[0]))
+    test.assert(rounded(snacks[1]))
+    // Tuesday and Thursday have no snack: dinner and lunch are their tops.
+    val dinners = fill_paths(drawn, dinner())
+    test.assert_false(rounded(dinners[0]))
+    test.assert(rounded(dinners[1]))
+    test.assert_false(rounded(dinners[2]))
+    val lunches = fill_paths(drawn, lunch())
+    test.assert_false(rounded(lunches[0]))
+    test.assert_false(rounded(lunches[1]))
+    test.assert(rounded(lunches[2]))
+    for p in fill_paths(drawn, breakfast()) {
+        test.assert_false(rounded(p))
+    }
+}
+
+// **Lying across**, a stack runs from the left: each segment starts where the one before it ends.
+#[test]
+fn a_stack_lies_across() {
+    val c = with calories() { orientation: chart.Orientation.Across }
+    val drawn = chart.chart_scene(c, box(), style())
+    val b = fills_in(drawn, breakfast())
+    val l = fills_in(drawn, lunch())
+    val d = fills_in(drawn, dinner())
+    test.assert_near(b[0].x + b[0].width, l[0].x, 0.000001)
+    test.assert_near(l[0].x + l[0].width, d[0].x, 0.000001)
+    test.assert_near(b[0].y, d[0].y, 0.000001)
+    val plot = chart.plot_box(c, box(), style())
+    test.assert_near(d[0].x + d[0].width, chart.value_pos(c, 1870.0, plot, style()), 0.000001)
+}
+
+// **Each segment is its own series' reading** -- what a reader and a card are told -- not a range
+// from the segment below: no `start`, and the value the series holds.
+#[test]
+fn a_stacked_reading_is_its_own() {
+    val r = chart.readings_at(calories(), 0)
+    test.assert_len(4, r)
+    test.assert_eq(r[1].series, "Lunch")
+    test.assert_eq(r[1].value, 640.0)
+    test.assert_none(r[1].start)
+    // A stacked series' own starts are not read.
+    val odd = with calories() {
+        series: [with calories().series[0] { starts: [100.0, 100.0, 100.0, 100.0] }, calories().series[1]]
+    }
+    test.assert_eq(ends_said(odd, 0, 0), "0-420")
+    test.assert_eq(ends_said(odd, 1, 0), "420-1060")
+    test.assert_none(chart.readings_at(odd, 0)[0].start)
+}
+
+// **Stacks are separate by name**, each from zero; a negative reading is drawn as `recharts`' default
+// offset draws one, down from the total below it -- d3 stacks 5, -2, 3 as 0-5, 5-3, 3-6.
+#[test]
+fn stacks_are_separate_and_a_negative_goes_down() {
+    val two = chart.chart_of(
+        ["a"],
+        [
+            with chart.bar_series("x", [2.0], red()) { stack: Option<string>.Some("one") },
+            with chart.bar_series("y", [3.0], green()) { stack: Option<string>.Some("two") },
+            with chart.bar_series("z", [4.0], ink()) { stack: Option<string>.Some("one") }
+        ]
+    )
+    test.assert_eq(ends_said(two, 1, 0), "0-3")
+    test.assert_eq(ends_said(two, 2, 0), "2-6")
+    val signed = chart.chart_of(
+        ["a"],
+        [
+            with chart.bar_series("a", [5.0], red()) { stack: Option<string>.Some("s") },
+            with chart.bar_series("b", [0.0 - 2.0], green()) { stack: Option<string>.Some("s") },
+            with chart.bar_series("c", [3.0], ink()) { stack: Option<string>.Some("s") }
+        ]
+    )
+    test.assert_eq(ends_said(signed, 0, 0), "0-5")
+    test.assert_eq(ends_said(signed, 1, 0), "5-3")
+    test.assert_eq(ends_said(signed, 2, 0), "3-6")
+    // A line ignores a stack: `recharts`' `<Line>` has none.
+    val lined = chart.chart_of(
+        ["a"],
+        [
+            with chart.bar_series("a", [5.0], red()) { stack: Option<string>.Some("s") },
+            with chart.line_series("b", [2.0], green()) { stack: Option<string>.Some("s") }
+        ]
+    )
+    test.assert_eq(chart.y_range(lined).y, 5.0)
+}
+
+// --- a number axis
+
+fn years(v: float) -> string {
+    return concat(chart.number_words(v), "y")
+}
+
+// A child's growth against the median: the median given at 0, 6 months, 18 months and 2 years, the
+// child measured at 0.3 and 1.2 years -- rows of their own, a gap in the other series.
+fn growth() -> chart.Chart {
+    val none = Option<float>.None
+    return with chart.chart_of(
+        ["0y", "0.3y", "0.5y", "1.2y", "1.5y", "2y"],
+        [
+            with chart.series_of(
+                "50th",
+                chart.Mark.Line,
+                [some(3.3), none, some(7.8), none, some(10.9), some(12.2)],
+                grey()
+            ) {
+                bridge: true,
+                curve: chart.Curve.Monotone
+            },
+            with chart.series_of("Patient", chart.Mark.Line, [none, some(6.1), none, some(10.4), none, none], green()) {
+                dot: 4.0
+            }
+        ]
+    ) {
+        number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at([0.0, 0.3, 0.5, 1.2, 1.5, 2.0]) {
+            domain: chart.domain_of(0.0, 2.0),
+            count: 9,
+            words: Option<fn(float) -> string>.Some(years)
+        })
+    }
+}
+
+// **A slot stands at its number**, its share of the axis's range: 0.3 of 2 years is 15% of the way.
+#[test]
+fn a_number_axis_places_slots_by_their_numbers() {
+    val c = growth()
+    val plot = chart.plot_box(c, box(), style())
+    test.assert_eq(chart.x_range(c), geom.point_of(0.0, 2.0))
+    test.assert_near(chart.x_at(c, 1, plot, style()), plot.x + plot.width * 0.15, 0.000001)
+    test.assert_near(chart.x_at(c, 3, plot, style()), plot.x + plot.width * 0.6, 0.000001)
+    test.assert_near(chart.x_at(c, 5, plot, style()), plot.x + plot.width, 0.000001)
+    val dot = chart.point_at(c, 3, 10.4, plot, style())
+    test.assert_near(dot.x, plot.x + plot.width * 0.6, 0.000001)
+    // Categorical, the same chart puts its six slots evenly.
+    val even = with c { number_axis: Option<chart.NumberAxis>.None }
+    test.assert_near(chart.x_at(even, 1, plot, style()), plot.x + plot.width * 1.5 / 6.0, 0.000001)
+}
+
+// **Ticked as `recharts` ticks `<XAxis type="number" tickCount>`**: over a told domain
+// `getTickValuesFixedDomain` -- 0 to 2 at nine is every quarter, 2 to 20 at nine steps by 3 and ends on
+// 20 -- and over an open one `getNiceTickValues`, widening the axis to its ends. Every expected list
+// was computed by `recharts` 3.8.1's own `getNiceTickValues.js` in node, not by this port.
+#[test]
+fn a_number_axis_ticks_as_recharts_does() {
+    test.assert_eq(ticks_said(chart.x_ticks(growth())), "0,0.25,0.5,0.75,1,1.25,1.5,1.75,2")
+    test.assert_eq(ticks_said(chart.fixed_ticks_of(2.0, 20.0, 9, true)), "2,5,8,11,14,17,20")
+    test.assert_eq(ticks_said(chart.fixed_ticks_of(0.0, 7.0, 5, true)), "0,2,4,6,7")
+    // Without decimals every tick is rounded, as `recharts` rounds them.
+    test.assert_eq(ticks_said(chart.fixed_ticks_of(0.5, 7.5, 5, false)), "1,3,5,7,8")
+    test.assert_eq(ticks_said(chart.nice_ticks_of(2.0, 20.0, 9, false)), "0,3,6,9,12,15,18,21,24")
+    test.assert_eq(ticks_said(chart.nice_ticks_of(0.0417, 2.0, 9, true)), "0,0.25,0.5,0.75,1,1.25,1.5,1.75,2")
+    test.assert_eq(ticks_said(chart.nice_ticks_of(0.0, 36.0, 9, false)), "0,5,10,15,20,25,30,35,40")
+    // An open domain widens the axis to its nice ends: weeks 2 to 20 at nine run 0 to 24.
+    val weeks = with growth() {
+        number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at([2.0, 5.0, 9.0, 12.0, 16.0,
+            20.0]) { count: 9 })
+    }
+    test.assert_eq(chart.x_range(weeks), geom.point_of(0.0, 24.0))
+    // The value axis is the value axis still.
+    test.assert_eq(chart.y_range(growth()), geom.point_of(3.3, 12.2))
+}
+
+// **The axis prints its ticks' words, not the labels**, thinned when they do not fit; the labels
+// still name each slot -- the reader's and the card's words.
+#[test]
+fn a_number_axis_prints_its_ticks_words() {
+    val said = texts_in(chart.chart_scene(growth(), box(), style()))
+    test.assert(contains(said, "0y"))
+    test.assert(contains(said, "1y"))
+    test.assert(contains(said, "2y"))
+    test.assert_false(contains(said, "0.3y"))
+    test.assert_false(contains(said, "1.2y"))
+    // Nine words of up to five characters across 370 points fit; across 120 they are thinned, the
+    // last kept and every other before it.
+    test.assert(contains(said, "0.25y"))
+    val narrow = texts_in(chart.chart_scene(growth(), geom.rect_of(0.0, 0.0, 150.0, 220.0), style()))
+    test.assert(contains(narrow, "2y"))
+    test.assert_false(contains(narrow, "1.75y"))
+    test.assert(contains(narrow, "0y"))
+    test.assert_len(0, chart.labels_shown(growth(), chart.plot_box(growth(), box(), style()), style()))
+}
+
+// **A pointer is on the slot whose number is nearest**, a point midway going to the first --
+// `recharts`' tooltip on a number axis -- and each slot owns the stretch between the midpoints.
+#[test]
+fn a_pointer_on_a_number_axis_goes_to_the_nearest_slot() {
+    val c = growth()
+    val plot = chart.plot_box(c, box(), style())
+    val x = fn(years: float) -> geom.Point { return geom.point_of(plot.x + plot.width * years / 2.0, plot.y + 10.0) }
+    test.assert_eq(chart.slot_at(c, x(0.1), plot, style()), 0)
+    test.assert_eq(chart.slot_at(c, x(0.15), plot, style()), 0)
+    test.assert_eq(chart.slot_at(c, x(0.16), plot, style()), 1)
+    test.assert_eq(chart.slot_at(c, x(0.45), plot, style()), 2)
+    test.assert_eq(chart.slot_at(c, x(0.9), plot, style()), 3)
+    test.assert_eq(chart.slot_at(c, x(1.9), plot, style()), 5)
+    test.assert_eq(chart.slot_at(c, geom.point_of(plot.x - 20.0, 10.0), plot, style()), 0)
+    test.assert_eq(chart.slot_at(c, geom.point_of(plot.x + plot.width + 20.0, 10.0), plot, style()), 5)
+    val one = chart.slot_box(c, 1, plot, style())
+    test.assert_near(one.x, plot.x + plot.width * 0.15 / 2.0, 0.000001)
+    test.assert_near(one.x + one.width, plot.x + plot.width * 0.4 / 2.0, 0.000001)
+    test.assert_near(chart.slot_box(c, 0, plot, style()).x, plot.x, 0.000001)
+    val last = chart.slot_box(c, 5, plot, style())
+    test.assert_near(last.x + last.width, plot.x + plot.width, 0.000001)
+    var total = 0.0
+    for share in chart.slot_shares(c) {
+        total = total + share
+    }
+    test.assert_near(total, 1.0, 0.000001)
+    test.assert_near(chart.slot_shares(c)[1], 0.125, 0.000001)
+}
+
+// **A curve over a number axis is d3's over the readings' own places**: the expected path is d3-shape's
+// `curveMonotoneX` through the points this chart puts the median at -- 0, 0.5, 1.5 and 2 years,
+// uneven, bridged over the patient's rows -- computed in node from `d3-shape` itself.
+#[test]
+fn a_curve_over_a_number_axis_is_d3s() {
+    assert_path(
+        [
+            [0.0, 30.0, 200.0],
+            [2.0, 60.83333333333333, 161.04868913857678, 91.66666666666667, 122.09737827715354, 122.5, 98.876404494382],
+            [2.0, 184.16666666666666, 52.43445692883892, 245.83333333333334, 49.93757802746561, 307.5,
+                29.213483146067375],
+            [2.0, 338.3333333333333, 18.851435705368257, 369.1666666666667, 9.425717852684128, 400.0, 0.0]
+        ],
+        line_stroke(chart.chart_scene(growth(), box(), style()))
+    )
+}
+
+// **A bar on a number axis is as thick as the closest two slots allow** (`recharts`'
+// `getBandSizeOfAxis`): here 0.2 years of 2 apart, a tenth of the plot, at the style's share.
+#[test]
+fn a_bar_on_a_number_axis_is_as_thick_as_the_closest_two_allow() {
+    val c = with growth() { series: [chart.bar_series("n", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], ink())] }
+    val plot = chart.plot_box(c, box(), style())
+    test.assert_near(chart.bar_thickness(c, plot, style()), plot.width * 0.1 * 0.6, 0.000001)
+    test.assert_near(chart.slot_step(c, plot), plot.width * 0.1, 0.000001)
+}
+
+// --- two dot looks
+
+// **A dot ringed in a colour of the look's** round the reading's own -- `recharts`' `dot={{ stroke:
+// '#fff', strokeWidth: 1.5 }}` -- and on a hollow dot, the ring in that colour rather than the
+// reading's.
+#[test]
+fn a_look_rings_each_dot_in_an_edge_of_its_own() {
+    val c = chart.chart_of(
+        ["a", "b", "c"],
+        [with chart.line_series("Glucose", [5.0, 7.0, 5.5], ink()) { dot: 4.0, inks: [green(), red(), green()] }]
+    )
+    val look = with style() { dot_edge: Option<paint.Color>.Some(white()), dot_edge_width: 1.5 }
+    val drawn = chart.chart_scene(c, box(), look)
+    test.assert_eq(len(fills_in(drawn, green())), 2)
+    test.assert_eq(len(fills_in(drawn, red())), 1)
+    val rings = strokes_in(drawn, white())
+    test.assert_eq(len(rings), 3)
+    test.assert_eq(rings[1].stroke.width, 1.5)
+    test.assert_eq(rings[1].path.bounds, fills_in(drawn, red())[0])
+    // Without an edge, a filled dot has no ring.
+    test.assert_len(0, strokes_in(chart.chart_scene(c, box(), style()), white()))
+    // Hollow and edged: the face inside a ring of the edge's colour, at its width.
+    val hollow = chart.chart_scene(c, box(), with look { dot_face: Option<paint.Color>.Some(faint()) })
+    test.assert_eq(len(fills_in(hollow, faint())), 3)
+    test.assert_eq(len(strokes_in(hollow, white())), 3)
+    test.assert_len(0, strokes_in(hollow, red()))
+    // Hollow alone keeps its ring in the reading's colour at the line's width, as before.
+    val plain = chart.chart_scene(c, box(), with style() { dot_face: Option<paint.Color>.Some(faint()) })
+    test.assert_eq(len(strokes_in(plain, red())), 1)
+    test.assert_eq(strokes_in(plain, red())[0].stroke.width, 2.0)
+}
+
+// **The cursor's dot in its series' colour** (`ActiveFill.Series`), as `recharts` fills an active
+// dot with its line's stroke -- a red reading on a green line lights up green; the default fills it
+// in the reading's.
+#[test]
+fn a_look_fills_the_active_dot_in_its_series_colour() {
+    val c = chart.chart_of(
+        ["a", "b", "c"],
+        [with chart.line_series("Glucose", [5.0, 7.0, 5.5], green()) { dot: 4.0, inks: [green(), red(), green()] }]
+    )
+    val lit = chart.chart_scene_at(c, box(), with style() { active_fill: chart.ActiveFill.Series }, 1)
+    // The reading's own dot is red; the larger dot over it is green.
+    val reds = fills_in(lit, red())
+    test.assert_len(1, reds)
+    val greens = fills_in(lit, green())
+    test.assert_len(3, greens)
+    test.assert(greens[2].width > reds[0].width)
+    val plain = chart.chart_scene_at(c, box(), style(), 1)
+    test.assert_len(2, fills_in(plain, red()))
+    test.assert_len(2, fills_in(plain, green()))
 }

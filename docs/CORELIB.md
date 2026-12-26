@@ -496,6 +496,25 @@ pub fn domain_of(low: float, high: float) -> Domain
 
 pub fn domain_from(low: float) -> Domain
 
+pub struct NumberAxis {
+    // Where each slot stands, one per label and **in ascending order**, as `recharts`' rows are drawn
+    // in the order given. A label past the end of these has no place on the axis and no reading.
+    at: [float]
+    // The least the axis covers, as the value axis's `Domain` is: `open_domain()` is `recharts`'
+    // `['dataMin', 'dataMax']` widened to nice ticks, `domain_of(2.0, 20.0)` its `domain={[2, 20]}`,
+    // and its default for a number axis, `[0, 'auto']`, is `domain_from(0.0)`.
+    domain: Domain
+    // How the axis is ticked, as the value axis is (`Ticks`).
+    ticks: Ticks
+    // **How many ticks `Nice` asks for**: `recharts`' `tickCount`, 5 by default. The value axis asks
+    // for five; a number axis across a wide chart often wants more.
+    count: int
+    // The axis's words for a number: `${v}y`. `None` prints the number.
+    words: Option<fn(float) -> string>
+}
+
+pub fn numbers_at(at: [float]) -> NumberAxis
+
 pub struct Series {
     name: string
     mark: Mark
@@ -525,6 +544,14 @@ pub struct Series {
     // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
     // curve. Lines only; a run of two readings is straight either way, as in d3.
     curve: Curve
+    // **Bars only: the stack the series stands in**, or `None` for a bar of its own -- `recharts`'
+    // `stackId`. Bar series with the same stack are drawn as one column per slot, a segment each, in
+    // series order from the baseline out: the first series' reading at the bottom, the next standing
+    // on it. **Each segment is still its own series' reading**, which is what the card, the reader
+    // and the table say -- "Lunch 640 kcal", not the 1,060 the segment's top reaches. A gap stands
+    // nothing there and the next segment stands where it would have; a stacked series' `starts` are
+    // not read, since a segment starts where the one below it ends.
+    stack: Option<string>
     // **A reading's own words**, one per point, for where a reading is read out -- the card, the
     // reader, the table -- in place of the chart's words for its number (`Chart.reading_words`,
     // `range_words`). Empty, or shorter than the points, or `""` at a point, leaves the chart's.
@@ -572,6 +599,19 @@ pub struct Chart {
     // `142/91`, and a day's temperatures `9 to 17 °C`: the order and the joint are the reading's,
     // not the chart's. Used wherever a reading is read out -- the card, the reader, the table.
     range_words: Option<fn(string, string) -> string>
+    // **A number axis** (`NumberAxis`): each slot at a number of its own on a linear axis, in place
+    // of an equal share of the category axis. `None`, the default, is the categorical axis `scale`
+    // lays out. With one, `scale` and `sublabels` are not read, and the axis prints its own ticks'
+    // words rather than the labels -- which still name each slot to a reader, in the table and in
+    // the card.
+    number_axis: Option<NumberAxis>
+}
+
+pub enum ActiveFill {
+    // The colour the reading is drawn in: its own (`Series.inks`), or the series'.
+    Reading
+    // The series' colour (`Series.ink`), as `recharts` fills it.
+    Series
 }
 
 pub struct ChartStyle {
@@ -618,6 +658,13 @@ pub struct ChartStyle {
     // wide as the line it sits on. A lone reading on a line with no dots is still filled: there it
     // stands for the line.
     dot_face: Option<Color>
+    // **A ring round every dot at rest, in this colour**: `recharts`' `dot={{ stroke: '#fff' }}`. On a
+    // filled dot, a ring of the look's round the reading's colour -- two readings side by side stay
+    // two; on a hollow one (`dot_face`), the ring's colour in place of the reading's. `None` rings a
+    // hollow dot in the reading's colour and a filled one not at all.
+    dot_edge: Option<Color>
+    // The ring's width, on a hollow dot or an edged one; 0 is the width of the line it sits on.
+    dot_edge_width: float
     // How much larger the cursor's dot is than the dot at the reading: 0 is this library's own rule
     // (a dot half as large again; on a line with no dots, two and a half line widths), and more is
     // that many units over the dot's radius.
@@ -625,6 +672,9 @@ pub struct ChartStyle {
     // A ring on the edge of the cursor's dot, and how wide; `None` is none.
     active_edge: Option<Color>
     active_edge_width: float
+    // **What the cursor's dot is filled with** (`ActiveFill`): the reading's colour, the default, or
+    // the series' as `recharts` fills it.
+    active_fill: ActiveFill
     // The row of sublabels: its colour (`None` is `ink`) and its face (`None` is `font`) -- a year
     // under the dates in a heavier weight.
     sublabel_ink: Option<Color>
@@ -682,6 +732,8 @@ pub struct Reading {
 
 pub fn readings_at(c: Chart, i: int) -> [Reading]
 
+pub fn stack_total(c: Chart, stack: string, i: int) -> Option<float>
+
 pub fn y_gaps(c: Chart) -> int
 
 pub fn y_range(c: Chart) -> Point
@@ -692,7 +744,11 @@ pub fn format_step(rough: float, decimals: bool, correction: int) -> float
 
 pub fn nice_ticks(low: float, high: float, decimals: bool) -> [float]
 
+pub fn nice_ticks_of(low: float, high: float, count: int, decimals: bool) -> [float]
+
 pub fn fixed_ticks(low: float, high: float, decimals: bool) -> [float]
+
+pub fn fixed_ticks_of(low: float, high: float, count: int, decimals: bool) -> [float]
 
 pub fn number_words(v: float) -> string
 
@@ -708,6 +764,12 @@ pub fn bottom_room(c: Chart, style: ChartStyle) -> float
 
 pub fn plot_box(c: Chart, box: Rect, style: ChartStyle) -> Rect
 
+pub fn x_range(c: Chart) -> Point
+
+pub fn x_ticks(c: Chart) -> [float]
+
+pub fn x_tick_said(c: Chart, v: float) -> string
+
 pub fn y_at(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float
 
 pub fn value_pos(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float
@@ -720,9 +782,13 @@ pub fn slot_step(c: Chart, plot: Rect) -> float
 
 pub fn slot_box(c: Chart, index: int, plot: Rect, style: ChartStyle) -> Rect
 
+pub fn slot_shares(c: Chart) -> [float]
+
 pub fn point_at(c: Chart, index: int, value: float, plot: Rect, style: ChartStyle) -> Point
 
 pub fn slot_at(c: Chart, p: Point, plot: Rect, style: ChartStyle) -> int
+
+pub fn bar_ends(c: Chart, s: Series, i: int) -> Option<Point>
 
 pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -> Option<Rect>
 

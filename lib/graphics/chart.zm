@@ -29,6 +29,13 @@
 //   draws one -- d3's monotone cubic, which never overshoots a reading -- rather than straight.
 // - **A reading's own words** (`Series.words`): "13.1 g/dL, Low" for the one reading that says so,
 //   where the chart's words are a function of the number alone.
+// - **Stacks** (`Series.stack`): bar series that share a name stand one on another, a column per
+//   slot as `recharts`' `stackId` draws them, each segment still its own series' reading.
+// - **A number axis** (`Chart.number_axis`): each slot standing at a number of its own -- an age in
+//   years -- on a linear axis ticked as `recharts`' `type="number"` ticks one, rather than in an
+//   equal share of the axis.
+// - **Two more dot looks** (`ChartStyle.dot_edge`, `active_fill`): a reading's dot ringed in a
+//   colour of the look's, and the cursor's dot filled in its series' colour, as `recharts` fills one.
 use geom
 use geom.Point
 use geom.Rect
@@ -125,6 +132,50 @@ pub fn domain_from(low: float) -> Domain {
     return Domain { low: Option<float>.Some(low), high: Option<float>.None }
 }
 
+// **A category axis that is a number line**: each slot stands at a number of its own -- an age in
+// years, a week of a pregnancy -- on a linear scale, rather than in an equal share of the axis.
+// `recharts`' `<XAxis type="number">`, and what a chart needs whose readings were not taken at evenly
+// spaced moments: seven percentile curves given at every half month, and a child measured at 2.3,
+// 3.1 and 5.8 years, all on one axis in years.
+//
+// **Still slots, not pairs.** A slot is a row of the chart, as a row of `recharts`' `data` is: its
+// number says where it stands, its label names it to a reader and in the card, and each series has a
+// reading there or a gap. Readings of different series taken at different numbers are different
+// slots with gaps in the other series -- the row `recharts` would be given -- so the table, the
+// reader, the keyboard and the card stay one row per slot, and nothing about a reading changes.
+//
+// **The cursor goes to the nearest slot.** A pointer is on the slot whose number is nearest it --
+// `recharts`' tooltip on a number axis, which snaps to the nearest of the data's own numbers, each
+// owning the axis from the midpoint with the one before to the midpoint with the one after. The
+// arrows step from slot to slot, in order.
+pub struct NumberAxis {
+    // Where each slot stands, one per label and **in ascending order**, as `recharts`' rows are drawn
+    // in the order given. A label past the end of these has no place on the axis and no reading.
+    at: [float]
+    // The least the axis covers, as the value axis's `Domain` is: `open_domain()` is `recharts`'
+    // `['dataMin', 'dataMax']` widened to nice ticks, `domain_of(2.0, 20.0)` its `domain={[2, 20]}`,
+    // and its default for a number axis, `[0, 'auto']`, is `domain_from(0.0)`.
+    domain: Domain
+    // How the axis is ticked, as the value axis is (`Ticks`).
+    ticks: Ticks
+    // **How many ticks `Nice` asks for**: `recharts`' `tickCount`, 5 by default. The value axis asks
+    // for five; a number axis across a wide chart often wants more.
+    count: int
+    // The axis's words for a number: `${v}y`. `None` prints the number.
+    words: Option<fn(float) -> string>
+}
+
+// A number axis with its slots at these numbers, ticked `Nice` at five, over the data's own range.
+pub fn numbers_at(at: [float]) -> NumberAxis {
+    return NumberAxis {
+        at: at,
+        domain: open_domain(),
+        ticks: Ticks.Nice,
+        count: 5,
+        words: Option<fn(float) -> string>.None
+    }
+}
+
 // One run of numbers, drawn one way.
 //
 // **Numbers against labels, not pairs.** The axis is categorical -- a point's x is its index --
@@ -162,6 +213,14 @@ pub struct Series {
     // **A line's way from one reading to the next** (`Curve`): straight, or `recharts`' monotone
     // curve. Lines only; a run of two readings is straight either way, as in d3.
     curve: Curve
+    // **Bars only: the stack the series stands in**, or `None` for a bar of its own -- `recharts`'
+    // `stackId`. Bar series with the same stack are drawn as one column per slot, a segment each, in
+    // series order from the baseline out: the first series' reading at the bottom, the next standing
+    // on it. **Each segment is still its own series' reading**, which is what the card, the reader
+    // and the table say -- "Lunch 640 kcal", not the 1,060 the segment's top reaches. A gap stands
+    // nothing there and the next segment stands where it would have; a stacked series' `starts` are
+    // not read, since a segment starts where the one below it ends.
+    stack: Option<string>
     // **A reading's own words**, one per point, for where a reading is read out -- the card, the
     // reader, the table -- in place of the chart's words for its number (`Chart.reading_words`,
     // `range_words`). Empty, or shorter than the points, or `""` at a point, leaves the chart's.
@@ -214,15 +273,33 @@ pub struct Chart {
     // `142/91`, and a day's temperatures `9 to 17 °C`: the order and the joint are the reading's,
     // not the chart's. Used wherever a reading is read out -- the card, the reader, the table.
     range_words: Option<fn(string, string) -> string>
+    // **A number axis** (`NumberAxis`): each slot at a number of its own on a linear axis, in place
+    // of an equal share of the category axis. `None`, the default, is the categorical axis `scale`
+    // lays out. With one, `scale` and `sublabels` are not read, and the axis prints its own ticks'
+    // words rather than the labels -- which still name each slot to a reader, in the table and in
+    // the card.
+    number_axis: Option<NumberAxis>
+}
+
+// What a reading's dot is filled with at the cursor.
+//
+// `recharts` fills an active dot in its line's colour (`activeDot`'s `fill` is the `<Line>`'s
+// `stroke`), whatever colour the dot at rest was given: a high reading's red dot lights up in the
+// line's green. This library has filled it in the reading's colour, and still does by default.
+pub enum ActiveFill {
+    // The colour the reading is drawn in: its own (`Series.inks`), or the series'.
+    Reading
+    // The series' colour (`Series.ink`), as `recharts` fills it.
+    Series
 }
 
 // The colours and sizes a chart draws with, which belong to the caller's look rather than here.
 //
 // **A look is a value, not a repaint.** Everything below `text_width` is decoration a look may ask
 // for and a chart that asks for none draws exactly as it did before they existed: a solid grid in
-// `grid`, no slot rules, the cursor in the grid's colour, filled dots, a filled active dot, the
-// sublabels as the labels, a bar as thick as its share of the slot, square and opaque. Build one with
-// `style_of` and change what the look changes with `with`.
+// `grid`, no slot rules, the cursor in the grid's colour, filled dots with no ring, an active dot
+// filled in its reading's colour, the sublabels as the labels, a bar as thick as its share of the
+// slot, square and opaque. Build one with `style_of` and change what the look changes with `with`.
 pub struct ChartStyle {
     // The category labels, and the sublabels unless `sublabel_ink` says otherwise.
     ink: Color
@@ -267,6 +344,13 @@ pub struct ChartStyle {
     // wide as the line it sits on. A lone reading on a line with no dots is still filled: there it
     // stands for the line.
     dot_face: Option<Color>
+    // **A ring round every dot at rest, in this colour**: `recharts`' `dot={{ stroke: '#fff' }}`. On a
+    // filled dot, a ring of the look's round the reading's colour -- two readings side by side stay
+    // two; on a hollow one (`dot_face`), the ring's colour in place of the reading's. `None` rings a
+    // hollow dot in the reading's colour and a filled one not at all.
+    dot_edge: Option<Color>
+    // The ring's width, on a hollow dot or an edged one; 0 is the width of the line it sits on.
+    dot_edge_width: float
     // How much larger the cursor's dot is than the dot at the reading: 0 is this library's own rule
     // (a dot half as large again; on a line with no dots, two and a half line widths), and more is
     // that many units over the dot's radius.
@@ -274,6 +358,9 @@ pub struct ChartStyle {
     // A ring on the edge of the cursor's dot, and how wide; `None` is none.
     active_edge: Option<Color>
     active_edge_width: float
+    // **What the cursor's dot is filled with** (`ActiveFill`): the reading's colour, the default, or
+    // the series' as `recharts` fills it.
+    active_fill: ActiveFill
     // The row of sublabels: its colour (`None` is `ink`) and its face (`None` is `font`) -- a year
     // under the dates in a heavier weight.
     sublabel_ink: Option<Color>
@@ -322,9 +409,12 @@ pub fn style_of(
         cursor_band: Option<Color>.None,
         cursor_rule: Option<Color>.None,
         dot_face: Option<Color>.None,
+        dot_edge: Option<Color>.None,
+        dot_edge_width: 0.0,
         active_grow: 0.0,
         active_edge: Option<Color>.None,
         active_edge_width: 0.0,
+        active_fill: ActiveFill.Reading,
         sublabel_ink: Option<Color>.None,
         sublabel_font: Option<int>.None,
         bar_max: 0.0,
@@ -348,7 +438,8 @@ pub fn chart_of(labels: [string], series: [Series]) -> Chart {
         reading_words: Option<fn(float) -> string>.None,
         long_labels: [],
         sublabels: [],
-        range_words: Option<fn(string, string) -> string>.None
+        range_words: Option<fn(string, string) -> string>.None,
+        number_axis: Option<NumberAxis>.None
     }
 }
 
@@ -367,6 +458,7 @@ fn plain_series(name: string, mark: Mark, points: [float], ink: Color) -> Series
         bridge: false,
         radius: 0.0,
         curve: Curve.Straight,
+        stack: Option<string>.None,
         words: []
     }
 }
@@ -411,8 +503,20 @@ pub fn range_series(name: string, lows: [float], highs: [float], ink: Color) -> 
 // there are labels has points with nowhere to stand; one with fewer simply stops. Both happen
 // while data is still arriving, and neither is worth refusing to draw the rest of the chart over.
 pub fn points_shown(c: Chart, s: Series) -> int {
-    if len(s.points) < len(c.labels) {
+    val slots = slots_placed(c)
+    if len(s.points) < slots {
         return len(s.points)
+    }
+    return slots
+}
+
+// How many slots have a place on the category axis: every label -- or, on a number axis, every label
+// with a number.
+fn slots_placed(c: Chart) -> int {
+    if Some(axis) = c.number_axis {
+        if len(axis.at) < len(c.labels) {
+            return len(axis.at)
+        }
     }
     return len(c.labels)
 }
@@ -428,10 +532,11 @@ pub fn value_at(c: Chart, s: Series, i: int) -> Option<float> {
     return Option<float>.Some(s.points[i])
 }
 
-// Where a bar at a position starts, when the series says: `None` is the baseline.
+// Where a bar at a position starts, when the series says: `None` is the baseline -- or, for a series
+// in a stack, the segment below it (`bar_ends`), since a stacked series' `starts` are not read.
 pub fn start_at(s: Series, i: int) -> Option<float> {
     if Bars = s.mark {
-        if i >= 0 && i < len(s.starts) {
+        if Option.is_None(s.stack) && i >= 0 && i < len(s.starts) {
             return Option<float>.Some(s.starts[i])
         }
     }
@@ -495,6 +600,81 @@ pub fn readings_at(c: Chart, i: int) -> [Reading] {
     return snapshot(out)
 }
 
+// ---------------------------------------------------------------------- stacks
+
+// Whether a series stands in a stack: bars, with one named. `recharts`' `<Line>` has no `stackId`, and
+// a line or a dot series here ignores one.
+fn stacked(s: Series) -> bool {
+    if Bars = s.mark {
+        return Option.is_Some(s.stack)
+    }
+    return false
+}
+
+fn same_stack(a: Series, b: Series) -> bool {
+    return stacked(a) && stacked(b) && a.stack == b.stack
+}
+
+// Where a series sits in its chart: the first series equal to it, or -1 for one that is not there.
+fn series_index(c: Chart, s: Series) -> int {
+    var k = 0
+    for one in c.series {
+        if one == s {
+            return k
+        }
+        k = k + 1
+    }
+    return 0 - 1
+}
+
+// Where the segment of series `k` at slot `i` starts: the sum of the readings at `i` of the series
+// before it in its stack, a gap adding nothing.
+//
+// **`recharts`' stacking, which is d3's** (`getStackedData` in `recharts/es6/util/ChartUtils.js`:
+// `stack().order(stackOrderNone).offset(stackOffsetNone)`, the default `stackOffset="none"`): series in
+// the order given, each segment from the running total to the total plus its own reading, a missing
+// reading counted as nothing. **A negative reading is drawn as that default draws it**, from the total
+// below it downwards over the segment beneath -- `stackOffset="sign"`, which stacks negatives below
+// zero apart from the positives, is not ported: no chart of readings this was built for has one.
+fn stack_below(c: Chart, k: int, i: int) -> float {
+    if k < 0 || k >= len(c.series) {
+        return 0.0
+    }
+    val s = c.series[k]
+    var below = 0.0
+    var j = 0
+    while j < k {
+        val other = c.series[j]
+        if same_stack(other, s) {
+            if Some(v) = value_at(c, other, i) {
+                below = below + v
+            }
+        }
+        j = j + 1
+    }
+    return below
+}
+
+// A stack's total at a slot: the sum of the readings its series have there, or `None` where none
+// has one.
+//
+// **Not said by the chart.** `recharts`' tooltip lists each series' own reading and no total
+// (`combineTooltipPayload`), and so do the card, the reader and the table here. A caller that wants
+// the total read out has it from this -- in the slot's long label, say.
+pub fn stack_total(c: Chart, stack: string, i: int) -> Option<float> {
+    var total = 0.0
+    var seen = false
+    for s in c.series {
+        if stacked(s) && s.stack == Option<string>.Some(stack) {
+            if Some(v) = value_at(c, s, i) {
+                total = total + v
+                seen = true
+            }
+        }
+    }
+    return if seen { Option<float>.Some(total) } else { Option<float>.None }
+}
+
 // ---------------------------------------------------------------- the value axis
 
 // What the value axis has to cover, before any rounding.
@@ -513,18 +693,28 @@ fn extent(c: Chart) -> Extent {
     var high = 0.0
     var seen = false
     val values = mutable_array_new<float>()
+    var k = 0
     for s in c.series {
         var i = 0
         val n = points_shown(c, s)
         while i < n {
             if Some(v) = value_at(c, s, i) {
-                push(values, v)
-                if Some(from) = start_at(s, i) {
-                    push(values, from)
+                // **A stack's segments by their ends**, so the axis covers each column's total --
+                // `recharts`' `getDomainOfStackGroups`, the extent of every stacked segment.
+                if stacked(s) {
+                    val below = stack_below(c, k, i)
+                    push(values, below)
+                    push(values, below + v)
+                } else {
+                    push(values, v)
+                    if Some(from) = start_at(s, i) {
+                        push(values, from)
+                    }
                 }
             }
             i = i + 1
         }
+        k = k + 1
     }
     for v in values {
         if !seen {
@@ -674,14 +864,17 @@ fn overshoot(span: int, gaps: int) -> int {
 // inside a normal range, drawn as though the range were somewhere else entirely. A domain is part
 // of it the same way, and the data is part of a domain's (see `Domain`).
 pub fn y_range(c: Chart) -> Point {
-    return range_of(extent(c), c.ticks)
+    return range_of(extent(c), c.ticks, value_count)
 }
 
-fn range_of(e: Extent, kind: Ticks) -> Point {
+// How many ticks the value axis's `Nice` asks for: `recharts`' default `tickCount`.
+val value_count = 5
+
+fn range_of(e: Extent, kind: Ticks, count: int) -> Point {
     return switch kind {
         Even { even_range(e) }
         Nice {
-            val t = axis_ticks(e, kind)
+            val t = axis_ticks(e, kind, count)
             if len(t) < 2 || t[len(t) - 1] - t[0] < 0.000001 {
                 widened(e)
             } else {
@@ -734,10 +927,10 @@ fn even_range(e: Extent) -> Point {
 
 // The values the value axis is ticked at, lowest first: where its gridlines and numbers go.
 pub fn ticks(c: Chart) -> [float] {
-    return axis_ticks(extent(c), c.ticks)
+    return axis_ticks(extent(c), c.ticks, value_count)
 }
 
-fn axis_ticks(e: Extent, kind: Ticks) -> [float] {
+fn axis_ticks(e: Extent, kind: Ticks, count: int) -> [float] {
     switch kind {
         Even {
             val range = even_range(e)
@@ -753,12 +946,12 @@ fn axis_ticks(e: Extent, kind: Ticks) -> [float] {
         Nice {
             val decimals = !e.whole
             if !e.seen {
-                return nice_ticks(0.0, 1.0, decimals)
+                return nice_ticks_of(0.0, 1.0, count, decimals)
             }
             if e.fixed {
-                return fixed_ticks(e.low, e.high, decimals)
+                return fixed_ticks_of(e.low, e.high, count, decimals)
             }
-            return nice_ticks(e.low, e.high, decimals)
+            return nice_ticks_of(e.low, e.high, count, decimals)
         }
         At(values) { return sort(values) }
     }
@@ -806,7 +999,8 @@ fn is_whole(v: float) -> bool {
 fn holds_based_bars(c: Chart) -> bool {
     for s in c.series {
         if Bars = s.mark {
-            if len(s.starts) == 0 || len(s.starts) < points_shown(c, s) {
+            // A stack stands on zero, as d3 stacks it: its starts are not read.
+            if stacked(s) || len(s.starts) == 0 || len(s.starts) < points_shown(c, s) {
                 return true
             }
         }
@@ -965,13 +1159,19 @@ fn single_value_ticks(value: float, count: int, decimals: bool) -> [float] {
 
 // Five ticks over `[low, high]` as an axis left to choose its own draws them: `getNiceTickValues`.
 pub fn nice_ticks(low: float, high: float, decimals: bool) -> [float] {
+    return nice_ticks_of(low, high, value_count, decimals)
+}
+
+// `count` ticks over `[low, high]`, as an axis left to choose its own draws them: `getNiceTickValues`
+// at a `tickCount` (`recharts/es6/util/scale/getNiceTickValues.js`), widened to nice ends.
+pub fn nice_ticks_of(low: float, high: float, count: int, decimals: bool) -> [float] {
     if high < low {
-        return nice_ticks(high, low, decimals)
+        return nice_ticks_of(high, low, count, decimals)
     }
     if high == low {
-        return single_value_ticks(low, 5, decimals)
+        return single_value_ticks(low, count, decimals)
     }
-    val s = calculate_step(dec(low), dec(high), 5, decimals, 0)
+    val s = calculate_step(dec(low), dec(high), if count < 2 { 2 } else { count }, decimals, 0)
     val out = mutable_array_new<float>()
     val end = s.high + s.step * 0.1d
     var at = s.low
@@ -982,11 +1182,22 @@ pub fn nice_ticks(low: float, high: float, decimals: bool) -> [float] {
     return snapshot(out)
 }
 
-// Ticks over a domain the axis was told: `getTickValuesFixedDomain` -- every step from the bottom
-// until just short of the top, and then the top itself.
+// Ticks over a domain the axis was told: `getTickValuesFixedDomain` at five.
 pub fn fixed_ticks(low: float, high: float, decimals: bool) -> [float] {
+    return fixed_ticks_of(low, high, value_count, decimals)
+}
+
+// `count` ticks over a domain the axis was told: `getTickValuesFixedDomain` -- every step from the
+// bottom that is still below the top, and then the top itself.
+//
+// **As `recharts` 3.8 draws them** (`recharts/es6/util/scale/getNiceTickValues.js`), which steps
+// until the top (`rangeStep(min, max, step)`) and, without decimals, rounds every tick. Until
+// 2026-12-25 this was `recharts-scale`'s older rule, which stopped a whole step short of the top: an
+// acuity axis told 0.1 to 1.25 was ticked 0.1, 0.4, 0.7, 1.25 where the chart it was ported from
+// draws 0.1, 0.4, 0.7, 1, 1.25 -- without the line at 20/20.
+pub fn fixed_ticks_of(low: float, high: float, count: int, decimals: bool) -> [float] {
     if high < low {
-        return fixed_ticks(high, low, decimals)
+        return fixed_ticks_of(high, low, count, decimals)
     }
     if high == low {
         return [low]
@@ -994,17 +1205,25 @@ pub fn fixed_ticks(low: float, high: float, decimals: bool) -> [float] {
     val out = mutable_array_new<float>()
     val bottom = dec(low)
     val top = dec(high)
-    val step = step_of(wide(top - bottom) / 4d, decimals, 0)
+    val gaps = if count < 2 { 1 } else { count - 1 }
+    val step = step_of(wide(top - bottom) / (gaps as decimal), decimals, 0)
     if step > 0d {
-        val end = top - step * 0.99d
         var at = bottom
-        while at < end {
+        while at < top {
             push(out, at as float)
             at = at + step
         }
     }
     push(out, high)
-    return snapshot(out)
+    if decimals {
+        return snapshot(out)
+    }
+    // JavaScript's `Math.round`: halves up.
+    val rounded = mutable_array_new<float>()
+    for v in out {
+        push(rounded, math.floor_float(v + 0.5))
+    }
+    return snapshot(rounded)
 }
 
 // ------------------------------------------------------------------- the words
@@ -1070,7 +1289,18 @@ pub fn left_room(c: Chart, style: ChartStyle) -> float {
     val pad = style.text_size * 0.5
     if Orientation.is_Across(c.orientation) {
         var widest = 0.0
-        for label in c.labels {
+        // Across, a number axis's words are what stand in the gutter.
+        val names = mutable_array_new<string>()
+        if Some(_) = c.number_axis {
+            for v in x_ticks(c) {
+                push(names, x_tick_said(c, v))
+            }
+        } else {
+            for label in c.labels {
+                push(names, label)
+            }
+        }
+        for label in names {
             val w = label_width(label, measure, style.text_size)
             if w > widest {
                 widest = w
@@ -1092,7 +1322,7 @@ pub fn left_room(c: Chart, style: ChartStyle) -> float {
 
 // Room under the plot: the style's, and a line more for a row of sublabels.
 pub fn bottom_room(c: Chart, style: ChartStyle) -> float {
-    if Orientation.is_Upright(c.orientation) {
+    if Orientation.is_Upright(c.orientation) && Option.is_None(c.number_axis) {
         for s in c.sublabels {
             if s != "" {
                 return style.bottom_gutter + style.text_size * 1.2
@@ -1108,65 +1338,207 @@ pub fn plot_box(c: Chart, box: Rect, style: ChartStyle) -> Rect {
     return geom.rect_of(box.x + left, box.y, box.width - left, box.height - bottom_room(c, style))
 }
 
-// Where a value sits, vertically, on an upright chart. **Shared by the drawing and by anything
-// asking where a point is**, so the two cannot disagree -- which is the defect the calendar cost
-// twenty-two points to.
-pub fn y_at(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float {
-    val range = y_range(c)
+// ------------------------------------------------------------------ the number axis
+
+// What a number axis has to cover: its slots' numbers and its domain. Whole when every one of them
+// is, which ticks it whole as the value axis is (`Extent.whole`).
+fn number_extent(c: Chart, axis: NumberAxis) -> Extent {
+    var low = 0.0
+    var high = 0.0
+    var seen = false
+    var whole = true
+    val n = slots_placed(c)
+    var i = 0
+    while i < n {
+        val v = axis.at[i]
+        if !seen || v < low {
+            low = v
+        }
+        if !seen || v > high {
+            high = v
+        }
+        seen = true
+        whole = whole && is_whole(v)
+        i = i + 1
+    }
+    for end in [axis.domain.low, axis.domain.high] {
+        if Some(v) = end {
+            if !seen || v < low {
+                low = v
+            }
+            if !seen || v > high {
+                high = v
+            }
+            seen = true
+            whole = whole && is_whole(v)
+        }
+    }
+    return Extent {
+        low: low,
+        high: high,
+        seen: seen,
+        whole: whole,
+        fixed: Option.is_Some(axis.domain.low) && Option.is_Some(axis.domain.high)
+    }
+}
+
+// The range a number axis covers, low end first: its domain and every slot's number, widened to its
+// ticks' ends as the value axis is (`y_range`). A chart without a number axis answers 0 to 1.
+pub fn x_range(c: Chart) -> Point {
+    if Some(axis) = c.number_axis {
+        return range_of(number_extent(c, axis), axis.ticks, axis.count)
+    }
+    return geom.point_of(0.0, 1.0)
+}
+
+// The numbers a number axis is ticked at, lowest first -- `recharts`' ticks for `<XAxis
+// type="number" tickCount={count}>`: `getNiceTickValues` over an open end, `getTickValuesFixedDomain`
+// over a domain given both ends. Empty on a categorical axis.
+pub fn x_ticks(c: Chart) -> [float] {
+    if Some(axis) = c.number_axis {
+        return axis_ticks(number_extent(c, axis), axis.ticks, axis.count)
+    }
+    return []
+}
+
+// What a number axis prints at a tick: its words, or the number as `tick_said` prints one.
+pub fn x_tick_said(c: Chart, v: float) -> string {
+    if Some(axis) = c.number_axis {
+        if Some(words) = axis.words {
+            return words(v)
+        }
+        if Ticks.is_Even(axis.ticks) {
+            return axis_number(v)
+        }
+    }
+    return number_words(v)
+}
+
+// ------------------------------------------------------------------- the axes
+
+// The axes' ranges, worked out once for a drawing.
+//
+// **Every place on a chart is a share of a range, and a range is a pass over every reading.** Asked
+// again for each point, as `y_at` asks, a chart of eight lines over two hundred slots took three
+// seconds to draw. So a drawing works this out once and places everything by it; the public `y_at`,
+// `x_at` and the rest work it out for themselves and answer the same numbers.
+struct Axes {
+    // The value axis's range (`y_range`).
+    values: Point
+    // Whether the category axis is a number axis, and its range (`x_range`).
+    numbered: bool
+    numbers: Point
+    // On a number axis, the least gap between two neighbouring slots as a share of its range: what a
+    // bar's thickness is a share of, as `recharts` sizes a bar on a number axis by the closest two of
+    // its points (`getBandSizeOfAxis`). 1 with fewer than two.
+    least: float
+}
+
+fn axes_of(c: Chart) -> Axes {
+    return with along_of(c) { values: y_range(c) }
+}
+
+// The category axis alone, for a question about where a slot is -- which on a categorical axis is
+// a matter of counting, and should not cost a pass over the readings.
+fn along_of(c: Chart) -> Axes {
+    if Some(axis) = c.number_axis {
+        val numbers = x_range(c)
+        return Axes {
+            values: geom.point_of(0.0, 1.0),
+            numbered: true,
+            numbers: numbers,
+            least: least_gap(c, axis, numbers)
+        }
+    }
+    return Axes { values: geom.point_of(0.0, 1.0), numbered: false, numbers: geom.point_of(0.0, 1.0), least: 1.0 }
+}
+
+// The value axis alone, for a question about where a value is.
+fn values_of(c: Chart) -> Axes {
+    return Axes { values: y_range(c), numbered: false, numbers: geom.point_of(0.0, 1.0), least: 1.0 }
+}
+
+fn least_gap(c: Chart, axis: NumberAxis, numbers: Point) -> float {
+    val n = slots_placed(c)
+    val span = numbers.y - numbers.x
+    if n < 2 || span <= 0.0 {
+        return 1.0
+    }
+    val sorted = sort(slice(axis.at, 0, n))
+    var least = sorted[1] - sorted[0]
+    var i = 2
+    while i < n {
+        val gap = sorted[i] - sorted[i - 1]
+        if gap < least {
+            least = gap
+        }
+        i = i + 1
+    }
+    return least / span
+}
+
+fn y_in(ax: Axes, value: float, plot: Rect) -> float {
+    val range = ax.values
     val span = range.y - range.x
     return plot.y + plot.height - (value - range.x) / span * plot.height
 }
 
-// Where a value sits along the value axis: `y_at` upright, the same share from the left across.
-pub fn value_pos(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float {
+fn value_in(c: Chart, ax: Axes, value: float, plot: Rect) -> float {
     if Orientation.is_Across(c.orientation) {
-        val range = y_range(c)
+        val range = ax.values
         return plot.x + (value - range.x) / (range.y - range.x) * plot.width
     }
-    return y_at(c, value, plot, style)
+    return y_in(ax, value, plot)
 }
 
-// Where a slot's centre sits, horizontally, on an upright chart.
-pub fn x_at(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float {
+// Where a slot's point stands along a category axis that starts at `start` and runs `extent`: an
+// equal share of it, or on a number axis, its number's share of the axis's range. A slot with no
+// number stands at the start.
+fn slot_along(c: Chart, ax: Axes, index: int, start: float, extent: float) -> float {
+    if ax.numbered {
+        if Some(axis) = c.number_axis {
+            if index >= 0 && index < len(axis.at) {
+                return start + (axis.at[index] - ax.numbers.x) / (ax.numbers.y - ax.numbers.x) * extent
+            }
+        }
+        return start
+    }
     val n = len(c.labels)
     if n <= 0 {
-        return plot.x
+        return start
     }
     if Scale.is_Point(c.scale) {
         if n == 1 {
-            return plot.x + plot.width / 2.0
+            return start + extent / 2.0
         }
-        return plot.x + plot.width * (index as float) / ((n - 1) as float)
+        return start + extent * (index as float) / ((n - 1) as float)
     }
-    val slot = plot.width / (n as float)
-    return plot.x + slot * ((index as float) + 0.5)
+    val slot = extent / (n as float)
+    return start + slot * ((index as float) + 0.5)
 }
 
-// Where a slot's centre sits along the category axis: `x_at` upright, down from the top across.
-pub fn slot_pos(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float {
+fn slot_in(c: Chart, ax: Axes, index: int, plot: Rect) -> float {
     if Orientation.is_Upright(c.orientation) {
-        return x_at(c, index, plot, style)
+        return slot_along(c, ax, index, plot.x, plot.width)
     }
-    val n = len(c.labels)
-    if n <= 0 {
-        return plot.y
-    }
-    if Scale.is_Point(c.scale) {
-        if n == 1 {
-            return plot.y + plot.height / 2.0
-        }
-        return plot.y + plot.height * (index as float) / ((n - 1) as float)
-    }
-    val slot = plot.height / (n as float)
-    return plot.y + slot * ((index as float) + 0.5)
+    return slot_along(c, ax, index, plot.y, plot.height)
 }
 
-// How far one slot's centre is from the next.
-pub fn slot_step(c: Chart, plot: Rect) -> float {
+fn point_in(c: Chart, ax: Axes, index: int, value: float, plot: Rect) -> Point {
+    if Orientation.is_Across(c.orientation) {
+        return geom.point_of(value_in(c, ax, value, plot), slot_in(c, ax, index, plot))
+    }
+    return geom.point_of(slot_along(c, ax, index, plot.x, plot.width), y_in(ax, value, plot))
+}
+
+fn slot_step_in(c: Chart, ax: Axes, plot: Rect) -> float {
     val n = len(c.labels)
     val extent = if Orientation.is_Across(c.orientation) { plot.height } else { plot.width }
     if n <= 0 {
         return 0.0
+    }
+    if ax.numbered {
+        return extent * ax.least
     }
     if Scale.is_Point(c.scale) {
         return if n == 1 { extent } else { extent / ((n - 1) as float) }
@@ -1174,21 +1546,42 @@ pub fn slot_step(c: Chart, plot: Rect) -> float {
     return extent / (n as float)
 }
 
-// The band of the plot a slot owns: a column upright, a row across. On a `Point` axis the two end
-// slots are halves, since their points stand on the plot's edges.
-pub fn slot_box(c: Chart, index: int, plot: Rect, style: ChartStyle) -> Rect {
-    val step = slot_step(c, plot)
-    val centre = slot_pos(c, index, plot, style)
+fn slot_box_in(c: Chart, ax: Axes, index: int, plot: Rect) -> Rect {
     val across = Orientation.is_Across(c.orientation)
     val least = if across { plot.y } else { plot.x }
     val most = if across { plot.y + plot.height } else { plot.x + plot.width }
-    var from = centre - step / 2.0
-    var to = centre + step / 2.0
+    var from = least
+    var to = most
+    if ax.numbered {
+        // **From the midpoint with the slot before to the midpoint with the one after**: the stretch
+        // of the axis a pointer is nearer this slot's number than any other's, which is the stretch
+        // `recharts`' tooltip snaps to it from (`calculateActiveTickIndex`).
+        val n = slots_placed(c)
+        if index >= n {
+            from = most
+        } else {
+            val centre = slot_in(c, ax, index, plot)
+            if index > 0 {
+                from = (slot_in(c, ax, index - 1, plot) + centre) / 2.0
+            }
+            if index < n - 1 {
+                to = (centre + slot_in(c, ax, index + 1, plot)) / 2.0
+            }
+        }
+    } else {
+        val step = slot_step_in(c, ax, plot)
+        val centre = slot_in(c, ax, index, plot)
+        from = centre - step / 2.0
+        to = centre + step / 2.0
+    }
     if from < least {
         from = least
     }
     if to > most {
         to = most
+    }
+    if to < from {
+        to = from
     }
     if across {
         return geom.rect_of(plot.x, from, plot.width, to - from)
@@ -1196,16 +1589,69 @@ pub fn slot_box(c: Chart, index: int, plot: Rect, style: ChartStyle) -> Rect {
     return geom.rect_of(from, plot.y, to - from, plot.height)
 }
 
+// ----------------------------------------------------------------- the places
+
+// Where a value sits, vertically, on an upright chart. **Shared by the drawing and by anything
+// asking where a point is**, so the two cannot disagree -- which is the defect the calendar cost
+// twenty-two points to.
+pub fn y_at(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float {
+    return y_in(values_of(c), value, plot)
+}
+
+// Where a value sits along the value axis: `y_at` upright, the same share from the left across.
+pub fn value_pos(c: Chart, value: float, plot: Rect, style: ChartStyle) -> float {
+    return value_in(c, values_of(c), value, plot)
+}
+
+// Where a slot's centre sits, horizontally, on an upright chart: an equal share of the axis, or on a
+// number axis (`Chart.number_axis`) its number's place.
+pub fn x_at(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float {
+    return slot_along(c, along_of(c), index, plot.x, plot.width)
+}
+
+// Where a slot's centre sits along the category axis: `x_at` upright, down from the top across.
+pub fn slot_pos(c: Chart, index: int, plot: Rect, style: ChartStyle) -> float {
+    return slot_in(c, along_of(c), index, plot)
+}
+
+// How far one slot's centre is from the next -- on a number axis, the closest two.
+pub fn slot_step(c: Chart, plot: Rect) -> float {
+    return slot_step_in(c, along_of(c), plot)
+}
+
+// The band of the plot a slot owns: a column upright, a row across. On a `Point` axis the two end
+// slots are halves, since their points stand on the plot's edges; on a number axis each slot owns
+// the stretch nearer its number than any other's, and the end ones reach the plot's edges.
+pub fn slot_box(c: Chart, index: int, plot: Rect, style: ChartStyle) -> Rect {
+    return slot_box_in(c, along_of(c), index, plot)
+}
+
+// The share of the category axis each slot's box takes (`slot_box`), one per label, together 1:
+// what a widget lays a part per slot out by.
+pub fn slot_shares(c: Chart) -> [float] {
+    val ax = along_of(c)
+    val unit = geom.rect_of(0.0, 0.0, 1.0, 1.0)
+    val out = mutable_array_new<float>()
+    var i = 0
+    while i < len(c.labels) {
+        val r = slot_box_in(c, ax, i, unit)
+        push(out, if Orientation.is_Across(c.orientation) { r.height } else { r.width })
+        i = i + 1
+    }
+    return snapshot(out)
+}
+
 // Where a reading is drawn.
 pub fn point_at(c: Chart, index: int, value: float, plot: Rect, style: ChartStyle) -> Point {
-    if Orientation.is_Across(c.orientation) {
-        return geom.point_of(value_pos(c, value, plot, style), slot_pos(c, index, plot, style))
-    }
-    return geom.point_of(x_at(c, index, plot, style), y_at(c, value, plot, style))
+    return point_in(c, axes_of(c), index, value, plot)
 }
 
 // The slot a point in the plot's box is over, or -1 for a chart with none. A point outside the plot
 // is held to the nearest end, so a pointer on the labels still names a slot.
+//
+// **On a number axis, the slot whose number is nearest**, a point midway between two going to the
+// first: `recharts`' rule for its tooltip on a number axis (`calculateActiveTickIndex` in
+// `recharts/es6/util/getActiveCoordinate.js`, over the data's own numbers).
 pub fn slot_at(c: Chart, p: Point, plot: Rect, style: ChartStyle) -> int {
     val n = len(c.labels)
     if n == 0 {
@@ -1215,6 +1661,22 @@ pub fn slot_at(c: Chart, p: Point, plot: Rect, style: ChartStyle) -> int {
     val extent = if across { plot.height } else { plot.width }
     if extent <= 0.0 {
         return 0 - 1
+    }
+    if Some(_) = c.number_axis {
+        val placed = slots_placed(c)
+        if placed == 0 {
+            return 0 - 1
+        }
+        val ax = along_of(c)
+        val at = if across { p.y } else { p.x }
+        var i = 0
+        while i < placed - 1 {
+            if at <= (slot_in(c, ax, i, plot) + slot_in(c, ax, i + 1, plot)) / 2.0 {
+                return i
+            }
+            i = i + 1
+        }
+        return placed - 1
     }
     val along = if across { p.y - plot.y } else { p.x - plot.x }
     val slot = if Scale.is_Point(c.scale) {
@@ -1231,28 +1693,55 @@ pub fn slot_at(c: Chart, p: Point, plot: Rect, style: ChartStyle) -> int {
     return slot
 }
 
-// The rectangle a bar is drawn as, or `None` where its series has no reading.
-pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -> Option<Rect> {
-    val value = switch value_at(c, s, index) {
+// A bar's two ends at a slot, as values -- where it starts (`x`) and where its reading takes it
+// (`y`) -- or `None` where its series has no reading: from the baseline, from its own start
+// (`Series.starts`), or in a stack from the top of the readings below it there.
+//
+// **A series is found in its chart by value**, the first series equal to it, since the ones before
+// it in its stack are what it stands on; a series that is not in the chart stands alone.
+pub fn bar_ends(c: Chart, s: Series, i: int) -> Option<Point> {
+    return ends_in(c, axes_of(c), s, series_index(c, s), i)
+}
+
+fn ends_in(c: Chart, ax: Axes, s: Series, k: int, i: int) -> Option<Point> {
+    val value = switch value_at(c, s, i) {
         Some(v) { v }
+        None { return Option<Point>.None }
+    }
+    if stacked(s) {
+        val below = stack_below(c, k, i)
+        return Option<Point>.Some(geom.point_of(below, below + value))
+    }
+    val from = switch start_at(s, i) {
+        Some(v) { v }
+        None { baseline_in(ax) }
+    }
+    return Option<Point>.Some(geom.point_of(from, value))
+}
+
+// The rectangle a bar is drawn as, or `None` where its series has no reading. In a stack, the
+// series' own segment.
+pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -> Option<Rect> {
+    return bar_box_in(c, axes_of(c), s, series_index(c, s), index, plot, style)
+}
+
+fn bar_box_in(c: Chart, ax: Axes, s: Series, k: int, index: int, plot: Rect, style: ChartStyle) -> Option<Rect> {
+    val ends = switch ends_in(c, ax, s, k, index) {
+        Some(e) { e }
         None { return Option<Rect>.None }
     }
-    val width = bar_thickness(c, plot, style)
-    val from_value = switch start_at(s, index) {
-        Some(v) { v }
-        None { baseline_of(c) }
-    }
+    val width = thickness_in(c, ax, plot, style)
     if Orientation.is_Across(c.orientation) {
-        val base = value_pos(c, from_value, plot, style)
-        val end = value_pos(c, value, plot, style)
-        val centre = slot_pos(c, index, plot, style)
+        val base = value_in(c, ax, ends.x, plot)
+        val end = value_in(c, ax, ends.y, plot)
+        val centre = slot_in(c, ax, index, plot)
         val left = if end < base { end } else { base }
         val long = if end < base { base - end } else { end - base }
         return Option<Rect>.Some(geom.rect_of(left, centre - width * 0.5, long, width))
     }
-    val base = y_at(c, from_value, plot, style)
-    val top = y_at(c, value, plot, style)
-    val centre = x_at(c, index, plot, style)
+    val base = y_in(ax, ends.x, plot)
+    val top = y_in(ax, ends.y, plot)
+    val centre = slot_along(c, ax, index, plot.x, plot.width)
     val from = if top < base { top } else { base }
     val height = if top < base { base - top } else { top - base }
     return Option<Rect>.Some(geom.rect_of(centre - width * 0.5, from, width, height))
@@ -1260,7 +1749,11 @@ pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -
 
 // How thick a bar is: its share of the slot, and no more than the style's most.
 pub fn bar_thickness(c: Chart, plot: Rect, style: ChartStyle) -> float {
-    val share = slot_step(c, plot) * style.bar_fill
+    return thickness_in(c, axes_of(c), plot, style)
+}
+
+fn thickness_in(c: Chart, ax: Axes, plot: Rect, style: ChartStyle) -> float {
+    val share = slot_step_in(c, ax, plot) * style.bar_fill
     if style.bar_max > 0.0 && share > style.bar_max {
         return style.bar_max
     }
@@ -1282,62 +1775,65 @@ pub fn chart_scene(c: Chart, box: Rect, style: ChartStyle) -> scene.Scene {
 // A cursor a keyboard moves and nothing shows is a cursor only a screen reader can follow.
 pub fn chart_scene_at(c: Chart, box: Rect, style: ChartStyle, at: int) -> scene.Scene {
     val plot = plot_box(c, box, style)
+    val ax = axes_of(c)
     val ops = mutable_array_new<scene.Op>()
     val lit = at >= 0 && at < len(c.labels)
     if lit {
-        push(ops, cursor_op(c, at, plot, style))
+        push(ops, cursor_op(c, ax, at, plot, style))
     }
     // Bands first: behind the grid as well as behind the data, so a grid line still reads across
     // one.
     for b in c.bands {
-        push(ops, band_op(c, b, plot, style))
+        push(ops, band_op(c, ax, b, plot))
     }
-    for op in grid_ops(c, plot, style) {
+    for op in grid_ops(c, ax, plot, style) {
         push(ops, op)
     }
+    var k = 0
     for s in c.series {
         if Bars = s.mark {
-            for op in bar_ops(c, s, plot, style) {
+            for op in bar_ops(c, ax, s, k, plot, style) {
                 push(ops, op)
             }
         }
+        k = k + 1
     }
     // Lines over bars, so a line against a bar chart is readable -- which is what a chart holding
     // both is for -- and dots over lines.
     for s in c.series {
         if Line = s.mark {
-            for op in line_ops(c, s, plot, style) {
+            for op in line_ops(c, ax, s, plot, style) {
                 push(ops, op)
             }
         }
     }
     for s in c.series {
         if Dots = s.mark {
-            for op in dot_ops(c, s, plot, style) {
+            for op in dot_ops(c, ax, s, plot, style) {
                 push(ops, op)
             }
         }
     }
     if lit {
-        for op in active_ops(c, at, plot, style) {
+        for op in active_ops(c, ax, at, plot, style) {
             push(ops, op)
         }
     }
-    for op in label_ops(c, plot, style) {
+    for op in label_ops(c, ax, plot, style) {
         push(ops, op)
     }
     return scene.with_ops(scene.scene_of(box.width, box.height), snapshot(ops))
 }
 
-fn cursor_op(c: Chart, at: int, plot: Rect, style: ChartStyle) -> scene.Op {
+fn cursor_op(c: Chart, ax: Axes, at: int, plot: Rect, style: ChartStyle) -> scene.Op {
     if holds_bars(c) {
         val band = switch style.cursor_band {
             Some(ink) { ink }
             None { paint.fade(style.grid, 0.45) }
         }
-        return scene.fill(shape.rect_path(slot_box(c, at, plot, style)), paint.solid(band))
+        return scene.fill(shape.rect_path(slot_box_in(c, ax, at, plot)), paint.solid(band))
     }
-    val along = slot_pos(c, at, plot, style)
+    val along = slot_in(c, ax, at, plot)
     val path = if Orientation.is_Across(c.orientation) {
         shape.line_path(geom.point_of(plot.x, along), geom.point_of(plot.x + plot.width, along))
     } else {
@@ -1354,36 +1850,33 @@ fn grid_width(style: ChartStyle) -> float {
     return if style.grid_width > 0.0 { style.grid_width } else { style.line_width * 0.5 }
 }
 
-fn band_op(c: Chart, b: Band, plot: Rect, style: ChartStyle) -> scene.Op {
+fn band_op(c: Chart, ax: Axes, b: Band, plot: Rect) -> scene.Op {
     val high = if b.from > b.to { b.from } else { b.to }
     val low = if b.from < b.to { b.from } else { b.to }
     if Orientation.is_Across(c.orientation) {
-        val left = value_pos(c, low, plot, style)
+        val left = value_in(c, ax, low, plot)
         return scene.fill(
-            shape.rect_path(geom.rect_of(left, plot.y, value_pos(c, high, plot, style) - left, plot.height)),
+            shape.rect_path(geom.rect_of(left, plot.y, value_in(c, ax, high, plot) - left, plot.height)),
             paint.solid(b.ink)
         )
     }
-    val top = y_at(c, high, plot, style)
-    val bottom = y_at(c, low, plot, style)
+    val top = y_in(ax, high, plot)
+    val bottom = y_in(ax, low, plot)
     return scene.fill(
         shape.rect_path(geom.rect_of(plot.x, top, plot.width, bottom - top)),
         paint.solid(b.ink)
     )
 }
 
-fn grid_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
+fn grid_ops(c: Chart, ax: Axes, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
     if style.slot_rules {
-        var i = 0
-        while i < len(c.labels) {
-            val along = slot_pos(c, i, plot, style)
+        for along in rule_places(c, ax, plot) {
             if Orientation.is_Across(c.orientation) {
                 push(ops, grid_line(geom.point_of(plot.x, along), geom.point_of(plot.x + plot.width, along), style))
             } else {
                 push(ops, grid_line(geom.point_of(along, plot.y), geom.point_of(along, plot.y + plot.height), style))
             }
-            i = i + 1
         }
     }
     if Orientation.is_Upright(c.orientation) {
@@ -1400,7 +1893,7 @@ fn grid_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
         }
     }
     for v in ticks(c) {
-        val at = value_pos(c, v, plot, style)
+        val at = value_in(c, ax, v, plot)
         if Orientation.is_Across(c.orientation) {
             push(ops, grid_line(geom.point_of(at, plot.y), geom.point_of(at, plot.y + plot.height), style))
         } else {
@@ -1408,6 +1901,34 @@ fn grid_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
         }
     }
     return snapshot(ops)
+}
+
+// Where the rules across the category axis go (`ChartStyle.slot_rules`): through every slot, or on a
+// number axis at its ticks -- `recharts`' `<CartesianGrid>` rules a number axis at its ticks, not at
+// its data.
+fn rule_places(c: Chart, ax: Axes, plot: Rect) -> [float] {
+    val out = mutable_array_new<float>()
+    if ax.numbered {
+        for v in x_ticks(c) {
+            push(out, number_in(c, ax, v, plot))
+        }
+        return snapshot(out)
+    }
+    var i = 0
+    while i < len(c.labels) {
+        push(out, slot_in(c, ax, i, plot))
+        i = i + 1
+    }
+    return snapshot(out)
+}
+
+// Where a number stands along a number axis.
+fn number_in(c: Chart, ax: Axes, v: float, plot: Rect) -> float {
+    val share = (v - ax.numbers.x) / (ax.numbers.y - ax.numbers.x)
+    if Orientation.is_Across(c.orientation) {
+        return plot.y + share * plot.height
+    }
+    return plot.x + share * plot.width
 }
 
 fn grid_line(from: Point, to: Point, style: ChartStyle) -> scene.Op {
@@ -1422,13 +1943,23 @@ fn grid_line(from: Point, to: Point, style: ChartStyle) -> scene.Op {
     )
 }
 
-fn bar_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
+fn bar_ops(c: Chart, ax: Axes, s: Series, k: int, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
     val n = points_shown(c, s)
     var i = 0
     while i < n {
-        if Some(r) = bar_box(c, s, i, plot, style) {
-            push(ops, scene.fill(bar_path(c, s, i, r, plot, style), paint.solid(bar_ink(ink_at(s, i), style))))
+        if Some(ends) = ends_in(c, ax, s, k, i) {
+            // **A stack draws no segment of nothing**: a reading of zero has no height, and
+            // `recharts` leaves a zero-sized bar out (`computeBarRectangles`), so a column's top is
+            // its top drawn segment's -- which is the one that is rounded.
+            if !stacked(s) || ends.y != ends.x {
+                if Some(r) = bar_box_in(c, ax, s, k, i, plot, style) {
+                    push(
+                        ops,
+                        scene.fill(bar_path(c, s, k, i, ends, r, style), paint.solid(bar_ink(ink_at(s, i), style)))
+                    )
+                }
+            }
         }
         i = i + 1
     }
@@ -1445,20 +1976,49 @@ fn bar_ink(ink: Color, style: ChartStyle) -> Color {
 
 // A bar's outline: square, or rounded at the end away from where it starts -- by the series' own
 // radius, or the style's where the series gives none.
-fn bar_path(c: Chart, s: Series, i: int, r: Rect, plot: Rect, style: ChartStyle) -> shape.Path {
-    val k = if s.radius > 0.0 { s.radius } else { style.bar_radius }
-    if k <= 0.0 {
+//
+// **A stack is rounded once, at its far end**: only the segment at the end of its column, by the
+// largest radius any series in the stack gives (or the style's). That is `recharts`' `<BarStack
+// radius>`, which clips the whole column to one rounded rectangle (`recharts/es6/cartesian/BarStack.js`);
+// a `stackId` alone rounds each `<Bar>` by its own `radius`, and a chart that rounds only its last
+// series -- as a stack is usually written -- then draws a square top wherever that series has
+// nothing. Here the top is round wherever the column has one.
+fn bar_path(c: Chart, s: Series, which: int, i: int, ends: Point, r: Rect, style: ChartStyle) -> shape.Path {
+    val own = if s.radius > 0.0 { s.radius } else { style.bar_radius }
+    val radius = if stacked(s) { stack_radius(c, s, which, i, style) } else { own }
+    if radius <= 0.0 {
         return shape.rect_path(r)
     }
-    val from_value = switch start_at(s, i) {
-        Some(v) { v }
-        None { baseline_of(c) }
-    }
-    val rising = s.points[i] >= from_value
+    val rising = ends.y >= ends.x
+    val k = radius
     if Orientation.is_Across(c.orientation) {
         return if rising { shape.round_rect_path(r, 0.0, k, k, 0.0) } else { shape.round_rect_path(r, k, 0.0, 0.0, k) }
     }
     return if rising { shape.round_rect_path(r, k, k, 0.0, 0.0) } else { shape.round_rect_path(r, 0.0, 0.0, k, k) }
+}
+
+// The rounding of the segment series `k` draws at slot `i` in its stack: the stack's, if this is the
+// segment at the end of its column -- no series after it in the stack has a reading there that is
+// not zero -- and none otherwise.
+fn stack_radius(c: Chart, s: Series, k: int, i: int, style: ChartStyle) -> float {
+    var most = 0.0
+    var j = 0
+    for other in c.series {
+        if same_stack(other, s) {
+            if j > k {
+                if Some(v) = value_at(c, other, i) {
+                    if v != 0.0 {
+                        return 0.0
+                    }
+                }
+            }
+            if other.radius > most {
+                most = other.radius
+            }
+        }
+        j = j + 1
+    }
+    return if most > 0.0 { most } else { style.bar_radius }
 }
 
 // Where a bar starts from.
@@ -1467,8 +2027,8 @@ fn bar_path(c: Chart, s: Series, i: int, r: Rect, plot: Rect, style: ChartStyle)
 // above zero and drawn from the lowest of them exaggerates every difference between them, which is
 // the oldest way there is to mislead with a chart. Where zero is not in range at all -- a
 // temperature in Kelvin, a year -- the bottom is the only honest floor available.
-fn baseline_of(c: Chart) -> float {
-    val range = y_range(c)
+fn baseline_in(ax: Axes) -> float {
+    val range = ax.values
     if range.x <= 0.0 && range.y >= 0.0 {
         return 0.0
     }
@@ -1476,14 +2036,14 @@ fn baseline_of(c: Chart) -> float {
 }
 
 // The runs of a line: readings joined, broken at each gap unless the series bridges them.
-fn line_runs(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [[Point]] {
+fn line_runs(c: Chart, ax: Axes, s: Series, plot: Rect) -> [[Point]] {
     val runs = mutable_array_new<[Point]>()
     val run = mutable_array_new<Point>()
     val n = points_shown(c, s)
     var i = 0
     while i < n {
         if Some(v) = value_at(c, s, i) {
-            push(run, point_at(c, i, v, plot, style))
+            push(run, point_in(c, ax, i, v, plot))
         } else if !s.bridge && len(run) > 0 {
             push(runs, snapshot(run))
             clear(run)
@@ -1501,13 +2061,13 @@ fn line_runs(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [[Point]] {
 // **A reading with no neighbour to join is drawn as a dot, dots or no dots.** A line of one point
 // is a line of no length, and a reading between two gaps drawn as nothing reads as no reading --
 // the vanishing-bar defect again. A chart of a single reading used to draw nothing at all.
-fn line_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
+fn line_ops(c: Chart, ax: Axes, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
     val path = shape.path_builder()
     var drawn = false
     val alone = mutable_array_new<Point>()
     val across = Orientation.is_Across(c.orientation)
-    for run in line_runs(c, s, plot, style) {
+    for run in line_runs(c, ax, s, plot) {
         if len(run) == 1 {
             push(alone, run[0])
         } else {
@@ -1524,7 +2084,7 @@ fn line_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
         ))
     }
     if s.dot > 0.0 {
-        for op in dot_ops(c, s, plot, style) {
+        for op in dot_ops(c, ax, s, plot, style) {
             push(ops, op)
         }
     } else {
@@ -1664,23 +2224,34 @@ fn dot_radius(s: Series, style: ChartStyle) -> float {
     return if s.dot > 0.0 { s.dot } else { style.line_width * 1.75 }
 }
 
-fn dot_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
+// Each reading's dot: filled in the reading's colour, or hollow (`dot_face`), and ringed where the
+// look says (`dot_edge`).
+//
+// **`recharts`' dot is a circle with a fill and a stroke** (`recharts/es6/component/Dots.js`: the
+// `<Line>`'s own `fill`, `stroke` and `strokeWidth` under whatever the `dot` prop gives): its own
+// dot is white inside the line's colour, which is `dot_face`, and `dot={{ stroke: '#fff',
+// strokeWidth: 1.5 }}` round a reading's colour is `dot_edge` and `dot_edge_width`.
+fn dot_ops(c: Chart, ax: Axes, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
     val n = points_shown(c, s)
+    val ring = if style.dot_edge_width > 0.0 { style.dot_edge_width } else if s.width > 0.0 { s.width } else { style.line_width }
     var i = 0
     while i < n {
         if Some(v) = value_at(c, s, i) {
-            val dot = shape.circle_path(point_at(c, i, v, plot, style), dot_radius(s, style))
+            val dot = shape.circle_path(point_in(c, ax, i, v, plot), dot_radius(s, style))
             if Some(face) = style.dot_face {
-                // **Hollow**: the face inside a ring of the reading's colour, as wide as the line.
+                // **Hollow**: the face inside a ring of the reading's colour, or the look's edge.
                 push(ops, scene.fill(dot, paint.solid(face)))
-                push(ops, scene.stroke(
-                    dot,
-                    paint.solid(ink_at(s, i)),
-                    paint.stroke_of(if s.width > 0.0 { s.width } else { style.line_width })
-                ))
+                val edge = switch style.dot_edge {
+                    Some(e) { e }
+                    None { ink_at(s, i) }
+                }
+                push(ops, scene.stroke(dot, paint.solid(edge), paint.stroke_of(ring)))
             } else {
                 push(ops, scene.fill(dot, paint.solid(ink_at(s, i))))
+                if Some(edge) = style.dot_edge {
+                    push(ops, scene.stroke(dot, paint.solid(edge), paint.stroke_of(ring)))
+                }
             }
         }
         i = i + 1
@@ -1688,14 +2259,17 @@ fn dot_ops(c: Chart, s: Series, plot: Rect, style: ChartStyle) -> [scene.Op] {
     return snapshot(ops)
 }
 
-// Each line's and dot series' reading at the cursor, drawn larger than the rest.
-fn active_ops(c: Chart, at: int, plot: Rect, style: ChartStyle) -> [scene.Op] {
+// Each line's and dot series' reading at the cursor, drawn larger than the rest, and filled as the
+// look says (`active_fill`): in the reading's colour, or the series' as `recharts` fills an active
+// dot -- `fill: mainColor`, the `<Line>`'s `stroke`, in `recharts/es6/component/ActivePoints.js`.
+fn active_ops(c: Chart, ax: Axes, at: int, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
     for s in c.series {
         if !Mark.is_Bars(s.mark) {
             if Some(v) = value_at(c, s, at) {
-                val dot = shape.circle_path(point_at(c, at, v, plot, style), active_radius(s, style))
-                push(ops, scene.fill(dot, paint.solid(ink_at(s, at))))
+                val dot = shape.circle_path(point_in(c, ax, at, v, plot), active_radius(s, style))
+                val fill = if ActiveFill.is_Series(style.active_fill) { s.ink } else { ink_at(s, at) }
+                push(ops, scene.fill(dot, paint.solid(fill)))
                 if Some(edge) = style.active_edge {
                     push(ops, scene.stroke(dot, paint.solid(edge), paint.stroke_of(style.active_edge_width)))
                 }
@@ -1725,15 +2299,15 @@ fn number_ink(style: ChartStyle) -> Color {
     }
 }
 
-fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
+fn label_ops(c: Chart, ax: Axes, plot: Rect, style: ChartStyle) -> [scene.Op] {
     if Orientation.is_Across(c.orientation) {
-        return across_label_ops(c, plot, style)
+        return across_label_ops(c, ax, plot, style)
     }
     val ops = mutable_array_new<scene.Op>()
     // **The y labels, in the gutter that was already being reserved for them.** The first version
     // reserved the room and drew nothing in it, which looks like a margin rather than like a
     // missing axis -- so the chart read as though its numbers were self-evident.
-    val range = y_range(c)
+    val range = ax.values
     val left = plot.x - left_room(c, style)
     if Ticks.is_Even(c.ticks) {
         val lines = y_gaps(c)
@@ -1765,6 +2339,12 @@ fn label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
                 )
             )
         }
+    }
+    if ax.numbered {
+        for op in number_label_ops(c, ax, plot, style) {
+            push(ops, op)
+        }
+        return snapshot(ops)
     }
     val measure = style.text_width
     for i in labels_shown(c, plot, style) {
@@ -1807,17 +2387,23 @@ fn axis_text(said: string, at: Point, style: ChartStyle, ink: Color) -> scene.Op
 // Lying across: the values along the bottom, each centred under its gridline and held inside the
 // plot; the categories down the left, right-aligned against the plot and cut short with an ellipsis
 // where a name is longer than the room `left_room` gave them.
-fn across_label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
+fn across_label_ops(c: Chart, ax: Axes, plot: Rect, style: ChartStyle) -> [scene.Op] {
     val ops = mutable_array_new<scene.Op>()
     val measure = style.text_width
     for v in ticks(c) {
         val said = tick_said(c, v)
         val width = measure(said, style.text_size)
-        val start = held(value_pos(c, v, plot, style) - width / 2.0, width, plot.x, plot.x + plot.width)
+        val start = held(value_in(c, ax, v, plot) - width / 2.0, width, plot.x, plot.x + plot.width)
         push(
             ops,
             axis_text(said, geom.point_of(start, plot.y + plot.height + style.text_size), style, number_ink(style))
         )
+    }
+    if ax.numbered {
+        for op in number_label_ops(c, ax, plot, style) {
+            push(ops, op)
+        }
+        return snapshot(ops)
     }
     val pad = style.text_size * 0.5
     val room = left_room(c, style) - pad * 2.0
@@ -1828,7 +2414,7 @@ fn across_label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
                 said,
                 geom.point_of(
                     plot.x - pad - measure(said, style.text_size),
-                    slot_pos(c, i, plot, style) + style.text_size * 0.35
+                    slot_in(c, ax, i, plot) + style.text_size * 0.35
                 ),
                 style,
                 style.ink
@@ -1836,6 +2422,84 @@ fn across_label_ops(c: Chart, plot: Rect, style: ChartStyle) -> [scene.Op] {
         }
     }
     return snapshot(ops)
+}
+
+// A number axis's words at its ticks: upright, centred under each and held inside the plot as the
+// labels are (`label_start`); across, right-aligned against the plot level with each. **Thinned as the
+// labels are** (`labels_shown`): the last kept, and every `k`th before it for the smallest `k` at
+// which none reaches the next -- `recharts`' `interval="preserveEnd"`, kept evenly spaced.
+fn number_label_ops(c: Chart, ax: Axes, plot: Rect, style: ChartStyle) -> [scene.Op] {
+    val ops = mutable_array_new<scene.Op>()
+    val measure = style.text_width
+    val pad = style.text_size * 0.5
+    val across = Orientation.is_Across(c.orientation)
+    for v in numbers_shown(c, ax, plot, style) {
+        val said = x_tick_said(c, v)
+        val width = measure(said, style.text_size)
+        val at = number_in(c, ax, v, plot)
+        val place = if across {
+            geom.point_of(plot.x - pad - width, at + style.text_size * 0.35)
+        } else {
+            geom.point_of(
+                held(at - width / 2.0, width, plot.x, plot.x + plot.width),
+                plot.y + plot.height + style.text_size
+            )
+        }
+        push(ops, axis_text(said, place, style, style.ink))
+    }
+    return snapshot(ops)
+}
+
+// The ticks of a number axis whose words are drawn, lowest first.
+fn numbers_shown(c: Chart, ax: Axes, plot: Rect, style: ChartStyle) -> [float] {
+    val all = x_ticks(c)
+    val n = len(all)
+    if n == 0 {
+        return []
+    }
+    val across = Orientation.is_Across(c.orientation)
+    val measure = style.text_width
+    val places = mutable_array_new<float>()
+    val starts = mutable_array_new<float>()
+    val ends = mutable_array_new<float>()
+    for v in all {
+        val at = number_in(c, ax, v, plot)
+        push(places, at)
+        if across {
+            // A row of text, a little over its size tall, centred on its tick.
+            push(starts, at - style.text_size * 0.575)
+            push(ends, at + style.text_size * 0.575)
+        } else {
+            val width = measure(x_tick_said(c, v), style.text_size)
+            val start = held(at - width / 2.0, width, plot.x, plot.x + plot.width)
+            push(starts, start)
+            push(ends, start + width)
+        }
+    }
+    val gap = if across { 0.0 } else { style.text_size * 0.5 }
+    var step = 1
+    while step < n && !numbers_clear(snapshot(starts), snapshot(ends), step, gap) {
+        step = step + 1
+    }
+    val shown = mutable_array_new<float>()
+    var i = n - 1 - ((n - 1) / step) * step
+    while i < n {
+        push(shown, all[i])
+        i = i + step
+    }
+    return snapshot(shown)
+}
+
+// Whether the words `step` apart, counting back from the last, are clear of one another by `gap`.
+fn numbers_clear(starts: [float], ends: [float], step: int, gap: float) -> bool {
+    var i = len(starts) - 1
+    while i - step >= 0 {
+        if ends[i - step] + gap > starts[i] {
+            return false
+        }
+        i = i - step
+    }
+    return true
 }
 
 fn held(start: float, width: float, least: float, most: float) -> float {
@@ -1885,9 +2549,12 @@ fn fitted(label: string, room: float, measure: fn(string, float) -> float, size:
 // window's canvas, after layout -- so a caller choosing a step is guessing at a width it has not
 // been given, which is exactly the workaround this replaces. A step larger than the one that fits
 // would be a matter of taste with no caller asking for it.
+//
+// **On a number axis, none**: it prints its ticks' words (`x_ticks`, `x_tick_said`) where a
+// categorical axis prints its labels, and the labels name the slots to a reader and in the card.
 pub fn labels_shown(c: Chart, plot: Rect, style: ChartStyle) -> [int] {
     val n = len(c.labels)
-    if n == 0 {
+    if n == 0 || Option.is_Some(c.number_axis) {
         return []
     }
     var step = 1
@@ -2036,6 +2703,10 @@ pub fn shared_domain(charts: [Chart]) -> Domain {
         }
         whole = whole && e.whole
     }
-    val range = range_of(Extent { low: low, high: high, seen: seen, whole: whole, fixed: false }, charts[0].ticks)
+    val range = range_of(
+        Extent { low: low, high: high, seen: seen, whole: whole, fixed: false },
+        charts[0].ticks,
+        value_count
+    )
     return domain_of(range.x, range.y)
 }

@@ -17,6 +17,14 @@
 // - **A blood pressure**, a range bar per reading, thin and rounded, worded the way a pressure is
 //   read -- high over low, `128/84 mmHg` -- in the card, the table and to a reader
 //   (`Chart.range_words`).
+// - **A day's calories, stacked by meal** (`Series.stack`): a column a day, breakfast at the bottom,
+//   the axis over the totals and the column's top rounded once. Each segment is still its own
+//   meal's reading -- "Lunch 640 kcal" -- and a meal not recorded is a gap, not a zero.
+// - **Growth against percentile curves, on an axis in years** (`Chart.number_axis`): three curves
+//   given every quarter year and a child measured whenever it was, each reading at its own age on a
+//   linear axis ticked as `recharts`' `type="number" tickCount={9}`. The pointer finds the nearest
+//   reading. The child's dots are ringed in white (`ChartStyle.dot_edge`) and light up in the line's
+//   colour (`active_fill`), the flagged one red at rest.
 //
 // **Tab to a chart and walk it with the arrows** -- Up and Down on the one lying across -- or hover
 // over it: the card beside the reading is the pointer's, and the keyboard's while the chart has the
@@ -38,6 +46,8 @@ pub struct Demo {
     dots: controls.ChartView
     styled: controls.ChartView
     pressure: controls.ChartView
+    stacked: controls.ChartView
+    growth: controls.ChartView
     // The chart the pointer or the keyboard last moved on: the one whose card is up.
     last: string
 }
@@ -228,6 +238,125 @@ fn pressure_data() -> chart.Chart {
     }
 }
 
+fn meal(name: string, values: [Option<float>], ink: paint.Color) -> chart.Series {
+    return with chart.series_of(name, chart.Mark.Bars, values, ink) { stack: Option<string>.Some("kcal") }
+}
+
+fn stacked_data() -> chart.Chart {
+    val none = Option<float>.None
+    val k = fn(v: float) -> Option<float> { return Option<float>.Some(v) }
+    return with chart.chart_of(
+        ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        [
+            meal("Breakfast", [k(420.0), k(380.0), k(0.0), k(450.0), k(400.0), k(520.0), k(610.0)], amber()),
+            meal("Lunch", [k(640.0), none, k(590.0), k(700.0), k(560.0), k(880.0), k(720.0)], green()),
+            meal("Dinner", [k(810.0), k(760.0), k(900.0), k(690.0), k(980.0), k(1040.0), k(760.0)], blue()),
+            // The stack's rounding, given once: on whichever segment is a column's top.
+            with meal(
+                "Snack",
+                [k(150.0), k(0.0), k(220.0), k(90.0), k(0.0), k(310.0), k(120.0)],
+                paint.rgb8(150, 90, 200)
+            ) {
+                radius: 3.0
+            }
+        ]
+    ) {
+        ticks: chart.Ticks.Nice,
+        reading_words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+            return concat(chart.number_words(v), " kcal")
+        })
+    }
+}
+
+// Ages in years, worded for the axis.
+fn years(v: float) -> string {
+    return concat(chart.number_words(v), "y")
+}
+
+fn growth_data() -> chart.Chart {
+    val none = Option<float>.None
+    val k = fn(v: float) -> Option<float> { return Option<float>.Some(v) }
+    // A row per age: the curves' every quarter year, and the child's own ages between them.
+    val ages = [0.0, 0.1, 0.25, 0.5, 0.6, 0.75, 1.0, 1.1, 1.25, 1.5, 1.6, 1.75, 2.0]
+    val labels = mutable_array_new<string>()
+    val long = mutable_array_new<string>()
+    for a in ages {
+        push(labels, years(a))
+        push(long, concat(chart.number_words(a), " years"))
+    }
+    val curve = fn(name: string, values: [Option<float>], ink: paint.Color, dash: [float]) -> chart.Series {
+        return with chart.series_of(name, chart.Mark.Line, values, ink) {
+            dash: dash,
+            width: 1.0,
+            bridge: true,
+            curve: chart.Curve.Monotone
+        }
+    }
+    return with chart.chart_of(
+        snapshot(labels),
+        [
+            curve(
+                "5th",
+                [k(46.3), none, k(57.6), k(63.6), none, k(67.7), k(71.3), none, k(74.5), k(77.2), none, k(79.6),
+                    k(81.7)],
+                red(),
+                [3.0, 3.0]
+            ),
+            curve(
+                "50th",
+                [k(49.9), none, k(61.4), k(67.6), none, k(72.0), k(75.7), none, k(79.1), k(82.3), none, k(85.1),
+                    k(87.8)],
+                grey(130),
+                [4.0, 2.0]
+            ),
+            curve(
+                "95th",
+                [k(53.4), none, k(65.3), k(71.6), none, k(76.2), k(80.2), none, k(83.9), k(87.3), none, k(90.4),
+                    k(93.2)],
+                red(),
+                [3.0, 3.0]
+            ),
+            with chart.series_of(
+                "Child",
+                chart.Mark.Line,
+                [none, k(53.0), none, none, k(68.5), none, none, k(77.9), none, none, k(90.0), none, none],
+                green()
+            ) {
+                dot: 4.0,
+                bridge: true,
+                inks: [green(), green(), green(), green(), green(), green(), green(), green(), green(), green(), red()],
+                words: ["", "", "", "", "", "", "", "", "", "", "90 cm, above the 95th"]
+            }
+        ]
+    ) {
+        long_labels: snapshot(long),
+        ticks: chart.Ticks.Nice,
+        reading_words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+            return concat(chart.number_words(v), " cm")
+        }),
+        number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at(ages) {
+            domain: chart.domain_of(0.0, 2.0),
+            count: 9,
+            words: Option<fn(float) -> string>.Some(years)
+        })
+    }
+}
+
+// **The child's dots ringed in white, and lit in the line's colour**: `recharts`' `dot={{ stroke:
+// '#fff' }}` round a dot coloured by its reading, and its `activeDot`, filled in the line's stroke.
+fn growth_look(f: controls.Frame) -> chart.ChartStyle {
+    return with controls.chart_style_of(f) {
+        slot_rules: true,
+        grid_dash: [3.0, 3.0],
+        dot_edge: Option<paint.Color>.Some(paint.white()),
+        dot_edge_width: 1.5,
+        active_grow: 1.0,
+        active_edge: Option<paint.Color>.Some(paint.white()),
+        active_edge_width: 2.0,
+        active_fill: chart.ActiveFill.Series
+    }
+}
+
 // A candlestick: a thin bar, rounded, whatever the width of its slot.
 fn pressure_look(f: controls.Frame) -> chart.ChartStyle {
     return with controls.chart_style_of(f) { bar_max: 6.0, bar_radius: 3.0 }
@@ -241,6 +370,8 @@ pub fn demo() -> Demo {
         dots: controls.chart_view_of("kinds-dots", "Month", dots_data()),
         styled: controls.chart_view_of("kinds-styled", "Month", styled_data()),
         pressure: controls.chart_view_of("kinds-pressure", "Day", pressure_data()),
+        stacked: controls.chart_view_of("kinds-stacked", "Day", stacked_data()),
+        growth: controls.chart_view_of("kinds-growth", "Age", growth_data()),
         last: ""
     }
 }
@@ -250,12 +381,13 @@ pub fn demo() -> Demo {
 fn looked(d: Demo, f: controls.Frame) -> Demo {
     return with d {
         styled: with d.styled { style: Option<chart.ChartStyle>.Some(styled_look(f)) },
-        pressure: with d.pressure { style: Option<chart.ChartStyle>.Some(pressure_look(f)) }
+        pressure: with d.pressure { style: Option<chart.ChartStyle>.Some(pressure_look(f)) },
+        growth: with d.growth { style: Option<chart.ChartStyle>.Some(growth_look(f)) }
     }
 }
 
 fn views(d: Demo) -> [controls.ChartView] {
-    return [d.across, d.ranges, d.lines, d.dots, d.styled, d.pressure]
+    return [d.across, d.ranges, d.lines, d.dots, d.styled, d.pressure, d.stacked, d.growth]
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
@@ -268,6 +400,8 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
             dots: controls.chart_widget(it.dots, f),
             styled: controls.chart_widget(it.styled, f),
             pressure: controls.chart_widget(it.pressure, f),
+            stacked: controls.chart_widget(it.stacked, f),
+            growth: controls.chart_widget(it.growth, f),
             said: said(it)
         },
         f
@@ -319,7 +453,9 @@ pub fn input(
             lines: stepped(out, out.lines, input, laid, f),
             dots: stepped(out, out.dots, input, laid, f),
             styled: stepped(out, out.styled, input, laid, f),
-            pressure: stepped(out, out.pressure, input, laid, f)
+            pressure: stepped(out, out.pressure, input, laid, f),
+            stacked: stepped(out, out.stacked, input, laid, f),
+            growth: stepped(out, out.growth, input, laid, f)
         }
         for v in views(out) {
             if v.hover >= 0 {
@@ -333,6 +469,12 @@ pub fn input(
     }
     if name == d.pressure.name {
         return with d { pressure: stepped(it, it.pressure, input, laid, f), last: name }
+    }
+    if name == d.stacked.name {
+        return with d { stacked: stepped(it, it.stacked, input, laid, f), last: name }
+    }
+    if name == d.growth.name {
+        return with d { growth: stepped(it, it.growth, input, laid, f), last: name }
     }
     if name == d.across.name {
         return with d { across: stepped(d, d.across, input, laid, f), last: name }

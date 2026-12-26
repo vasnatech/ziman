@@ -64,6 +64,32 @@ fn demo() -> Result<unit, string> {
         })
     }
     print(chart.range_said(worded, "76", "131"))
+
+    // Bars that share a stack stand one on another: the axis covers each column, and each segment is
+    // still its own series' reading.
+    val kcal = Option<string>.Some("kcal")
+    val meals = with chart.chart_of(["Mon", "Tue"], [
+        with chart.bar_series("Lunch", [640.0, 590.0], paint.rgb8(30, 160, 60)) { stack: kcal },
+        with chart.bar_series("Dinner", [810.0, 900.0], paint.rgb8(28, 110, 214)) { stack: kcal }
+    ]) {
+        ticks: chart.Ticks.Nice
+    }
+    print(chart.ticks(meals))
+    if Some(ends) = chart.bar_ends(meals, meals.series[1], 0) {
+        printf("Dinner on Monday stands from {} to {}\n", ends.x, ends.y)
+    }
+    print(chart.stack_total(meals, "kcal", 1))
+
+    // Slots at numbers of their own: ages in years on a linear axis, ticked at nine.
+    val ages = with chart.chart_of(["0.3y", "1.2y", "2y"], [
+        chart.line_series("Length", [61.0, 77.9, 87.8], paint.black())
+    ]) {
+        number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at([0.3, 1.2, 2.0]) {
+            domain: chart.domain_of(0.0, 2.0),
+            count: 9
+        })
+    }
+    print(chart.x_ticks(ages))
     return unit
 }
 
