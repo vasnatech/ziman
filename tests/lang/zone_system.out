@@ -1,0 +1,28 @@
+/usr/share/zoneinfo/Europe/Paris -> Europe/Paris
+../usr/share/zoneinfo/America/Vancouver -> America/Vancouver
+/var/db/timezone/zoneinfo/Asia/Tokyo -> Asia/Tokyo
+/usr/share/zoneinfo/posix/Australia/Lord_Howe -> Australia/Lord_Howe
+/usr/share/zoneinfo/right/UTC -> UTC
+/usr/share/zoneinfo/America/Argentina/Buenos_Aires -> America/Argentina/Buenos_Aires
+/etc/localtime -> None
+/usr/share/zoneinfo/ -> None
+/usr/share/zoneinfo/../../etc/passwd -> None
+Ok(unit)
+link: Pacific/Auckland
+Ok(16)
+link and file: Pacific/Auckland
+Ok(unit)
+Ok(18)
+copy and file: Europe/Istanbul
+copy alone: None
+nothing at all: None
+TZ="Asia/Kolkata" -> Asia/Kolkata
+TZ=":Europe/Lisbon" -> Europe/Lisbon
+TZ=":/usr/share/zoneinfo/Africa/Cairo" -> Africa/Cairo
+TZ="" -> UTC
+TZ=":" -> UTC
+TZ="EST5EDT,M3.2.0,M11.1.0" -> EST5EDT,M3.2.0,M11.1.0
+env TZ="America/New_York": system_zone_name America/New_York, zoneid_system America/New_York
+env TZ="": system_zone_name UTC, zoneid_system UTC
+env TZ="Nowhere/Atlantis": system_zone_name Nowhere/Atlantis, zoneid_system UTC
+env TZ="EST5EDT,M3.2.0,M11.1.0": system_zone_name EST5EDT,M3.2.0,M11.1.0, zoneid_system UTC

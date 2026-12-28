@@ -1,0 +1,77 @@
+// The zone this machine's clock is set to: `zone.system_zone_name`, `zone.zone_name_from` and
+// `time.zoneid_system`.
+//
+// **The machine's own `/etc/localtime` is the one input a fixture cannot pin**, so the link and the
+// Debian-style file are made here, in a temporary directory, and handed to `zone_name_from` -- the
+// same decision `system_zone_name` takes with this machine's paths. `TZ` is set in-process, since
+// it wins over both and is the variable a user actually reaches for.
+use fs
+use os
+use time
+use zone
+
+fn main() {
+    val base = fs.path_join(fs.temp_dir(), "ziman_fixture_zone_system")
+    val _ = fs.remove_all(base)
+    val _ = fs.make_dirs(base)
+    val link = fs.path_join(base, "localtime")
+    val named = fs.path_join(base, "timezone")
+    val nothing = fs.path_join(base, "absent")
+
+    // ---- the path rule, on the shapes real systems write
+    for path in [
+        "/usr/share/zoneinfo/Europe/Paris",
+        "../usr/share/zoneinfo/America/Vancouver",
+        "/var/db/timezone/zoneinfo/Asia/Tokyo",
+        "/usr/share/zoneinfo/posix/Australia/Lord_Howe",
+        "/usr/share/zoneinfo/right/UTC",
+        "/usr/share/zoneinfo/America/Argentina/Buenos_Aires",
+        "/etc/localtime",
+        "/usr/share/zoneinfo/",
+        "/usr/share/zoneinfo/../../etc/passwd"
+    ] {
+        print(format("{} -> {}", path, show(zone.zone_name_of_path(path))))
+    }
+
+    // ---- TZ unset: the link wins, and it need not point at anything that exists here
+    print(fs.make_symlink("../usr/share/zoneinfo/Pacific/Auckland", link))
+    print(format("link: {}", show(zone.zone_name_from(None, link, nothing))))
+    // ...and the file beside a copied localtime is read only when there is no link
+    print(fs.write_text(named, "Europe/Istanbul\n"))
+    print(format("link and file: {}", show(zone.zone_name_from(None, link, named))))
+    print(fs.remove(link))
+    print(fs.write_text(link, "a copy, not a link"))
+    print(format("copy and file: {}", show(zone.zone_name_from(None, link, named))))
+    print(format("copy alone: {}", show(zone.zone_name_from(None, link, nothing))))
+    print(format("nothing at all: {}", show(zone.zone_name_from(None, nothing, nothing))))
+
+    // ---- TZ set: it wins over the link, whatever it holds
+    for tz in ["Asia/Kolkata", ":Europe/Lisbon", ":/usr/share/zoneinfo/Africa/Cairo", "", ":",
+        "EST5EDT,M3.2.0,M11.1.0"] {
+        print(format("TZ={} -> {}", quoted(tz), show(zone.zone_name_from(Some(tz), link, named))))
+    }
+
+    // ---- and through the environment, end to end; an unloadable name is UTC
+    for tz in ["America/New_York", "", "Nowhere/Atlantis", "EST5EDT,M3.2.0,M11.1.0"] {
+        val _ = os.set_env("TZ", tz)
+        print(format(
+            "env TZ={}: system_zone_name {}, zoneid_system {}",
+            quoted(tz),
+            show(zone.system_zone_name()),
+            time.format(time.zoneid_system())
+        ))
+    }
+
+    val _ = fs.remove_all(base)
+}
+
+fn show(name: Option<string>) -> string {
+    return switch name {
+        Some(n) { n }
+        None { "None" }
+    }
+}
+
+fn quoted(s: string) -> string {
+    return concat("\"", s, "\"")
+}

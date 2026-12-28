@@ -8587,6 +8587,8 @@ pub fn zoneid_utc() -> ZoneId
 
 pub fn zoneid_of(name: string) -> Result<ZoneId, string>
 
+pub fn zoneid_system() -> ZoneId
+
 pub fn zoneid_offset_at(z: ZoneId, i: Instant) -> ZoneOffset
 
 pub fn zoneid_is_dst_at(z: ZoneId, i: Instant) -> bool
@@ -10330,6 +10332,12 @@ pub val no_rule = PosixRule {
 pub fn parse_rules(data: [byte]) -> Result<ZoneRules, string>
 
 pub fn load_rules(name: string) -> Result<ZoneRules, string>
+
+pub fn system_zone_name() -> Option<string>
+
+pub fn zone_name_from(tz: Option<string>, localtime: string, timezone_file: string) -> Option<string>
+
+pub fn zone_name_of_path(path: string) -> Option<string>
 
 pub fn type_at(rules: ZoneRules, t: int) -> ZoneType
 

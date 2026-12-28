@@ -121,6 +121,7 @@ use locale
 use zone.ZoneRules
 use zone.load_rules
 use zone.no_rule
+use zone.system_zone_name
 use zone.type_at
 
 // Case folding here is **protocol folding**, so it names the invariant locale rather than taking
@@ -1723,6 +1724,23 @@ pub fn zoneid_of(name: string) -> Result<ZoneId, string> {
     }
     val rules = try load_rules(name)
     return ok(ZoneId { name: name, rules: rules })
+}
+
+// The zone this machine's clock is set to -- Java's `ZoneId.systemDefault()`, Go's `time.Local`.
+//
+// `zone.system_zone_name` says how the name is found (`TZ`, then `/etc/localtime`'s link, then
+// `/etc/timezone`), and this loads it. **UTC when the machine names no zone, or names one this
+// cannot load** -- a bare container, a `TZ` holding a POSIX rule string, a system without tzdata --
+// because a program asking for local time needs *a* zone, and UTC is what the C library itself
+// falls back to. A caller that must tell "set to UTC" from "could not tell" asks
+// `zone.system_zone_name`, whose None is that difference.
+pub fn zoneid_system() -> ZoneId {
+    if Some(name) = system_zone_name() {
+        if Ok(z) = zoneid_of(name) {
+            return z
+        }
+    }
+    return zoneid_utc()
 }
 
 // The offset from UTC in force in `z` at the instant `i`: `-05:00` in New York in January,

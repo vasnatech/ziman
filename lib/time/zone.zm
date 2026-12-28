@@ -491,6 +491,99 @@ pub fn load_rules(name: string) -> Result<ZoneRules, string> {
     return parse_rules(try map_err(fs.read_bytes(path), fs.fs_error_message))
 }
 
+// ---------------------------------------------------------------- the machine's own zone
+//
+// **Which zone this machine's clock is set to, by the rules the C library itself follows**, so that
+// the answer is the one `date` prints:
+//
+//   1. `TZ`, when it is set. `Europe/Paris` and POSIX's `:Europe/Paris` name a zone; a path
+//      (`/usr/share/zoneinfo/Asia/Tokyo`, `:/etc/localtime`) names the file it points at. **An
+//      empty `TZ` is UTC**, which is what glibc, musl and Go all read it as -- not "unset".
+//   2. Otherwise `/etc/localtime`, which on every current Linux distribution and on macOS is a
+//      symbolic link into the zone database: the zone is the part of its target after
+//      `zoneinfo/`. `timedatectl set-timezone` and System Settings both work by moving that link.
+//   3. Otherwise `/etc/timezone`, the one-line file Debian and Ubuntu keep beside a *copied*
+//      `/etc/localtime` (a container image often copies rather than links).
+//
+// **Nothing here guesses past that.** A copied `/etc/localtime` with no `/etc/timezone` beside it is
+// a set of rules with no name, and matching its bytes against every file in the database is a
+// search this does not do; such a machine answers None, and `time.zoneid_system` reads None as UTC,
+// which is Go's answer and the C library's for a zone it cannot name.
+//
+// **Platforms**: Linux and macOS answer from the steps above (macOS's link points into
+// `/var/db/timezone/zoneinfo/`, which the `zoneinfo/` rule covers). A WebAssembly build has no
+// `/etc` and answers from `TZ` or not at all. Windows keeps its zone in the registry under its own
+// names, and Ziman does not build there.
+
+// The zone this machine's clock is set to, by IANA name (`America/Vancouver`), or None when nothing
+// on the machine names one. See the section above for the order things are asked in.
+//
+// **A name, not a loaded zone**: the name is what a settings screen shows and what is written to a
+// file, and it costs no zone-file read. `time.zoneid_system` is the loaded form.
+pub fn system_zone_name() -> Option<string> {
+    return zone_name_from(os.get_env("TZ"), "/etc/localtime", "/etc/timezone")
+}
+
+// `system_zone_name`'s decision with its three inputs given rather than read from this machine: the
+// value of `TZ` (None for unset), the path of the link that names the zone, and the path of the
+// file that names it when the link is a copy. **For a program looking at another root** -- a
+// container image, a mounted disk -- and for tests, which cannot move this machine's own link.
+pub fn zone_name_from(tz: Option<string>, localtime: string, timezone_file: string) -> Option<string> {
+    if Some(value) = tz {
+        return zone_name_of_tz(value)
+    }
+    if fs.is_symlink(localtime) {
+        if Ok(target) = fs.read_link(localtime) {
+            return zone_name_of_path(target)
+        }
+    }
+    if Ok(text) = fs.read_text(timezone_file) {
+        val name = trim(text)
+        if valid_zone_name(name) {
+            return Some(name)
+        }
+    }
+    return None
+}
+
+// `TZ`'s value as a zone name. POSIX lets a leading colon mark "implementation-defined", which every
+// C library reads as a name or a path; without one it is a name, a path, or a POSIX rule string
+// (`EST5EDT,M3.2.0,M11.1.0`) -- and a rule string is passed through as written, so that
+// `zoneid_of` can say it is not a zone it can load rather than this saying nothing.
+fn zone_name_of_tz(value: string) -> Option<string> {
+    val text = if starts_with(value, ":") { substring(value, 1, len(value)) } else { value }
+    if byte_len(text) == 0 {
+        return Some("UTC")
+    }
+    if starts_with(text, "/") {
+        return zone_name_of_path(text)
+    }
+    return Some(text)
+}
+
+// The zone a path into a zone database names: everything after its last `zoneinfo/` --
+// `../usr/share/zoneinfo/Europe/Paris` is `Europe/Paris`, and macOS's
+// `/var/db/timezone/zoneinfo/Asia/Tokyo` is `Asia/Tokyo`. The database's `posix/` and `right/`
+// subtrees hold the same zones built two ways, so they are stepped over. None for a path that is
+// not in a zone database, or names no zone.
+pub fn zone_name_of_path(path: string) -> Option<string> {
+    val marker = "zoneinfo/"
+    val at = last_index_of(path, marker)
+    if at < 0 {
+        return None
+    }
+    var name = substring(path, at + len(marker), len(path))
+    for tree in ["posix/", "right/"] {
+        if starts_with(name, tree) {
+            name = substring(name, len(tree), len(name))
+        }
+    }
+    if !valid_zone_name(name) {
+        return None
+    }
+    return Some(name)
+}
+
 // ---------------------------------------------------------------- looking a time up
 
 fn local_type(rules: ZoneRules, k: int) -> ZoneType {

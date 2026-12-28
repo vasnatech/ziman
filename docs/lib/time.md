@@ -827,6 +827,21 @@ pub fn zoneid_of(name: string) -> Result<ZoneId, string>
 The zone called `name`, read from the system's IANA time zone files (see `zone`), or an Err
 when the name is unknown or the system has no zone database. `UTC` and `Z` always work.
 
+### `zoneid_system`
+
+```
+pub fn zoneid_system() -> ZoneId
+```
+
+The zone this machine's clock is set to -- Java's `ZoneId.systemDefault()`, Go's `time.Local`.
+
+`zone.system_zone_name` says how the name is found (`TZ`, then `/etc/localtime`'s link, then
+`/etc/timezone`), and this loads it. **UTC when the machine names no zone, or names one this
+cannot load** -- a bare container, a `TZ` holding a POSIX rule string, a system without tzdata --
+because a program asking for local time needs *a* zone, and UTC is what the C library itself
+falls back to. A caller that must tell "set to UTC" from "could not tell" asks
+`zone.system_zone_name`, whose None is that difference.
+
 ### `zoneid_offset_at`
 
 ```

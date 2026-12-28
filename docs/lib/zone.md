@@ -175,6 +175,43 @@ pub fn load_rules(name: string) -> Result<ZoneRules, string>
 The rules of the zone called `name` (`Europe/Paris`), read from the system's zone files. An Err
 says whether the name is unknown or the database is missing.
 
+## The machine's own zone
+
+### `system_zone_name`
+
+```
+pub fn system_zone_name() -> Option<string>
+```
+
+The zone this machine's clock is set to, by IANA name (`America/Vancouver`), or None when nothing
+on the machine names one. See the section above for the order things are asked in.
+
+**A name, not a loaded zone**: the name is what a settings screen shows and what is written to a
+file, and it costs no zone-file read. `time.zoneid_system` is the loaded form.
+
+### `zone_name_from`
+
+```
+pub fn zone_name_from(tz: Option<string>, localtime: string, timezone_file: string) -> Option<string>
+```
+
+`system_zone_name`'s decision with its three inputs given rather than read from this machine: the
+value of `TZ` (None for unset), the path of the link that names the zone, and the path of the
+file that names it when the link is a copy. **For a program looking at another root** -- a
+container image, a mounted disk -- and for tests, which cannot move this machine's own link.
+
+### `zone_name_of_path`
+
+```
+pub fn zone_name_of_path(path: string) -> Option<string>
+```
+
+The zone a path into a zone database names: everything after its last `zoneinfo/` --
+`../usr/share/zoneinfo/Europe/Paris` is `Europe/Paris`, and macOS's
+`/var/db/timezone/zoneinfo/Asia/Tokyo` is `Asia/Tokyo`. The database's `posix/` and `right/`
+subtrees hold the same zones built two ways, so they are stepped over. None for a path that is
+not in a zone database, or names no zone.
+
 ## Looking a time up
 
 ### `type_at`
