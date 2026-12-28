@@ -1391,7 +1391,10 @@ void generate_derived_functions(Module *module) {
                     import_field_converters(module, "json", ed->variants.items[vi].payload_type, ed->line, ed->col);
                 }
             }
-            parse_and_splice(module, generated_in_ziman(module, "Json", NULL, ed, NULL, ed->line, ed->col),
+            /* **With the target's arguments**, as every other target above is called: this passed
+             * NULL until 2026-12-28, which was harmless while `Json` took none and made
+             * `#[derive(Json(closed: true))]` on an enum silently open once it took one. */
+            parse_and_splice(module, generated_in_ziman(module, "Json", NULL, ed, enum_derive_attr(ed, d), ed->line, ed->col),
                              ed->line, ed->col, label);
                 ziman_recovery_pop();
 }

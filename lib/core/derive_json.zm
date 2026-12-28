@@ -8,6 +8,11 @@
 // Keys are camelCase (`middle_name` -> `middleName`) unless `#[json(name: "..")]` says otherwise;
 // `Row`'s column names are the field names as written, and the difference is deliberate -- JSON is
 // read by other systems and a SQL column is not.
+//
+// `#[derive(Json(closed: true))]` makes both decoders refuse a key no field reads --
+// `unexpected key 'zpCode' -- did you mean 'zipCode'?` -- where the default ignores it. What that
+// means for renamed, skipped and nested fields and for an enum is in
+// docs/syntax/attributes-and-testing.md, and argued beside `is_closed` in this file.
 #![experimental]
 #![generator(Json)]
 
@@ -93,6 +98,9 @@ pub fn @{snake}_to_json@{params}(v: @{self}@{converters}) -> Json {
 @template from_json
 pub fn @{snake}_from_json@{params}(j: Json@{converters}) -> Result<@{self}, string> {
     if !Json.is_JObject(j) { return err("expected a JSON object for @{name}") }
+@if closed
+    try json.refuse_unknown_keys(j@{known})
+@end
 @for f in fields
 @yield f.read
 @end
@@ -109,6 +117,9 @@ pub fn @{snake}_from_json@{params}(j: Json@{converters}) -> Result<@{self}, stri
 pub fn @{snake}_from_json_all@{params}(j: Json@{converters}) -> Result<@{self}, [json.FieldProblem]> {
     if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for @{name}")]) }
     val problems = mutable_array_new<json.FieldProblem>()
+@if closed
+    for __derive_unknown in json.unknown_key_problems(j@{known}) { push(problems, __derive_unknown) }
+@end
 @for f in fields
     val get_@{f.name} = fn() -> Result<@{f.type}, string> {
 @yield f.read
@@ -273,6 +284,9 @@ pub fn @{snake}_from_json_all@{params}(j: Json@{converters}) -> Result<@{self}, 
     if __derive_tag == "@{variant}" {
 @else
     } else if __derive_tag == "@{variant}" {
+@end
+@if closed
+        try json.refuse_unknown_keys(j@{known})
 @end
 @if payload
         val __derive_payload_raw = try json.require(j, "value")
@@ -783,6 +797,8 @@ pub fn from_json(d: meta.Decl, members: [meta.Field]) -> Result<string, string> 
         template.text("self", self_text(d)),
         template.text("name", d.name),
         template.text("converters", converter_params(d, false)),
+        template.flag("closed", try is_closed(d)),
+        template.text("known", known_keys(members)),
         template.rows("fields", snapshot(fields))
     ])
 }
@@ -814,6 +830,8 @@ pub fn from_json_all(d: meta.Decl, members: [meta.Field]) -> Result<string, stri
         template.text("self", self_text(d)),
         template.text("name", d.name),
         template.text("converters", converter_params(d, false)),
+        template.flag("closed", try is_closed(d)),
+        template.text("known", known_keys(members)),
         template.rows("fields", snapshot(fields))
     ])
 }
@@ -883,6 +901,7 @@ pub fn enum_to_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, st
 // `<name>_from_json` for an enum: read the tag, then build the variant it names.
 pub fn enum_from_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, string> {
     val n = mutable_new<int>(0)
+    val closed = try is_closed(d)
     val rows = mutable_array_new<template.Row>()
     for i in 0..len(variants) {
         val m = variants[i]
@@ -898,6 +917,8 @@ pub fn enum_from_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, 
         push(rows, template.row([
             template.text("block", without_newline(try template.render(sheet, "enum_from_variant", [
                 template.flag("first", i == 0),
+                template.flag("closed", closed),
+                template.text("known", if carries { ", \"type\", \"value\"" } else { ", \"type\"" }),
                 template.text("self", self_text(d)),
                 template.text("variant", m.name),
                 template.flag("payload", carries),
@@ -953,6 +974,81 @@ pub fn attributes() -> [meta.AttrSpec] {
     return [
         meta.attr_spec("json", "name:string?,skip:bool?,skip_write:bool?,skip_read:bool?")
     ]
+}
+
+// `#[derive(Json(closed: true))]`.
+//
+// **A closed type refuses a key no field reads** -- JSON Schema's `additionalProperties: false`,
+// serde's `deny_unknown_fields` -- where the default ignores it. The default stays, because a
+// model of someone else's API wants to read the keys it knows and let the API grow; closed is for a
+// type whose sender should be told, and the sender it was added for is an agent: a misspelled
+// `strtDate` on an `Option` field decodes to `None` under the default and nothing says so.
+//
+// **An argument of the derive, not a `#[json(..)]` on the struct.** A struct carries no
+// generator's own attribute -- src/parser.c refuses one there by design, and a generator's
+// arguments about the whole declaration are its derive's (`Entity("patients")`,
+// `Endpoint(method: POST)`; user-generators.md §5b). So it is `Json(closed: true)`, and the field
+// attribute stays `#[json(..)]`.
+//
+// What it means, decided 2026-12-28:
+//   * **the known keys are the wire names** -- `#[json(name: "..")]`'s, not the field's;
+//   * **`skip_read:` and `skip_write:` keys are known**, and a `skip_read:` one is read past: a
+//     closed type must accept what it writes itself, or `x_from_json(x_to_json(v))` fails. A
+//     `skip: true` key is in neither direction, so it is unknown, as serde's `skip` is;
+//   * **per type, not inherited**: a nested struct is decoded by its own `_from_json`, which is
+//     one function whoever calls it, so it is closed when it says so. The error composes as every
+//     other does: `address: unexpected key 'zpCode' -- did you mean 'zipCode'?`;
+//   * **an enum checks its tag object**: `"type"`, and `"value"` for a variant that carries one;
+//   * **`_from_json` names the first unknown key and `_from_json_all` names every one**, one
+//     problem each -- the split the two already make for fields. Both check before any field, so
+//     a misspelled required key is reported as the misspelling, with its suggestion, rather than
+//     as the missing field it caused.
+// The check is `json.refuse_unknown_keys`/`json.unknown_key_problems`, linear in the keys; an open
+// type's generated code does not mention them and is byte-for-byte what it was.
+fn is_closed(d: meta.Decl) -> Result<bool, string> {
+    var closed = false
+    for one in d.args {
+        if one.name == "value" {
+            return err(prelude.format(
+                "derive(Json) takes its argument by name, derive(Json(closed: true)) -- found {} " \
+                    "written bare",
+                shown(one)
+            ))
+        }
+        if one.name != "closed" {
+            return err(prelude.format(
+                "derive(Json) has no argument '{}' -- the one it takes is closed: true, which " \
+                    "refuses a key no field reads",
+                one.name
+            ))
+        }
+        if one.kind != "bool" {
+            return err(prelude.format("derive(Json)'s closed: is true or false, not {}", shown(one)))
+        }
+        closed = one.value == "true"
+    }
+    return ok(closed)
+}
+
+// An argument's value as it was written: `"true"` quoted, `yes` bare.
+fn shown(one: meta.AttrArg) -> string {
+    return if one.kind == "string" { concat("\"", one.value, "\"") } else { one.value }
+}
+
+// `, "loginName", "newPassword"` -- the keys a closed type accepts, as the trailing arguments of
+// `json.refuse_unknown_keys(j..)`: every wire key but a `skip: true` one, each once (two fields may
+// share a key, and the check counts keys).
+fn known_keys(members: [meta.Field]) -> string {
+    val seen = mutable_set_new<string>()
+    val out = mutable_array_new<string>()
+    for m in members {
+        val key = wire_key(m)
+        if !meta.attr_flag(m, "json", "skip") && !contains(seen, key) {
+            add(seen, key)
+            push(out, concat(", \"", key, "\""))
+        }
+    }
+    return concat(pieces: snapshot(out))
 }
 
 // The key a field is written under: `#[json(name: "..")]`, or `camel_case` of its name -- the

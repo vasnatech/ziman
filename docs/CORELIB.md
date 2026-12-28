@@ -5144,6 +5144,10 @@ pub fn field_problem(field: string, problem: string) -> FieldProblem
 
 pub fn field_problem_text(p: FieldProblem) -> string
 
+pub fn refuse_unknown_keys(j: Json, known: variadic string) -> Result<unit, string>
+
+pub fn unknown_key_problems(j: Json, known: variadic string) -> [FieldProblem]
+
 pub fn require(j: Json, key: string) -> Result<Json, string>
 
 pub fn require_string(j: Json, key: string) -> Result<string, string>

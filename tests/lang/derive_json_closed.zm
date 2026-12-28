@@ -1,0 +1,162 @@
+// `#[derive(Json(closed: true))]`: a decoder that refuses a key no field reads.
+//
+// The default ignores an unknown key, and that is the leniency this closes: a misspelled key on an
+// `Option` field decodes to `None` and nothing says so. Pinned here, in order: the same misspelling
+// read open and closed; the suggestion, and a key with none near it; a nested closed struct, whose
+// message composes as every other decode error does, and an open one inside a closed one, which
+// stays open (closed is per type); `_from_json` naming the first unknown key and `_from_json_all`
+// naming every one; a renamed field, known by its wire name; the three `skip`s, where only
+// `skip: true` makes a key unknown; two fields sharing a key; an enum's tag object; and a `null`
+// on an `Option`, unchanged.
+use json
+
+#[derive(Json)]
+struct OpenEvent {
+    title: string
+    start_date: Option<string>
+}
+
+#[derive(Json(closed: true))]
+struct Event {
+    title: string
+    start_date: Option<string>
+}
+
+#[derive(Json(closed: true))]
+struct Address {
+    street: string
+    zip_code: Option<string>
+}
+
+#[derive(Json)]
+struct Note {
+    text: string
+}
+
+#[derive(Json(closed: true))]
+struct Person {
+    name: string
+    address: Address
+    note: Option<Note>
+}
+
+#[derive(Json(closed: true))]
+struct Account {
+    #[json(name: "loginName")]
+    login: string
+
+    #[json(skip: true)]
+    cached_at: Option<string>
+
+    #[json(skip_write: true)]
+    new_password: Option<string>
+
+    #[json(skip_read: true)]
+    roles: [string]
+}
+
+#[derive(Json(closed: true))]
+enum Status {
+    Pending
+    Shipped(string)
+}
+
+// Two fields on one key: the key is known once, so a closed check that counts keys is not fooled
+// into missing the other one.
+#[derive(Json(closed: true))]
+struct Twin {
+    #[json(name: "k")]
+    a: Option<string>
+
+    #[json(name: "k", skip_write: true)]
+    b: Option<string>
+}
+
+// `closed: false` is the default, written out.
+#[derive(Json(closed: false))]
+struct Loose {
+    a: int
+}
+
+fn read(text: string) -> Json {
+    return unwrap(json.parse(text))
+}
+
+fn show<T>(label: string, got: Result<T, string>) {
+    val line = switch got {
+        Ok(_) { "ok" }
+        Err(e) { concat("Err: ", e) }
+    }
+    print(prelude.format("{}: {}", label, line))
+}
+
+fn show_all<T>(label: string, got: Result<T, [json.FieldProblem]>) {
+    switch got {
+        Ok(_) { print(prelude.format("{}: ok", label)) }
+        Err(problems) {
+            print(prelude.format("{}: {} problem(s)", label, str(len(problems))))
+            for p in problems {
+                print(prelude.format("  {} | {}", p.field, p.problem))
+            }
+        }
+    }
+}
+
+fn main() {
+    print("-- the misspelling, open and closed")
+    val typo = read("{\"title\": \"t\", \"strtDate\": \"2026-01-02\"}")
+    print(unwrap(open_event_from_json(typo)).start_date)
+    show("closed", event_from_json(typo))
+    show("closed, nothing near", event_from_json(read("{\"title\": \"t\", \"colour\": 1}")))
+    show("closed, all known", event_from_json(read("{\"title\": \"t\", \"startDate\": \"d\"}")))
+    show("closed, null on an Option", event_from_json(read("{\"title\": \"t\", \"startDate\": null}")))
+    show("closed, unknown key that is null", event_from_json(read("{\"title\": \"t\", \"end\": null}")))
+    show("closed, not an object", event_from_json(read("[1]")))
+
+    print("-- a misspelled required key is reported as the misspelling")
+    show("from_json", event_from_json(read("{\"titel\": \"t\"}")))
+    show_all("from_json_all", event_from_json_all(read("{\"titel\": \"t\"}")))
+
+    print("-- nesting")
+    show(
+        "nested closed",
+        person_from_json(read("{\"name\": \"n\", \"address\": {\"street\": \"s\", \"zpCode\": \"1\"}}"))
+    )
+    show("nested open stays open", person_from_json(read(
+        "{\"name\": \"n\", \"address\": {\"street\": \"s\"}, \"note\": {\"text\": \"x\", \"extra\": 1}}"
+    )))
+    show_all("nested, every problem", person_from_json_all(read(
+        "{\"nme\": \"n\", \"address\": {\"street\": \"s\", \"zpCode\": \"1\"}, \"years\": 3}"
+    )))
+
+    print("-- several unknown keys: the first, then every one")
+    val several = read("{\"title\": \"t\", \"strtDate\": \"d\", \"b\": 1, \"titl\": 2}")
+    show("from_json", event_from_json(several))
+    show_all("from_json_all", event_from_json_all(several))
+
+    print("-- renamed and skipped fields")
+    show("wire name", account_from_json(read("{\"loginName\": \"l\"}")))
+    show("field name of a renamed field", account_from_json(read("{\"loginName\": \"l\", \"login\": \"x\"}")))
+    show("skip_write key is read", account_from_json(read("{\"loginName\": \"l\", \"newPassword\": \"p\"}")))
+    show("skip_read key is known and read past", account_from_json(read("{\"loginName\": \"l\", \"roles\": 5}")))
+    show("skip key is unknown", account_from_json(read("{\"loginName\": \"l\", \"cachedAt\": \"c\"}")))
+    val account = Account {
+        login: "l",
+        cached_at: Option<string>.Some("c"),
+        new_password: Option<string>.None,
+        roles: ["admin"]
+    }
+    show("its own output reads back", account_from_json(account_to_json(account)))
+
+    show("two fields on one key", twin_from_json(read("{\"k\": \"x\", \"other\": 1}")))
+
+    print("-- an enum's tag object")
+    show("unit", status_from_json(read("{\"type\": \"Pending\"}")))
+    show("unit with a value", status_from_json(read("{\"type\": \"Pending\", \"value\": 1}")))
+    show("payload", status_from_json(read("{\"type\": \"Shipped\", \"value\": \"x\"}")))
+    show("payload, misspelled", status_from_json(read("{\"type\": \"Shipped\", \"valeu\": \"x\"}")))
+    show_all("payload, misspelled, all", status_from_json_all(read("{\"type\": \"Shipped\", \"valeu\": \"x\"}")))
+
+    print("-- closed: false")
+    show("loose", loose_from_json(read("{\"a\": 1, \"b\": 2}")))
+}

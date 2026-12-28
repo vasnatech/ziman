@@ -331,7 +331,33 @@ fn main() {
   (`Option`, an array, a map, a set), because Ziman has no field defaults and so nothing is
   waiting in the struct for the decoder to leave alone. **`Option<U>` fields tolerate absence**: a
   missing key or explicit `null` both decode to `None`; every other field is required.
-  **Deserialization is lenient**: an unrecognized extra key is silently ignored.
+  **Deserialization is lenient by default**: an unrecognized extra key is silently ignored.
+- **`#[derive(Json(closed: true))]` refuses an unrecognized key** (JSON Schema's
+  `additionalProperties: false`, serde's `deny_unknown_fields`), naming it and the nearest known key
+  when one is close -- the compiler's own "did you mean" rule, under 3 edits:
+  `"unexpected key 'strtDate' -- did you mean 'startDate'?"`. Leniency hides the commonest mistake:
+  a misspelled key on an `Option` field decodes to `None` and nothing complains. It is an argument
+  of the derive because a struct carries no generator's own attribute; `closed: false` is the
+  default. What it means:
+  - **`_from_json` reports the first unknown key, `_from_json_all` every one**, each a
+    `FieldProblem` whose `field` is the key -- the split the two already make for fields, so a
+    `#[derive(Routes)]` 400 names them all. Both check before any field, so a misspelled
+    *required* key is reported as the misspelling, with its suggestion, ahead of the missing field.
+  - **The known keys are the wire names**: a `#[json(name: "loginName")]` field knows
+    `loginName`, and its Ziman name `login` is unknown.
+  - **`skip_read:` and `skip_write:` keys are known** (a `skip_read:` value is read past, unchecked),
+    so a closed type always accepts its own output; a **`skip: true`** key is in neither direction
+    and is unknown.
+  - **Per type, not inherited**: a nested struct is closed when it says so, and its refusal
+    composes like any decode error (`"address: unexpected key 'zpCode' -- did you mean
+    'zipCode'?"`). A type is decoded by one function whoever contains it, so closing it is the
+    type's decision, not each container's.
+  - **An enum checks its tag object**: `"type"`, plus `"value"` for a variant that carries one.
+  - `null` on an `Option` field is unchanged, and an unknown key is unknown even when its value is
+    `null`. A `Map` field's own keys are data, never checked.
+  - The check is `json.refuse_unknown_keys(j, known..)` / `json.unknown_key_problems(j, known..)`,
+    callable by a hand-written decoder too; it is linear in the keys and allocates nothing for an
+    object that passes. An open type's generated code is unchanged.
 - **A decode error names the field**: `{"email": 5}` against `{ email: string }` reports
   `"email: expected a string"`, composing one level per nesting (`"address: zipCode: expected a
   string"`); an array/set/map-value element has no field name, so decodes with the bare message.

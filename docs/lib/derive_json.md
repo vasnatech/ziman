@@ -14,6 +14,11 @@ Keys are camelCase (`middle_name` -> `middleName`) unless `#[json(name: "..")]` 
 `Row`'s column names are the field names as written, and the difference is deliberate -- JSON is
 read by other systems and a SQL column is not.
 
+`#[derive(Json(closed: true))]` makes both decoders refuse a key no field reads --
+`unexpected key 'zpCode' -- did you mean 'zipCode'?` -- where the default ignores it. What that
+means for renamed, skipped and nested fields and for an enum is in
+docs/syntax/attributes-and-testing.md, and argued beside `is_closed` in this file.
+
 `use derive_json` -- or `use derive_json.Name` to bring one item in bare.
 
 ## The decoder

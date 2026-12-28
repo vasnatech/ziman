@@ -30,9 +30,6 @@
 use charset
 use fs
 use locale
-// For `math.min` in the edit-distance scan below; it was bare prelude vocabulary until
-// 2026-10-22.
-use math
 use os
 
 // Case folding here is **protocol folding**, so it names the invariant locale rather than taking
@@ -354,46 +351,13 @@ pub fn key(prefix: string, name: string) -> string {
     return if byte_len(prefix) == 0 { name } else { format("{}.{}", prefix, name) }
 }
 
-// The edit distance between two strings (single-character inserts, deletes and substitutions),
-// for "did you mean" hints.
-fn distance(a: string, b: string) -> int {
-    // **Both strings' characters are taken once, outside both loops.** The cell comparison read
-    // `is_char_at(a, i, char_at(b, j))`, and each of those walks to its index on text that is not
-    // all ASCII -- so the n*m cells paid two walks apiece and the whole thing was cubic. The inputs
-    // are identifier-sized here, which is the only reason it never showed; the fix costs two arrays
-    // and removes a term.
-    val ac = chars(a)
-    val bc = chars(b)
-    val first_row = mutable_array_new<int>()
-    for j in 0..len(bc) + 1 {
-        push(first_row, j)
-    }
-    var prev = snapshot(first_row)
-    for i in 0..len(ac) {
-        val row = mutable_array_new<int>()
-        push(row, i + 1)
-        var left = i + 1
-        for j in 0..len(bc) {
-            val cost = if ac[i] == bc[j] { 0 } else { 1 }
-            left = math.min(math.min(left + 1, prev[j + 1] + 1), prev[j] + cost)
-            push(row, left)
-        }
-        prev = snapshot(row)
-    }
-    return prev[len(bc)]
-}
-
+// " -- did you mean 'x'?" for the known key nearest `key`, or nothing. The rule is the prelude's
+// `nearest_name`, the compiler's own, so this hint and a compile error's agree.
 fn suggestion(key: string, known: [string]) -> string {
-    var best = ""
-    var best_distance = 3
-    for i in 0..len(known) {
-        val d = distance(key, known[i])
-        if d < best_distance {
-            best = known[i]
-            best_distance = d
-        }
+    if Some(best) = nearest_name(key, known) {
+        return format(" -- did you mean '{}'?", best)
     }
-    return if byte_len(best) == 0 { "" } else { format(" -- did you mean '{}'?", best) }
+    return ""
 }
 
 // Fails on a key in the files that isn't in `known` (`profile.active` is

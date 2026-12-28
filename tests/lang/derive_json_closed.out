@@ -1,0 +1,44 @@
+-- the misspelling, open and closed
+None
+closed: Err: unexpected key 'strtDate' -- did you mean 'startDate'?
+closed, nothing near: Err: unexpected key 'colour'
+closed, all known: ok
+closed, null on an Option: ok
+closed, unknown key that is null: Err: unexpected key 'end'
+closed, not an object: Err: expected a JSON object for Event
+-- a misspelled required key is reported as the misspelling
+from_json: Err: unexpected key 'titel' -- did you mean 'title'?
+from_json_all: 2 problem(s)
+  titel | unexpected key 'titel' -- did you mean 'title'?
+  title | missing field 'title'
+-- nesting
+nested closed: Err: address: unexpected key 'zpCode' -- did you mean 'zipCode'?
+nested open stays open: ok
+nested, every problem: 4 problem(s)
+  nme | unexpected key 'nme' -- did you mean 'name'?
+  years | unexpected key 'years'
+  name | missing field 'name'
+  address | unexpected key 'zpCode' -- did you mean 'zipCode'?
+-- several unknown keys: the first, then every one
+from_json: Err: unexpected key 'strtDate' -- did you mean 'startDate'?
+from_json_all: 3 problem(s)
+  strtDate | unexpected key 'strtDate' -- did you mean 'startDate'?
+  b | unexpected key 'b'
+  titl | unexpected key 'titl' -- did you mean 'title'?
+-- renamed and skipped fields
+wire name: ok
+field name of a renamed field: Err: unexpected key 'login'
+skip_write key is read: ok
+skip_read key is known and read past: ok
+skip key is unknown: Err: unexpected key 'cachedAt'
+its own output reads back: ok
+two fields on one key: Err: unexpected key 'other'
+-- an enum's tag object
+unit: ok
+unit with a value: Err: unexpected key 'value'
+payload: ok
+payload, misspelled: Err: unexpected key 'valeu' -- did you mean 'value'?
+payload, misspelled, all: 1 problem(s)
+   | unexpected key 'valeu' -- did you mean 'value'?
+-- closed: false
+loose: ok

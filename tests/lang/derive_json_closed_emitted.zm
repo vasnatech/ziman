@@ -1,0 +1,26 @@
+// What `#[derive(Json(closed: true))]` adds to the generated code, and all it adds: one line at the
+// head of `_from_json` and of `_from_json_all`, and one per variant of an enum, each naming the keys
+// the type knows. The known keys are the wire names (`loginName`, not `login`), a `skip_read:` key
+// is among them and a `skip: true` key is not. An open type's text is unchanged, which the other
+// derive_json fixtures pin.
+#[derive(Json(closed: true))]
+struct Account {
+    #[json(name: "loginName")]
+    login: string
+
+    #[json(skip: true)]
+    cached_at: Option<string>
+
+    #[json(skip_read: true)]
+    roles: [string]
+}
+
+#[derive(Json(closed: true))]
+enum Status {
+    Pending
+    Shipped(string)
+}
+
+fn main() {
+    print(1)
+}

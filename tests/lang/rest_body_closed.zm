@@ -1,0 +1,109 @@
+// A closed request body refuses a misspelled key with a 400 that names it. The body decoder is
+// built from `<type>_from_json_all`, as `#[derive(Routes)]` builds it, so the unknown keys arrive
+// as `json.FieldProblem`s beside the field problems they caused -- one entry per key, each with its
+// "did you mean". An open body with the same misspelling is answered 200 with the field empty,
+// which is the leniency `closed: true` removes.
+use codec
+use http
+use json
+use rest
+use server
+
+#[derive(Json(closed: true))]
+struct Booking {
+    title: string
+    start_date: Option<string>
+}
+
+#[derive(Json)]
+struct OpenBooking {
+    title: string
+    start_date: Option<string>
+}
+
+struct Ctx {
+    name: string
+}
+
+fn failure(e: string) -> http.Response {
+    return server.text_response(500, e)
+}
+
+fn fault(status: int, message: string) -> http.Response {
+    return server.text_response(status, concat("fault: ", message))
+}
+
+fn per_field(problems: [json.FieldProblem]) -> http.Response {
+    val lines = mutable_array_new<string>()
+    for p in problems {
+        push(lines, prelude.format("{} = {}", p.field, p.problem))
+    }
+    return server.text_response(400, concat("bad fields:\n", join(separator: "\n", pieces: lines)))
+}
+
+fn closed_handle(ctx: Ctx, b: Booking) -> Result<Booking, string> {
+    return ok(b)
+}
+
+fn open_handle(ctx: Ctx, b: OpenBooking) -> Result<OpenBooking, string> {
+    return ok(b)
+}
+
+fn table(api: rest.Api<string>) -> rest.Routes<Ctx> {
+    return rest.routes<Ctx>([
+        rest.Endpoint<Ctx> {
+            method: http.HttpMethod.Post,
+            pattern: "/closed",
+            handler: rest.public_body_handler(
+                decoders: [codec.decoder_of<Booking>(codec.json_format(), booking_from_json_all)],
+                encoders: [codec.json_encoder<Booking>(booking_to_json)],
+                run: closed_handle,
+                api: api
+            )
+        },
+        rest.Endpoint<Ctx> {
+            method: http.HttpMethod.Post,
+            pattern: "/open",
+            handler: rest.public_body_handler(
+                decoders: [codec.decoder_of<OpenBooking>(codec.json_format(), open_booking_from_json_all)],
+                encoders: [codec.json_encoder<OpenBooking>(open_booking_to_json)],
+                run: open_handle,
+                api: api
+            )
+        }
+    ])
+}
+
+fn show(routes: rest.Routes<Ctx>, path: string, body: string) {
+    val request = http.request(
+        http.method_parse("POST"),
+        path,
+        [http.Header { name: "Content-Type", value: "application/json" }],
+        to_bytes(body)
+    )
+    val answer = rest.dispatch<Ctx>(routes, Ctx { name: "x" }, request, fault)
+    val text = switch bytes_to_string(answer.body) {
+        Ok(t) { t }
+        Err(_) { "<not text>" }
+    }
+    print(prelude.format("{} {}  ->  {} {}", path, body, str(answer.status), text))
+}
+
+fn main() {
+    val own = table(rest.Api<string> { failure: failure, fault: fault, bad_fields: per_field })
+    val stock = table(rest.Api<string> { failure: failure, fault: fault, bad_fields: rest.bad_fields_as_fault(fault) })
+    val typo = "{\"title\": \"a\", \"strtDate\": \"2026-01-02\"}"
+
+    print("-- the misspelling, open and closed")
+    show(own, "/open", typo)
+    show(own, "/closed", typo)
+
+    print("-- every unknown key, beside the fields they left missing")
+    show(own, "/closed", "{\"titel\": \"a\", \"strtDate\": \"d\"}")
+
+    print("-- rest.bad_fields_as_fault")
+    show(stock, "/closed", typo)
+
+    print("-- a body with only known keys")
+    show(own, "/closed", "{\"title\": \"a\", \"startDate\": \"d\"}")
+}

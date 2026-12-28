@@ -947,3 +947,59 @@ pub native fn upper_snake_case(name: string) -> string
 // `idle_timeout_ms` -> `IDLE-TIMEOUT-MS`: `kebab_case` in capitals, the same relation
 // `upper_snake_case` has to `snake_case`.
 pub native fn upper_kebab_case(name: string) -> string
+
+// ---- "did you mean" -------------------------------------------------------------------------
+//
+// **The library's one nearest-name rule**, so every "did you mean" lib/ writes agrees with the
+// compiler's: Levenshtein distance (single-character inserts, deletes and substitutions) and a
+// candidate only when it is **strictly less than 3** away -- `ziman_name_distance` and
+// `suggest_function_name` in src/typecheck.c. `properties.check_unknown` had a private copy of
+// both, and `json.refuse_unknown_keys` (2026-12-28) would have been a third; they moved here
+// instead. `internal`: lib/ calls them, and whether a program should is a question for the day one
+// asks.
+
+// The edit distance between two strings, in characters.
+//
+// **Both strings' characters are taken once, outside both loops.** The cell comparison read
+// `is_char_at(a, i, char_at(b, j))`, and each of those walks to its index on text that is not all
+// ASCII -- so the n*m cells paid two walks apiece and the whole thing was cubic. The inputs are
+// identifier-sized, which is the only reason it never showed; the fix costs two arrays and removes
+// a term.
+internal fn edit_distance(a: string, b: string) -> int {
+    val ac = chars(a)
+    val bc = chars(b)
+    val first_row = mutable_array_new<int>()
+    for j in 0..len(bc) + 1 {
+        push(first_row, j)
+    }
+    var prev = snapshot(first_row)
+    for i in 0..len(ac) {
+        val row = mutable_array_new<int>()
+        push(row, i + 1)
+        var left = i + 1
+        for j in 0..len(bc) {
+            val cost = if ac[i] == bc[j] { 0 } else { 1 }
+            val step = if left < prev[j + 1] { left } else { prev[j + 1] }
+            val down = step + 1
+            left = if down < prev[j] + cost { down } else { prev[j] + cost }
+            push(row, left)
+        }
+        prev = snapshot(row)
+    }
+    return prev[len(bc)]
+}
+
+// The name in `known` closest to `name`, when one is less than 3 edits away; the first of equals
+// wins, so the caller's order is the tie-break.
+internal fn nearest_name(name: string, known: [string]) -> Option<string> {
+    var best = Option<string>.None
+    var best_distance = 3
+    for candidate in known {
+        val d = edit_distance(name, candidate)
+        if d < best_distance {
+            best = Option<string>.Some(candidate)
+            best_distance = d
+        }
+    }
+    return best
+}

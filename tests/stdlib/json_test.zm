@@ -88,3 +88,31 @@ fn to_string_is_stable_enough_to_compare() {
     val twice = json.format(test.assert_ok(json.parse(once)))
     test.assert_eq(once, twice)
 }
+
+#[test]
+fn refuse_unknown_keys_names_the_first_with_its_nearest() {
+    val j = test.assert_ok(json.parse("{\"city\": 1, \"zpCode\": 2, \"extra\": 3}"))
+    test.assert_ok(json.refuse_unknown_keys(j, "city", "zpCode", "extra", "unused"))
+    test.assert_eq(
+        "unexpected key 'zpCode' -- did you mean 'zipCode'?",
+        test.assert_err(json.refuse_unknown_keys(j, "city", "zipCode", "extra"))
+    )
+    // nothing near enough: no suggestion, rather than a far one
+    test.assert_eq("unexpected key 'extra'", test.assert_err(json.refuse_unknown_keys(j, "city", "zpCode")))
+    // a value that is not an object has no keys to refuse
+    test.assert_ok(json.refuse_unknown_keys(Json.JNull))
+    test.assert_ok(json.refuse_unknown_keys(test.assert_ok(json.parse("[1, 2]")), "a"))
+}
+
+#[test]
+fn unknown_key_problems_names_every_one_in_document_order() {
+    val j = test.assert_ok(json.parse("{\"b\": 1, \"title\": 2, \"titl\": 3}"))
+    val problems = json.unknown_key_problems(j, "title")
+    test.assert_eq(2, len(problems))
+    test.assert_eq("b", problems[0].field)
+    test.assert_eq("unexpected key 'b'", problems[0].problem)
+    test.assert_eq("titl", problems[1].field)
+    test.assert_eq("unexpected key 'titl' -- did you mean 'title'?", problems[1].problem)
+    test.assert_eq(0, len(json.unknown_key_problems(j, "b", "title", "titl")))
+    test.assert_eq(0, len(json.unknown_key_problems(Json.JNull, "a")))
+}

@@ -334,7 +334,6 @@ flowchart LR
     properties --> charset
     properties --> fs
     properties --> locale
-    properties --> math
     properties --> os
     qr --> bits
     qr --> geom
@@ -518,7 +517,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `locale` | - | `client`, `controls`, `encoding`, `eql`, `http`, `ini`, `log`, `memdb`, `mime`, `number`, `paint`, `pg`, `properties`, `schedule`, `server`, `sql`, `svg`, `time`, `toml`, `url`, `xml`, `yaml` |
 | `log` | `clock`, `fs`, `json`, `locale`, `number`, `os` | - |
 | `markdown` | `math` | - |
-| `math` | - | `chart`, `chooser`, `chrome`, `controls`, `geom`, `icons`, `json`, `markdown`, `paint`, `pdf`, `properties`, `qr`, `raster`, `shape`, `stroker`, `svg`, `theme` |
+| `math` | - | `chart`, `chooser`, `chrome`, `controls`, `geom`, `icons`, `json`, `markdown`, `paint`, `pdf`, `qr`, `raster`, `shape`, `stroker`, `svg`, `theme` |
 | `memdb` | `db`, `locale`, `sql` | - |
 | `meta` | - | `derive_entity`, `derive_json`, `derive_ord`, `derive_properties`, `derive_reflect`, `derive_repository`, `derive_routes`, `derive_row`, `derive_validate`, `derive_xml` |
 | `metrics` | `os` | `rest`, `server` |
@@ -537,7 +536,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `pdfobj` | `compress` | `pdf` |
 | `pg` | `crypto`, `db`, `encoding`, `locale`, `net`, `number`, `random` | - |
 | `process` | `encoding`, `fs`, `os`, `random` | `desktop` |
-| `properties` | `charset`, `fs`, `locale`, `math`, `os` | `derive_properties` |
+| `properties` | `charset`, `fs`, `locale`, `os` | `derive_properties` |
 | `qr` | `bits`, `geom`, `math`, `paint`, `scene`, `shape` | - |
 | `random` | - | `client`, `crypto`, `http`, `otp`, `pg`, `process`, `uuid` |
 | `raster` | `font`, `geom`, `image`, `math`, `paint`, `scene`, `shape`, `stroker`, `truetype` | `desktop` |

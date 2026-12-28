@@ -1,0 +1,13 @@
+-- the misspelling, open and closed
+/open {"title": "a", "strtDate": "2026-01-02"}  ->  200 {"title":"a","startDate":null}
+/closed {"title": "a", "strtDate": "2026-01-02"}  ->  400 bad fields:
+strtDate = unexpected key 'strtDate' -- did you mean 'startDate'?
+-- every unknown key, beside the fields they left missing
+/closed {"titel": "a", "strtDate": "d"}  ->  400 bad fields:
+titel = unexpected key 'titel' -- did you mean 'title'?
+strtDate = unexpected key 'strtDate' -- did you mean 'startDate'?
+title = missing field 'title'
+-- rest.bad_fields_as_fault
+/closed {"title": "a", "strtDate": "2026-01-02"}  ->  400 fault: strtDate: unexpected key 'strtDate' -- did you mean 'startDate'?
+-- a body with only known keys
+/closed {"title": "a", "startDate": "d"}  ->  200 {"title":"a","startDate":"d"}

@@ -1,0 +1,99 @@
+// derive(Json) for 'Account'
+pub fn account_to_json(v: Account) -> Json {
+    val field_login_json = Json.JString(v.login)
+    val __derive_ab_2 = mutable_array_new<Json>()
+    for __derive_item_0 in v.roles {
+        val __derive_item_json_1 = Json.JString(__derive_item_0)
+        push<Json>(__derive_ab_2, __derive_item_json_1)
+    }
+    val field_roles_json = Json.JArray(snapshot(__derive_ab_2))
+    return Json.JObject(Map<string, Json> {
+        "loginName": field_login_json,
+        "roles": field_roles_json
+    })
+}
+
+pub fn account_from_json(j: Json) -> Result<Account, string> {
+    if !Json.is_JObject(j) { return err("expected a JSON object for Account") }
+    try json.refuse_unknown_keys(j, "loginName", "roles")
+    val field_login_raw = try json.require(j, "loginName")
+    if !Json.is_JString(field_login_raw) { return err("loginName: expected a string") }
+    val field_login = Json.unwrap_JString(field_login_raw)
+    val field_cached_at: Option<string> = Option<string>.None
+    val field_roles: [string] = []
+    return Account {
+        login: field_login,
+        cached_at: field_cached_at,
+        roles: field_roles
+    }
+}
+
+pub fn account_from_json_all(j: Json) -> Result<Account, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for Account")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
+    for __derive_unknown in json.unknown_key_problems(j, "loginName", "roles") { push(problems, __derive_unknown) }
+    val get_login = fn() -> Result<string, string> {
+    val field_login_raw = try json.require(j, "loginName")
+    if !Json.is_JString(field_login_raw) { return err("expected a string") }
+    val field_login = Json.unwrap_JString(field_login_raw)
+    return ok(field_login)
+    }
+    val got_login = get_login()
+    if Err(problem_login) = got_login { push(problems, json.field_problem("loginName", problem_login)) }
+    val get_cached_at = fn() -> Result<Option<string>, string> {
+    val field_cached_at: Option<string> = Option<string>.None
+    return ok(field_cached_at)
+    }
+    val got_cached_at = get_cached_at()
+    if Err(problem_cached_at) = got_cached_at { push(problems, json.field_problem("cachedAt", problem_cached_at)) }
+    val get_roles = fn() -> Result<[string], string> {
+    val field_roles: [string] = []
+    return ok(field_roles)
+    }
+    val got_roles = get_roles()
+    if Err(problem_roles) = got_roles { push(problems, json.field_problem("roles", problem_roles)) }
+    if len(problems) > 0 { return err(snapshot(problems)) }
+    return ok(Account {
+        login: unwrap(got_login),
+        cached_at: unwrap(got_cached_at),
+        roles: unwrap(got_roles)
+    })
+}
+
+// derive(Json) for 'Status'
+pub fn status_to_json(v: Status) -> Json {
+    if Status.is_Pending(v) {
+        return Json.JObject(Map<string, Json> { "type": Json.JString("Pending") })
+    } else {
+        val payload_json_1 = Json.JString(Status.unwrap_Shipped(v))
+        return Json.JObject(Map<string, Json> {
+            "type": Json.JString("Shipped"),
+            "value": payload_json_1
+        })
+    }
+}
+
+pub fn status_from_json(j: Json) -> Result<Status, string> {
+    if !Json.is_JObject(j) { return err("expected a JSON object for Status") }
+    val __derive_tag = try json.require_string(j, "type")
+    if __derive_tag == "Pending" {
+        try json.refuse_unknown_keys(j, "type")
+        return Status.Pending
+    } else if __derive_tag == "Shipped" {
+        try json.refuse_unknown_keys(j, "type", "value")
+        val __derive_payload_raw = try json.require(j, "value")
+        if !Json.is_JString(__derive_payload_raw) { return err("expected a string") }
+        val payload_1 = Json.unwrap_JString(__derive_payload_raw)
+        return Status.Shipped(payload_1)
+    } else {
+        return err(concat("unknown variant tag for Status: ", __derive_tag))
+    }
+}
+
+pub fn status_from_json_all(j: Json) -> Result<Status, [json.FieldProblem]> {
+    return switch status_from_json(j) {
+        Ok(value) { ok(value) }
+        Err(problem) { err([json.field_problem("", problem)]) }
+    }
+}
+

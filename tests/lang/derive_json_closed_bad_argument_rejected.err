@@ -1,0 +1,17 @@
+ziman: type error at 6:1 in tests/lang/derive_json_closed_bad_argument_rejected.zm: derive(Json) has no argument 'clsoed' -- the one it takes is closed: true, which refuses a key no field reads
+  |
+6 | struct Misspelled {
+  | ^
+ziman: type error at 11:1 in tests/lang/derive_json_closed_bad_argument_rejected.zm: derive(Json) takes its argument by name, derive(Json(closed: true)) -- found closed written bare
+   |
+11 | struct Bare {
+   | ^
+ziman: type error at 16:1 in tests/lang/derive_json_closed_bad_argument_rejected.zm: derive(Json)'s closed: is true or false, not "true"
+   |
+16 | struct Quoted {
+   | ^
+ziman: type error at 21:1 in tests/lang/derive_json_closed_bad_argument_rejected.zm: derive(Json)'s closed: is true or false, not yes
+   |
+21 | enum Word {
+   | ^
+ziman: 4 errors

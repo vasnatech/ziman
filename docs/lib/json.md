@@ -303,6 +303,40 @@ pub fn field_problem_text(p: FieldProblem) -> string
 
 `key: problem`, or the problem alone when it is about the whole value.
 
+## A closed object
+
+### `refuse_unknown_keys`
+
+```
+pub fn refuse_unknown_keys(j: Json, known: variadic string) -> Result<unit, string>
+```
+
+Ok when every key of the object `j` is one of `known`; otherwise the first key that is not, in
+document order, with the nearest known key when one is close:
+`unexpected key 'zpCode' -- did you mean 'zipCode'?`. A value that is not an object has no keys,
+so it passes -- saying what `j` should have been is the caller's message, not this one's.
+
+What `#[derive(Json(closed: true))]` calls first in `<type>_from_json` (JSON Schema's
+`additionalProperties: false`, serde's `deny_unknown_fields`), and usable by hand: the
+leniency it closes is that a misspelled key on an `Option` field decodes to `None` and nothing
+says so.
+
+**An object that passes pays one lookup per known key and allocates nothing.** Every known key it
+holds is counted, and when that count is the object's size there is no other key to find; only an
+object that fails builds a set to name the culprit. Linear either way -- a list scanned once per
+key would be quadratic in the size of the type. `known` must not repeat a key, or the count
+overshoots; a derived decoder never repeats one.
+
+### `unknown_key_problems`
+
+```
+pub fn unknown_key_problems(j: Json, known: variadic string) -> [FieldProblem]
+```
+
+Every key of the object `j` that is not one of `known`, each as its own problem with the key as
+its `field`, in document order: what `<type>_from_json_all` adds to its list for a closed type.
+Empty for an object that has only known keys and for a value that is not an object.
+
 ### `require`
 
 ```

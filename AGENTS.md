@@ -96,6 +96,11 @@ ziman --emit-derived --check file.zm
 this prints it. If a derived function is not behaving as you expect, read what
 it actually says rather than guessing at the generator.
 
+A derived JSON decoder ignores keys it does not know, so a misspelled key on an
+`Option` field reads as `None` without a word. Write
+`#[derive(Json(closed: true))]` on a type whose input you control, and a stray
+key is refused by name: `unexpected key 'strtDate' -- did you mean 'startDate'?`.
+
 ## Formatting is settled, not a matter of taste
 
 ```sh
