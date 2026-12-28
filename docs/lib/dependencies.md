@@ -250,10 +250,7 @@ flowchart LR
     icons --> os
     icons --> shape
     icons --> svg
-    image --> bits
     image --> compress
-    image --> math
-    image --> number
     image --> paint
     ini --> charset
     ini --> locale
@@ -475,7 +472,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `a11y` | `geom`, `widget` | `atspi`, `controls`, `navigate` |
 | `atspi` | `a11y`, `widget` | - |
 | `batch` | `datasource`, `db`, `time`, `uuid` | - |
-| `bits` | - | `image`, `qr` |
+| `bits` | - | `qr` |
 | `charset` | - | `codec`, `csv`, `font`, `fs`, `ini`, `io`, `json`, `ndjson`, `pdf`, `properties`, `terminal`, `toml`, `truetype`, `url`, `window`, `xml`, `yaml` |
 | `chart` | `geom`, `math`, `paint`, `scene`, `shape` | `controls` |
 | `chooser` | `controls`, `fs`, `geom`, `math`, `os`, `widget` | - |
@@ -511,7 +508,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `http` | `fs`, `io`, `locale`, `mime`, `number`, `random`, `url` | `client`, `rest`, `server` |
 | `ibus` | `window` | - |
 | `icons` | `fs`, `ini`, `math`, `os`, `shape`, `svg` | - |
-| `image` | `bits`, `compress`, `math`, `number`, `paint` | `pdf`, `raster` |
+| `image` | `compress`, `paint` | `pdf`, `raster` |
 | `ini` | `charset`, `locale` | `icons` |
 | `io` | `charset` | `client`, `csv`, `fs`, `http`, `rest`, `server`, `terminal`, `xml` |
 | `json` | `charset`, `math`, `number` | `codec`, `csv`, `expr`, `jwt`, `log`, `ndjson`, `paging`, `rest`, `server`, `template`, `time`, `toml`, `uuid`, `yaml` |
@@ -520,7 +517,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `locale` | - | `client`, `controls`, `encoding`, `eql`, `http`, `ini`, `log`, `memdb`, `mime`, `number`, `paint`, `pg`, `properties`, `schedule`, `server`, `sql`, `svg`, `time`, `toml`, `url`, `xml`, `yaml` |
 | `log` | `clock`, `fs`, `json`, `locale`, `number`, `os` | - |
 | `markdown` | `math` | - |
-| `math` | - | `chart`, `chooser`, `chrome`, `controls`, `geom`, `icons`, `image`, `json`, `markdown`, `paint`, `properties`, `qr`, `raster`, `shape`, `stroker`, `svg`, `theme` |
+| `math` | - | `chart`, `chooser`, `chrome`, `controls`, `geom`, `icons`, `json`, `markdown`, `paint`, `properties`, `qr`, `raster`, `shape`, `stroker`, `svg`, `theme` |
 | `memdb` | `db`, `locale`, `sql` | - |
 | `meta` | - | `derive_entity`, `derive_json`, `derive_ord`, `derive_properties`, `derive_reflect`, `derive_repository`, `derive_routes`, `derive_row`, `derive_validate`, `derive_xml` |
 | `metrics` | `os` | `rest`, `server` |
@@ -530,7 +527,7 @@ otherwise: everything on a layer depends only on lower layers.
 | `navigate` | `a11y`, `controls`, `focus`, `widget` | - |
 | `ndjson` | `charset`, `json` | `codec` |
 | `net` | - | `client`, `db`, `mysql`, `pg`, `server` |
-| `number` | `locale` | `client`, `controls`, `csv`, `db`, `encoding`, `http`, `image`, `json`, `jwt`, `log`, `mysql`, `pg`, `server`, `sql`, `sqlite`, `toml`, `url`, `uuid`, `yaml`, `zone` |
+| `number` | `locale` | `client`, `controls`, `csv`, `db`, `encoding`, `http`, `json`, `jwt`, `log`, `mysql`, `pg`, `server`, `sql`, `sqlite`, `toml`, `url`, `uuid`, `yaml`, `zone` |
 | `os` | `clock` | `chooser`, `client`, `desktop`, `fs`, `icons`, `log`, `metrics`, `migrate`, `process`, `properties`, `server`, `zone` |
 | `otp` | `crypto`, `encoding`, `random`, `url` | - |
 | `paging` | `codec`, `json`, `mime` | - |

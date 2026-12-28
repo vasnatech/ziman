@@ -38,6 +38,7 @@
 #include "native_io.h"
 #include "native_terminal.h"
 #include "native_raster.h"
+#include "native_image.h"
 #include "native_a11y.h"
 #include "native_ibus.h"
 #include "native_window.h"
@@ -199,6 +200,7 @@ static void register_all_natives(void) {
     native_io_register();
     native_terminal_register();
     native_raster_register();
+    native_image_register();
     native_window_register();
     native_a11y_register();
     native_ibus_register();

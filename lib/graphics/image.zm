@@ -1,16 +1,10 @@
-// image.zm -- a pixel buffer, PNG in and out, JPEG in.
+// image.zm -- a pixel buffer, PNG and JPEG in and out.
 //
 // The buffer and the codec live together because PNG's row filtering is defined in terms of the
 // buffer's layout, and splitting them would mean making that layout public just so the codec could
 // see it.
-use bits.and
-use bits.shift_left
-use bits.shift_right
-use bits.xor
 use compress.deflate
 use compress.inflate
-use math
-use number.to_hex
 use paint.Color
 use paint.rgba
 
@@ -207,6 +201,25 @@ pub fn without_alpha(i: Image) -> Image {
 
 val png_signature: [int] = [137, 80, 78, 71, 13, 10, 26, 10]
 
+// The per-byte halves of both codecs, in `src/native_image.c`. **Measured before they moved**: a
+// 1600x1000 photograph took 13.7 s to decode as a PNG and 8.2 s as a JPEG here, and the floor --
+// a loop that only copies 4.8 million bytes one at a time -- is 0.59 s, so no Ziman rewrite of ten
+// operations a byte could get a two-megapixel picture under several seconds. The chunk walk, the
+// checks and every refusal that needs no pixels stay below, where they can be read.
+native fn crc32_raw(data: [byte]) -> int
+native fn png_inflated_size(width: int, height: int, colour: int, depth: int, interlace: int) -> int
+native fn png_pixels(
+    raw: [byte],
+    width: int,
+    height: int,
+    colour: int,
+    depth: int,
+    interlace: int,
+    palette: [byte],
+    transparency: [byte]
+) -> Result<[byte], string>
+native fn png_filtered_rows(data: [byte], width: int, height: int, channels: int) -> [byte]
+
 pub fn encode_png(i: Image) -> [byte] {
     val parts = mutable_array_new<[byte]>()
     val sig = mutable_array_new<byte>()
@@ -245,37 +258,23 @@ fn colour_type_of(f: Pixels) -> int {
 // optimisation and not a correctness one. Decoding has no such freedom: a file may use any filter
 // on any row, so `None`, `Sub`, `Up`, `Average` and `Paeth` all have to be there. Stating the
 // asymmetry stops someone "finishing" the encoder for no measurable gain.
+//
+// Filter 0 on the first row and 2 (Up) on the rest -- the difference from the row above, which is
+// where the win is on the flat colour and gradients this library produces.
 fn filtered_rows(i: Image) -> [byte] {
-    val n = channels_of(i.format)
-    val stride = i.width * n
-    val out = mutable_array_new<byte>()
-    var y = 0
-    while y < i.height {
-        val at = y * stride
-        if y == 0 {
-            push(out, 0 as byte)
-            var x = 0
-            while x < stride {
-                push(out, i.data[at + x])
-                x = x + 1
-            }
-        } else {
-            // Filter 2 (Up): the difference from the row above, which is where the win is on the
-            // flat colour and gradients this library produces.
-            push(out, 2 as byte)
-            var x = 0
-            while x < stride {
-                val above = i.data[at - stride + x] as int
-                val here = i.data[at + x] as int
-                push(out, wrap_byte(here - above))
-                x = x + 1
-            }
-        }
-        y = y + 1
-    }
-    return snapshot(out)
+    return png_filtered_rows(i.data, i.width, i.height, channels_of(i.format))
 }
 
+// A PNG, decoded. **Every image PNG can hold is read**: greyscale at 1, 2, 4, 8 and 16 bits,
+// truecolour and truecolour with alpha at 8 and 16, a palette at 1 to 8 bits, grey with alpha,
+// transparency given by a `tRNS` chunk, and Adam7 interlacing.
+//
+// **What comes back is one of the three `Pixels`, by a fixed rule**: greyscale is `Gray8`;
+// truecolour and a palette are `Rgb8`; anything with alpha -- an alpha channel, or a `tRNS` chunk
+// on any colour type -- is `Rgba8`, grey with alpha included, there being no grey-with-alpha
+// format. Sixteen bits keep their top eight, and a low depth is stretched so its largest value is
+// 255. Gamma, colour-space and text chunks are skipped: the pixels are the file's own.
+//
 // `max_pixels` is mandatory for the same reason `compress.inflate`'s `max_size` is: a width and a
 // height are four bytes each and can ask for more memory than exists, so a decoder that does not
 // check has a denial of service in it.
@@ -296,6 +295,9 @@ pub fn decode_png(data: [byte], max_pixels: int) -> Result<Image, string> {
     var depth = 0
     var colour = -1
     var interlace = 0
+    val nothing: [byte] = []
+    var palette = nothing
+    var transparency = nothing
     val idat = mutable_array_new<[byte]>()
     var seen_end = false
     while at + 8 <= len(data) && !seen_end {
@@ -307,7 +309,7 @@ pub fn decode_png(data: [byte], max_pixels: int) -> Result<Image, string> {
         }
         val body = slice(data, body_at, body_at + length)
         val declared = try u32_at(data, body_at + length)
-        val actual = crc32(concat(to_bytes(name), body))
+        val actual = crc32(slice(data, at + 4, body_at + length))
         // A CRC check is eight lines and turns silent corruption into a message.
         if declared != actual {
             return err(concat("image.decode_png: the '", name, "' chunk fails its CRC"))
@@ -321,6 +323,10 @@ pub fn decode_png(data: [byte], max_pixels: int) -> Result<Image, string> {
             depth = body[8] as int
             colour = body[9] as int
             interlace = body[12] as int
+        } else if name == "PLTE" {
+            palette = body
+        } else if name == "tRNS" {
+            transparency = body
         } else if name == "IDAT" {
             push(idat, body)
         } else if name == "IEND" {
@@ -347,104 +353,13 @@ pub fn decode_png(data: [byte], max_pixels: int) -> Result<Image, string> {
             " allowed"
         ))
     }
-    if depth != 8 {
-        return err(concat("image.decode_png: only 8 bits per channel is read, not ", str(depth)))
-    }
-    if interlace != 0 {
-        return err("image.decode_png: interlaced (Adam7) PNG is not read")
-    }
-    // An if-chain rather than a `switch`, which matches enum variants and not integers.
-    var format = Pixels.Gray8
-    if colour == 2 {
-        format = Pixels.Rgb8
-    } else if colour == 6 {
-        format = Pixels.Rgba8
-    }
-    if colour != 0 && colour != 2 && colour != 6 {
-        return err(concat(
-            "image.decode_png: colour type ",
-            str(colour),
-            " is not read (greyscale, truecolour and truecolour+alpha are)"
-        ))
-    }
-    val n = channels_of(format)
-    val stride = width * n
-    val raw = try inflate(concat(snapshot(idat)), (stride + 1) * height)
-    if len(raw) != (stride + 1) * height {
-        return err(concat(
-            "image.decode_png: the pixel data is ",
-            str(len(raw)),
-            " bytes, expected ",
-            str((stride + 1) * height)
-        ))
-    }
-    return unfilter(raw, width, height, format)
-}
-
-// Undoes the per-row filter. All five, because a file may use any of them on any row.
-fn unfilter(raw: [byte], width: int, height: int, format: Pixels) -> Result<Image, string> {
-    val n = channels_of(format)
-    val stride = width * n
-    val out = mutable_array_new<byte>()
-    var y = 0
-    while y < height {
-        val filter = raw[y * (stride + 1)] as int
-        // Checked here, once per row, rather than inferred later from an impossible pixel value:
-        // the filter byte is the only thing that can be out of range, and conflating it with a
-        // negative result would report a wrong predictor as an unknown filter.
-        if filter > 4 {
-            return err(concat("image.decode_png: row ", str(y), " uses unknown filter ", str(filter)))
-        }
-        val row_at = y * (stride + 1) + 1
-        var x = 0
-        while x < stride {
-            val cur = raw[row_at + x] as int
-            val left = if x >= n { out[y * stride + x - n] as int } else { 0 }
-            val up = if y > 0 { out[(y - 1) * stride + x] as int } else { 0 }
-            val up_left = if x >= n && y > 0 {
-                out[(y - 1) * stride + x - n] as int
-            } else {
-                0
-            }
-            var value = cur
-            if filter == 1 {
-                value = cur + left
-            } else if filter == 2 {
-                value = cur + up
-            } else if filter == 3 {
-                value = cur + (left + up) / 2
-            } else if filter == 4 {
-                value = cur + paeth(left, up, up_left)
-            }
-            push(out, wrap_byte(value))
-            x = x + 1
-        }
-        y = y + 1
-    }
-    return image_of(width, height, format, snapshot(out))
-}
-
-// The Paeth predictor: whichever of left, above and above-left is closest to their linear estimate.
-fn paeth(a: int, b: int, c: int) -> int {
-    val p = a + b - c
-    val pa = math.abs(p - a)
-    val pb = math.abs(p - b)
-    val pc = math.abs(p - c)
-    if pa <= pb && pa <= pc {
-        return a
-    }
-    if pb <= pc {
-        return b
-    }
-    return c
-}
-
-fn wrap_byte(v: int) -> byte {
-    var x = v % 256
-    if x < 0 {
-        x = x + 256
-    }
-    return x as byte
+    // Zero for a colour type and depth PNG does not pair, which `png_pixels` then names.
+    val expected = png_inflated_size(width, height, colour, depth, interlace)
+    val raw = if expected > 0 { try inflate(concat(snapshot(idat)), expected) } else { nothing }
+    val pixels = try png_pixels(raw, width, height, colour, depth, interlace, palette, transparency)
+    val channels = len(pixels) / (width * height)
+    val format = if channels == 1 { Pixels.Gray8 } else if channels == 3 { Pixels.Rgb8 } else { Pixels.Rgba8 }
+    return image_of(width, height, format, pixels)
 }
 
 fn chunk(name: string, body: [byte]) -> [byte] {
@@ -481,23 +396,9 @@ fn tag_at(data: [byte], at: int) -> Result<string, string> {
     }
 }
 
-// The standard CRC-32, computed without a table: 256 entries would be faster and this runs four
-// times per PNG.
+// The standard CRC-32 (ISO 3309, the one PNG and zlib use) of `data`, as a non-negative int.
 pub fn crc32(data: [byte]) -> int {
-    var crc = 4294967295
-    for b in data {
-        crc = xor(crc, b as int)
-        var k = 0
-        while k < 8 {
-            if and(crc, 1) == 1 {
-                crc = xor(shift_right(crc, 1), 3988292384)
-            } else {
-                crc = shift_right(crc, 1)
-            }
-            k = k + 1
-        }
-    }
-    return xor(crc, 4294967295)
+    return crc32_raw(data)
 }
 
 // ---- JPEG, dimensions only
@@ -543,892 +444,71 @@ pub fn jpeg_dimensions(data: [byte]) -> Result<[int], string> {
 
 // ---- JPEG, decoded
 
-// **A baseline JPEG decoder, which the comment above used to say was not worth the several
-// thousand lines.** It is worth them now and it is not several thousand: a themed icon can be a
-// JPEG, a REST client showing a response body can be handed one, and both had to refuse. What
-// follows is the whole of ITU T.81's sequential DCT with Huffman coding -- the mode every camera,
-// every `convert` and every `<img>` on the web produces.
+native fn jpeg_decode_raw(data: [byte], max_pixels: int) -> Result<[byte], string>
+
+// A JPEG, decoded. `Gray8` for a one-component file and `Rgb8` for everything else.
 //
-// **What it refuses, by name rather than by failing oddly**: progressive (SOF2), arithmetic coding
-// (SOF9, SOF10), 12-bit precision, and the four-component CMYK and YCCK files that come out of
-// print workflows. Each is a different decoder's worth of work and each says so.
+// **What it reads**: baseline and extended sequential (SOF0, SOF1) and progressive (SOF2), all
+// Huffman-coded, at 8 bits; any chroma subsampling; restart markers; components spread over
+// several scans; and every colour model a JPEG carries -- grey, YCbCr, RGB (an Adobe marker that
+// says so, or components named `R`, `G`, `B`), CMYK and YCCK. **What it refuses, by name**:
+// arithmetic coding (SOF9 and the rest), lossless and hierarchical modes, and 12-bit samples.
 //
-// The pieces, in the order the standard introduces them: the zig-zag order, the Huffman tables as
-// F.2.2.3 builds them, a bit reader that knows about byte stuffing, the per-block decode, the
-// inverse DCT, and the upsample-and-convert that turns planes into pixels.
-
-// Where the nth coefficient of a block belongs in the 8x8: the order a JPEG writes them in, which
-// puts the low frequencies first so that a run of zeros ends the block.
-val zigzag: [int] = [
-    0, 1, 8, 16, 9, 2, 3, 10,
-    17, 24, 32, 25, 18, 11, 4, 5,
-    12, 19, 26, 33, 40, 48, 41, 34,
-    27, 20, 13, 6, 7, 14, 21, 28,
-    35, 42, 49, 56, 57, 50, 43, 36,
-    29, 22, 15, 23, 30, 37, 44, 51,
-    58, 59, 52, 45, 38, 31, 39, 46,
-    53, 60, 61, 54, 47, 55, 62, 63
-]
-
-// A Huffman table as F.2.2.3 wants it: for each code length, the smallest code of that length, the
-// largest, and where that length's symbols begin.
+// **CMYK follows Photoshop's convention, because Photoshop writes nearly every CMYK JPEG there
+// is**: with an Adobe marker the inks are stored inverted, without one they are not, and either
+// way they become RGB as `(255 - ink) (255 - black) / 255` -- what a viewer without a colour
+// profile shows, and no more than that, since an ICC profile is not read.
 //
-// **Decoded bit by bit against `max_code`**, which is the standard's own algorithm and not the
-// fastest one: a lookup table on the next eight bits is what a C decoder does, and it is a second
-// representation to build and to get right. This is the one the specification describes, and the
-// measurement below says where the time actually goes.
-struct Huffman {
-    min_code: [int]
-    max_code: [int]
-    first: [int]
-    symbols: [byte]
-}
-
-fn huffman_of(counts: [int], symbols: [byte]) -> Huffman {
-    val min_code = mutable_array_filled<int>(17, 0)
-    val max_code = mutable_array_filled<int>(17, 0 - 1)
-    val first = mutable_array_filled<int>(17, 0)
-    var code = 0
-    var k = 0
-    var length = 1
-    while length <= 16 {
-        first[length] = k
-        min_code[length] = code
-        code = code + counts[length]
-        k = k + counts[length]
-        if counts[length] > 0 {
-            max_code[length] = code - 1
-        }
-        code = code * 2
-        length = length + 1
-    }
-    return Huffman {
-        min_code: snapshot(min_code),
-        max_code: snapshot(max_code),
-        first: snapshot(first),
-        symbols: symbols
-    }
-}
-
-// One component of the image: which sampling factors it was written at, and which tables decode it.
-struct Component {
-    id: int
-    h: int
-    v: int
-    quant: int
-    dc_table: int
-    ac_table: int
-}
-
-// The entropy-coded data, read a bit at a time.
+// **Exact against the decoder it replaced.** This was a Ziman decoder until 2026-12; the native
+// one keeps its transform (Arai-Agui-Nakajima, in libjpeg `jidctflt.c`'s order of operations), its
+// nearest-neighbour upsample and its truncating conversion, and every baseline fixture decodes to
+// the same bytes it did. `src/native_image.c` says what moved and why.
 //
-// **Byte stuffing is the thing this exists for.** A `0xFF` in the compressed data is written as
-// `0xFF 0x00`, because `0xFF` otherwise begins a marker -- so a reader that walks bytes without
-// unstuffing them decodes a different picture after the first bright pixel, which is the kind of
-// defect that looks like a bug in the IDCT.
-struct Bits {
-    data: [byte]
-    // Where the reader is, what it is holding and how much of it: `[at, buffer, count]`.
-    //
-    // **Three slots of an array rather than three `Mutable` cells, and the reason is this module's
-    // own API**: `image.set(canvas, x, y, colour)` hides the builtin `set(cell, value)` a
-    // `Mutable` is written through, so a cell here could be read and never written. An element
-    // assignment needs no function at all.
-    state: MutableArray<int>
-}
-
-fn bits_of(data: [byte], at: int) -> Bits {
-    val state = mutable_array_filled<int>(3, 0)
-    state[0] = at
-    return Bits { data: data, state: state }
-}
-
-fn next_bit(b: Bits) -> Result<int, string> {
-    if b.state[2] == 0 {
-        var at = b.state[0]
-        if at >= len(b.data) {
-            return err("image.decode_jpeg: the entropy-coded data ends inside a block")
-        }
-        val value = b.data[at] as int
-        at = at + 1
-        if value == 255 {
-            if at >= len(b.data) {
-                return err("image.decode_jpeg: a 0xFF ends the data with nothing after it")
-            }
-            val next = b.data[at] as int
-            if next == 0 {
-                // The stuffed zero: the data byte is the 0xFF and the 0x00 is not data.
-                at = at + 1
-            } else {
-                return err(concat(
-                    "image.decode_jpeg: a marker (0xFF ",
-                    to_hex(b.data[at]),
-                    ") appears inside the scan, which means the data is truncated or not baseline"
-                ))
-            }
-        }
-        b.state[0] = at
-        b.state[1] = value
-        b.state[2] = 8
-    }
-    val count = b.state[2] - 1
-    b.state[2] = count
-    return ok(and(shift_right(b.state[1], count), 1))
-}
-
-// `n` bits, most significant first, as the standard's RECEIVE.
-fn receive(b: Bits, n: int) -> Result<int, string> {
-    var value = 0
-    var i = 0
-    while i < n {
-        value = value * 2 + try next_bit(b)
-        i = i + 1
-    }
-    return ok(value)
-}
-
-// The standard's EXTEND: an `n`-bit value whose top half is positive and whose bottom half is the
-// negative range, which is how a difference is written without a sign bit.
-fn extend(value: int, n: int) -> int {
-    if n == 0 {
-        return 0
-    }
-    if value < shift_left(1, n - 1) {
-        return value - shift_left(1, n) + 1
-    }
-    return value
-}
-
-fn decode_huffman(b: Bits, t: Huffman) -> Result<int, string> {
-    var code = 0
-    var length = 1
-    while length <= 16 {
-        code = code * 2 + try next_bit(b)
-        if t.max_code[length] >= 0 && code <= t.max_code[length] {
-            val at = t.first[length] + code - t.min_code[length]
-            if at < 0 || at >= len(t.symbols) {
-                return err("image.decode_jpeg: a Huffman code points outside its table")
-            }
-            return ok(t.symbols[at] as int)
-        }
-        length = length + 1
-    }
-    return err("image.decode_jpeg: a Huffman code is longer than 16 bits")
-}
-
-// The scale each coefficient carries before the fast transform: `cos(k pi/16) sqrt(2)`, which is
-// what lets the butterflies below drop every multiplication the slow form spends on the same
-// constants. Applied once per quantisation table (`read_quant_tables`), never per block.
-val aan_scale: [float] = [
-    1.0,
-    1.387039845,
-    1.306562965,
-    1.175875602,
-    1.0,
-    0.785694958,
-    0.541196100,
-    0.275899379
-]
-
-// One 8x8 block, pre-scaled coefficients in, samples out -- level-shifted by 128 and clamped, as
-// the standard's A.3.1 says.
-//
-// **Arai, Agui and Nakajima's transform, which is five multiplications and twenty-nine additions
-// per eight points** where the definition is sixty-four multiply-adds. That ratio is the whole
-// reason it is here: in this interpreter an arithmetic operation costs ~90 ns whatever it is, so
-// the cost of a transform is its *operation count* and nothing else. Measured on a 256x256
-// photograph, decode end to end: **493 ms to 279 ms**, and this function from 58% of the profile
-// to 20% -- it is no longer the largest item, which is the upsample.
-//
-// **Checked against the definition rather than against a reference image**, because a transform
-// that is subtly wrong still produces a plausible picture: 50 random blocks through both forms
-// agreed to 1e-7, and the one line where the published forms differ in sign (`tmp4 = tmp10 + tmp5`)
-// was settled by that probe after the wrong one cost a worst-case error of 409.
-//
-// **The scaling it needs lives in the quantisation table**, which is what makes it free: AAN's
-// outputs come out multiplied by `cos(u pi/16) sqrt(2)` in each axis, and a table read four times
-// per file can carry what a block decoded fifty thousand times must not.
-//
-// Written as the two passes libjpeg's `jidctflt.c` writes them -- columns, then rows -- with its
-// variable names kept, because this is one of those pieces of arithmetic where a reader's only
-// real check is against the source everyone else checked theirs against.
-//
-// **Both cheap exits survive the change.** A wholly flat block is most of a photograph and costs
-// eight comparisons; a *column* whose seven AC terms are zero is a constant down its length, which
-// is what the empty rows of a quantised block look like once they are transposed.
-fn idct_block(coefficients: MutableArray<float>, out: MutableArray<byte>, stride: int, at: int) {
-    var flat = true
-    var i = 1
-    while i < 64 {
-        if coefficients[i] != 0.0 {
-            flat = false
-            i = 64
-        }
-        i = i + 1
-    }
-    if flat {
-        // Every output of both passes is the DC term, which the table has already scaled.
-        val value = clamp_sample(coefficients[0] + 128.5)
-        var y = 0
-        while y < 8 {
-            var x = 0
-            while x < 8 {
-                out[at + y * stride + x] = value
-                x = x + 1
-            }
-            y = y + 1
-        }
-        return
-    }
-    val work = mutable_array_filled<float>(64, 0.0)
-    var col = 0
-    while col < 8 {
-        if coefficients[8 + col] == 0.0 && coefficients[16 + col] == 0.0 &&
-            coefficients[24 + col] == 0.0 && coefficients[32 + col] == 0.0 &&
-            coefficients[40 + col] == 0.0 && coefficients[48 + col] == 0.0 &&
-            coefficients[56 + col] == 0.0 {
-            val value = coefficients[col]
-            var row = 0
-            while row < 8 {
-                work[row * 8 + col] = value
-                row = row + 1
-            }
-        } else {
-            // The even part.
-            val tmp0 = coefficients[col]
-            val tmp1 = coefficients[16 + col]
-            val tmp2 = coefficients[32 + col]
-            val tmp3 = coefficients[48 + col]
-            val tmp10 = tmp0 + tmp2
-            val tmp11 = tmp0 - tmp2
-            val tmp13 = tmp1 + tmp3
-            val tmp12 = (tmp1 - tmp3) * 1.414213562 - tmp13
-            val even0 = tmp10 + tmp13
-            val even3 = tmp10 - tmp13
-            val even1 = tmp11 + tmp12
-            val even2 = tmp11 - tmp12
-            // The odd part.
-            val odd4 = coefficients[8 + col]
-            val odd5 = coefficients[24 + col]
-            val odd6 = coefficients[40 + col]
-            val odd7 = coefficients[56 + col]
-            val z13 = odd6 + odd5
-            val z10 = odd6 - odd5
-            val z11 = odd4 + odd7
-            val z12 = odd4 - odd7
-            val out7 = z11 + z13
-            val out11 = (z11 - z13) * 1.414213562
-            val z5 = (z10 + z12) * 1.847759065
-            val out10 = 1.082392200 * z12 - z5
-            val out12 = 0.0 - 2.613125930 * z10 + z5
-            val out6 = out12 - out7
-            val out5 = out11 - out6
-            val out4 = out10 + out5
-            work[col] = even0 + out7
-            work[56 + col] = even0 - out7
-            work[8 + col] = even1 + out6
-            work[48 + col] = even1 - out6
-            work[16 + col] = even2 + out5
-            work[40 + col] = even2 - out5
-            work[32 + col] = even3 + out4
-            work[24 + col] = even3 - out4
-        }
-        col = col + 1
-    }
-    var row = 0
-    while row < 8 {
-        val base = row * 8
-        val tmp0 = work[base]
-        val tmp1 = work[base + 2]
-        val tmp2 = work[base + 4]
-        val tmp3 = work[base + 6]
-        val tmp10 = tmp0 + tmp2
-        val tmp11 = tmp0 - tmp2
-        val tmp13 = tmp1 + tmp3
-        val tmp12 = (tmp1 - tmp3) * 1.414213562 - tmp13
-        val even0 = tmp10 + tmp13
-        val even3 = tmp10 - tmp13
-        val even1 = tmp11 + tmp12
-        val even2 = tmp11 - tmp12
-        val odd4 = work[base + 1]
-        val odd5 = work[base + 3]
-        val odd6 = work[base + 5]
-        val odd7 = work[base + 7]
-        val z13 = odd6 + odd5
-        val z10 = odd6 - odd5
-        val z11 = odd4 + odd7
-        val z12 = odd4 - odd7
-        val out7 = z11 + z13
-        val out11 = (z11 - z13) * 1.414213562
-        val z5 = (z10 + z12) * 1.847759065
-        val out10 = 1.082392200 * z12 - z5
-        val out12 = 0.0 - 2.613125930 * z10 + z5
-        val out6 = out12 - out7
-        val out5 = out11 - out6
-        val out4 = out10 + out5
-        val into = at + row * stride
-        out[into] = clamp_sample(even0 + out7 + 128.5)
-        out[into + 7] = clamp_sample(even0 - out7 + 128.5)
-        out[into + 1] = clamp_sample(even1 + out6 + 128.5)
-        out[into + 6] = clamp_sample(even1 - out6 + 128.5)
-        out[into + 2] = clamp_sample(even2 + out5 + 128.5)
-        out[into + 5] = clamp_sample(even2 - out5 + 128.5)
-        out[into + 4] = clamp_sample(even3 + out4 + 128.5)
-        out[into + 3] = clamp_sample(even3 - out4 + 128.5)
-        row = row + 1
-    }
-}
-
-fn clamp_sample(value: float) -> byte {
-    if value <= 0.0 {
-        return 0b
-    }
-    if value >= 255.0 {
-        return 255b
-    }
-    return (value as int) as byte
-}
-
-// What the markers before the scan said: everything the scan needs to be read.
-struct Frame {
-    width: int
-    height: int
-    components: [Component]
-    max_h: int
-    max_v: int
-    restart: int
-    quant: [[float]]
-    dc: [Huffman]
-    ac: [Huffman]
-    scan_at: int
-}
-
-// A JPEG, decoded. `Gray8` for a one-component file and `Rgb8` for a three-component one.
+// **What it costs, measured on the machine it was written on**, a noisy 1600x1000 photograph at
+// quality 85: 8.2 s as Ziman, 23 ms native (14 ns a pixel), and 30 ms progressive. The
+// two-megapixel cap a caller kept to stay inside a frame has nothing left to protect;
+// `max_pixels` is now only the guard it was always also for.
 //
 // `max_pixels` is mandatory for `decode_png`'s reason: a width and a height are two bytes each and
 // their product is what gets allocated, so a decoder that does not check has a denial of service
 // in it.
-//
-// **What this costs, measured on the machine it was written on** -- a noisy photograph at quality
-// 85, which is the unkind case because almost no block is flat:
-//
-//     64x64      19 ms
-//     256x256   185 ms
-//     800x600   1.4 s      (3 us a pixel)
-//
-// **Those are after two rounds of making it faster, and the first set is worth keeping**: the
-// decoder as first written was 41 ms / 493 ms / 3.5 s, and 2.7x of that came from two changes that
-// did not touch what it computes -- Arai-Agui-Nakajima's transform in place of the definition, and
-// hoisting two integer divisions out of the per-sample upsample.
-//
-// **The shape of what is left is the interpreter, and the profile is now flat**: 23% in
-// `idct_block`, 19% in the bit reader, 17% in the upsample, 12% each in the block decode and the
-// Huffman decode. Nothing dominates, which is what it looks like when the remaining cost is ~90 ns
-// an arithmetic operation rather than a mistake. The fix for *that* is the one `native_json.c`
-// already is -- a native -- and it is a decision to take when something needs it. What this is for
-// today is icons and small pictures, which it does in a frame.
 pub fn decode_jpeg(data: [byte], max_pixels: int) -> Result<Image, string> {
-    val frame = try read_markers(data, max_pixels)
-    val planes = try read_scan(data, frame)
-    return assemble(frame, planes)
+    val pixels = try jpeg_decode_raw(data, max_pixels)
+    // The size is the frame header's, which the decoder has just read successfully.
+    val shape = try jpeg_dimensions(data)
+    val format = if len(pixels) == shape[0] * shape[1] { Pixels.Gray8 } else { Pixels.Rgb8 }
+    return image_of(shape[0], shape[1], format, pixels)
 }
 
-// Everything before the scan: the tables, the frame header, and where the entropy-coded data
-// begins.
-fn read_markers(data: [byte], max_pixels: int) -> Result<Frame, string> {
-    if len(data) < 4 || (data[0] as int) != 255 || (data[1] as int) != 216 {
-        return err("image.decode_jpeg: not a JPEG (no SOI marker)")
-    }
-    val no_table: [float] = []
-    val quant = mutable_array_filled<[float]>(4, no_table)
-    // Four slots each, every one an empty table: a file naming a table it never defined is caught
-    // at the block that uses it rather than here, where the message would have nothing to point at.
-    val none: [byte] = []
-    val empty = huffman_of(snapshot(mutable_array_filled<int>(17, 0)), none)
-    val dc = mutable_array_filled<Huffman>(4, empty)
-    val ac = mutable_array_filled<Huffman>(4, empty)
-    var width = 0
-    var height = 0
-    var components: [Component] = []
-    var restart = 0
-    var at = 2
-    while at + 4 <= len(data) {
-        if (data[at] as int) != 255 {
-            return err(concat("image.decode_jpeg: expected a marker at ", str(at)))
-        }
-        val marker = data[at + 1] as int
-        if marker == 216 || marker == 217 || (marker >= 208 && marker <= 215) {
-            at = at + 2
-        } else {
-            val length = (data[at + 2] as int) * 256 + (data[at + 3] as int)
-            val body_at = at + 4
-            val body_end = at + 2 + length
-            if body_end > len(data) {
-                return err(concat("image.decode_jpeg: the segment at ", str(at), " is truncated"))
-            }
-            if marker == 192 || marker == 193 {
-                // SOF0 and SOF1: baseline and extended sequential, which decode identically here.
-                val read = try read_frame_header(data, body_at, body_end, max_pixels)
-                width = read.width
-                height = read.height
-                components = read.components
-            } else if marker == 194 {
-                return err("image.decode_jpeg: this is a progressive JPEG (SOF2), and this reads baseline")
-            } else if marker == 201 || marker == 202 || marker == 205 || marker == 206 {
-                return err("image.decode_jpeg: this JPEG is arithmetic-coded, and this reads Huffman")
-            } else if marker >= 195 && marker <= 207 && marker != 196 && marker != 200 && marker != 204 {
-                return err(concat(
-                    "image.decode_jpeg: SOF marker 0x",
-                    to_hex(data[at + 1]),
-                    " is a mode this does not read (baseline sequential only)"
-                ))
-            } else if marker == 219 {
-                try read_quant_tables(data, body_at, body_end, quant)
-            } else if marker == 196 {
-                try read_huffman_tables(data, body_at, body_end, dc, ac)
-            } else if marker == 221 {
-                if body_at + 2 > len(data) {
-                    return err("image.decode_jpeg: the restart-interval segment is truncated")
-                }
-                restart = (data[body_at] as int) * 256 + (data[body_at + 1] as int)
-            } else if marker == 218 {
-                // SOS: the scan header names which table decodes which component, and the entropy
-                // data starts straight after it.
-                if len(components) == 0 {
-                    return err("image.decode_jpeg: a scan before any frame header")
-                }
-                val scanned = try read_scan_header(data, body_at, body_end, components)
-                var max_h = 1
-                var max_v = 1
-                for c in scanned {
-                    if c.h > max_h {
-                        max_h = c.h
-                    }
-                    if c.v > max_v {
-                        max_v = c.v
-                    }
-                }
-                return ok(Frame {
-                    width: width,
-                    height: height,
-                    components: scanned,
-                    max_h: max_h,
-                    max_v: max_v,
-                    restart: restart,
-                    quant: snapshot(quant),
-                    dc: snapshot(dc),
-                    ac: snapshot(ac),
-                    scan_at: body_end
-                })
-            }
-            at = body_end
-        }
-    }
-    return err("image.decode_jpeg: no scan found")
-}
+// ---- JPEG, encoded
 
-struct FrameHeader {
-    width: int
-    height: int
-    components: [Component]
-}
+native fn jpeg_encode_raw(data: [byte], width: int, height: int, channels: int, quality: int) -> [byte]
 
-fn read_frame_header(data: [byte], at: int, end: int, max_pixels: int) -> Result<FrameHeader, string> {
-    if at + 6 > end {
-        return err("image.decode_jpeg: the frame header is truncated")
+// `i` as a baseline JPEG -- the kind every reader reads -- at `quality` 1 to 100.
+//
+// **The quality scale is libjpeg's**, which every tool from `cjpeg` to Pillow to a browser's
+// `toBlob` shares: 50 is the example tables of the standard's Annex K as printed, 100 divides by
+// one, and below 50 the tables grow fast. 75 to 90 is where photographs are usually kept; 95 and
+// up costs size for differences few can see.
+//
+// A colour picture is written YCbCr with its chroma at half resolution in both axes (4:2:0, what
+// a camera writes); a `Gray8` one is written as one component. **Alpha is dropped**, because JPEG
+// has none -- what gdk-pixbuf and Qt do too. A transparent area comes out as whatever colour its
+// pixels hold, so composite onto a background first where that matters.
+//
+// An Err for a quality outside 1 to 100, and for a side longer than 65,535, which is as far as a
+// JPEG's frame header can count.
+pub fn encode_jpeg(i: Image, quality: int) -> Result<[byte], string> {
+    if quality < 1 || quality > 100 {
+        return err(concat("image.encode_jpeg: quality is 1 to 100, not ", str(quality)))
     }
-    val precision = data[at] as int
-    if precision != 8 {
+    if i.width > 65535 || i.height > 65535 {
         return err(concat(
-            "image.decode_jpeg: ",
-            str(precision),
-            "-bit samples, and this reads 8-bit"
-        ))
-    }
-    val height = (data[at + 1] as int) * 256 + (data[at + 2] as int)
-    val width = (data[at + 3] as int) * 256 + (data[at + 4] as int)
-    if width <= 0 || height <= 0 {
-        return err("image.decode_jpeg: the frame header says the image has no pixels")
-    }
-    if width * height > max_pixels {
-        return err(concat(
-            "image.decode_jpeg: ",
-            str(width),
+            "image.encode_jpeg: a JPEG is at most 65535 pixels a side, and this is ",
+            str(i.width),
             "x",
-            str(height),
-            " is more than the ",
-            str(max_pixels),
-            " pixels allowed"
+            str(i.height)
         ))
     }
-    val count = data[at + 5] as int
-    if count != 1 && count != 3 {
-        return err(concat(
-            "image.decode_jpeg: ",
-            str(count),
-            " components -- this reads grayscale and YCbCr, not CMYK or YCCK"
-        ))
-    }
-    if at + 6 + count * 3 > end {
-        return err("image.decode_jpeg: the frame header's component list is truncated")
-    }
-    val out = mutable_array_new<Component>()
-    var i = 0
-    while i < count {
-        val base = at + 6 + i * 3
-        val sampling = data[base + 1] as int
-        val h = shift_right(sampling, 4)
-        val v = and(sampling, 15)
-        if h < 1 || h > 4 || v < 1 || v > 4 {
-            return err("image.decode_jpeg: a component's sampling factors are out of range")
-        }
-        push(out, Component {
-            id: data[base] as int,
-            h: h,
-            v: v,
-            quant: data[base + 2] as int,
-            dc_table: 0,
-            ac_table: 0
-        })
-        i = i + 1
-    }
-    return ok(FrameHeader { width: width, height: height, components: snapshot(out) })
-}
-
-fn read_quant_tables(data: [byte], at: int, end: int, into: MutableArray<[float]>) -> Result<int, string> {
-    var p = at
-    while p < end {
-        val spec = data[p] as int
-        val id = and(spec, 15)
-        val wide = shift_right(spec, 4) != 0
-        if id > 3 {
-            return err("image.decode_jpeg: a quantisation table id above 3")
-        }
-        val size = if wide { 128 } else { 64 }
-        if p + 1 + size > end {
-            return err("image.decode_jpeg: a quantisation table is truncated")
-        }
-        val table = mutable_array_new<float>()
-        var i = 0
-        while i < 64 {
-            val value = if wide {
-                (data[p + 1 + i * 2] as int) * 256 + (data[p + 2 + i * 2] as int)
-            } else {
-                data[p + 1 + i] as int
-            }
-            // **The transform's scaling is folded in here, once per table**, rather than applied to
-            // every coefficient of every block: the fast IDCT below works on coefficients
-            // pre-scaled by `cos(k pi/16) sqrt(2)` in each axis, and a quantisation table is read
-            // four times in a file where a block is decoded tens of thousands of times. The 1/8 of
-            // the 2-D normalisation rides along, which is why the transform itself ends with a
-            // plain add of 128.
-            val natural = zigzag[i]
-            push(table, (value as float) * aan_scale[natural / 8] * aan_scale[natural - (natural / 8) * 8] * 0.125)
-            i = i + 1
-        }
-        into[id] = snapshot(table)
-        p = p + 1 + size
-    }
-    return ok(0)
-}
-
-fn read_huffman_tables(
-    data: [byte],
-    at: int,
-    end: int,
-    dc: MutableArray<Huffman>,
-    ac: MutableArray<Huffman>
-) -> Result<int, string> {
-    var p = at
-    while p < end {
-        if p + 17 > end {
-            return err("image.decode_jpeg: a Huffman table header is truncated")
-        }
-        val spec = data[p] as int
-        val id = and(spec, 15)
-        val is_ac = shift_right(spec, 4) != 0
-        if id > 3 {
-            return err("image.decode_jpeg: a Huffman table id above 3")
-        }
-        val counts = mutable_array_filled<int>(17, 0)
-        var total = 0
-        var length = 1
-        while length <= 16 {
-            counts[length] = data[p + length] as int
-            total = total + counts[length]
-            length = length + 1
-        }
-        if p + 17 + total > end {
-            return err("image.decode_jpeg: a Huffman table's symbols are truncated")
-        }
-        val symbols = slice(data, p + 17, p + 17 + total)
-        val table = huffman_of(snapshot(counts), symbols)
-        if is_ac {
-            ac[id] = table
-        } else {
-            dc[id] = table
-        }
-        p = p + 17 + total
-    }
-    return ok(0)
-}
-
-// The scan header, which says which tables decode which component. **The component list is taken
-// from here and not from the frame header**, because the scan's order is the order the MCU is
-// written in -- they agree in every file either tool produces, and the standard does not require
-// it.
-fn read_scan_header(data: [byte], at: int, end: int, components: [Component]) -> Result<[Component], string> {
-    if at + 1 > end {
-        return err("image.decode_jpeg: the scan header is truncated")
-    }
-    val count = data[at] as int
-    if count != len(components) {
-        return err(concat(
-            "image.decode_jpeg: the scan covers ",
-            str(count),
-            " of ",
-            str(len(components)),
-            " components, and this reads a single interleaved scan"
-        ))
-    }
-    if at + 1 + count * 2 > end {
-        return err("image.decode_jpeg: the scan header's component list is truncated")
-    }
-    val out = mutable_array_new<Component>()
-    var i = 0
-    while i < count {
-        val id = data[at + 1 + i * 2] as int
-        val tables = data[at + 2 + i * 2] as int
-        var found = Option<Component>.None
-        for c in components {
-            if c.id == id {
-                found = Option<Component>.Some(c)
-            }
-        }
-        switch found {
-            Some(c) {
-                push(out, with c {
-                    dc_table: shift_right(tables, 4),
-                    ac_table: and(tables, 15)
-                })
-            }
-            None {
-                return err(concat(
-                    "image.decode_jpeg: the scan names component ",
-                    str(id),
-                    ", which the frame header does not"
-                ))
-            }
-        }
-        i = i + 1
-    }
-    return ok(snapshot(out))
-}
-
-// One component's samples, at the resolution it was written at rather than the image's.
-struct Plane {
-    data: MutableArray<byte>
-    stride: int
-    rows: int
-}
-
-// The scan: one pass over the MCUs, every component's blocks interleaved as the standard puts them.
-fn read_scan(data: [byte], f: Frame) -> Result<[Plane], string> {
-    val mcu_wide = (f.width + f.max_h * 8 - 1) / (f.max_h * 8)
-    val mcu_high = (f.height + f.max_v * 8 - 1) / (f.max_v * 8)
-    val planes = mutable_array_new<Plane>()
-    for c in f.components {
-        val stride = mcu_wide * c.h * 8
-        val rows = mcu_high * c.v * 8
-        push(planes, Plane {
-            data: mutable_array_filled<byte>(stride * rows, 0b),
-            stride: stride,
-            rows: rows
-        })
-    }
-    val built = snapshot(planes)
-    val b = bits_of(data, f.scan_at)
-    val predictors = mutable_array_filled<int>(len(f.components), 0)
-    val coefficients = mutable_array_filled<float>(64, 0.0)
-    var mcu = 0
-    val total = mcu_wide * mcu_high
-    while mcu < total {
-        if f.restart > 0 && mcu > 0 && mcu - (mcu / f.restart) * f.restart == 0 {
-            try take_restart(b, predictors)
-        }
-        val mcu_x = mcu - (mcu / mcu_wide) * mcu_wide
-        val mcu_y = mcu / mcu_wide
-        var ci = 0
-        while ci < len(f.components) {
-            val c = f.components[ci]
-            val plane = built[ci]
-            var by = 0
-            while by < c.v {
-                var bx = 0
-                while bx < c.h {
-                    val x = (mcu_x * c.h + bx) * 8
-                    val y = (mcu_y * c.v + by) * 8
-                    try decode_block(b, f, c, ci, predictors, coefficients)
-                    idct_block(coefficients, plane.data, plane.stride, y * plane.stride + x)
-                    bx = bx + 1
-                }
-                by = by + 1
-            }
-            ci = ci + 1
-        }
-        mcu = mcu + 1
-    }
-    return ok(built)
-}
-
-// **A restart marker is a resynchronisation point**, which is what makes a corrupt JPEG lose a
-// band rather than everything after the damage: the bit reader drops whatever it was holding, the
-// DC predictors go back to zero, and decoding carries on.
-fn take_restart(b: Bits, predictors: MutableArray<int>) -> Result<int, string> {
-    b.state[2] = 0
-    var at = b.state[0]
-    // Skip any fill bytes before the marker, which a writer is allowed to emit.
-    while at + 1 < len(b.data) && (b.data[at] as int) == 255 && (b.data[at + 1] as int) == 255 {
-        at = at + 1
-    }
-    if at + 1 >= len(b.data) {
-        return err("image.decode_jpeg: the data ends where a restart marker was expected")
-    }
-    val marker = b.data[at + 1] as int
-    if (b.data[at] as int) != 255 || marker < 208 || marker > 215 {
-        return err(concat(
-            "image.decode_jpeg: expected a restart marker at ",
-            str(at),
-            " and found 0x",
-            to_hex(b.data[at + 1])
-        ))
-    }
-    b.state[0] = at + 2
-    var i = 0
-    while i < len(predictors) {
-        predictors[i] = 0
-        i = i + 1
-    }
-    return ok(0)
-}
-
-// One 8x8 block: a DC difference against this component's running predictor, then the AC
-// coefficients as runs of zeros and values, dequantised into natural order on the way.
-fn decode_block(
-    b: Bits,
-    f: Frame,
-    c: Component,
-    ci: int,
-    predictors: MutableArray<int>,
-    out: MutableArray<float>
-) -> Result<int, string> {
-    if c.quant >= len(f.quant) || len(f.quant[c.quant]) != 64 {
-        return err(concat(
-            "image.decode_jpeg: component ",
-            str(c.id),
-            " names a quantisation table that was never defined"
-        ))
-    }
-    val quant = f.quant[c.quant]
-    var i = 0
-    while i < 64 {
-        out[i] = 0.0
-        i = i + 1
-    }
-    val t = try decode_huffman(b, f.dc[c.dc_table])
-    if t > 15 {
-        return err("image.decode_jpeg: a DC coefficient claims more than 15 bits")
-    }
-    val diff = extend(try receive(b, t), t)
-    predictors[ci] = predictors[ci] + diff
-    out[0] = (predictors[ci] as float) * quant[0]
-    var k = 1
-    while k < 64 {
-        val rs = try decode_huffman(b, f.ac[c.ac_table])
-        val run = shift_right(rs, 4)
-        val size = and(rs, 15)
-        if size == 0 {
-            if run != 15 {
-                // End of block: everything above here is zero, which is most of every block.
-                k = 64
-            } else {
-                k = k + 16
-            }
-        } else {
-            k = k + run
-            if k > 63 {
-                return err("image.decode_jpeg: a block's coefficients run past its end")
-            }
-            val value = extend(try receive(b, size), size)
-            out[zigzag[k]] = (value as float) * quant[k]
-            k = k + 1
-        }
-    }
-    return ok(0)
-}
-
-// The planes as pixels: each component upsampled to the image's own size and converted.
-//
-// **Nearest-neighbour upsampling**, which is what the standard's own informative annex does and
-// what a first decoder should: a 4:2:0 file's chroma is half-resolution in both axes, and
-// replicating it is visually indistinguishable from interpolating at the sizes a UI shows. The
-// smoother answer is a refinement with a name (`fancy upsampling` in libjpeg) and belongs with the
-// native this will want.
-fn assemble(f: Frame, planes: [Plane]) -> Result<Image, string> {
-    val grey = len(f.components) == 1
-    val channels = if grey { 1 } else { 3 }
-    val out = mutable_array_filled<byte>(f.width * f.height * channels, 0b)
-    // The three planes and their horizontal ratios, read once rather than through a struct field
-    // per sample.
-    val luma_plane = planes[0]
-    val luma_ratio = f.components[0].h
-    var y = 0
-    while y < f.height {
-        val luma_row = plane_row(luma_plane, f, f.components[0], y)
-        if grey {
-            // **The luma ratio is always the maximum**, so this multiply and divide are the
-            // identity in every file either encoder writes -- kept for the one a standard allows
-            // and nobody produces, where a component other than the first has the larger factor.
-            // Mutation testing says so in as many words: removing it changes no fixture, which
-            // makes it equivalent code rather than an untested branch.
-            var x = 0
-            while x < f.width {
-                out[y * f.width + x] = luma_plane.data[luma_row + x * luma_ratio / f.max_h]
-                x = x + 1
-            }
-        } else {
-            val cb_plane = planes[1]
-            val cr_plane = planes[2]
-            val cb_row = plane_row(cb_plane, f, f.components[1], y)
-            val cr_row = plane_row(cr_plane, f, f.components[2], y)
-            val cb_ratio = f.components[1].h
-            val cr_ratio = f.components[2].h
-            var x = 0
-            while x < f.width {
-                val at = (y * f.width + x) * 3
-                val luma = (luma_plane.data[luma_row + x * luma_ratio / f.max_h] as int) as float
-                val cb = ((cb_plane.data[cb_row + x * cb_ratio / f.max_h] as int) - 128) as float
-                val cr = ((cr_plane.data[cr_row + x * cr_ratio / f.max_h] as int) - 128) as float
-                // JFIF's own conversion, which is ITU-R BT.601 with full-range luma.
-                out[at] = clamp_sample(luma + 1.402 * cr)
-                out[at + 1] = clamp_sample(luma - 0.344136 * cb - 0.714136 * cr)
-                out[at + 2] = clamp_sample(luma + 1.772 * cb)
-                x = x + 1
-            }
-        }
-        y = y + 1
-    }
-    return image_of(f.width, f.height, if grey { Pixels.Gray8 } else { Pixels.Rgb8 }, snapshot(out))
-}
-
-// Where a component's row begins for an output row, and how its columns map: the two divisions
-// `sample_at` used to do per sample, hoisted to once per row and once per component.
-//
-// **The profile said to**: after the fast transform landed, the upsample was the largest item at
-// 19.5% -- 65,536 pixels times three components times two integer divisions and a function call.
-// Hoisting the row and reading the plane inline took a 256x256 decode from 279 ms to **185 ms**,
-// which is more than the fast transform itself had just won.
-fn plane_row(p: Plane, f: Frame, c: Component, y: int) -> int {
-    val sy = y * c.v / f.max_v
-    return sy * p.stride
+    return ok(jpeg_encode_raw(i.data, i.width, i.height, channels_of(i.format), quality))
 }

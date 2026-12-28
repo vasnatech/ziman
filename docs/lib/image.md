@@ -1,6 +1,6 @@
 # `image`
 
-A pixel buffer, PNG in and out, JPEG in.
+A pixel buffer, PNG and JPEG in and out.
 
 The buffer and the codec live together because PNG's row filtering is defined in terms of the
 buffer's layout, and splitting them would mean making that layout public just so the codec could
@@ -186,6 +186,16 @@ pub fn encode_png(i: Image) -> [byte]
 pub fn decode_png(data: [byte], max_pixels: int) -> Result<Image, string>
 ```
 
+A PNG, decoded. **Every image PNG can hold is read**: greyscale at 1, 2, 4, 8 and 16 bits,
+truecolour and truecolour with alpha at 8 and 16, a palette at 1 to 8 bits, grey with alpha,
+transparency given by a `tRNS` chunk, and Adam7 interlacing.
+
+**What comes back is one of the three `Pixels`, by a fixed rule**: greyscale is `Gray8`;
+truecolour and a palette are `Rgb8`; anything with alpha -- an alpha channel, or a `tRNS` chunk
+on any colour type -- is `Rgba8`, grey with alpha included, there being no grey-with-alpha
+format. Sixteen bits keep their top eight, and a low depth is stretched so its largest value is
+255. Gamma, colour-space and text chunks are skipped: the pixels are the file's own.
+
 `max_pixels` is mandatory for the same reason `compress.inflate`'s `max_size` is: a width and a
 height are four bytes each and can ask for more memory than exists, so a decoder that does not
 check has a denial of service in it.
@@ -196,8 +206,7 @@ check has a denial of service in it.
 pub fn crc32(data: [byte]) -> int
 ```
 
-The standard CRC-32, computed without a table: 256 entries would be faster and this runs four
-times per PNG.
+The standard CRC-32 (ISO 3309, the one PNG and zlib use) of `data`, as a non-negative int.
 
 ## JPEG, dimensions only
 
@@ -222,30 +231,52 @@ the other case: a picture this library has to draw itself.
 pub fn decode_jpeg(data: [byte], max_pixels: int) -> Result<Image, string>
 ```
 
-A JPEG, decoded. `Gray8` for a one-component file and `Rgb8` for a three-component one.
+A JPEG, decoded. `Gray8` for a one-component file and `Rgb8` for everything else.
+
+**What it reads**: baseline and extended sequential (SOF0, SOF1) and progressive (SOF2), all
+Huffman-coded, at 8 bits; any chroma subsampling; restart markers; components spread over
+several scans; and every colour model a JPEG carries -- grey, YCbCr, RGB (an Adobe marker that
+says so, or components named `R`, `G`, `B`), CMYK and YCCK. **What it refuses, by name**:
+arithmetic coding (SOF9 and the rest), lossless and hierarchical modes, and 12-bit samples.
+
+**CMYK follows Photoshop's convention, because Photoshop writes nearly every CMYK JPEG there
+is**: with an Adobe marker the inks are stored inverted, without one they are not, and either
+way they become RGB as `(255 - ink) (255 - black) / 255` -- what a viewer without a colour
+profile shows, and no more than that, since an ICC profile is not read.
+
+**Exact against the decoder it replaced.** This was a Ziman decoder until 2026-12; the native
+one keeps its transform (Arai-Agui-Nakajima, in libjpeg `jidctflt.c`'s order of operations), its
+nearest-neighbour upsample and its truncating conversion, and every baseline fixture decodes to
+the same bytes it did. `src/native_image.c` says what moved and why.
+
+**What it costs, measured on the machine it was written on**, a noisy 1600x1000 photograph at
+quality 85: 8.2 s as Ziman, 23 ms native (14 ns a pixel), and 30 ms progressive. The
+two-megapixel cap a caller kept to stay inside a frame has nothing left to protect;
+`max_pixels` is now only the guard it was always also for.
 
 `max_pixels` is mandatory for `decode_png`'s reason: a width and a height are two bytes each and
 their product is what gets allocated, so a decoder that does not check has a denial of service
 in it.
 
-**What this costs, measured on the machine it was written on** -- a noisy photograph at quality
-85, which is the unkind case because almost no block is flat:
+## JPEG, encoded
 
+### `encode_jpeg`
 
 ```
-64x64      19 ms
-256x256   185 ms
-800x600   1.4 s      (3 us a pixel)
+pub fn encode_jpeg(i: Image, quality: int) -> Result<[byte], string>
 ```
 
-**Those are after two rounds of making it faster, and the first set is worth keeping**: the
-decoder as first written was 41 ms / 493 ms / 3.5 s, and 2.7x of that came from two changes that
-did not touch what it computes -- Arai-Agui-Nakajima's transform in place of the definition, and
-hoisting two integer divisions out of the per-sample upsample.
+`i` as a baseline JPEG -- the kind every reader reads -- at `quality` 1 to 100.
 
-**The shape of what is left is the interpreter, and the profile is now flat**: 23% in
-`idct_block`, 19% in the bit reader, 17% in the upsample, 12% each in the block decode and the
-Huffman decode. Nothing dominates, which is what it looks like when the remaining cost is ~90 ns
-an arithmetic operation rather than a mistake. The fix for *that* is the one `native_json.c`
-already is -- a native -- and it is a decision to take when something needs it. What this is for
-today is icons and small pictures, which it does in a frame.
+**The quality scale is libjpeg's**, which every tool from `cjpeg` to Pillow to a browser's
+`toBlob` shares: 50 is the example tables of the standard's Annex K as printed, 100 divides by
+one, and below 50 the tables grow fast. 75 to 90 is where photographs are usually kept; 95 and
+up costs size for differences few can see.
+
+A colour picture is written YCbCr with its chroma at half resolution in both axes (4:2:0, what
+a camera writes); a `Gray8` one is written as one component. **Alpha is dropped**, because JPEG
+has none -- what gdk-pixbuf and Qt do too. A transparent area comes out as whatever colour its
+pixels hold, so composite onto a background first where that matters.
+
+An Err for a quality outside 1 to 100, and for a side longer than 65,535, which is as far as a
+JPEG's frame header can count.

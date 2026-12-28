@@ -71,7 +71,8 @@ corruption into a message.
 
 Not supported, deliberately: interlaced PNG (Adam7 -- rare, and a second code path through the whole
 decoder), 16-bit channels, palettes with transparency chunks beyond `tRNS`, and the ancillary chunks
-nothing here reads. Each is an `Err` naming what it found.
+nothing here reads. Each is an `Err` naming what it found. **Superseded 2026-12** -- every PNG is
+read now; see "As built, 2026-12" at the end.
 
 ## JPEG
 
@@ -166,3 +167,57 @@ were checked by mutation. `tests/lang/graphics_image.zm` asserts the key is in t
 mask, then rasterises the page with `pdftoppm` and samples it to confirm the transparent squares
 show the page through. Suppressing the `/SMask` entry fails all three, the last of them as
 `red=361 grey=0` -- the black-fringe bug itself, measured.
+
+## As built, 2026-12: every PNG, every JPEG a reader meets, a JPEG encoder, and the codecs in C
+
+An application refused pictures over two megapixels because decoding one took seconds, and could
+not open a palette PNG, a grey-with-alpha one, an interlaced one, a progressive JPEG or a CMYK one
+at all. Both halves were closed together, because they turned out to be one change.
+
+**Measured first, and the floor decided it.** A noisy 1600x1000 photograph took 8.2 s to decode as
+a JPEG and 13.7 s as a PNG (16.7 s with alpha), with flat profiles: CRC 39%, unfilter 34% and
+Paeth 17% for the PNG; the transform, the upsample, the bit reader and the Huffman decode each a
+share of the JPEG. Then the floor: a Ziman loop that does nothing but copy 4.8 million bytes one at
+a time costs 0.59 s. A decoder does ten or more operations a byte, so no rewrite in Ziman could
+have brought a two-megapixel picture under a few seconds -- the cost was the interpreter, which is
+the case `native_raster.c` and `native_json.c` already answer the same way.
+
+**So the per-byte work moved to `src/native_image.c`, and only that**: the CRC, the PNG row filters
+in both directions with every colour type, depth and Adam7, and the whole JPEG decoder and a
+baseline encoder. The chunk walk, the checks, the choice of output format and every refusal that
+needs no pixels stay in `image.zm`. Pure C over libc and libm, so it builds on wasm32 too.
+
+| 1600x1000 | Ziman | native |
+|---|---|---|
+| JPEG, baseline 4:2:0 q85 | 8,159 ms | 23 ms |
+| JPEG, progressive | refused | 30 ms |
+| PNG, RGB | 13,716 ms | 43 ms |
+| PNG, RGBA | 16,663 ms | 62 ms |
+
+**Nothing that decoded before decodes differently.** The JPEG decoder keeps the Ziman one's
+transform operation for operation, its scale folded into the quantisation table, its
+nearest-neighbour upsample and its truncating conversion; checked by decoding seven baseline files
+(4:4:4, 4:2:2, 4:2:0, restart markers, grey, up to 1600x1000) with both and comparing the bytes, and
+the same for the PNG decoder and encoder. `graphics_jpeg.out`'s error figures did not move.
+
+**What is read now.** PNG: grey at 1, 2, 4, 8 and 16 bits, palettes at 1 to 8, truecolour and alpha
+at 8 and 16, grey with alpha, `tRNS` on every colour type that allows it, Adam7. The rule for the
+answer's `Pixels` is fixed: grey is `Gray8`, colour and palette `Rgb8`, anything with alpha
+`Rgba8` -- grey with alpha too, since there is no grey-with-alpha format. JPEG: SOF0, SOF1 and SOF2,
+components across several scans, and every colour model: grey, YCbCr, RGB, CMYK and YCCK, decided
+in libjpeg's order (JFIF marker, then Adobe transform flag, then component ids). CMYK follows
+Photoshop's convention of inverted inks under an Adobe marker. Still refused, by name: arithmetic
+coding, lossless and hierarchical modes, 12-bit samples.
+
+**The tests are sets that must agree**, not hand-computed pixels. `tests/fixtures/png/` writes small
+pictures every way PNG allows, by a writer of its own that cycles all five filters, and each must
+decode to exactly its family's plain truth; the writer first has Pillow or ImageMagick confirm every
+file. The JPEG fixtures gained progressive twins of the baseline files -- same quality and
+subsampling, so the same coefficients, so **the same decoded bytes**, which a wrong refinement bit
+cannot survive -- and CMYK, YCCK and two RGB files, each held to the picture and to libjpeg's decode
+of the same file (worst 1 or 2 levels apart).
+
+**`encode_jpeg(image, quality)`** writes baseline JFIF with the standard's example Huffman tables
+and libjpeg's quality scale, 4:2:0 for colour. Read back by Pillow, a 1600x1000 photograph came out
+at libjpeg's own PSNR at every quality tried and within 1% of its size below 95; 64 ms to encode.
+

@@ -4872,7 +4872,7 @@ pub fn icon_path(t: Theme, name: string, size: int, least: float) -> Result<shap
 
 ## `image`
 
-A pixel buffer, PNG in and out, JPEG in.
+A pixel buffer, PNG and JPEG in and out.
 
 ```
 pub enum Pixels {
@@ -4920,6 +4920,8 @@ pub fn crc32(data: [byte]) -> int
 pub fn jpeg_dimensions(data: [byte]) -> Result<[int], string>
 
 pub fn decode_jpeg(data: [byte], max_pixels: int) -> Result<Image, string>
+
+pub fn encode_jpeg(i: Image, quality: int) -> Result<[byte], string>
 
 ```
 

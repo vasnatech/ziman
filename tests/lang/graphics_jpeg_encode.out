@@ -1,0 +1,15 @@
+quality 25: 744 bytes, larger than the last: true, framed: true, back 32x24 rgb, mean off by 13.76, worst 170
+quality 50: 796 bytes, larger than the last: true, framed: true, back 32x24 rgb, mean off by 9.96, worst 125
+quality 75: 861 bytes, larger than the last: true, framed: true, back 32x24 rgb, mean off by 5.83, worst 107
+quality 95: 1077 bytes, larger than the last: true, framed: true, back 32x24 rgb, mean off by 3.05, worst 71
+quality 100: 1414 bytes, larger than the last: true, framed: true, back 32x24 rgb, mean off by 1.66, worst 61
+grey: 1 channel(s) back, mean off by 1.62, worst 24
+rgba writes its colours' bytes: true
+1x1: back 1x1, worst 0
+17x9: back 17x9, worst 0
+8x16: back 8x16, worst 0
+33x2: back 33x2, worst 0
+image.encode_jpeg: quality is 1 to 100, not 0
+image.encode_jpeg: quality is 1 to 100, not 101
+image.encode_jpeg: a JPEG is at most 65535 pixels a side, and this is 70000x1
+ok

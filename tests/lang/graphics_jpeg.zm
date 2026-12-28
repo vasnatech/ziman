@@ -1,4 +1,5 @@
-// A JPEG, decoded -- against the PNG of the same picture.
+// A JPEG, decoded -- against the PNG of the same picture, against its own baseline twin, and
+// against libjpeg.
 //
 // **The set is the assertion.** One 32x24 picture is encoded four ways in `tests/fixtures/jpeg/`,
 // and each must decode to what `image.decode_png` answers for the original: that is a stronger
@@ -122,15 +123,48 @@ fn demo() -> Result<unit, string> {
         triple_of(try pixel(grey, 4, 4))
     ))
 
+    // ---- progressive: each file has a baseline twin written at the same quality and subsampling,
+    // so the two hold the same quantised coefficients in a different order -- and must decode to
+    // the same bytes. A refinement pass that set one bit wrongly would show here as a mismatch
+    // rather than as a slightly worse error figure.
+    for pair in [
+        ["blocks-444.jpg", "blocks-progressive-444.jpg"],
+        ["blocks-420.jpg", "blocks-progressive-420.jpg"],
+        ["blocks-gray.jpg", "blocks-progressive-gray.jpg"]
+    ] {
+        val baseline = try image.decode_jpeg(try read(pair[0]), 1000000)
+        val progressive = try image.decode_jpeg(try read(pair[1]), 1000000)
+        print(format("{}: the same bytes as {}: {}", pair[1], pair[0], str(progressive.data == baseline.data)))
+    }
+
+    // ---- the other colour models, against the picture and against what libjpeg (through Pillow)
+    // makes of the same file. CMYK is Photoshop's inverted inks, YCCK is ImageMagick's default for
+    // a CMYK JPEG, and RGB is told apart once by an Adobe marker and once by its component names.
+    for name in ["blocks-cmyk", "blocks-ycck", "blocks-rgb-adobe", "blocks-rgb-ids"] {
+        val got = try image.decode_jpeg(try read(concat(name, ".jpg")), 1000000)
+        val picture = try difference(got, truth)
+        val libjpeg = try difference(got, try image.decode_png(try read(concat(name, ".pillow.png")), 1000000))
+        print(format(
+            "{}: {} channel(s), against the picture mean {:.2} worst {}, against libjpeg worst {}",
+            name,
+            str(image.channels_of(got.format)),
+            picture.mean,
+            str(picture.worst),
+            str(libjpeg.worst)
+        ))
+    }
+
     // ---- and what it refuses, each by name
     print(refusal(image.decode_jpeg(to_bytes("not a jpeg at all"), 1000000)))
     // **A frame header and nothing else**, which is all these five need: SOI, then a SOF whose
-    // eleven bytes are a precision, a height, a width and one component. The marker and those
+    // eleven bytes are a precision, a height, a width and the components. The marker and those
     // bytes are what each refusal is about, and a file that got past them would need a scan.
-    print(refusal(image.decode_jpeg(sof(194, 8, 8, 8, 1), 1000000)))
+    // Lossless (SOF3), arithmetic coding, 12 bits and two components are what is left to refuse;
+    // progressive and four-component files were on this list until 2026-12.
+    print(refusal(image.decode_jpeg(sof(195, 8, 8, 8, 1), 1000000)))
     print(refusal(image.decode_jpeg(sof(201, 8, 8, 8, 1), 1000000)))
     print(refusal(image.decode_jpeg(sof(192, 12, 8, 8, 1), 1000000)))
-    print(refusal(image.decode_jpeg(sof(192, 8, 8, 8, 4), 1000000)))
+    print(refusal(image.decode_jpeg(sof(192, 8, 8, 8, 2), 1000000)))
     // A frame that fits in memory only if nobody checks: 4000x4000 against a budget of 1,000,000.
     print(refusal(image.decode_jpeg(sof(192, 8, 4000, 4000, 3), 1000000)))
     // And a file that stops in the middle of its scan.

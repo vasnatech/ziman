@@ -1,0 +1,140 @@
+// Every kind of PNG there is, decoded -- against a plain one of the same picture.
+//
+// **The set is the assertion**, as in `graphics_jpeg.zm`. `tests/fixtures/png/` holds five small
+// pictures, each written every way PNG can hold it: palettes of 2, 4 and 8 bits, greyscale of 1,
+// 2, 4, 8 and 16, truecolour and alpha at 8 and 16, grey with alpha, transparency by a `tRNS`
+// chunk on three colour types, and Adam7 across several of them. Each family has one *truth*,
+// written by Pillow as a plain 8-bit, non-interlaced PNG, and every variant must decode to exactly
+// its pixels -- not nearly: PNG is lossless, and the pictures were chosen so that every depth can
+// hold them exactly. The writer cycles all five row filters through every file, so each one
+// exercises them all.
+//
+// The pictures are 19x13, odd both ways, so that every Adam7 pass is a partial one and a row of
+// 1-, 2- or 4-bit samples ends part-way through a byte -- the two places a decoder's arithmetic
+// goes wrong without making an implausible picture.
+use compress
+use fs
+use image
+
+val base = "tests/fixtures/png/"
+
+fn load(name: string) -> Result<image.Image, string> {
+    val data = switch fs.read_bytes(concat(base, name)) {
+        Ok(d) { d }
+        Err(e) { return err(concat("cannot read ", name, ": ", fs.fs_error_message(e))) }
+    }
+    return image.decode_png(data, 1000000)
+}
+
+fn format_name(f: image.Pixels) -> string {
+    return switch f {
+        Gray8 { "Gray8" }
+        Rgb8 { "Rgb8" }
+        Rgba8 { "Rgba8" }
+    }
+}
+
+fn family(truth_name: string, variants: [string]) -> Result<unit, string> {
+    val truth = try load(truth_name)
+    print(format("{}: {}x{} {}", truth_name, str(truth.width), str(truth.height), format_name(truth.format)))
+    for name in variants {
+        val got = try load(name)
+        val same = got.width == truth.width && got.height == truth.height && got.format == truth.format &&
+            got.data == truth.data
+        print(format("  {}: {}, the truth's pixels: {}", name, format_name(got.format), str(same)))
+    }
+    return unit
+}
+
+fn demo() -> Result<unit, string> {
+    try family("colours.png", [
+        "colours-palette2.png",
+        "colours-palette4.png",
+        "colours-palette8.png",
+        "colours-palette2-adam7.png",
+        "colours-palette8-adam7.png",
+        "colours-rgb8.png",
+        "colours-rgb8-adam7.png",
+        "colours-rgb16.png",
+        "colours-rgb16-adam7.png"
+    ])
+    // Blue made see-through: by a palette entry's alpha, and by a colour named in `tRNS`. Both
+    // become Rgba8, with the colour kept under the zero alpha.
+    try family("colours-clear.png", ["colours-palette8-trns.png", "colours-rgb8-trns.png"])
+    // At 16 bits the colour is matched on all sixteen: half the blue pixels differ from it only in
+    // their low byte, and stay opaque -- a decoder that compared after cutting to 8 bits clears
+    // them, which is what Pillow does.
+    try family("colours-clear16.png", ["colours-rgb16-trns.png"])
+    try family("colours-alpha.png", ["colours-rgba16.png", "colours-rgba8-adam7.png"])
+    try family("greys.png", [
+        "greys-grey2.png",
+        "greys-grey4.png",
+        "greys-grey8.png",
+        "greys-grey16.png",
+        "greys-grey4-adam7.png"
+    ])
+    try family("checks.png", ["checks-grey1.png", "checks-grey1-adam7.png"])
+    // Grey with alpha has no format of its own, so it is Rgba8 with the grey in all three.
+    try family("greys-alpha.png", ["greys-greyalpha8.png", "greys-greyalpha16.png", "greys-greyalpha8-adam7.png"])
+    // A 2-bit grey whose level 1 is transparent: the sample is compared before it is stretched.
+    try family("greys-clear.png", ["greys-grey2-trns.png"])
+
+    // ---- what it refuses, each by name. Built here rather than committed, because each is one
+    // header field or one byte away from a good file and the line that builds it says which.
+    val one_row: [byte] = [0b, 0b, 0b, 0b]
+    print(refusal(image.decode_png(png_of(1, 1, 4, 2, 0, [], one_row), 1000)))
+    print(refusal(image.decode_png(png_of(1, 1, 8, 5, 0, [], one_row), 1000)))
+    print(refusal(image.decode_png(png_of(1, 1, 8, 3, 0, [], [0b, 0b]), 1000)))
+    val two_colours = chunk("PLTE", [255b, 0b, 0b, 0b, 0b, 255b])
+    print(refusal(image.decode_png(png_of(1, 1, 8, 3, 0, [two_colours], [0b, 3b]), 1000)))
+    print(refusal(image.decode_png(png_of(1, 1, 8, 0, 0, [], [7b, 0b]), 1000)))
+    print(refusal(image.decode_png(png_of(1, 1, 8, 0, 2, [], [0b, 0b]), 1000)))
+    print(refusal(image.decode_png(png_of(2, 1, 8, 0, 0, [], [0b, 0b]), 1000)))
+    return unit
+}
+
+// A whole PNG: the signature, IHDR, any extra chunks, the rows deflated, IEND.
+fn png_of(width: int, height: int, depth: int, colour: int, interlace: int, extra: [[byte]], rows: [byte]) -> [byte] {
+    val header = mutable_array_new<byte>()
+    push_u32(header, width)
+    push_u32(header, height)
+    push(header, depth as byte, colour as byte, 0b, 0b, interlace as byte)
+    val parts = mutable_array_new<[byte]>()
+    push(parts, [137b, 80b, 78b, 71b, 13b, 10b, 26b, 10b])
+    push(parts, chunk("IHDR", snapshot(header)))
+    for c in extra {
+        push(parts, c)
+    }
+    push(parts, chunk("IDAT", compress.deflate(rows)))
+    push(parts, chunk("IEND", []))
+    return concat(snapshot(parts))
+}
+
+fn chunk(name: string, body: [byte]) -> [byte] {
+    val out = mutable_array_new<byte>()
+    push_u32(out, len(body))
+    val tagged = concat(to_bytes(name), body)
+    for b in tagged {
+        push(out, b)
+    }
+    push_u32(out, image.crc32(tagged))
+    return snapshot(out)
+}
+
+fn push_u32(out: MutableArray<byte>, v: int) {
+    push(out, ((v / 16777216) % 256) as byte, ((v / 65536) % 256) as byte, ((v / 256) % 256) as byte, (v % 256) as byte)
+}
+
+fn refusal(r: Result<image.Image, string>) -> string {
+    return switch r {
+        Ok(i) { concat("decoded ", str(i.width), "x", str(i.height), " -- expected a refusal") }
+        Err(why) { why }
+    }
+}
+
+fn main() {
+    switch demo() {
+        Ok(_) { print("ok") }
+        Err(why) { print(concat("FAILED: ", why)) }
+    }
+}

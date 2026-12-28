@@ -1,0 +1,133 @@
+// `image.encode_jpeg`, held to the decoder and to the picture it was given.
+//
+// **Read back by this library's own decoder, which `graphics_jpeg.zm` holds to libjpeg**, so a
+// file that decodes here to the picture it came from is a file a reader agrees with. It was also
+// read by Pillow when it was written: a 1600x1000 photograph came back at the same PSNR as
+// libjpeg's own encoder at the same quality (30.6 dB at 10, 37.8 at 85, 42.2 at 95), in a file
+// within 1% of the size below quality 95 -- the same tables and the same scale, so the same
+// answer.
+//
+// What is asserted: the error shrinks and the file grows as quality rises; a grey picture stays
+// one component; alpha is dropped, so an Rgba8 picture writes the same bytes as its colours
+// alone; sizes that are not whole blocks come back whole; and what it refuses.
+use fs
+use image
+
+fn read(name: string) -> Result<[byte], string> {
+    return switch fs.read_bytes(concat("tests/fixtures/jpeg/", name)) {
+        Ok(data) { ok(data) }
+        Err(e) { return err(concat("cannot read ", name, ": ", fs.fs_error_message(e))) }
+    }
+}
+
+struct Difference {
+    mean: float
+    worst: int
+}
+
+fn difference(got: image.Image, want: image.Image) -> Difference {
+    var total = 0
+    var worst = 0
+    var i = 0
+    while i < len(want.data) {
+        var d = (got.data[i] as int) - (want.data[i] as int)
+        if d < 0 {
+            d = 0 - d
+        }
+        total = total + d
+        if d > worst {
+            worst = d
+        }
+        i = i + 1
+    }
+    return Difference { mean: (total as float) / (len(want.data) as float), worst: worst }
+}
+
+fn framed(data: [byte]) -> bool {
+    val n = len(data)
+    // SOI, then JFIF's APP0 straight after it, and EOI last
+    return (data[0] as int) == 255 && (data[1] as int) == 216 && (data[2] as int) == 255 && (data[3] as int) == 224 &&
+        (data[n - 2] as int) == 255 && (data[n - 1] as int) == 217
+}
+
+fn demo() -> Result<unit, string> {
+    val truth = try image.decode_png(try read("blocks.png"), 1000000)
+    var last_size = 0
+    for quality in [25, 50, 75, 95, 100] {
+        val data = try image.encode_jpeg(truth, quality)
+        val back = try image.decode_jpeg(data, 1000000)
+        val d = difference(back, truth)
+        print(format(
+            "quality {}: {} bytes, larger than the last: {}, framed: {}, back {}x{} rgb, mean off by {:.2}, worst {}",
+            str(quality),
+            str(len(data)),
+            str(len(data) > last_size),
+            str(framed(data)),
+            str(back.width),
+            str(back.height),
+            d.mean,
+            str(d.worst)
+        ))
+        last_size = len(data)
+    }
+
+    // grey in, one component out
+    val grey = try image.decode_jpeg(try read("blocks-gray.jpg"), 1000000)
+    val grey_back = try image.decode_jpeg(try image.encode_jpeg(grey, 90), 1000000)
+    val g = difference(grey_back, grey)
+    print(format(
+        "grey: {} channel(s) back, mean off by {:.2}, worst {}",
+        str(image.channels_of(grey_back.format)),
+        g.mean,
+        str(g.worst)
+    ))
+
+    // alpha is dropped, and nothing else about the picture changes
+    val with_alpha = mutable_array_new<byte>()
+    var p = 0
+    while p < truth.width * truth.height {
+        push(with_alpha, truth.data[p * 3], truth.data[p * 3 + 1], truth.data[p * 3 + 2], (p % 256) as byte)
+        p = p + 1
+    }
+    val rgba = try image.image_of(truth.width, truth.height, image.Pixels.Rgba8, snapshot(with_alpha))
+    print(format(
+        "rgba writes its colours' bytes: {}",
+        str(try image.encode_jpeg(rgba, 80) == try image.encode_jpeg(truth, 80))
+    ))
+
+    // sizes that are not whole MCUs, down to a single pixel
+    for size in [[1, 1], [17, 9], [8, 16], [33, 2]] {
+        val pixels = mutable_array_filled<byte>(size[0] * size[1] * 3, 200b)
+        val small = try image.image_of(size[0], size[1], image.Pixels.Rgb8, snapshot(pixels))
+        val back = try image.decode_jpeg(try image.encode_jpeg(small, 90), 1000000)
+        print(format(
+            "{}x{}: back {}x{}, worst {}",
+            str(size[0]),
+            str(size[1]),
+            str(back.width),
+            str(back.height),
+            str(difference(back, small).worst)
+        ))
+    }
+
+    // what it refuses
+    print(refusal(image.encode_jpeg(truth, 0)))
+    print(refusal(image.encode_jpeg(truth, 101)))
+    val wide = try image.image_of(70000, 1, image.Pixels.Gray8, snapshot(mutable_array_filled<byte>(70000, 0b)))
+    print(refusal(image.encode_jpeg(wide, 80)))
+    return unit
+}
+
+fn refusal(r: Result<[byte], string>) -> string {
+    return switch r {
+        Ok(data) { concat("wrote ", str(len(data)), " bytes -- expected a refusal") }
+        Err(why) { why }
+    }
+}
+
+fn main() {
+    switch demo() {
+        Ok(_) { print("ok") }
+        Err(why) { print(concat("FAILED: ", why)) }
+    }
+}

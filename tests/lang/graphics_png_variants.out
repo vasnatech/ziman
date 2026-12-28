@@ -1,0 +1,41 @@
+colours.png: 19x13 Rgb8
+  colours-palette2.png: Rgb8, the truth's pixels: true
+  colours-palette4.png: Rgb8, the truth's pixels: true
+  colours-palette8.png: Rgb8, the truth's pixels: true
+  colours-palette2-adam7.png: Rgb8, the truth's pixels: true
+  colours-palette8-adam7.png: Rgb8, the truth's pixels: true
+  colours-rgb8.png: Rgb8, the truth's pixels: true
+  colours-rgb8-adam7.png: Rgb8, the truth's pixels: true
+  colours-rgb16.png: Rgb8, the truth's pixels: true
+  colours-rgb16-adam7.png: Rgb8, the truth's pixels: true
+colours-clear.png: 19x13 Rgba8
+  colours-palette8-trns.png: Rgba8, the truth's pixels: true
+  colours-rgb8-trns.png: Rgba8, the truth's pixels: true
+colours-clear16.png: 19x13 Rgba8
+  colours-rgb16-trns.png: Rgba8, the truth's pixels: true
+colours-alpha.png: 19x13 Rgba8
+  colours-rgba16.png: Rgba8, the truth's pixels: true
+  colours-rgba8-adam7.png: Rgba8, the truth's pixels: true
+greys.png: 19x13 Gray8
+  greys-grey2.png: Gray8, the truth's pixels: true
+  greys-grey4.png: Gray8, the truth's pixels: true
+  greys-grey8.png: Gray8, the truth's pixels: true
+  greys-grey16.png: Gray8, the truth's pixels: true
+  greys-grey4-adam7.png: Gray8, the truth's pixels: true
+checks.png: 19x13 Gray8
+  checks-grey1.png: Gray8, the truth's pixels: true
+  checks-grey1-adam7.png: Gray8, the truth's pixels: true
+greys-alpha.png: 19x13 Rgba8
+  greys-greyalpha8.png: Rgba8, the truth's pixels: true
+  greys-greyalpha16.png: Rgba8, the truth's pixels: true
+  greys-greyalpha8-adam7.png: Rgba8, the truth's pixels: true
+greys-clear.png: 19x13 Rgba8
+  greys-grey2-trns.png: Rgba8, the truth's pixels: true
+image.decode_png: colour type 2 cannot have 4 bits per sample
+image.decode_png: colour type 5 is not one PNG defines
+image.decode_png: a palette image needs a PLTE chunk of 1 to 256 colours
+image.decode_png: a pixel names palette entry 3 of a palette of 2
+image.decode_png: row 0 uses unknown filter 7
+image.decode_png: interlace method 2 is not one PNG defines
+image.decode_png: the pixel data is 2 bytes, expected 3
+ok
