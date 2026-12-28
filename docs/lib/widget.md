@@ -2351,6 +2351,50 @@ sideways -- the same axis the direction names everywhere else here.
 pub fn flow_of(gap: float, line_gap: float, children: [Widget]) -> Widget
 ```
 
+### `Run`
+
+```
+pub struct Run {
+    text: string
+    size: float
+    colour: Color
+    // An index into the faces a window loaded, as `Label.font` is.
+    font: int
+}
+```
+
+One run of a paragraph: words in one size, colour and face. See `paragraph_of`.
+
+### `run_of`
+
+```
+pub fn run_of(text: string, size: float, colour: Color, font: int) -> Run
+```
+
+### `paragraph_of`
+
+```
+pub fn paragraph_of(line_gap: float, runs: [Run]) -> Widget
+```
+
+**Several runs of text, each in its own ink and face, that wrap together as one paragraph**: a
+record's facts with the provider in the accent and the rest in grey, a sentence with one word in
+italic, a label and its value on one line that breaks where the line runs out.
+
+**A flow of words, not a new kind of text.** Each run is cut after every run of spaces, each
+piece is a label, and the pieces are a `flow_of` with no gap -- so a line breaks between two
+words whichever runs they came from, the pieces sit on one baseline (`Upright.Baseline`), and a
+paragraph in a column or a `wide_of` asks for as many lines as it will take (`measured_flow`).
+A run's spaces are its own: two runs meet exactly where their text does, so `"Seen by "` and
+`"Dr Okafor"` read as one sentence and `"Seen by"` and `"Dr Okafor"` as one word.
+
+**A space ends the piece it follows**, so it is measured on the line it closes. A line that
+would fit but for the space at its end breaks a word early, which is the one place this differs
+from a browser's paragraph (CSS lets a trailing space hang past the edge); a word longer than
+the line is left overlong, as `wrapping_label` leaves it.
+
+`line_gap` is the air between two lines, 0 for a paragraph set solid as `wrapping_label` sets it.
+
 ## The border
 
 ### `border_of`

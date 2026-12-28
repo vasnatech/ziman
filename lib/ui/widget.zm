@@ -2112,7 +2112,7 @@ pub fn measured_in(w: Widget, m: Metrics, within: float) -> Measured {
         // to be given room -- it has already said where it goes.
         Layered(it) { just(largest_layer(it, m)) }
         Grid(it) { measured_grid(it, m) }
-        Flow(it) { measured_flow(it, m) }
+        Flow(it) { measured_flow(it, m, within) }
     }
 }
 
@@ -2800,6 +2800,82 @@ pub fn flow_of(gap: float, line_gap: float, children: [Widget]) -> Widget {
     })
 }
 
+// One run of a paragraph: words in one size, colour and face. See `paragraph_of`.
+pub struct Run {
+    text: string
+    size: float
+    colour: Color
+    // An index into the faces a window loaded, as `Label.font` is.
+    font: int
+}
+
+pub fn run_of(text: string, size: float, colour: Color, font: int) -> Run {
+    return Run { text: text, size: size, colour: colour, font: font }
+}
+
+// **Several runs of text, each in its own ink and face, that wrap together as one paragraph**: a
+// record's facts with the provider in the accent and the rest in grey, a sentence with one word in
+// italic, a label and its value on one line that breaks where the line runs out.
+//
+// **A flow of words, not a new kind of text.** Each run is cut after every run of spaces, each
+// piece is a label, and the pieces are a `flow_of` with no gap -- so a line breaks between two
+// words whichever runs they came from, the pieces sit on one baseline (`Upright.Baseline`), and a
+// paragraph in a column or a `wide_of` asks for as many lines as it will take (`measured_flow`).
+// A run's spaces are its own: two runs meet exactly where their text does, so `"Seen by "` and
+// `"Dr Okafor"` read as one sentence and `"Seen by"` and `"Dr Okafor"` as one word.
+//
+// **A space ends the piece it follows**, so it is measured on the line it closes. A line that
+// would fit but for the space at its end breaks a word early, which is the one place this differs
+// from a browser's paragraph (CSS lets a trailing space hang past the edge); a word longer than
+// the line is left overlong, as `wrapping_label` leaves it.
+//
+// `line_gap` is the air between two lines, 0 for a paragraph set solid as `wrapping_label` sets it.
+pub fn paragraph_of(line_gap: float, runs: [Run]) -> Widget {
+    val pieces = mutable_array_new<Widget>()
+    for run in runs {
+        for piece in run_pieces(run.text) {
+            push(pieces, label_in_face(piece, run.size, run.colour, run.font))
+        }
+    }
+    return flow_of(0.0, line_gap, snapshot(pieces))
+}
+
+// A run's text cut after each run of spaces: `"Seen by  Dr Okafor"` is `"Seen "`, `"by  "`,
+// `"Dr "` and `"Okafor"`. A leading run of spaces stays at the front of the first word.
+fn run_pieces(text: string) -> [string] {
+    val out = mutable_array_new<string>()
+    val letters = chars(text)
+    var start = 0
+    var i = 0
+    var spaced = false
+    while i < len(letters) {
+        val space = letters[i] == " "
+        if spaced && !space && i > start && has_word(letters, start, i) {
+            push(out, substring(text, start, i))
+            start = i
+        }
+        spaced = space
+        i = i + 1
+    }
+    if i > start {
+        push(out, substring(text, start, i))
+    }
+    return snapshot(out)
+}
+
+// Whether `chars[from..to]` holds anything but spaces: a piece that is only the spaces a run starts
+// with is kept on the front of the word after it.
+fn has_word(chars: [string], from: int, to: int) -> bool {
+    var i = from
+    while i < to {
+        if chars[i] != " " {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
 fn flow_along(size: Size, d: Direction) -> float {
     return along_of(size, d)
 }
@@ -2811,14 +2887,65 @@ fn flow_across(size: Size, d: Direction) -> float {
     }
 }
 
-// What a flow asks for when nobody has told it how much room there is: **one line**.
+// What a flow asks for: **the lines it will break into at the width it is told, or one line when
+// nobody has told it.**
 //
-// **And that is the known wart of every flow layout, stated rather than hidden.** A wrapping
-// container's height depends on its width, and `measure` is given no width -- so a flow in a
-// column that sizes to its content reports the height of a single line and then wraps into more.
-// `FlowLayout.preferredLayoutSize` has exactly this behaviour and exactly this consequence. The
-// answer is to give a flow its width, which is what `expand` and a stretched parent both do.
-fn measured_flow(f: Flowed, m: Metrics) -> Measured {
+// **It used to be one line always, and that was the known wart of every flow layout.** A wrapping
+// container's height depends on its width, and `measure` was given no width -- so a flow in a
+// column reported the height of a single line and then wrapped into more, drawing its second line
+// over whatever came next. `FlowLayout.preferredLayoutSize` has exactly that behaviour. What fixed
+// it is what fixed a wrapping label: `measured_in` passes the width down where it is known -- a
+// column's, a `wide_of`'s -- and a flow told its width breaks into lines **by `line_length`, the
+// rule `place_flow` lays them out by**, so the height it asks for is the height it draws. A row
+// still tells it nothing, for the reason `measured_in` gives, and there it is one line as before.
+//
+// **Only across.** A `Direction.Column` flow wraps sideways, and how far depends on a height that
+// nothing passes down, so it still measures one column.
+fn measured_flow(f: Flowed, m: Metrics, within: float) -> Measured {
+    if within >= 0.0 && Direction.is_Row(f.direction) {
+        return measured_flow_lines(f, m, within)
+    }
+    return measured_flow_line(f, m)
+}
+
+// A flow broken into lines at `room`: as wide as its widest line, as tall as its lines and the gaps
+// between them, its baseline the first line's.
+fn measured_flow_lines(f: Flowed, m: Metrics, room: float) -> Measured {
+    var from = 0
+    var widest = 0.0
+    var tall = 0.0
+    var lines = 0
+    var first = Option<float>.None
+    while from < len(f.children) {
+        val count = line_length(f, from, room, m)
+        val used = line_extent(f, from, count, m)
+        if used > widest {
+            widest = used
+        }
+        var line = 0.0
+        var k = 0
+        while k < count {
+            val one = flow_across(measure(f.children[from + k], m), f.direction)
+            if one > line {
+                line = one
+            }
+            k = k + 1
+        }
+        if lines == 0 {
+            first = line_baseline(f, from, count, m)
+        }
+        tall = tall + line
+        lines = lines + 1
+        from = from + count
+    }
+    if lines > 1 {
+        tall = tall + ((lines - 1) as float) * f.line_gap
+    }
+    return Measured { size: size_of(widest, tall), baseline: first }
+}
+
+// One line, which is what a flow asks for when nobody has told it how much room there is.
+fn measured_flow_line(f: Flowed, m: Metrics) -> Measured {
     var along = 0.0
     var across = 0.0
     var count = 0

@@ -2639,13 +2639,109 @@ fn empty_flow() -> widget.Flowed {
     }
 }
 
-// **A flow reports one line, and that is the known wart of every wrapping container**, stated
-// rather than hidden: its height depends on its width and `measure` is given no width.
+// **Told no width, a flow reports one line**: its height depends on its width, and a row -- which
+// is what asks without one -- has none to give. See the next test for when it is told.
 #[test]
 fn a_flow_measures_as_though_it_never_wrapped() {
     val three = widget.flow_of(10.0, 4.0, [a_label("abc"), a_label("def"), a_label("ghi")])
     test.assert_eq(widget.measure(three, fake_metrics()).width, 110.0)
     test.assert_eq(widget.measure(three, fake_metrics()).height, 20.0)
+}
+
+// **Told its width, it asks for every line it will break into**, by the rule it lays them out by:
+// two labels on the first line, the third on the next, a line gap between.
+#[test]
+fn a_flow_told_its_width_measures_every_line() {
+    val three = widget.flow_of(10.0, 4.0, [a_label("abc"), a_label("def"), a_label("ghi")])
+    val m = widget.measured_in(three, fake_metrics(), 100.0)
+    test.assert_eq(m.size.width, 70.0)
+    test.assert_eq(m.size.height, 44.0)
+    test.assert_eq(m.baseline, widget.measured(a_label("abc"), fake_metrics()).baseline)
+    // Room for all three is one line, as before.
+    test.assert_eq(widget.measured_in(three, fake_metrics(), 200.0).size.height, 20.0)
+}
+
+// **So what comes after a wrapped flow in a column starts below its last line**, where it used to
+// be drawn over the second.
+#[test]
+fn a_column_puts_what_follows_a_flow_below_its_last_line() {
+    val l = widget.layout(
+        widget.column_of(0.0, [
+            widget.flow_of(10.0, 4.0, [a_label("abc"), a_label("def"), a_label("ghi")]),
+            a_label("next")
+        ]),
+        geom.rect_of(0.0, 0.0, 100.0, 300.0),
+        fake_metrics()
+    )
+    test.assert_eq(cell_box(l, 0).height, 44.0)
+    test.assert_eq(cell_box(l, 1).y, 44.0)
+}
+
+// --- a paragraph of runs
+
+fn grey() -> paint.Color {
+    return paint.rgb8(120, 120, 120)
+}
+
+fn green() -> paint.Color {
+    return paint.rgb8(20, 140, 70)
+}
+
+fn sentence() -> widget.Widget {
+    return widget.paragraph_of(0.0, [
+        widget.run_of("Seen by ", 10.0, grey(), 0),
+        widget.run_of("Dr Okafor", 10.0, green(), 0)
+    ])
+}
+
+// The words a laid paragraph drew, each as `text@x,y`.
+fn pieces_of(l: widget.Laid) -> [string] {
+    val out = mutable_array_new<string>()
+    for child in l.children {
+        if Text(it) = child.widget {
+            push(out, concat(it.text, "@", str(child.bounds.x), ",", str(child.bounds.y)))
+        }
+    }
+    return snapshot(out)
+}
+
+// **Each run is cut after its spaces, and the pieces wrap as one paragraph**: "Seen by " fills the
+// first line, and the second run's pieces carry on from where the first stopped, onto the next.
+#[test]
+fn runs_in_different_inks_wrap_together_between_their_words() {
+    val l = widget.layout(sentence(), geom.rect_of(0.0, 0.0, 100.0, 200.0), fake_metrics())
+    test.assert_eq(pieces_of(l), ["Seen @0.0,0.0", "by @50.0,0.0", "Dr @0.0,20.0", "Okafor@30.0,20.0"])
+    // Each piece keeps its run's ink.
+    if Text(it) = l.children[2].widget {
+        test.assert(it.colour == green())
+    } else {
+        test.assert(false)
+    }
+    if Text(it) = l.children[1].widget {
+        test.assert(it.colour == grey())
+    } else {
+        test.assert(false)
+    }
+}
+
+// **And it asks for the two lines it takes**, so a column lays the next thing under it.
+#[test]
+fn a_paragraph_of_runs_measures_its_lines() {
+    test.assert_eq(widget.measured_in(sentence(), fake_metrics(), 100.0).size.height, 40.0)
+    test.assert_eq(widget.measured_in(sentence(), fake_metrics(), 200.0).size.height, 20.0)
+}
+
+// **Two runs meet where their text does**: no space is added between them, and spaces a run starts
+// with stay at the front of its first word.
+#[test]
+fn a_runs_spaces_are_its_own() {
+    val joined = widget.paragraph_of(0.0, [
+        widget.run_of("half", 10.0, grey(), 0),
+        widget.run_of("way  there", 10.0, green(), 0),
+        widget.run_of("  end", 10.0, grey(), 0)
+    ])
+    val l = widget.layout(joined, geom.rect_of(0.0, 0.0, 400.0, 200.0), fake_metrics())
+    test.assert_eq(pieces_of(l), ["half@0.0,0.0", "way  @40.0,0.0", "there@90.0,0.0", "  end@140.0,0.0"])
 }
 
 // --- the border

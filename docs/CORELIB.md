@@ -9438,6 +9438,18 @@ pub struct Flowed {
 
 pub fn flow_of(gap: float, line_gap: float, children: [Widget]) -> Widget
 
+pub struct Run {
+    text: string
+    size: float
+    colour: Color
+    // An index into the faces a window loaded, as `Label.font` is.
+    font: int
+}
+
+pub fn run_of(text: string, size: float, colour: Color, font: int) -> Run
+
+pub fn paragraph_of(line_gap: float, runs: [Run]) -> Widget
+
 pub fn border_of(
 
 pub fn is_nothing_widget(w: Widget) -> bool
