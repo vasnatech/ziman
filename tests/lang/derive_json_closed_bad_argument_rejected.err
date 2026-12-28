@@ -1,4 +1,4 @@
-ziman: type error at 6:1 in tests/lang/derive_json_closed_bad_argument_rejected.zm: derive(Json) has no argument 'clsoed' -- the one it takes is closed: true, which refuses a key no field reads
+ziman: type error at 6:1 in tests/lang/derive_json_closed_bad_argument_rejected.zm: derive(Json) has no argument 'clsoed' (did you mean 'closed'?) -- it takes closed: true, which refuses a key no field reads, and schema: true, which writes the type's JSON Schema
   |
 6 | struct Misspelled {
   | ^

@@ -68,8 +68,8 @@ gallery: gui
 	ZIMAN_MODULE_PATH=gallery/ui/desktop ./ziman-gui gallery/ui/desktop/gallery.zm
 
 fmt-check: $(BIN)
-	./$(BIN) --fmt --check $$(find lib gallery docs/lib/examples docs/reviews/benchmark/reference tests/integration/pg tests/integration/mysql tests/integration/tls tests/integration/shutdown tests/integration/keepalive tests/bench -name '*.zm')
-	./$(BIN) --fmt --canonical --check $$(find lib gallery docs/lib/examples docs/reviews/benchmark/reference tests/integration/pg tests/integration/mysql tests/integration/tls tests/integration/shutdown tests/integration/keepalive tests/bench -name '*.zm')
+	./$(BIN) --fmt --check $$(find lib gallery docs/lib/examples docs/reviews/benchmark/reference tests/integration/pg tests/integration/mysql tests/integration/tls tests/integration/shutdown tests/integration/keepalive tests/integration/json_schema tests/bench -name '*.zm')
+	./$(BIN) --fmt --canonical --check $$(find lib gallery docs/lib/examples docs/reviews/benchmark/reference tests/integration/pg tests/integration/mysql tests/integration/tls tests/integration/shutdown tests/integration/keepalive tests/integration/json_schema tests/bench -name '*.zm')
 fmt-check-backend: $(BIN)
 	@if [ -d "$(BACKEND_DIR)/src" ]; then \
 	    ./$(BIN) --fmt --check $$(find $(BACKEND_DIR)/src -name '*.zm') && \
@@ -177,6 +177,17 @@ pdf-if-available: $(BIN)
 	    ./tests/run_pdf_tests.sh ./$(BIN); \
 	else \
 	    echo "pdf-if-available: skipped -- no pdfinfo/pdftotext (poppler-utils)"; \
+	fi
+
+# python3's `jsonschema` holding `#[derive(Json(schema: true))]` to the decoder it describes -- a
+# validator this project did not write, asked about thousands of documents the decoder is asked
+# about too. Follows pdf-if-available: run it when the package is there, say so when it is not,
+# never fail for its absence.
+json-schema-if-available: $(BIN)
+	@if command -v python3 >/dev/null 2>&1 && python3 -I -c "import jsonschema" >/dev/null 2>&1; then \
+	    ./tests/run_json_schema_tests.sh ./$(BIN); \
+	else \
+	    echo "json-schema-if-available: skipped -- no python3 jsonschema package"; \
 	fi
 
 tls-if-available: $(BIN) ziman-nogc

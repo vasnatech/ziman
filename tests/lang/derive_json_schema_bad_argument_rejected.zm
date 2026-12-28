@@ -1,0 +1,15 @@
+// `schema:` is read as `closed:` is: by name, a bare true or false, and a misspelled argument is
+// refused with the nearest one rather than ignored.
+#[derive(Json(scheme: true))]
+struct Misspelled {
+    a: int
+}
+
+#[derive(Json(schema: "true"))]
+struct Quoted {
+    a: int
+}
+
+fn main() {
+    print(1)
+}

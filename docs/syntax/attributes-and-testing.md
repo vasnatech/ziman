@@ -358,6 +358,91 @@ fn main() {
   - The check is `json.refuse_unknown_keys(j, known..)` / `json.unknown_key_problems(j, known..)`,
     callable by a hand-written decoder too; it is linear in the keys and allocates nothing for an
     object that passes. An open type's generated code is unchanged.
+- **`#[derive(Json(schema: true))]` writes the type's JSON Schema** (Draft 2020-12), of what its
+  decoder accepts: `<snake_case>_json_schema() -> Json`, a value a program can put into a request --
+  an LLM tool's `input_schema`, a structured-output format, a contract another system validates
+  against -- generated from the same declaration as the decoder, so the two cannot drift. Opt-in,
+  so a type without it generates what it always did; the two arguments combine,
+  `derive(Json(closed: true, schema: true))`. What the schema says, rule by rule:
+  - **It is the decoder's view.** A `#[json(name: "..")]` field is its wire name. `skip: true` is
+    absent. A `skip_write:` field is read, so it is there, typed and required as any other, marked
+    `"writeOnly": true`; a `skip_read:` field is read past, so it is `{"readOnly": true}`, any
+    value, never required.
+  - **An `Option<T>` field is not in `required` and is nullable** -- `"type": ["string", "null"]`
+    where `T` names one type, `anyOf` with `{"type": "null"}` otherwise -- because an absent key and
+    `null` both decode to `None`. Every other field is required.
+  - **Closed is `"additionalProperties": false`**; open says nothing, which JSON Schema reads as
+    any other key allowed, the open decoder's rule.
+  - `int` and `bigint` are `"integer"` (which includes `3.0`, as `int_from_json` does), `float` and
+    `decimal` `"number"`, then `"boolean"`, `"string"`; a `Json` field is `true`, any value.
+  - **An array and a set are `{"type": "array", "items": ..}`.** Not `uniqueItems` for a set: the
+    decoder folds a repeated element into one rather than refusing it, and a schema that refused it
+    would claim a check the decoder does not make. A `Map<string, V>` is `"additionalProperties":
+    <V>`; a `Map<int, V>` adds `"propertyNames": {"pattern": "^-?[0-9]+$"}`, `parse_int`'s digits.
+  - **A nested derived type is a `$ref` into `$defs`**, written once however often it is used, so
+    a recursive type has a schema. The type at the top is written out in place -- a tool's input
+    wants `"type": "object"` there, not a reference -- and stays in `$defs` as well only when it
+    refers to itself. A generic type is written in place wherever it is used, from one schema
+    producer per type parameter (`page_json_schema(json.int_json_schema_into)`), because
+    `Page<User>` and `Page<Item>` are two schemas under one name; a generic type that holds itself
+    is refused, since in place it would never end.
+  - **An enum is `anyOf` of its tag objects**: `{"type": {"const": "Pending"}}`, with a required
+    `value` for a variant with a payload (required even for an `Option` payload, which may be
+    `null`). `anyOf`, not `oneOf`: the tags are distinct constants, so no document matches two and
+    the keywords accept the same documents, and `anyOf` is the one strict structured outputs take.
+  - **`Uuid` and the `time` types are strings with the shape their `parse` reads as a `pattern`**,
+    plus a `format` where JSON Schema has one whose every value the decoder takes: `uuid`, `date`
+    for `LocalDate`, `date-time` for `Instant`. `LocalTime` and `LocalDateTime` carry no offset and
+    `Duration` is only ever seconds (`PT-0.5S`), so they have the pattern alone; a `ZoneId` is any
+    string.
+  - **Every type a field holds must derive its schema too**: `address_json_schema_into` is called
+    as `address_to_json` is, and is an undefined function otherwise. A hand-written converter can
+    stand beside a hand-written `<snake_case>_json_schema_into(defs: MutableMap<string, Json>) ->
+    Json`, built from `json`'s schema helpers, and a derived type holding it uses it.
+  - **What a schema cannot say, and so does not claim** (a validator passes these and the decoder
+    refuses them): a calendar or clock the decoder checks (`2026-02-30`, `24:00:00`, an offset past
+    18 hours), a zone name missing from this machine's tzdata, and a whole number past `int`'s 64
+    bits -- left without `minimum`/`maximum` because strict structured outputs refuse numeric
+    bounds. A `format` is an annotation unless a validator is told to assert it; the `pattern` holds
+    the shape either way. `tests/run_json_schema_tests.sh` asks python's `jsonschema` and the
+    decoder about some 8,500 documents and requires the same answer for every one outside these.
+  - **For an LLM's strict mode** (strict tool use, strict structured outputs): those want an object
+    at the top, `"additionalProperties": false` on every object and every property in `required`.
+    Derive `closed: true, schema: true` on every type involved, then pass the schema through
+    `json.every_property_required`, which lists every property as required -- an `Option` field
+    stays nullable, so the model writes `null` where it means none, which decodes to `None` -- and
+    drops `readOnly` properties. Every document it accepts, the decoder accepts. A `Map` field
+    (`additionalProperties: <V>`) and a recursive type are outside what strict modes support, and
+    the `Uuid`/`time` patterns may be too; a non-strict tool definition takes all of them.
+
+```ziman
+use json
+use json.Json
+
+// A tool's input, declared once: the model is handed its schema, and its answer decodes with the
+// same type.
+#[derive(Json(closed: true, schema: true))]
+struct WeatherQuery {
+    city: string
+    #[json(name: "units")]
+    unit: Option<string>
+}
+
+fn main() {
+    val tool = Json.JObject(Map<string, Json> {
+        "name": Json.JString("get_weather"),
+        "description": Json.JString("The current weather in a city"),
+        "strict": Json.JBool(true),
+        "input_schema": json.every_property_required(weather_query_json_schema())
+    })
+    print(json.format(tool))
+    // {"name":"get_weather",...,"input_schema":{"type":"object","properties":{"city":{"type":
+    // "string"},"units":{"type":["string","null"]}},"required":["city","units"],
+    // "additionalProperties":false}}
+    val input = unwrap(json.parse("{\"city\": \"Oslo\", \"units\": null}"))
+    print(unwrap(weather_query_from_json(input)).city)  // Oslo
+}
+```
 - **A decode error names the field**: `{"email": 5}` against `{ email: string }` reports
   `"email: expected a string"`, composing one level per nesting (`"address: zipCode: expected a
   string"`); an array/set/map-value element has no field name, so decodes with the bare message.

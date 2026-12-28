@@ -1,0 +1,12 @@
+// A generic type's schema is written in place -- `Tree<User>` and `Tree<Item>` are two schemas
+// under one name, so neither can be a `$defs` entry -- and one that holds itself would be written in
+// place forever. Refused at the declaration, rather than generating a function that never returns.
+#[derive(Json(schema: true))]
+struct Tree<T> {
+    value: T
+    children: [Tree<T>]
+}
+
+fn main() {
+    print(1)
+}

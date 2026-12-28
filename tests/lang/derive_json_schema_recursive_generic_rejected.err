@@ -1,0 +1,4 @@
+ziman: type error at 5:1 in tests/lang/derive_json_schema_recursive_generic_rejected.zm: derive(Json(schema: true)) cannot describe the generic type 'Tree', which holds itself in 'children' -- a generic type's schema is written in place, so it would never end; derive the schema on a non-generic type instead
+  |
+5 | struct Tree<T> {
+  | ^

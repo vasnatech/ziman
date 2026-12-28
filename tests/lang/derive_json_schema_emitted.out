@@ -1,0 +1,302 @@
+// derive(Json) for 'Account'
+pub fn account_to_json(v: Account) -> Json {
+    val field_login_json = Json.JString(v.login)
+    val __derive_ab_2 = mutable_array_new<Json>()
+    for __derive_item_0 in v.roles {
+        val __derive_item_json_1 = Json.JString(__derive_item_0)
+        push<Json>(__derive_ab_2, __derive_item_json_1)
+    }
+    val field_roles_json = Json.JArray(snapshot(__derive_ab_2))
+    val field_owner_json = uuid_to_json(v.owner)
+    val field_pages_json = page_to_json<Uuid>(v.pages, uuid_to_json)
+    val field_status_json = status_to_json(v.status)
+    return Json.JObject(Map<string, Json> {
+        "loginName": field_login_json,
+        "roles": field_roles_json,
+        "owner": field_owner_json,
+        "pages": field_pages_json,
+        "status": field_status_json
+    })
+}
+
+pub fn account_from_json(j: Json) -> Result<Account, string> {
+    if !Json.is_JObject(j) { return err("expected a JSON object for Account") }
+    try json.refuse_unknown_keys(j, "loginName", "roles", "password", "owner", "pages", "status")
+    val field_login_raw = try json.require(j, "loginName")
+    if !Json.is_JString(field_login_raw) { return err("loginName: expected a string") }
+    val field_login = Json.unwrap_JString(field_login_raw)
+    val field_cached_at: Option<string> = Option<string>.None
+    val field_roles: [string] = []
+    val field_password_found = json.get(j, "password")
+    var field_password = Option<string>.None
+    if Option.is_Some(field_password_found) {
+    val field_password_raw = Option.unwrap_Some(field_password_found)
+    if !Json.is_JNull(field_password_raw) {
+    if !Json.is_JString(field_password_raw) { return err("password: expected a string") }
+    val field_password_inner = Json.unwrap_JString(field_password_raw)
+    field_password = Option<string>.Some(field_password_inner)
+    }
+    }
+    val field_owner_raw = try json.require(j, "owner")
+    val field_owner = switch uuid_from_json(field_owner_raw) {
+        Ok(__derive_ok_0) { __derive_ok_0 }
+        Err(__derive_err_1) { return err(concat("owner: ", __derive_err_1)) }
+    }
+    val field_pages_raw = try json.require(j, "pages")
+    val field_pages = switch page_from_json<Uuid>(field_pages_raw, uuid_from_json) {
+        Ok(__derive_ok_2) { __derive_ok_2 }
+        Err(__derive_err_3) { return err(concat("pages: ", __derive_err_3)) }
+    }
+    val field_status_raw = try json.require(j, "status")
+    val field_status = switch status_from_json(field_status_raw) {
+        Ok(__derive_ok_4) { __derive_ok_4 }
+        Err(__derive_err_5) { return err(concat("status: ", __derive_err_5)) }
+    }
+    return Account {
+        login: field_login,
+        cached_at: field_cached_at,
+        roles: field_roles,
+        password: field_password,
+        owner: field_owner,
+        pages: field_pages,
+        status: field_status
+    }
+}
+
+pub fn account_from_json_all(j: Json) -> Result<Account, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for Account")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
+    for __derive_unknown in json.unknown_key_problems(j, "loginName", "roles", "password", "owner", "pages", "status") { push(problems, __derive_unknown) }
+    val get_login = fn() -> Result<string, string> {
+    val field_login_raw = try json.require(j, "loginName")
+    if !Json.is_JString(field_login_raw) { return err("expected a string") }
+    val field_login = Json.unwrap_JString(field_login_raw)
+    return ok(field_login)
+    }
+    val got_login = get_login()
+    if Err(problem_login) = got_login { push(problems, json.field_problem("loginName", problem_login)) }
+    val get_cached_at = fn() -> Result<Option<string>, string> {
+    val field_cached_at: Option<string> = Option<string>.None
+    return ok(field_cached_at)
+    }
+    val got_cached_at = get_cached_at()
+    if Err(problem_cached_at) = got_cached_at { push(problems, json.field_problem("cachedAt", problem_cached_at)) }
+    val get_roles = fn() -> Result<[string], string> {
+    val field_roles: [string] = []
+    return ok(field_roles)
+    }
+    val got_roles = get_roles()
+    if Err(problem_roles) = got_roles { push(problems, json.field_problem("roles", problem_roles)) }
+    val get_password = fn() -> Result<Option<string>, string> {
+    val field_password_found = json.get(j, "password")
+    var field_password = Option<string>.None
+    if Option.is_Some(field_password_found) {
+    val field_password_raw = Option.unwrap_Some(field_password_found)
+    if !Json.is_JNull(field_password_raw) {
+    if !Json.is_JString(field_password_raw) { return err("expected a string") }
+    val field_password_inner = Json.unwrap_JString(field_password_raw)
+    field_password = Option<string>.Some(field_password_inner)
+    }
+    }
+    return ok(field_password)
+    }
+    val got_password = get_password()
+    if Err(problem_password) = got_password { push(problems, json.field_problem("password", problem_password)) }
+    val get_owner = fn() -> Result<Uuid, string> {
+    val field_owner_raw = try json.require(j, "owner")
+    val field_owner = try uuid_from_json(field_owner_raw)
+    return ok(field_owner)
+    }
+    val got_owner = get_owner()
+    if Err(problem_owner) = got_owner { push(problems, json.field_problem("owner", problem_owner)) }
+    val get_pages = fn() -> Result<Page<Uuid>, string> {
+    val field_pages_raw = try json.require(j, "pages")
+    val field_pages = try page_from_json<Uuid>(field_pages_raw, uuid_from_json)
+    return ok(field_pages)
+    }
+    val got_pages = get_pages()
+    if Err(problem_pages) = got_pages { push(problems, json.field_problem("pages", problem_pages)) }
+    val get_status = fn() -> Result<Status, string> {
+    val field_status_raw = try json.require(j, "status")
+    val field_status = try status_from_json(field_status_raw)
+    return ok(field_status)
+    }
+    val got_status = get_status()
+    if Err(problem_status) = got_status { push(problems, json.field_problem("status", problem_status)) }
+    if len(problems) > 0 { return err(snapshot(problems)) }
+    return ok(Account {
+        login: unwrap(got_login),
+        cached_at: unwrap(got_cached_at),
+        roles: unwrap(got_roles),
+        password: unwrap(got_password),
+        owner: unwrap(got_owner),
+        pages: unwrap(got_pages),
+        status: unwrap(got_status)
+    })
+}
+
+pub fn account_json_schema() -> Json {
+    val defs = mutable_map_new<string, Json>()
+    return json.schema_document(account_json_schema_into(defs), defs)
+}
+
+pub fn account_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    if json.claim_schema(defs, "Account") {
+        set<string, Json>(defs, "Account", json.object_schema(Map<string, Json> {
+            "loginName": json.string_json_schema_into(defs),
+            "roles": json.read_only_schema(),
+            "password": json.annotated_schema(json.nullable_schema(json.string_json_schema_into(defs)), "writeOnly", Json.JBool(true)),
+            "owner": json.text_schema("uuid", "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"),
+            "pages": page_json_schema_into(defs, fn(__derive_defs_0: MutableMap<string, Json>) -> Json { return json.text_schema("uuid", "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$") }),
+            "status": status_json_schema_into(defs)
+        }, ["loginName", "owner", "pages", "status"], true))
+    }
+    return json.schema_ref("Account")
+}
+
+// derive(Json) for 'Page'
+pub fn page_to_json<T>(v: Page<T>, t_to_json: fn(T) -> Json) -> Json {
+    val __derive_ab_2 = mutable_array_new<Json>()
+    for __derive_item_0 in v.items {
+        val __derive_item_json_1 = t_to_json(__derive_item_0)
+        push<Json>(__derive_ab_2, __derive_item_json_1)
+    }
+    val field_items_json = Json.JArray(snapshot(__derive_ab_2))
+    var field_next_json = Json.JNull
+    if Option.is_Some(v.next) {
+        val __derive_opt_inner_3 = int_to_json(Option.unwrap_Some(v.next))
+        field_next_json = __derive_opt_inner_3
+    }
+    return Json.JObject(Map<string, Json> {
+        "items": field_items_json,
+        "next": field_next_json
+    })
+}
+
+pub fn page_from_json<T>(j: Json, t_from_json: fn(Json) -> Result<T, string>) -> Result<Page<T>, string> {
+    if !Json.is_JObject(j) { return err("expected a JSON object for Page") }
+    val field_items_raw = try json.require(j, "items")
+    if !Json.is_JArray(field_items_raw) { return err("items: expected an array") }
+    val __derive_ab_0 = mutable_array_new<T>()
+    for __derive_item_1 in Json.unwrap_JArray(field_items_raw) {
+        val __derive_item_val_2 = try t_from_json(__derive_item_1)
+        push<T>(__derive_ab_0, __derive_item_val_2)
+    }
+    val field_items = snapshot(__derive_ab_0)
+    val field_next_found = json.get(j, "next")
+    var field_next = Option<int>.None
+    if Option.is_Some(field_next_found) {
+    val field_next_raw = Option.unwrap_Some(field_next_found)
+    if !Json.is_JNull(field_next_raw) {
+    val field_next_inner = switch int_from_json(field_next_raw) {
+        Ok(__derive_ok_3) { __derive_ok_3 }
+        Err(__derive_err_4) { return err(concat("next: ", __derive_err_4)) }
+    }
+    field_next = Option<int>.Some(field_next_inner)
+    }
+    }
+    return Page<T> {
+        items: field_items,
+        next: field_next
+    }
+}
+
+pub fn page_from_json_all<T>(j: Json, t_from_json: fn(Json) -> Result<T, string>) -> Result<Page<T>, [json.FieldProblem]> {
+    if !Json.is_JObject(j) { return err([json.field_problem("", "expected a JSON object for Page")]) }
+    val problems = mutable_array_new<json.FieldProblem>()
+    val get_items = fn() -> Result<[T], string> {
+    val field_items_raw = try json.require(j, "items")
+    if !Json.is_JArray(field_items_raw) { return err("expected an array") }
+    val __derive_ab_0 = mutable_array_new<T>()
+    for __derive_item_1 in Json.unwrap_JArray(field_items_raw) {
+        val __derive_item_val_2 = try t_from_json(__derive_item_1)
+        push<T>(__derive_ab_0, __derive_item_val_2)
+    }
+    val field_items = snapshot(__derive_ab_0)
+    return ok(field_items)
+    }
+    val got_items = get_items()
+    if Err(problem_items) = got_items { push(problems, json.field_problem("items", problem_items)) }
+    val get_next = fn() -> Result<Option<int>, string> {
+    val field_next_found = json.get(j, "next")
+    var field_next = Option<int>.None
+    if Option.is_Some(field_next_found) {
+    val field_next_raw = Option.unwrap_Some(field_next_found)
+    if !Json.is_JNull(field_next_raw) {
+    val field_next_inner = try int_from_json(field_next_raw)
+    field_next = Option<int>.Some(field_next_inner)
+    }
+    }
+    return ok(field_next)
+    }
+    val got_next = get_next()
+    if Err(problem_next) = got_next { push(problems, json.field_problem("next", problem_next)) }
+    if len(problems) > 0 { return err(snapshot(problems)) }
+    return ok(Page<T> {
+        items: unwrap(got_items),
+        next: unwrap(got_next)
+    })
+}
+
+pub fn page_json_schema(t_json_schema: fn(MutableMap<string, Json>) -> Json) -> Json {
+    val defs = mutable_map_new<string, Json>()
+    return json.schema_document(page_json_schema_into(defs, t_json_schema), defs)
+}
+
+pub fn page_json_schema_into(defs: MutableMap<string, Json>, t_json_schema: fn(MutableMap<string, Json>) -> Json) -> Json {
+    return json.object_schema(Map<string, Json> {
+        "items": json.array_schema(t_json_schema(defs)),
+        "next": json.nullable_schema(json.int_json_schema_into(defs))
+    }, ["items"], false)
+}
+
+// derive(Json) for 'Status'
+pub fn status_to_json(v: Status) -> Json {
+    if Status.is_Pending(v) {
+        return Json.JObject(Map<string, Json> { "type": Json.JString("Pending") })
+    } else {
+        val payload_json_1 = Json.JString(Status.unwrap_Shipped(v))
+        return Json.JObject(Map<string, Json> {
+            "type": Json.JString("Shipped"),
+            "value": payload_json_1
+        })
+    }
+}
+
+pub fn status_from_json(j: Json) -> Result<Status, string> {
+    if !Json.is_JObject(j) { return err("expected a JSON object for Status") }
+    val __derive_tag = try json.require_string(j, "type")
+    if __derive_tag == "Pending" {
+        return Status.Pending
+    } else if __derive_tag == "Shipped" {
+        val __derive_payload_raw = try json.require(j, "value")
+        if !Json.is_JString(__derive_payload_raw) { return err("expected a string") }
+        val payload_1 = Json.unwrap_JString(__derive_payload_raw)
+        return Status.Shipped(payload_1)
+    } else {
+        return err(concat("unknown variant tag for Status: ", __derive_tag))
+    }
+}
+
+pub fn status_from_json_all(j: Json) -> Result<Status, [json.FieldProblem]> {
+    return switch status_from_json(j) {
+        Ok(value) { ok(value) }
+        Err(problem) { err([json.field_problem("", problem)]) }
+    }
+}
+
+pub fn status_json_schema() -> Json {
+    val defs = mutable_map_new<string, Json>()
+    return json.schema_document(status_json_schema_into(defs), defs)
+}
+
+pub fn status_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    if json.claim_schema(defs, "Status") {
+        set<string, Json>(defs, "Status", json.any_of_schema([
+            json.unit_variant_schema("Pending", false),
+            json.variant_schema("Shipped", json.string_json_schema_into(defs), false)
+        ]))
+    }
+    return json.schema_ref("Status")
+}
+

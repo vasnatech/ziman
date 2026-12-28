@@ -116,3 +116,62 @@ fn unknown_key_problems_names_every_one_in_document_order() {
     test.assert_eq(0, len(json.unknown_key_problems(j, "b", "title", "titl")))
     test.assert_eq(0, len(json.unknown_key_problems(Json.JNull, "a")))
 }
+
+#[test]
+fn nullable_schema_names_null_once() {
+    val defs = mutable_map_new<string, Json>()
+    val int_or_null = json.nullable_schema(json.int_json_schema_into(defs))
+    test.assert_eq("{\"type\":[\"integer\",\"null\"]}", json.format(int_or_null))
+    // asking twice changes nothing, as an Option<Option<int>> decodes null once
+    test.assert_eq(json.format(int_or_null), json.format(json.nullable_schema(int_or_null)))
+    // a reference cannot carry a type list, so it is a choice
+    val ref_or_null = json.nullable_schema(json.schema_ref("Address"))
+    test.assert_eq("{\"anyOf\":[{\"$ref\":\"#/$defs/Address\"},{\"type\":\"null\"}]}", json.format(ref_or_null))
+    test.assert_eq(json.format(ref_or_null), json.format(json.nullable_schema(ref_or_null)))
+    // `true` accepts null already
+    test.assert_eq("true", json.format(json.nullable_schema(json.json_json_schema_into(defs))))
+}
+
+#[test]
+fn claim_schema_answers_true_once() {
+    val defs = mutable_map_new<string, Json>()
+    test.assert(json.claim_schema(defs, "Tree"))
+    test.assert_false(json.claim_schema(defs, "Tree"))
+}
+
+#[test]
+fn schema_document_writes_a_referenced_root_in_place() {
+    // a root nothing refers to leaves $defs
+    val defs = mutable_map_new<string, Json>()
+    json.claim_schema(defs, "Point")
+    set(defs, "Point", json.object_schema(Map<string, Json> { "x": json.int_json_schema_into(defs) }, ["x"], true))
+    test.assert_eq(
+        "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"integer\"}},\"required\":[\"x\"],\"additionalProperties\":false}",
+        json.format(json.schema_document(json.schema_ref("Point"), defs))
+    )
+    // a root something refers to stays in $defs too, so the reference has a target
+    val loop = mutable_map_new<string, Json>()
+    json.claim_schema(loop, "Node")
+    set(
+        loop,
+        "Node",
+        json.object_schema(Map<string, Json> { "next": json.nullable_schema(json.schema_ref("Node")) }, [], false)
+    )
+    test.assert_eq(
+        "{\"type\":\"object\",\"properties\":{\"next\":{\"anyOf\":[{\"$ref\":\"#/$defs/Node\"},{\"type\":\"null\"}]}},\"$defs\":{\"Node\":{\"type\":\"object\",\"properties\":{\"next\":{\"anyOf\":[{\"$ref\":\"#/$defs/Node\"},{\"type\":\"null\"}]}}}}}",
+        json.format(json.schema_document(json.schema_ref("Node"), loop))
+    )
+}
+
+#[test]
+fn every_property_required_lists_all_and_drops_read_only() {
+    val s = json.object_schema(Map<string, Json> {
+        "name": json.string_json_schema_into(mutable_map_new<string, Json>()),
+        "note": json.nullable_schema(json.string_json_schema_into(mutable_map_new<string, Json>())),
+        "created": json.read_only_schema()
+    }, ["name"], true)
+    test.assert_eq(
+        "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"note\":{\"type\":[\"string\",\"null\"]}},\"required\":[\"name\",\"note\"],\"additionalProperties\":false}",
+        json.format(json.every_property_required(s))
+    )
+}

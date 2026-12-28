@@ -1,0 +1,16 @@
+// A type's schema is reached through its own `_json_schema_into`, as its JSON is through its own
+// `_to_json`, so a type holding another needs the other to derive its schema too. Opt-in is per
+// type: a type that does not ask pays nothing, and one holding it is told at the call.
+#[derive(Json)]
+struct Inner {
+    a: int
+}
+
+#[derive(Json(schema: true))]
+struct Outer {
+    inner: Inner
+}
+
+fn main() {
+    print(1)
+}

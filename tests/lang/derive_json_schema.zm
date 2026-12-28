@@ -1,0 +1,153 @@
+// `#[derive(Json(schema: true))]` writes `<type>_json_schema()`: the JSON Schema (Draft 2020-12)
+// of what the type's decoder accepts. tests/run_json_schema_tests.sh validates these with python's
+// `jsonschema` and asks it and the decoder about thousands of documents; this pins the text.
+use json
+use json.Json
+use json.json_from_json
+use json.json_to_json
+use time.Duration
+use time.Instant
+use time.LocalDate
+use time.LocalDateTime
+use time.LocalTime
+use time.ZoneId
+use time.ZoneOffset
+use uuid.Uuid
+
+#[derive(Json(schema: true))]
+struct Address {
+    street: string
+    zip_code: Option<string>
+}
+
+#[derive(Json(schema: true))]
+enum Status {
+    Pending
+    Shipped(LocalDate)
+    Cancelled(Option<string>)
+}
+
+// An Option (not required, nullable), a rename (the wire name), a nested struct and an enum (a
+// `$ref` each, defined once under `$defs`), closed (`additionalProperties: false`).
+#[derive(Json(closed: true, schema: true))]
+struct Order {
+    id: Uuid
+    #[json(name: "customer")]
+    buyer_name: string
+    note: Option<string>
+    ship_to: Address
+    bill_to: Address
+    status: Status
+}
+
+// The decoder's view of the three skips: `skip_read:` is read past (any value, `readOnly`, never
+// required), `skip_write:` is read (typed, required unless an Option, `writeOnly`), `skip: true`
+// is absent. A set is an array (the decoder folds a repeat rather than refusing it); a map is
+// `additionalProperties`, an int-keyed one with the digits as `propertyNames`.
+#[derive(Json(schema: true))]
+struct Account {
+    #[json(skip_read: true)]
+    created: Option<string>
+    #[json(skip_write: true)]
+    password: string
+    #[json(skip: true)]
+    cached: Option<int>
+    roles: Set<string>
+    limits: Map<int, float>
+    labels: Map<string, Option<bool>>
+    big: bigint
+    price: decimal
+    raw: Json
+}
+
+// A closed enum closes every variant's tag object.
+#[derive(Json(closed: true, schema: true))]
+enum Shape {
+    Circle(float)
+    Square
+}
+
+// The bundled types are strings shaped as their `parse` reads them, with a `format` where JSON
+// Schema has one every value of which the decoder takes; a zone name is any string.
+#[derive(Json(schema: true))]
+struct Times {
+    day: LocalDate
+    at: LocalTime
+    local: LocalDateTime
+    instant: Instant
+    took: Duration
+    offset: ZoneOffset
+    zone: ZoneId
+}
+
+// A type that holds itself is a `$ref` to itself, and so stays in `$defs` as well as at the top.
+#[derive(Json(schema: true))]
+struct Tree {
+    label: string
+    children: [Tree]
+}
+
+// A generic type is written in place, from a schema producer per type parameter.
+#[derive(Json(schema: true))]
+struct Page<T> {
+    items: [T]
+    total: int
+}
+
+#[derive(Json(schema: true))]
+struct Listing {
+    addresses: Page<Address>
+    ids: Page<Uuid>
+}
+
+// Two fields read from one key: both decoders apply, so `allOf`.
+#[derive(Json(schema: true))]
+struct Twice {
+    #[json(name: "n")]
+    whole: int
+    #[json(name: "n")]
+    maybe: Option<float>
+}
+
+// A hand-written converter can carry a hand-written schema, and a derived type holding it uses it.
+struct Celsius {
+    degrees: float
+}
+
+fn celsius_to_json(c: Celsius) -> Json {
+    return json.float_to_json(c.degrees)
+}
+
+fn celsius_from_json(j: Json) -> Result<Celsius, string> {
+    return Celsius { degrees: try json.float_from_json(j) }
+}
+
+fn celsius_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    return Json.JObject(Map<string, Json> {
+        "type": Json.JString("number"),
+        "description": Json.JString("degrees Celsius")
+    })
+}
+
+#[derive(Json(schema: true))]
+struct Reading {
+    at: Option<Celsius>
+}
+
+fn main() {
+    print(json.format(order_json_schema(), 2))
+    print(json.format(account_json_schema()))
+    print(json.format(tree_json_schema()))
+    print(json.format(page_json_schema(json.string_json_schema_into)))
+    print(json.format(listing_json_schema()))
+    print(json.format(twice_json_schema()))
+    print(json.format(reading_json_schema()))
+    // An enum at the top is its `anyOf`, with no `$defs` left over.
+    print(json.format(status_json_schema()))
+    print(json.format(shape_json_schema()))
+    print(json.format(times_json_schema(), 2))
+    // What strict tool use wants: every property required, an Option still nullable, a read-only
+    // property gone.
+    print(json.format(json.every_property_required(order_json_schema())))
+    print(json.format(json.every_property_required(account_json_schema())))
+}

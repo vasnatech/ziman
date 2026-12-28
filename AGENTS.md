@@ -101,6 +101,11 @@ A derived JSON decoder ignores keys it does not know, so a misspelled key on an
 `#[derive(Json(closed: true))]` on a type whose input you control, and a stray
 key is refused by name: `unexpected key 'strtDate' -- did you mean 'startDate'?`.
 
+`#[derive(Json(schema: true))]` adds `<type>_json_schema()`, the JSON Schema of
+exactly what the decoder accepts. Hand it to a model as a tool's `input_schema`
+rather than writing one by hand that drifts from the decoder; for strict tool
+use, derive `closed: true` too and pass it through `json.every_property_required`.
+
 ## Formatting is settled, not a matter of taste
 
 ```sh

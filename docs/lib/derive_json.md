@@ -19,6 +19,10 @@ read by other systems and a SQL column is not.
 means for renamed, skipped and nested fields and for an enum is in
 docs/syntax/attributes-and-testing.md, and argued beside `is_closed` in this file.
 
+`#[derive(Json(schema: true))]` adds `<name>_json_schema()`: the JSON Schema (Draft 2020-12) of
+what the decoder accepts, for an LLM tool's `input_schema` or anyone validating against the same
+contract. The rules are argued beside `schema` at the end of this file.
+
 `use derive_json` -- or `use derive_json.Name` to bring one item in bare.
 
 ## The decoder
@@ -75,6 +79,9 @@ Three functions for a struct and three for an enum: every derived type has `_fro
 a caller that wants every problem -- `#[derive(Routes)]`, decoding a request body -- need not know
 which kind of type it holds. An enum's calls its `_from_json` and has one problem at most, about
 the whole value: a tag selects one variant, so there is nothing else to report.
+
+`#[derive(Json(schema: true))]` adds two more, `<name>_json_schema` and `_json_schema_into`; a
+type without it gets exactly the text it always did.
 
 ## `#[json(..)]`
 

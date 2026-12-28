@@ -1,5 +1,5 @@
-// `#[derive(Json(..))]` takes one argument, `closed: true|false`, and refuses anything else rather
-// than ignoring it: a misspelled `closed` that was read by nobody would leave the type open while
+// `#[derive(Json(..))]` takes two arguments, `closed: true|false` and `schema: true|false`, and
+// refuses anything else rather than ignoring it: a misspelled `closed` that was read by nobody would leave the type open while
 // its author believed it closed, which is the silent leniency the argument exists to remove. Before
 // it existed `derive(Json)` accepted any argument and read none.
 #[derive(Json(clsoed: true))]

@@ -616,3 +616,215 @@ pub fn string_from_json(j: Json) -> Result<string, string>
 ```
 
 A string from a JSON string; an Err otherwise.
+
+## A schema
+
+### `schema_ref`
+
+```
+pub fn schema_ref(name: string) -> Json
+```
+
+`{"$ref": "#/$defs/<name>"}`: where a type in `defs` is used.
+
+### `claim_schema`
+
+```
+pub fn claim_schema(defs: MutableMap<string, Json>, name: string) -> bool
+```
+
+True the first time `name` is asked for, after reserving its place in `defs`; false once it is
+there. A type writes its schema only when this is true, so a type that holds itself -- directly or
+through others -- finds its own name reserved and answers with a `$ref` instead of recursing.
+
+### `schema_document`
+
+```
+pub fn schema_document(root: Json, defs: MutableMap<string, Json>) -> Json
+```
+
+The document `<type>_json_schema()` returns: `root` with the definitions it needs under
+`$defs`. **A root that is a `$ref` is written out in place**, because a tool's `input_schema`
+and a structured output want `"type": "object"` at the top, not a reference; it stays in `$defs`
+as well only when something refers to it -- a recursive type. No `$schema` key: the dialect is
+2020-12, and the providers that read these documents do not all accept the keyword.
+
+### `nullable_schema`
+
+```
+pub fn nullable_schema(s: Json) -> Json
+```
+
+`s`, or null. **`"type": [.., "null"]` where `s` names one type**, which is the spelling strict
+structured-output modes ask for, and `anyOf` with `{"type": "null"}` otherwise (a `$ref`, a
+choice of variants). Asking twice changes nothing: an `Option<Option<T>>` decodes `null` once.
+
+### `array_schema`
+
+```
+pub fn array_schema(items: Json) -> Json
+```
+
+`{"type": "array", "items": items}`: an array, and a set -- see the attributes doc for why a set
+is not `uniqueItems`.
+
+### `map_schema`
+
+```
+pub fn map_schema(values: Json, int_keys: bool) -> Json
+```
+
+A `Map<string, V>` or `Map<int, V>`: an object whose every value is `values`. An int key is
+written as its digits, so `int_keys` adds `propertyNames` with the pattern the decoder's
+`parse_int` reads (`-?[0-9]+`); it cannot say int's range, so a key past 64 bits passes the
+schema and not the decoder.
+
+### `object_schema`
+
+```
+pub fn object_schema(properties: Map<string, Json>, required: [string], closed: bool) -> Json
+```
+
+A struct: its properties in field order, the keys it cannot do without, and -- for a closed type
+-- `"additionalProperties": false`. An open type says nothing there, which JSON Schema reads as
+"anything else is allowed", the open decoder's own rule. An empty `required` is left out.
+
+### `unit_variant_schema`
+
+```
+pub fn unit_variant_schema(tag: string, closed: bool) -> Json
+```
+
+An enum variant with no payload, as the externally tagged wire writes it: `{"type": "<tag>"}`.
+
+### `variant_schema`
+
+```
+pub fn variant_schema(tag: string, payload: Json, closed: bool) -> Json
+```
+
+An enum variant with a payload: `{"type": "<tag>", "value": <payload>}`. `value` is required
+even when the payload is an `Option` -- the decoder asks for the key and then reads `null` as
+`None`.
+
+### `any_of_schema`
+
+```
+pub fn any_of_schema(options: [Json]) -> Json
+```
+
+One of `options`: an enum's variants. **`anyOf`, not `oneOf`**: each variant's `"type"` is a
+different constant, so no document can match two and the two keywords accept the same documents
+-- and `anyOf` is the one strict structured-output modes support.
+
+### `all_of_schema`
+
+```
+pub fn all_of_schema(parts: [Json]) -> Json
+```
+
+Every one of `parts`: two fields read from one key, each with its own decoder.
+
+### `annotated_schema`
+
+```
+pub fn annotated_schema(s: Json, key: string, value: Json) -> Json
+```
+
+`s` with one more keyword: `"writeOnly": true` on a `skip_write:` field, which is read and never
+written.
+
+### `read_only_schema`
+
+```
+pub fn read_only_schema() -> Json
+```
+
+A `skip_read:` field's key under a closed type: known, so allowed, read past with its value
+unchecked -- so any value, marked `"readOnly": true`, and never required.
+
+### `text_schema`
+
+```
+pub fn text_schema(format: string, pattern: string) -> Json
+```
+
+A string, with a `format` and a `pattern` when they are not empty: how the bundled `Uuid` and
+time types are written. A `format` is an annotation in 2020-12 unless a validator is told to
+assert it; the `pattern` is what holds the shape either way.
+
+### `int_json_schema_into`
+
+```
+pub fn int_json_schema_into(defs: MutableMap<string, Json>) -> Json
+```
+
+The schemas of the scalars, named as `int_to_json` is so that a generic type's schema can be
+handed one (`page_json_schema(json.int_json_schema_into)`). `defs` is unused: a scalar refers to
+nothing.
+
+An int is `"integer"` -- which JSON Schema takes to include `3.0`, as `int_from_json` does --
+**without** int's 64-bit range as `minimum`/`maximum`: strict structured-output modes refuse
+numeric bounds, and the only numbers the bounds would turn away are past 9.2e18.
+
+### `bigint_json_schema_into`
+
+```
+pub fn bigint_json_schema_into(defs: MutableMap<string, Json>) -> Json
+```
+
+Any whole number, of any size.
+
+### `float_json_schema_into`
+
+```
+pub fn float_json_schema_into(defs: MutableMap<string, Json>) -> Json
+```
+
+Any number.
+
+### `decimal_json_schema_into`
+
+```
+pub fn decimal_json_schema_into(defs: MutableMap<string, Json>) -> Json
+```
+
+Any number: a decimal keeps every digit it is given.
+
+### `bool_json_schema_into`
+
+```
+pub fn bool_json_schema_into(defs: MutableMap<string, Json>) -> Json
+```
+
+`true` or `false`.
+
+### `string_json_schema_into`
+
+```
+pub fn string_json_schema_into(defs: MutableMap<string, Json>) -> Json
+```
+
+Any string.
+
+### `json_json_schema_into`
+
+```
+pub fn json_json_schema_into(defs: MutableMap<string, Json>) -> Json
+```
+
+A `Json` field takes any value at all, which is the schema `true`.
+
+### `every_property_required`
+
+```
+pub fn every_property_required(s: Json) -> Json
+```
+
+`s` as strict tool use and strict structured outputs want it: **every property of every object
+in `required`**, the `Option` ones staying nullable, and a `"readOnly"` property dropped (it is
+read past, so leaving it out costs nothing). Every document this accepts, the original accepts --
+it only refuses an absent `Option` key, which the decoder would have read as `None` -- so a model
+held to it writes input the decoder takes. The other half of strict mode is
+`"additionalProperties": false` on every object, which is `#[derive(Json(closed: true))]` on every
+type; a `Map` field and a recursive type are outside what strict modes accept at all.

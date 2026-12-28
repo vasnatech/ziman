@@ -1,0 +1,40 @@
+// What `#[derive(Json(schema: true))]` adds to the generated code, and all it adds: two functions
+// after the decoders. A plain type claims its name in `defs` and answers a `$ref`; a generic one
+// takes a schema producer per type parameter and answers its schema in place. A type without the
+// argument gets the text it always had, which the other derive_json fixtures pin.
+use uuid.Uuid
+
+#[derive(Json(closed: true, schema: true))]
+struct Account {
+    #[json(name: "loginName")]
+    login: string
+
+    #[json(skip: true)]
+    cached_at: Option<string>
+
+    #[json(skip_read: true)]
+    roles: [string]
+
+    #[json(skip_write: true)]
+    password: Option<string>
+
+    owner: Uuid
+    pages: Page<Uuid>
+    status: Status
+}
+
+#[derive(Json(schema: true))]
+enum Status {
+    Pending
+    Shipped(string)
+}
+
+#[derive(Json(schema: true))]
+struct Page<T> {
+    items: [T]
+    next: Option<int>
+}
+
+fn main() {
+    print(1)
+}

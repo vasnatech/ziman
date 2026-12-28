@@ -778,3 +778,365 @@ pub fn string_from_json(j: Json) -> Result<string, string> {
     }
     return err("expected a string")
 }
+
+// ---------------------------------------------------------------- a schema
+
+// The JSON Schema (Draft 2020-12) of what a `#[derive(Json(schema: true))]` type's decoder
+// accepts is built from these: `<type>_json_schema()` returns one whole document, and
+// `<type>_json_schema_into(defs)` is how one type's schema reaches another's. They are public so
+// that a hand-written converter can stand beside a derived one: write `<type>_json_schema_into`
+// with them, and a derived type holding yours describes it. The rules -- what a rename, a skip, an
+// `Option`, a set or a closed type becomes -- are in docs/syntax/attributes-and-testing.md.
+//
+// **`defs` is the document's `$defs` while it is being built**, keyed by type name. A derived
+// struct or enum is written there once and referenced everywhere it appears, which is what lets a
+// recursive type have a schema at all; a generic one is written in place, because `Page<User>`
+// and `Page<Item>` are two schemas under one name.
+
+// `{"$ref": "#/$defs/<name>"}`: where a type in `defs` is used.
+pub fn schema_ref(name: string) -> Json {
+    return Json.JObject(Map<string, Json> { "$ref": Json.JString(concat("#/$defs/", name)) })
+}
+
+// True the first time `name` is asked for, after reserving its place in `defs`; false once it is
+// there. A type writes its schema only when this is true, so a type that holds itself -- directly or
+// through others -- finds its own name reserved and answers with a `$ref` instead of recursing.
+pub fn claim_schema(defs: MutableMap<string, Json>, name: string) -> bool {
+    if contains(defs, name) {
+        return false
+    }
+    set(defs, name, Json.JNull)
+    return true
+}
+
+// The document `<type>_json_schema()` returns: `root` with the definitions it needs under
+// `$defs`. **A root that is a `$ref` is written out in place**, because a tool's `input_schema`
+// and a structured output want `"type": "object"` at the top, not a reference; it stays in `$defs`
+// as well only when something refers to it -- a recursive type. No `$schema` key: the dialect is
+// 2020-12, and the providers that read these documents do not all accept the keyword.
+pub fn schema_document(root: Json, defs: MutableMap<string, Json>) -> Json {
+    val all = snapshot(defs)
+    var body = root
+    var inlined = ""
+    if Some(name) = ref_name(root) {
+        if Some(found) = prelude.get(all, name) {
+            body = found
+            inlined = name
+        }
+    }
+    val kept = mutable_map_new<string, Json>()
+    for name, def in all {
+        if name != inlined || refers_to(all, concat("#/$defs/", inlined)) {
+            set(kept, name, def)
+        }
+    }
+    if len(kept) == 0 {
+        return body
+    }
+    val out = mutable_map_new<string, Json>()
+    if JObject(fields) = body {
+        for key, value in fields {
+            set(out, key, value)
+        }
+    } else {
+        set(out, "allOf", Json.JArray([body]))
+    }
+    set(out, "$defs", Json.JObject(snapshot(kept)))
+    return Json.JObject(snapshot(out))
+}
+
+// The name a `{"$ref": "#/$defs/<name>"}` points at.
+fn ref_name(s: Json) -> Option<string> {
+    if JObject(fields) = s {
+        if len(fields) == 1 {
+            if Some(target) = get(s, "$ref") {
+                if JString(text) = target {
+                    if starts_with(text, "#/$defs/") {
+                        return Some(substring(text, 8, len(text)))
+                    }
+                }
+            }
+        }
+    }
+    return None
+}
+
+// Whether any definition holds a `$ref` to `target`.
+fn refers_to(defs: Map<string, Json>, target: string) -> bool {
+    for _, def in defs {
+        if holds_ref(def, target) {
+            return true
+        }
+    }
+    return false
+}
+
+fn holds_ref(j: Json, target: string) -> bool {
+    if JObject(fields) = j {
+        for key, value in fields {
+            if key == "$ref" {
+                if JString(text) = value {
+                    if text == target {
+                        return true
+                    }
+                }
+            }
+            if holds_ref(value, target) {
+                return true
+            }
+        }
+    }
+    if JArray(items) = j {
+        for item in items {
+            if holds_ref(item, target) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+// `s`, or null. **`"type": [.., "null"]` where `s` names one type**, which is the spelling strict
+// structured-output modes ask for, and `anyOf` with `{"type": "null"}` otherwise (a `$ref`, a
+// choice of variants). Asking twice changes nothing: an `Option<Option<T>>` decodes `null` once.
+pub fn nullable_schema(s: Json) -> Json {
+    val null_type = Json.JString("null")
+    if JObject(fields) = s {
+        if Some(kind) = get(s, "type") {
+            if JString(_) = kind {
+                val out = mutable_map_new<string, Json>()
+                for key, value in fields {
+                    set(out, key, if key == "type" { Json.JArray([kind, null_type]) } else { value })
+                }
+                return Json.JObject(snapshot(out))
+            }
+            return s
+        }
+        if Some(options) = get(s, "anyOf") {
+            if JArray(items) = options {
+                for item in items {
+                    if Some(word) = get(item, "type") {
+                        if JString(name) = word {
+                            if name == "null" {
+                                return s
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Json.JObject(Map<string, Json> {
+            "anyOf": Json.JArray([s, Json.JObject(Map<string, Json> { "type": null_type })])
+        })
+    }
+    // `true` already accepts null.
+    return s
+}
+
+// `{"type": "array", "items": items}`: an array, and a set -- see the attributes doc for why a set
+// is not `uniqueItems`.
+pub fn array_schema(items: Json) -> Json {
+    return Json.JObject(Map<string, Json> { "type": Json.JString("array"), "items": items })
+}
+
+// A `Map<string, V>` or `Map<int, V>`: an object whose every value is `values`. An int key is
+// written as its digits, so `int_keys` adds `propertyNames` with the pattern the decoder's
+// `parse_int` reads (`-?[0-9]+`); it cannot say int's range, so a key past 64 bits passes the
+// schema and not the decoder.
+pub fn map_schema(values: Json, int_keys: bool) -> Json {
+    if !int_keys {
+        return Json.JObject(Map<string, Json> {
+            "type": Json.JString("object"),
+            "additionalProperties": values
+        })
+    }
+    return Json.JObject(Map<string, Json> {
+        "type": Json.JString("object"),
+        "propertyNames": Json.JObject(Map<string, Json> { "pattern": Json.JString("^-?[0-9]+$") }),
+        "additionalProperties": values
+    })
+}
+
+// A struct: its properties in field order, the keys it cannot do without, and -- for a closed type
+// -- `"additionalProperties": false`. An open type says nothing there, which JSON Schema reads as
+// "anything else is allowed", the open decoder's own rule. An empty `required` is left out.
+pub fn object_schema(properties: Map<string, Json>, required: [string], closed: bool) -> Json {
+    val out = mutable_map_new<string, Json>()
+    set(out, "type", Json.JString("object"))
+    set(out, "properties", Json.JObject(properties))
+    if len(required) > 0 {
+        val names = mutable_array_new<Json>()
+        for name in required {
+            push(names, Json.JString(name))
+        }
+        set(out, "required", Json.JArray(snapshot(names)))
+    }
+    if closed {
+        set(out, "additionalProperties", Json.JBool(false))
+    }
+    return Json.JObject(snapshot(out))
+}
+
+// An enum variant with no payload, as the externally tagged wire writes it: `{"type": "<tag>"}`.
+pub fn unit_variant_schema(tag: string, closed: bool) -> Json {
+    return object_schema(Map<string, Json> { "type": const_schema(tag) }, ["type"], closed)
+}
+
+// An enum variant with a payload: `{"type": "<tag>", "value": <payload>}`. `value` is required
+// even when the payload is an `Option` -- the decoder asks for the key and then reads `null` as
+// `None`.
+pub fn variant_schema(tag: string, payload: Json, closed: bool) -> Json {
+    return object_schema(Map<string, Json> { "type": const_schema(tag), "value": payload }, [
+        "type",
+        "value"
+    ], closed)
+}
+
+fn const_schema(tag: string) -> Json {
+    return Json.JObject(Map<string, Json> { "const": Json.JString(tag) })
+}
+
+// One of `options`: an enum's variants. **`anyOf`, not `oneOf`**: each variant's `"type"` is a
+// different constant, so no document can match two and the two keywords accept the same documents
+// -- and `anyOf` is the one strict structured-output modes support.
+pub fn any_of_schema(options: [Json]) -> Json {
+    return Json.JObject(Map<string, Json> { "anyOf": Json.JArray(options) })
+}
+
+// Every one of `parts`: two fields read from one key, each with its own decoder.
+pub fn all_of_schema(parts: [Json]) -> Json {
+    return Json.JObject(Map<string, Json> { "allOf": Json.JArray(parts) })
+}
+
+// `s` with one more keyword: `"writeOnly": true` on a `skip_write:` field, which is read and never
+// written.
+pub fn annotated_schema(s: Json, key: string, value: Json) -> Json {
+    val out = mutable_map_new<string, Json>()
+    if JObject(fields) = s {
+        for k, v in fields {
+            set(out, k, v)
+        }
+    }
+    set(out, key, value)
+    return Json.JObject(snapshot(out))
+}
+
+// A `skip_read:` field's key under a closed type: known, so allowed, read past with its value
+// unchecked -- so any value, marked `"readOnly": true`, and never required.
+pub fn read_only_schema() -> Json {
+    return Json.JObject(Map<string, Json> { "readOnly": Json.JBool(true) })
+}
+
+// A string, with a `format` and a `pattern` when they are not empty: how the bundled `Uuid` and
+// time types are written. A `format` is an annotation in 2020-12 unless a validator is told to
+// assert it; the `pattern` is what holds the shape either way.
+pub fn text_schema(format: string, pattern: string) -> Json {
+    val out = mutable_map_new<string, Json>()
+    set(out, "type", Json.JString("string"))
+    if format != "" {
+        set(out, "format", Json.JString(format))
+    }
+    if pattern != "" {
+        set(out, "pattern", Json.JString(pattern))
+    }
+    return Json.JObject(snapshot(out))
+}
+
+// The schemas of the scalars, named as `int_to_json` is so that a generic type's schema can be
+// handed one (`page_json_schema(json.int_json_schema_into)`). `defs` is unused: a scalar refers to
+// nothing.
+//
+// An int is `"integer"` -- which JSON Schema takes to include `3.0`, as `int_from_json` does --
+// **without** int's 64-bit range as `minimum`/`maximum`: strict structured-output modes refuse
+// numeric bounds, and the only numbers the bounds would turn away are past 9.2e18.
+pub fn int_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    return type_schema("integer")
+}
+
+// Any whole number, of any size.
+pub fn bigint_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    return type_schema("integer")
+}
+
+// Any number.
+pub fn float_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    return type_schema("number")
+}
+
+// Any number: a decimal keeps every digit it is given.
+pub fn decimal_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    return type_schema("number")
+}
+
+// `true` or `false`.
+pub fn bool_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    return type_schema("boolean")
+}
+
+// Any string.
+pub fn string_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    return type_schema("string")
+}
+
+// A `Json` field takes any value at all, which is the schema `true`.
+pub fn json_json_schema_into(defs: MutableMap<string, Json>) -> Json {
+    return Json.JBool(true)
+}
+
+fn type_schema(name: string) -> Json {
+    return Json.JObject(Map<string, Json> { "type": Json.JString(name) })
+}
+
+// `s` as strict tool use and strict structured outputs want it: **every property of every object
+// in `required`**, the `Option` ones staying nullable, and a `"readOnly"` property dropped (it is
+// read past, so leaving it out costs nothing). Every document this accepts, the original accepts --
+// it only refuses an absent `Option` key, which the decoder would have read as `None` -- so a model
+// held to it writes input the decoder takes. The other half of strict mode is
+// `"additionalProperties": false` on every object, which is `#[derive(Json(closed: true))]` on every
+// type; a `Map` field and a recursive type are outside what strict modes accept at all.
+pub fn every_property_required(s: Json) -> Json {
+    if JObject(fields) = s {
+        val out = mutable_map_new<string, Json>()
+        for key, value in fields {
+            if key == "properties" || key == "$defs" {
+                val inner = mutable_map_new<string, Json>()
+                val names = mutable_array_new<Json>()
+                if JObject(members) = value {
+                    for name, member in members {
+                        if key == "$defs" || !is_read_only(member) {
+                            set(inner, name, every_property_required(member))
+                            push(names, Json.JString(name))
+                        }
+                    }
+                }
+                set(out, key, Json.JObject(snapshot(inner)))
+                if key == "properties" && len(names) > 0 {
+                    set(out, "required", Json.JArray(snapshot(names)))
+                }
+            } else if key == "items" || key == "additionalProperties" {
+                set(out, key, every_property_required(value))
+            } else if key == "anyOf" || key == "allOf" || key == "oneOf" {
+                val parts = mutable_array_new<Json>()
+                if JArray(items) = value {
+                    for item in items {
+                        push(parts, every_property_required(item))
+                    }
+                }
+                set(out, key, Json.JArray(snapshot(parts)))
+            } else if key != "required" {
+                set(out, key, value)
+            }
+        }
+        return Json.JObject(snapshot(out))
+    }
+    return s
+}
+
+fn is_read_only(s: Json) -> bool {
+    if Some(flag) = get(s, "readOnly") {
+        if JBool(b) = flag {
+            return b
+        }
+    }
+    return false
+}

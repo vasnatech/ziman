@@ -1,0 +1,9 @@
+ziman: type error at 4:1 in tests/lang/derive_json_schema_bad_argument_rejected.zm: derive(Json) has no argument 'scheme' (did you mean 'schema'?) -- it takes closed: true, which refuses a key no field reads, and schema: true, which writes the type's JSON Schema
+  |
+4 | struct Misspelled {
+  | ^
+ziman: type error at 9:1 in tests/lang/derive_json_schema_bad_argument_rejected.zm: derive(Json)'s schema: is true or false, not "true"
+  |
+9 | struct Quoted {
+  | ^
+ziman: 2 errors

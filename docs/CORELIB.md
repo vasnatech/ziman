@@ -5202,6 +5202,50 @@ pub fn string_to_json(s: string) -> Json
 
 pub fn string_from_json(j: Json) -> Result<string, string>
 
+pub fn schema_ref(name: string) -> Json
+
+pub fn claim_schema(defs: MutableMap<string, Json>, name: string) -> bool
+
+pub fn schema_document(root: Json, defs: MutableMap<string, Json>) -> Json
+
+pub fn nullable_schema(s: Json) -> Json
+
+pub fn array_schema(items: Json) -> Json
+
+pub fn map_schema(values: Json, int_keys: bool) -> Json
+
+pub fn object_schema(properties: Map<string, Json>, required: [string], closed: bool) -> Json
+
+pub fn unit_variant_schema(tag: string, closed: bool) -> Json
+
+pub fn variant_schema(tag: string, payload: Json, closed: bool) -> Json
+
+pub fn any_of_schema(options: [Json]) -> Json
+
+pub fn all_of_schema(parts: [Json]) -> Json
+
+pub fn annotated_schema(s: Json, key: string, value: Json) -> Json
+
+pub fn read_only_schema() -> Json
+
+pub fn text_schema(format: string, pattern: string) -> Json
+
+pub fn int_json_schema_into(defs: MutableMap<string, Json>) -> Json
+
+pub fn bigint_json_schema_into(defs: MutableMap<string, Json>) -> Json
+
+pub fn float_json_schema_into(defs: MutableMap<string, Json>) -> Json
+
+pub fn decimal_json_schema_into(defs: MutableMap<string, Json>) -> Json
+
+pub fn bool_json_schema_into(defs: MutableMap<string, Json>) -> Json
+
+pub fn string_json_schema_into(defs: MutableMap<string, Json>) -> Json
+
+pub fn json_json_schema_into(defs: MutableMap<string, Json>) -> Json
+
+pub fn every_property_required(s: Json) -> Json
+
 ```
 
 ## `jwt`

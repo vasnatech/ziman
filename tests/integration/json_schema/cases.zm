@@ -1,0 +1,244 @@
+// The types tests/run_json_schema_tests.sh holds `#[derive(Json(schema: true))]` to: their schemas,
+// documents their encoders write, and the decoder's verdict on any document it is handed.
+//
+//     ziman cases.zm -- schemas          one JSON object: {"schemas": {..}, "samples": {..}}
+//     ziman cases.zm -- decode <file>    for each line `<Type>\t<json>`, 1 if the decoder takes it
+//
+// The checker validates every schema as Draft 2020-12, then makes documents the decoder should
+// refuse -- each key dropped, nulled, mistyped, an unknown key added -- and requires the schema and
+// the decoder to give the same answer about every one of them. `strict` is each schema through
+// `json.every_property_required`, which must accept nothing the decoder refuses.
+use fs
+use json
+use json.Json
+use json.json_from_json
+use json.json_to_json
+use os
+use time.Duration
+use time.Instant
+use time.LocalDate
+use time.LocalDateTime
+use time.LocalTime
+use time.ZoneId
+use time.ZoneOffset
+use uuid.Uuid
+
+#[derive(Json(schema: true))]
+struct Address {
+    street: string
+    zip_code: Option<string>
+}
+
+#[derive(Json(schema: true))]
+enum Status {
+    Pending
+    Shipped(LocalDate)
+    Cancelled(Option<string>)
+}
+
+#[derive(Json(closed: true, schema: true))]
+struct Line {
+    sku: string
+    quantity: int
+}
+
+#[derive(Json(closed: true, schema: true))]
+struct Order {
+    id: Uuid
+    #[json(name: "customer")]
+    buyer_name: string
+    note: Option<string>
+    address: Address
+    status: Status
+    lines: [Line]
+    tags: Set<string>
+    counts: Map<int, float>
+    scores: Map<string, Option<int>>
+    big: bigint
+    price: decimal
+    paid: bool
+    #[json(skip_read: true)]
+    total: Option<decimal>
+    #[json(skip_write: true)]
+    secret: Option<string>
+    #[json(skip: true)]
+    cache: Option<int>
+}
+
+#[derive(Json(closed: true, schema: true))]
+enum Shape {
+    Circle(float)
+    Square
+    Labelled(Line)
+}
+
+#[derive(Json(schema: true))]
+struct Tree {
+    label: string
+    children: [Tree]
+}
+
+#[derive(Json(schema: true))]
+struct Page<T> {
+    items: [T]
+    total: int
+}
+
+#[derive(Json(closed: true, schema: true))]
+struct Listing {
+    orders: Page<Address>
+    ids: Page<Uuid>
+    raw: Json
+    maybe: Option<Option<int>>
+}
+
+#[derive(Json(closed: true, schema: true))]
+struct Times {
+    day: LocalDate
+    at: LocalTime
+    local: LocalDateTime
+    instant: Instant
+    took: Duration
+    offset: ZoneOffset
+    zone: ZoneId
+}
+
+#[derive(Json(closed: true, schema: true))]
+struct Shared {
+    #[json(name: "v")]
+    first: int
+    #[json(name: "v")]
+    second: Option<int>
+}
+
+// Good documents, as text: each is decoded and written again, so a sample is what the encoder
+// writes, not what this file spells.
+val sample_texts = Map<string, [string]> {
+    "Address": ["{\"street\": \"Main 1\", \"zipCode\": \"12345\"}", "{\"street\": \"Side 2\"}"],
+    "Status": [
+        "{\"type\": \"Pending\"}",
+        "{\"type\": \"Shipped\", \"value\": \"2026-09-24\"}",
+        "{\"type\": \"Cancelled\", \"value\": null}",
+        "{\"type\": \"Cancelled\", \"value\": \"late\"}"
+    ],
+    "Order": [
+        "{\"id\": \"123e4567-e89b-12d3-a456-426614174000\", \"customer\": \"Ada\", \"address\": " \
+            "{\"street\": \"Main 1\"}, \"status\": {\"type\": \"Pending\"}, \"lines\": [{\"sku\": " \
+            "\"A1\", \"quantity\": 2}], \"tags\": [\"x\", \"y\"], \"counts\": {\"1\": 1.5, \"-2\": 3}, " \
+            "\"scores\": {\"a\": 1, \"b\": null}, \"big\": 123456789012345678901234567890, " \
+            "\"price\": 19.90, \"paid\": true}",
+        "{\"id\": \"123E4567-E89B-12D3-A456-426614174000\", \"customer\": \"Bo\", \"note\": \"hi\", " \
+            "\"address\": {\"street\": \"S\", \"zipCode\": \"9\"}, \"status\": {\"type\": " \
+            "\"Shipped\", \"value\": \"2024-02-29\"}, \"lines\": [], \"tags\": [], \"counts\": {}, " \
+            "\"scores\": {}, \"big\": -1, \"price\": 0, \"paid\": false}"
+    ],
+    "Shape": [
+        "{\"type\": \"Circle\", \"value\": 2.5}",
+        "{\"type\": \"Square\"}",
+        "{\"type\": \"Labelled\", \"value\": {\"sku\": \"s\", \"quantity\": 1}}"
+    ],
+    "Tree": [
+        "{\"label\": \"root\", \"children\": [{\"label\": \"leaf\", \"children\": []}, {\"label\": " \
+            "\"mid\", \"children\": [{\"label\": \"deep\", \"children\": []}]}]}"
+    ],
+    "PageInt": ["{\"items\": [1, 2, 3], \"total\": 3}", "{\"items\": [], \"total\": 0}"],
+    "Listing": [
+        "{\"orders\": {\"items\": [{\"street\": \"a\"}], \"total\": 1}, \"ids\": {\"items\": " \
+            "[\"123e4567-e89b-12d3-a456-426614174000\"], \"total\": 1}, \"raw\": {\"any\": [1, " \
+            "null]}, \"maybe\": 4}",
+        "{\"orders\": {\"items\": [], \"total\": 0}, \"ids\": {\"items\": [], \"total\": 0}, " \
+            "\"raw\": null}"
+    ],
+    "Times": [
+        "{\"day\": \"2026-09-24\", \"at\": \"13:05:09\", \"local\": \"2026-09-24T13:05:09.5\", " \
+            "\"instant\": \"2026-09-24T13:05:09Z\", \"took\": \"PT90S\", \"offset\": \"+02:00\", " \
+            "\"zone\": \"Europe/Berlin\"}",
+        "{\"day\": \"0001-01-01\", \"at\": \"23:59:59.999999999\", \"local\": " \
+            "\"2026-09-24T00:00:00\", \"instant\": \"2026-09-24T13:05:09.123+05:30\", \"took\": " \
+            "\"PT-0.500000000S\", \"offset\": \"Z\", \"zone\": \"UTC\"}"
+    ],
+    "Shared": ["{\"v\": 7}"]
+}
+
+// Keys no sample can show, because the encoder never writes them: a `skip_write:` field's. The
+// checker adds these as it adds every key the schema names, so a schema that left one out would be
+// caught refusing a key the decoder reads.
+val unwritten_keys = Map<string, [string]> { "Order": ["secret"] }
+
+fn schemas() -> Map<string, Json> {
+    return Map<string, Json> {
+        "Address": address_json_schema(),
+        "Status": status_json_schema(),
+        "Order": order_json_schema(),
+        "Shape": shape_json_schema(),
+        "Tree": tree_json_schema(),
+        "PageInt": page_json_schema(json.int_json_schema_into),
+        "Listing": listing_json_schema(),
+        "Times": times_json_schema(),
+        "Shared": shared_json_schema()
+    }
+}
+
+// The decoder's own document after a decode, or an Err with its reason: what `_from_json` and then
+// `_to_json` make of `j`.
+fn round_trip(name: string, j: Json) -> Result<Json, string> {
+    if name == "Address" { return address_to_json(try address_from_json(j)) }
+    if name == "Status" { return status_to_json(try status_from_json(j)) }
+    if name == "Order" { return order_to_json(try order_from_json(j)) }
+    if name == "Shape" { return shape_to_json(try shape_from_json(j)) }
+    if name == "Tree" { return tree_to_json(try tree_from_json(j)) }
+    if name == "PageInt" { return page_to_json<int>(try page_from_json<int>(j, json.int_from_json), json.int_to_json) }
+    if name == "Listing" { return listing_to_json(try listing_from_json(j)) }
+    if name == "Times" { return times_to_json(try times_from_json(j)) }
+    if name == "Shared" { return shared_to_json(try shared_from_json(j)) }
+    return err(concat("no type ", name))
+}
+
+fn main() {
+    val a = os.args()
+    if len(a) == 1 && a[0] == "schemas" {
+        val samples = mutable_map_new<string, Json>()
+        for name, texts in sample_texts {
+            val docs = mutable_array_new<Json>()
+            for text in texts {
+                push(docs, unwrap(round_trip(name, unwrap(json.parse(text)))))
+            }
+            set(samples, name, Json.JArray(snapshot(docs)))
+        }
+        val strict = mutable_map_new<string, Json>()
+        for name, schema in schemas() {
+            set(strict, name, json.every_property_required(schema))
+        }
+        print(json.format(Json.JObject(Map<string, Json> {
+            "schemas": Json.JObject(schemas()),
+            "strict": Json.JObject(snapshot(strict)),
+            "unwritten": json.from_map(unwritten_keys, fn(keys: [string]) -> Json {
+                val out = mutable_array_new<Json>()
+                for k in keys {
+                    push(out, Json.JString(k))
+                }
+                return Json.JArray(snapshot(out))
+            }),
+            "samples": Json.JObject(snapshot(samples))
+        })))
+        return
+    }
+    if len(a) == 2 && a[0] == "decode" {
+        for line in lines(unwrap(fs.read_text(a[1]))) {
+            if line == "" {
+                continue
+            }
+            val tab = index_of(line, "\t")
+            val doc = json.parse(substring(line, tab + 1, len(line)))
+            var verdict = "0"
+            if Ok(j) = doc {
+                if is_ok(round_trip(substring(line, 0, tab), j)) {
+                    verdict = "1"
+                }
+            }
+            print(verdict)
+        }
+        return
+    }
+    print("usage: ziman cases.zm -- schemas | decode <file>")
+}

@@ -13,6 +13,10 @@
 // `unexpected key 'zpCode' -- did you mean 'zipCode'?` -- where the default ignores it. What that
 // means for renamed, skipped and nested fields and for an enum is in
 // docs/syntax/attributes-and-testing.md, and argued beside `is_closed` in this file.
+//
+// `#[derive(Json(schema: true))]` adds `<name>_json_schema()`: the JSON Schema (Draft 2020-12) of
+// what the decoder accepts, for an LLM tool's `input_schema` or anyone validating against the same
+// contract. The rules are argued beside `schema` at the end of this file.
 #![experimental]
 #![generator(Json)]
 
@@ -295,6 +299,41 @@ pub fn @{snake}_from_json_all@{params}(j: Json@{converters}) -> Result<@{self}, 
 @else
         return @{self}.@{variant}
 @end
+@end
+
+@template schema
+pub fn @{snake}_json_schema(@{producers}) -> Json {
+    val defs = mutable_map_new<string, Json>()
+    return json.schema_document(@{snake}_json_schema_into(defs@{producer_args}), defs)
+}
+
+pub fn @{snake}_json_schema_into(defs: MutableMap<string, Json>@{producer_params}) -> Json {
+@if generic
+    return @{body}
+@else
+    if json.claim_schema(defs, "@{name}") {
+        set<string, Json>(defs, "@{name}", @{body})
+    }
+    return json.schema_ref("@{name}")
+@end
+}
+
+@end
+
+@template schema_object
+json.object_schema(Map<string, Json> {
+@for p in properties
+@{pad}    "@{p.key}": @{p.schema}@{p.comma}
+@end
+@{pad}}, [@{required}], @{closed})
+@end
+
+@template schema_enum
+json.any_of_schema([
+@for v in variants
+@{pad}    @{v.schema}@{v.comma}
+@end
+@{pad}])
 @end
 """)
 
@@ -943,17 +982,25 @@ pub fn enum_from_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, 
 // a caller that wants every problem -- `#[derive(Routes)]`, decoding a request body -- need not know
 // which kind of type it holds. An enum's calls its `_from_json` and has one problem at most, about
 // the whole value: a tag selects one variant, so there is nothing else to report.
+//
+// `#[derive(Json(schema: true))]` adds two more, `<name>_json_schema` and `_json_schema_into`; a
+// type without it gets exactly the text it always did.
 pub fn generate(d: meta.Decl) -> Result<string, string> {
+    var described = ""
+    if try wants_schema(d) {
+        described = try schema(d)
+    }
     switch d.body {
         Struct(fields) {
             return ok(concat(
                 try to_json(d, fields),
                 try from_json(d, fields),
-                try from_json_all(d, fields)
+                try from_json_all(d, fields),
+                described
             ))
         }
         Enum(variants) {
-            return ok(concat(try enum_to_json(d, variants), try enum_from_json(d, variants)))
+            return ok(concat(try enum_to_json(d, variants), try enum_from_json(d, variants), described))
         }
     }
 }
@@ -1006,7 +1053,21 @@ pub fn attributes() -> [meta.AttrSpec] {
 // The check is `json.refuse_unknown_keys`/`json.unknown_key_problems`, linear in the keys; an open
 // type's generated code does not mention them and is byte-for-byte what it was.
 fn is_closed(d: meta.Decl) -> Result<bool, string> {
-    var closed = false
+    return flag_argument(d, "closed")
+}
+
+// `#[derive(Json(schema: true))]` -- `<name>_json_schema()`; see `schema` below.
+fn wants_schema(d: meta.Decl) -> Result<bool, string> {
+    return flag_argument(d, "schema")
+}
+
+// The two arguments `derive(Json)` takes, each a bare `true` or `false`.
+val argument_names = ["closed", "schema"]
+
+// The value of the flag `name`, false when it is not written -- after every argument has been
+// checked, so a misspelled one is refused whichever flag is asked for first.
+fn flag_argument(d: meta.Decl, name: string) -> Result<bool, string> {
+    var on = false
     for one in d.args {
         if one.name == "value" {
             return err(prelude.format(
@@ -1015,19 +1076,30 @@ fn is_closed(d: meta.Decl) -> Result<bool, string> {
                 shown(one)
             ))
         }
-        if one.name != "closed" {
+        if !contains(argument_names, one.name) {
+            var hint = ""
+            if Some(near) = nearest_name(one.name, argument_names) {
+                hint = prelude.format(" (did you mean '{}'?)", near)
+            }
             return err(prelude.format(
-                "derive(Json) has no argument '{}' -- the one it takes is closed: true, which " \
-                    "refuses a key no field reads",
-                one.name
+                "derive(Json) has no argument '{}'{} -- it takes closed: true, which refuses a key " \
+                    "no field reads, and schema: true, which writes the type's JSON Schema",
+                one.name,
+                hint
             ))
         }
         if one.kind != "bool" {
-            return err(prelude.format("derive(Json)'s closed: is true or false, not {}", shown(one)))
+            return err(prelude.format(
+                "derive(Json)'s {}: is true or false, not {}",
+                one.name,
+                shown(one)
+            ))
         }
-        closed = one.value == "true"
+        if one.name == name {
+            on = one.value == "true"
+        }
     }
-    return ok(closed)
+    return ok(on)
 }
 
 // An argument's value as it was written: `"true"` quoted, `yes` bare.
@@ -1167,4 +1239,354 @@ pub fn to_json(d: meta.Decl, members: [meta.Field]) -> Result<string, string> {
         template.text("converters", converter_params(d, true)),
         template.rows("fields", snapshot(fields))
     ])
+}
+
+// ---- the schema ---------------------------------------------------------------------------
+//
+// `#[derive(Json(schema: true))]`: `<name>_json_schema()`, the JSON Schema (Draft 2020-12) of
+// **what the decoder accepts** -- the document a model is handed as a tool's `input_schema`, or
+// another system validates against, so that it cannot drift from the decoder it describes. Every
+// rule below is the decoder's, read off the emitters above; where a schema cannot say what the
+// decoder checks, it says less and never more (the attributes doc lists those places).
+//
+// **Opt-in**, because every function a derive writes is paid for by every program that derives:
+// a type without the argument gets the text it always did. The cost of that is that a type
+// holding another needs the other to say `schema: true` too -- `address_json_schema_into` is a
+// call like `address_to_json`, and a type that has neither is an unknown function at the call.
+//
+// **Two functions.** `<name>_json_schema_into(defs)` is the protocol between types: it writes its
+// own schema into `defs` once, under its name, and answers a `$ref` to it, so a type used twice is
+// written once and a type that holds itself finds its name already claimed and stops. A generic
+// type answers its schema in place instead -- `Page<User>` and `Page<Item>` are different schemas
+// under one name -- and takes a schema producer per type parameter, as its encoder takes a
+// converter. `<name>_json_schema()` builds a fresh `defs` and makes the document.
+//
+// Decided 2026-12-28:
+//   * **the decoder's view.** A `skip_write:` field is read, so it is there, typed and required as
+//     any other, marked `"writeOnly": true`; a `skip_read:` field is read past, so it is
+//     `{"readOnly": true}` with no type and never required; a `skip: true` field is absent;
+//   * **`Option<T>` is not required and is nullable** -- an absent key and `null` both read as
+//     `None` -- as `"type": [T, "null"]` where `T` names one type, `anyOf` otherwise;
+//   * **closed is `"additionalProperties": false`; open says nothing**, which allows any key;
+//   * **an enum is `anyOf`** of `{"type": {"const": ..}}` objects, with a required `value` for a
+//     variant that carries one -- `anyOf` because the tags are distinct constants, so it accepts
+//     what `oneOf` would, and it is the keyword strict structured outputs support;
+//   * **a set is an array without `uniqueItems`**: the decoder folds a repeated element into one
+//     rather than refusing it, and a schema that refused it would claim a check the decoder does
+//     not make;
+//   * **a `Map` is `additionalProperties: <value>`**, and an int-keyed one adds the digits
+//     pattern of `parse_int` as `propertyNames`;
+//   * **the bundled types are strings with the decoder's shape as a `pattern`**, plus `format`
+//     where JSON Schema has one whose every value the decoder reads (`date`, `date-time`,
+//     `uuid`). The calendar -- 30 February -- is the decoder's alone;
+//   * **two fields read from one key** (`#[json(name: ..)]` on both) are `allOf` of their schemas.
+fn schema(d: meta.Decl) -> Result<string, string> {
+    val n = mutable_new<int>(0)
+    val generic = len(d.type_params) > 0
+    // The indent of the body's closing line: it is an argument of `set` in a plain type and
+    // returned directly in a generic one.
+    val pad = if generic { "    " } else { "        " }
+    var body = ""
+    switch d.body {
+        Struct(fields) {
+            if generic {
+                try refuse_recursive_generic(d, fields)
+            }
+            body = try object_schema_text(fields, try is_closed(d), pad, n)
+        }
+        Enum(variants) {
+            if generic {
+                val as_fields = mutable_array_new<meta.Field>()
+                for v in variants {
+                    if Some(payload) = v.payload {
+                        push(as_fields, meta.field(v.name, payload, []))
+                    }
+                }
+                try refuse_recursive_generic(d, snapshot(as_fields))
+            }
+            body = try enum_schema_text(variants, try is_closed(d), pad, n)
+        }
+    }
+    val producers = mutable_array_new<string>()
+    val producer_args = mutable_array_new<string>()
+    for p in d.type_params {
+        push(producers, concat(producer_name(p), ": fn(MutableMap<string, Json>) -> Json"))
+        push(producer_args, concat(", ", producer_name(p)))
+    }
+    val listed = snapshot(producers)
+    val producer_params = if len(listed) == 0 {
+        ""
+    } else {
+        concat(", ", join(separator: ", ", pieces: listed))
+    }
+    return template.render(sheet, "schema", [
+        template.text("snake", d.snake_name),
+        template.text("name", d.name),
+        template.text("producers", join(separator: ", ", pieces: listed)),
+        template.text("producer_args", concat(pieces: snapshot(producer_args))),
+        template.text("producer_params", producer_params),
+        template.flag("generic", generic),
+        template.text("body", body)
+    ])
+}
+
+// `t_json_schema` -- the producer a generic type's schema is handed for its parameter `T`.
+fn producer_name(type_param: string) -> string {
+    return concat(snake_case(type_param), "_json_schema")
+}
+
+// **A generic type that holds itself has no schema here**: it is written in place rather than
+// under a name, so `Tree<T>` in `Tree<T>` would be written in place forever. Refused with the way
+// round it, rather than generating a function that never returns.
+fn refuse_recursive_generic(d: meta.Decl, fields: [meta.Field]) -> Result<unit, string> {
+    for f in fields {
+        if mentions(f.type, d.name) {
+            return err(prelude.format(
+                "derive(Json(schema: true)) cannot describe the generic type '{}', which holds " \
+                    "itself in '{}' -- a generic type's schema is written in place, so it would " \
+                    "never end; derive the schema on a non-generic type instead",
+                d.name,
+                f.name
+            ))
+        }
+    }
+    return unit
+}
+
+fn mentions(t: meta.Type, name: string) -> bool {
+    switch t {
+        Array(e) { return mentions(e, name) }
+        SetOf(e) { return mentions(e, name) }
+        Optional(e) { return mentions(e, name) }
+        MapOf(m) { return mentions(m.key, name) || mentions(m.value, name) }
+        Named(named) {
+            if meta.bare_name(named.name) == name {
+                return true
+            }
+            for a in named.args {
+                if mentions(a, name) {
+                    return true
+                }
+            }
+            return false
+        }
+        Int { return false }
+        Float { return false }
+        Bool { return false }
+        String { return false }
+        Bigint { return false }
+        Decimal { return false }
+        Byte { return false }
+        Unit { return false }
+        Void { return false }
+        ChannelOf(_) { return false }
+        ResultOf(_) { return false }
+        Func(_) { return false }
+        Var(_) { return false }
+    }
+}
+
+// A struct's `json.object_schema(..)`: one property per wire key, in the order the keys first
+// appear, and the required ones.
+fn object_schema_text(
+    members: [meta.Field],
+    closed: bool,
+    pad: string,
+    n: Mutable<int>
+) -> Result<string, string> {
+    val defs = "defs"
+    // Wire key -> the schemas of the fields that read it, and whether any of them is required.
+    val keys = mutable_array_new<string>()
+    val read = mutable_map_new<string, [string]>()
+    val needed = mutable_set_new<string>()
+    for m in members {
+        try check_skip(m)
+        if meta.attr_flag(m, "json", "skip") {
+            continue
+        }
+        val key = wire_key(m)
+        if !contains(read, key) {
+            push(keys, key)
+            set(read, key, [])
+        }
+        if skips_read(m) {
+            continue
+        }
+        var one = try schema_text(m.type, defs, n)
+        if meta.attr_flag(m, "json", "skip_write") {
+            one = concat("json.annotated_schema(", one, ", \"writeOnly\", Json.JBool(true))")
+        }
+        set(read, key, concat(unwrap(get(read, key)), [one]))
+        if !is_optional(m.type) {
+            add(needed, key)
+        }
+    }
+    val rows = mutable_array_new<template.Row>()
+    val required = mutable_array_new<string>()
+    val all = snapshot(keys)
+    for i in 0..len(all) {
+        val key = all[i]
+        val readers = unwrap(get(read, key))
+        var text = "json.read_only_schema()"
+        if len(readers) == 1 {
+            text = readers[0]
+        } else if len(readers) > 1 {
+            text = concat("json.all_of_schema([", join(separator: ", ", pieces: readers), "])")
+        }
+        if contains(needed, key) {
+            push(required, concat("\"", key, "\""))
+        }
+        push(rows, template.row([
+            template.text("key", key),
+            template.text("schema", text),
+            template.text("comma", if i < len(all) - 1 { "," } else { "" })
+        ]))
+    }
+    return ok(without_newline(try template.render(sheet, "schema_object", [
+        template.text("pad", pad),
+        template.rows("properties", snapshot(rows)),
+        template.text("required", join(separator: ", ", pieces: required)),
+        template.text("closed", if closed { "true" } else { "false" })
+    ])))
+}
+
+fn is_optional(t: meta.Type) -> bool {
+    if Optional(_) = t {
+        return true
+    }
+    return false
+}
+
+// An enum's `json.any_of_schema([..])`: a tag object per variant.
+fn enum_schema_text(
+    variants: [meta.Variant],
+    closed: bool,
+    pad: string,
+    n: Mutable<int>
+) -> Result<string, string> {
+    val defs = "defs"
+    val flag = if closed { "true" } else { "false" }
+    val rows = mutable_array_new<template.Row>()
+    for i in 0..len(variants) {
+        val v = variants[i]
+        var text = prelude.format("json.unit_variant_schema(\"{}\", {})", v.name, flag)
+        if Some(payload) = v.payload {
+            text = prelude.format(
+                "json.variant_schema(\"{}\", {}, {})",
+                v.name,
+                try schema_text(payload, defs, n),
+                flag
+            )
+        }
+        push(rows, template.row([
+            template.text("schema", text),
+            template.text("comma", if i < len(variants) - 1 { "," } else { "" })
+        ]))
+    }
+    return ok(without_newline(try template.render(sheet, "schema_enum", [
+        template.text("pad", pad),
+        template.rows("variants", snapshot(rows))
+    ])))
+}
+
+// The bundled types the decoder reads from a string, by bare name: `format` (or "") and the
+// `pattern` of what their `parse` accepts -- measured against it, 2026-12-28. A signed year has
+// four digits or more (`+12026-01-01`), an unsigned one exactly four; a fraction of a second is 1
+// to 9 digits; a `Duration` is only ever seconds, `PT-0.5S`.
+val year_pattern = "([0-9]{4}|[+-][0-9]{4,})"
+val time_pattern = "[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?"
+val date_pattern = concat(year_pattern, "-[0-9]{2}-[0-9]{2}")
+val offset_pattern = "(Z|[+-][0-9]{2}:[0-9]{2})"
+val text_types = Map<string, [string]> {
+    "Uuid": [
+        "uuid",
+        "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    ],
+    "LocalDate": ["date", concat("^", date_pattern, "$")],
+    "LocalTime": ["", concat("^", time_pattern, "$")],
+    "LocalDateTime": ["", concat("^", date_pattern, "T", time_pattern, "$")],
+    "Instant": ["date-time", concat("^", date_pattern, "T", time_pattern, offset_pattern, "$")],
+    "Duration": ["", "^PT-?[0-9]+([.][0-9]{1,9})?S$"],
+    "ZoneOffset": ["", concat("^", offset_pattern, "$")],
+    "ZoneId": ["", ""]
+}
+
+// The schema of one value of type `t`, as an expression over the `defs` in scope -- the mirror
+// of `emit_to_json`, and refusing what it refuses.
+fn schema_text(t: meta.Type, defs: string, n: Mutable<int>) -> Result<string, string> {
+    val scalar = scalar_name(t)
+    if scalar != "" {
+        return ok(concat("json.", scalar, "_json_schema_into(", defs, ")"))
+    }
+    if Var(name) = t {
+        return ok(concat(producer_name(name), "(", defs, ")"))
+    }
+    if Array(e) = t {
+        return ok(concat("json.array_schema(", try schema_text(e, defs, n), ")"))
+    }
+    if SetOf(e) = t {
+        return ok(concat("json.array_schema(", try schema_text(e, defs, n), ")"))
+    }
+    if MapOf(m) = t {
+        try check_map_key(m.key)
+        var int_keys = "false"
+        if Int = m.key {
+            int_keys = "true"
+        }
+        return ok(concat("json.map_schema(", try schema_text(m.value, defs, n), ", ", int_keys, ")"))
+    }
+    if Optional(e) = t {
+        return ok(concat("json.nullable_schema(", try schema_text(e, defs, n), ")"))
+    }
+    if Named(named) = t {
+        val bare = meta.bare_name(named.name)
+        if len(named.args) > 0 {
+            val producers = mutable_array_new<string>()
+            for a in named.args {
+                push(producers, concat(", ", try producer_for(a, n)))
+            }
+            return ok(concat(
+                snake_case(named.name),
+                "_json_schema_into(",
+                defs,
+                concat(pieces: snapshot(producers)),
+                ")"
+            ))
+        }
+        if bare == "Json" {
+            return ok(concat("json.json_json_schema_into(", defs, ")"))
+        }
+        if Some(shape) = get(text_types, bare) {
+            return ok(prelude.format("json.text_schema(\"{}\", \"{}\")", shape[0], shape[1]))
+        }
+        return ok(concat(snake_case(named.name), "_json_schema_into(", defs, ")"))
+    }
+    return err(concat("derive(Json) does not support field type '", meta.type_text(t), "' yet"))
+}
+
+// The producer a generic type's schema is handed for one type argument: the parameter a type
+// variable already has, a scalar's or a derived type's `_json_schema_into` by name, and a lambda
+// over its schema for anything else.
+fn producer_for(arg: meta.Type, n: Mutable<int>) -> Result<string, string> {
+    if Var(name) = arg {
+        return ok(producer_name(name))
+    }
+    val scalar = scalar_name(arg)
+    if scalar != "" {
+        return ok(concat("json.", scalar, "_json_schema_into"))
+    }
+    if Named(named) = arg {
+        val bare = meta.bare_name(named.name)
+        if len(named.args) == 0 && bare != "Json" && !contains(text_types, bare) {
+            return ok(concat(snake_case(named.name), "_json_schema_into"))
+        }
+    }
+    val inner = meta.fresh(n, "defs")
+    return ok(concat(
+        "fn(",
+        inner,
+        ": MutableMap<string, Json>) -> Json { return ",
+        try schema_text(arg, inner, n),
+        " }"
+    ))
 }
