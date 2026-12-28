@@ -3,6 +3,15 @@
 // **A password is a role, not a flag.** Every layer below has to treat it differently: a reader
 // announces it so a user knows not to say what they type aloud, and the platform bridge uses the
 // role to decide that this node's text is not for speaking.
+//
+// **The email field is empty and says what it wants**, in the faint ink, with the caret standing
+// before the hint rather than hidden under it. Type and it goes; delete what you typed and it
+// comes back. A reader hears it after the field's name, as its description -- the name is still
+// "Email", because a field named by its hint loses its name the moment it is filled.
+//
+// **The code field is centred and letter-spaced**, which is how a one-time code is shown: two
+// points after every digit, the run in the middle of the box. Click between two digits and the
+// caret lands there -- the press is measured from where the run is drawn.
 use boxes
 use controls
 use demos/text_field_ui
@@ -11,12 +20,19 @@ use widget
 pub struct Demo {
     name: controls.Entry
     secret: controls.Entry
+    email: controls.Entry
+    code: controls.Entry
 }
 
 pub fn demo() -> Demo {
     return Demo {
         name: controls.entry_of("entry-name", "Your name", "Ada Lovelace"),
-        secret: controls.password_of("entry-secret", "Password", "hunter2")
+        secret: controls.password_of("entry-secret", "Password", "hunter2"),
+        email: controls.entry_of("entry-email", "Email", "", "name@example.org"),
+        code: with controls.entry_of("entry-code", "One-time code", "482913") {
+            align: widget.Along.Centre,
+            letter_spacing: 6.0
+        }
     }
 }
 
@@ -25,6 +41,8 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
         text_field_ui.Screen {
             plain: controls.entry_widget(d.name, f),
             secret: controls.entry_widget(d.secret, f),
+            email: controls.entry_widget(d.email, f),
+            code: controls.entry_widget(d.code, f),
             said: said(d)
         },
         f
@@ -63,6 +81,12 @@ pub fn input(
             boxes.bounds_of(laid, name),
             f
         ).entry }
+    }
+    if name == "entry-email" {
+        return with d { email: controls.entry_input(d.email, input, boxes.bounds_of(laid, name), f).entry }
+    }
+    if name == "entry-code" {
+        return with d { code: controls.entry_input(d.code, input, boxes.bounds_of(laid, name), f).entry }
     }
     return d
 }

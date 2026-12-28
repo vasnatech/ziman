@@ -39,7 +39,9 @@ fn everything() -> [string] {
 
 pub fn demo() -> Demo {
     return Demo {
-        find: controls.search_of("search-find", "Search medications"),
+        // **The hint is inside the box and the name is not**: a reader hears "Search
+        // medications" as the name and the hint after it, and the hint goes when you type.
+        find: controls.search_of("search-find", "Search medications", "Type part of a name"),
         found: controls.list_of("search-found", "Medications", everything())
     }
 }

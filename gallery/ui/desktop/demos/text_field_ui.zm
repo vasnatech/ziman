@@ -4,10 +4,13 @@ use widget
 
 val gap = 8.0
 val label_width = 110.0
+val code_width = 180.0
 
 pub struct Screen {
     plain: widget.Widget
     secret: widget.Widget
+    email: widget.Widget
+    code: widget.Widget
     said: string
 }
 
@@ -22,6 +25,14 @@ pub fn screen(it: Screen, f: controls.Frame) -> widget.Widget {
     return widget.column_of(gap, [
         row("Your name", it.plain, f),
         row("Password", it.secret, f),
+        row("Email", it.email, f),
+        // **Narrow, so the centring shows**: a short value in a full-width box is where the run
+        // standing in the middle reads as meant.
+        widget.row_of(gap, [
+            widget.wide_of(label_width, widget.label_of("One-time code", f.style.text.caption.size, f.style.ink)),
+            widget.wide_of(code_width, it.code),
+            widget.flex()
+        ]),
         widget.label_of(it.said, f.style.text.caption.size, f.style.ink)
     ])
 }

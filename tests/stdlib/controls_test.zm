@@ -5197,6 +5197,9 @@ fn ink_named(c: paint.Color) -> string {
     if same_colour(c, literal_ink()) {
         return "literal"
     }
+    if same_colour(c, style().states.disabled.ink) {
+        return "faint"
+    }
     return str(c.red)
 }
 
@@ -5305,6 +5308,183 @@ fn a_control_draws_its_text_in_the_face_its_style_names() {
             test.assert_eq(t.font, 0)
         }
     }
+}
+
+// ---------------------------------------------------- a field's hint, alignment and spacing
+
+fn hinted() -> controls.Entry {
+    return controls.entry_of("food", "Food", "", "Search foods")
+}
+
+// What a reader is told about the node named `name` beside its announcement: its description.
+fn description_of(w: widget.Widget, name: string) -> string {
+    val l = widget.layout(w, geom.rect_of(0.0, 0.0, 300.0, 40.0), metrics())
+    return switch a11y.node_of(a11y.tree_of(l, "Records", ""), name) {
+        Some(one) { one.description }
+        None { concat("(no node named ", name, ")") }
+    }
+}
+
+// Every string a widget drew, coloured as `runs_of` names them, for the controls that are not a
+// bare entry.
+//
+// **Into nested groups as well**, because a text area's lines are inside its viewport, which
+// paints as a clipped group of its own.
+fn drawn_runs(w: widget.Widget) -> [string] {
+    val laid = widget.layout(w, ink_box, metrics())
+    val out = mutable_array_new<string>()
+    runs_into(out, widget.paint_ops(laid, metrics()))
+    return snapshot(out)
+}
+
+fn runs_into(out: MutableArray<string>, ops: [scene.Op]) {
+    for op in ops {
+        if Text(t) = op {
+            if len(t.text) > 0 {
+                if Solid(c) = t.fill {
+                    push(out, concat(t.text, "@", ink_named(c)))
+                }
+            }
+        }
+        if Nested(g) = op {
+            runs_into(out, g.ops)
+        }
+    }
+}
+
+// **The hint is drawn in the faint ink, after the caret, and only while the field is empty.** The
+// caret standing at the start of the hint is the whole difference from a hint laid over a field:
+// the one moment a user is looking for the caret is the moment the field is empty.
+#[test]
+fn an_empty_field_draws_its_hint_after_the_caret_and_typing_takes_it_away() {
+    test.assert_eq(runs_of(hinted()), ["Search foods@faint"])
+    test.assert_eq(caret_x(hinted()), style().padding.left)
+    val typed = typing(hinted(), "r").entry
+    test.assert_eq(runs_of(typed), ["r@ink"])
+    // And back when the text is gone again.
+    test.assert_eq(runs_of(pressing(typed, "food", key_backspace, false, false).entry), ["Search foods@faint"])
+    // A field without one draws nothing at all while it is empty, as it always did.
+    test.assert_len(0, runs_of(controls.entry_of("food", "Food", "")))
+}
+
+// **The hint is the description, not the name**, and it stays the description after somebody
+// types: a field named by its hint would lose its name the moment it was filled.
+#[test]
+fn a_hint_is_said_as_the_fields_description_and_never_as_its_name() {
+    val w = controls.entry_widget(hinted(), frame())
+    // A reader says the description after everything else: "Food" is the name, the hint follows.
+    test.assert_eq(said_of(w, "food"), "text field, Food, Search foods")
+    test.assert_eq(description_of(w, "food"), "Search foods")
+    val typed = controls.entry_widget(typing(hinted(), "r").entry, frame())
+    test.assert_eq(description_of(typed, "food"), "Search foods")
+    test.assert_eq(description_of(controls.entry_widget(field(), frame()), "email"), "")
+}
+
+// A text area and a search box draw the same hint the same way, and a masked field's hint is words
+// rather than bullets -- the hint is not the secret.
+#[test]
+fn a_hint_reaches_a_text_area_a_search_box_and_a_password() {
+    val note = with controls.text_area_of("note", "Note", "", 2) { placeholder: "Anything else" }
+    test.assert_eq(drawn_runs(controls.entry_widget(note, frame())), ["Anything else@faint"])
+    test.assert_eq(description_of(controls.entry_widget(note, frame()), "note"), "Anything else")
+    val search = controls.search_of("find", "Find", "Search recipes")
+    test.assert_eq(drawn_runs(controls.search_widget(search, frame())), ["Search recipes@faint"])
+    test.assert_eq(description_of(controls.search_widget(search, frame()), "find"), "Search recipes")
+    val pin = with controls.password_of("pin", "PIN", "") { placeholder: "Four digits" }
+    test.assert_eq(runs_of(pin), ["Four digits@faint"])
+}
+
+// **A composition is text**, even before it is committed: the hint goes as soon as an input method
+// shows anything, or the two would be drawn over one another.
+#[test]
+fn a_composition_in_an_empty_field_takes_the_hint_away() {
+    val composing = controls.entry_composing(hinted(), "ni", 2).entry
+    test.assert_eq(runs_of(composing), ["ni@ink"])
+}
+
+// The middle of a centred field: the run is the text and the one-point caret, and what is left of
+// the box is shared either side of it.
+fn centred_at(text: string, caret: int) -> controls.Entry {
+    val e = with controls.entry_of("code", "Code", text) { align: widget.Along.Centre }
+    return with e { editor: edit.place_caret(e.editor, caret, false) }
+}
+
+fn room() -> float {
+    return entry_box().width - style().padding.left - style().padding.right
+}
+
+// **A centred field draws its run in the middle, and a press is measured from where it is drawn.**
+// Laid out and pressed through the same arithmetic, so the caret drawn after the third character
+// and the caret a press on that spot places are the same caret -- the round trip
+// `the_drawn_caret_and_the_clicked_caret_agree` holds an ordinary field to.
+#[test]
+fn a_centred_field_draws_its_text_in_the_middle_and_a_press_lands_where_it_looks() {
+    val lead = (room() - 6.0 * char_width - 1.0) / 2.0
+    test.assert_eq(caret_x(centred_at("123456", 3)), style().padding.left + lead + 3.0 * char_width)
+    val pressed = give(centred_at("123456", 0), controls.Input.Press(geom.point_of(
+        style().padding.left + lead + 3.0 * char_width,
+        10.0
+    )))
+    test.assert_eq(pressed.entry.editor.caret, 3)
+    // From the end: the whole of the room is before the run.
+    val right = with centred_at("42", 2) { align: widget.Along.End }
+    test.assert_eq(caret_x(right), style().padding.left + room() - 1.0)
+    // A field that starts at the start lays out exactly as it did.
+    test.assert_eq(caret_x(with centred_at("123456", 3) { align: widget.Along.Start }), style().padding.left + 30.0)
+}
+
+// **A press before a centred run is the start, not a character back from it**, and one after it
+// is the end: the offset is subtracted before the nearest boundary is found.
+#[test]
+fn a_press_either_side_of_a_centred_run_lands_on_its_ends() {
+    val e = centred_at("123456", 3)
+    test.assert_eq(give(e, controls.Input.Press(geom.point_of(style().padding.left + 2.0, 10.0))).entry.editor.caret, 0)
+    test.assert_eq(give(e, controls.Input.Press(geom.point_of(entry_box().width - 2.0, 10.0))).entry.editor.caret, 6)
+}
+
+// A letter-spaced field: two points after every character.
+fn spaced(text: string, caret: int) -> controls.Entry {
+    val e = with controls.entry_of("otp", "Code", text) { letter_spacing: 2.0 }
+    return with e { editor: edit.place_caret(e.editor, caret, false) }
+}
+
+// **Each character is followed by its room, the last included**, which is CSS's rule: so the caret
+// after the third character is three characters and three rooms in, and a press there puts it
+// back at three.
+#[test]
+fn a_letter_spaced_field_puts_its_room_after_every_character() {
+    test.assert_eq(caret_x(spaced("123456", 3)), style().padding.left + 3.0 * (char_width + 2.0))
+    test.assert_eq(caret_x(spaced("123456", 6)), style().padding.left + 6.0 * (char_width + 2.0))
+    var at = 0
+    while at <= 6 {
+        val x = caret_x(spaced("123456", at))
+        test.assert_eq(give(spaced("123456", 0), controls.Input.Press(geom.point_of(x, 10.0))).entry.editor.caret, at)
+        at = at + 1
+    }
+    // Drawn a character at a time, and still in the field's ink.
+    test.assert_eq(runs_of(spaced("123", 3)), ["1@ink", "2@ink", "3@ink"])
+}
+
+// **The one-time code**: centred and spaced at once, the two offsets adding up -- the run is six
+// characters and six rooms wide, and its middle is where the box's middle is.
+#[test]
+fn a_centred_spaced_field_places_the_caret_where_both_say() {
+    val code = with spaced("123456", 3) { align: widget.Along.Centre }
+    val lead = (room() - 6.0 * (char_width + 2.0) - 1.0) / 2.0
+    test.assert_eq(caret_x(code), style().padding.left + lead + 3.0 * (char_width + 2.0))
+    val pressed = give(with code { editor: edit.place_caret(code.editor, 0, false) }, controls.Input.Press(geom.point_of(
+        caret_x(code),
+        10.0
+    )))
+    test.assert_eq(pressed.entry.editor.caret, 3)
+}
+
+// **A text area ignores both**: its lines are each their own run, and centring or spacing them is
+// a paragraph's business rather than a value's.
+#[test]
+fn a_text_area_ignores_alignment_and_spacing() {
+    val note = with controls.text_area_of("note", "Note", "abc", 2) { letter_spacing: 4.0, align: widget.Along.Centre }
+    test.assert_eq(drawn_runs(controls.entry_widget(note, frame())), ["abc@ink"])
 }
 
 // ---------------------------------------------------- the split pane

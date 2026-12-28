@@ -2591,6 +2591,46 @@ pub struct Entry {
     // draws bullets instead -- so a span would colour the wrong ones, and there is nothing in a
     // password worth colouring.
     inks: [Ink]
+    // Words drawn inside the field while it is empty, in the look's faint ink -- "Search foods",
+    // "name@example.org" -- and gone the moment there is text. "" draws nothing, as every field
+    // did before this.
+    //
+    // **The caret is drawn before the hint, not instead of it.** A hint that is a composition
+    // sitting on top of a field hides the caret while the field is empty, which is the one moment
+    // a user is looking for it; built into the field's own runs, the caret stands at the start of
+    // the hint and typing replaces the hint where the caret is.
+    //
+    // **Said to a reader as the field's description, always**, not only while it is drawn. A hint
+    // is a fact about what the field wants, and it is no less true after somebody types: GTK's
+    // `placeholder-text` and the platform readers' placeholder property are read beside the name,
+    // and the description is where this tree says a second thing about a control. **It is not the
+    // label** -- a field whose only name is a hint inside it loses its name the moment it is
+    // filled, which is the accessibility guidance's whole objection to placeholders, so `label`
+    // is still the field's name and is still required.
+    placeholder: string
+    // Where a one-line field's text sits across its box: from the start, centred, or from the end.
+    // `Start` is every field before this; `End` lines up a column of figures; `Centre` is the
+    // one-time code, the PIN, the short value standing alone in a wide box.
+    //
+    // **A one-line field's**, as `masked` is. A text area's lines are each their own run, and
+    // centring them is justification -- a paragraph's business -- rather than placing one value in
+    // a box. A text area ignores this.
+    //
+    // **The pointer is measured from where the text is drawn**, so a press on a centred field
+    // places the caret under the character pressed: the offset `caret_for` subtracts is worked
+    // out from the same widths the run is laid out with.
+    align: widget.Along
+    // Extra room after every character, in points: CSS's `letter-spacing`, Pango's
+    // `letter_spacing`. 0 is ordinary text, and draws as it always did.
+    //
+    // **Every character, the last included**, which is what CSS does and what keeps a caret after
+    // the last character the same distance from it as one between two. Each grapheme cluster is
+    // drawn as a label of its own with the room after it -- so a spaced field gives up the kerning
+    // between its letters, which is CSS's rule too, and which a field spaced for a code does not
+    // want anyway.
+    //
+    // **A one-line field's**, for `align`'s reason: a text area ignores it.
+    letter_spacing: float
 }
 
 pub fn entry_of(name: string, label: string, text: string) -> Entry {
@@ -2611,8 +2651,17 @@ pub fn entry_of(name: string, label: string, text: string) -> Entry {
         bar: scroll_bar_of(concat(name, "-bar"), 1.0),
         masked: false,
         preedit: Option<edit.Preedit>.None,
-        inks: []
+        inks: [],
+        placeholder: "",
+        align: widget.Along.Start,
+        letter_spacing: 0.0
     }
+}
+
+// A one-line field showing `hint` inside itself while it is empty. See `Entry.placeholder`, which
+// says why the hint is the field's description and never its name.
+pub fn entry_of(name: string, label: string, text: string, hint: string) -> Entry {
+    return with entry_of(name, label, text) { placeholder: hint }
 }
 
 // A field `rows` lines tall: Enter inserts a newline, Up and Down move by line, and the text is
@@ -3099,13 +3148,96 @@ fn caret_for(e: Entry, style: Style, m: widget.Metrics, bounds: Rect, p: Point) 
     if e.rows > 1 && !e.masked {
         return caret_at_point(e, style, m, bounds, p)
     }
-    return caret_at_x(
-        shown_text(e),
-        style.text.body.size,
-        m,
-        p.x - text_left(bounds, style),
-        style.text.body.face
-    )
+    val text = shown_text(e)
+    val x = p.x - text_left(bounds, style) - lead_of(e, text, bounds, style, m)
+    if spacing_of(e) > 0.0 {
+        return spaced_caret_at_x(text, style.text.body.size, m, x, style.text.body.face, spacing_of(e))
+    }
+    return caret_at_x(text, style.text.body.size, m, x, style.text.body.face)
+}
+
+// How much room follows each character of what a field draws: the field's own `letter_spacing`
+// on one line, and none in a text area -- see `Entry.letter_spacing`.
+//
+// **Asked by the drawing and by the press alike**, which is the only way the two agree: a text
+// area drawn unspaced and measured spaced would put every click a character per character off.
+fn spacing_of(e: Entry) -> float {
+    if e.rows > 1 && !e.masked {
+        return 0.0
+    }
+    if e.letter_spacing < 0.0 {
+        return 0.0
+    }
+    return e.letter_spacing
+}
+
+// How far in from the text box's leading edge a one-line field's run starts: nothing for a field
+// that starts at the start, which is every field before `align`, and otherwise the room the run
+// leaves, all of it or half.
+//
+// **The run is the text and, with nothing selected, the one-point caret between its halves** --
+// the same pieces `selected_runs` lays out, so the offset is the one the layout arrives at. A run
+// wider than its box is not centred into negative room: it starts at the start, as a long field's
+// text does.
+fn lead_of(e: Entry, text: string, bounds: Rect, style: Style, m: widget.Metrics) -> float {
+    if widget.Along.is_Start(e.align) {
+        return 0.0
+    }
+    val room = bounds.width - style.padding.left - style.padding.right
+    val caret = if edit.has_selection(e.editor) { 0.0 } else { 1.0 }
+    val shown = if text == "" && e.placeholder != "" { e.placeholder } else { text }
+    val free = room - drawn_width(shown, spacing_of(e), style, m) - caret
+    if free <= 0.0 {
+        return 0.0
+    }
+    if widget.Along.is_Centre(e.align) {
+        return free / 2.0
+    }
+    return free
+}
+
+// How wide a run of text is drawn, with `spacing` after each of its characters.
+fn drawn_width(text: string, spacing: float, style: Style, m: widget.Metrics) -> float {
+    if spacing <= 0.0 {
+        return widget.width_in(m, style.text.body.face, text, style.text.body.size)
+    }
+    var wide = 0.0
+    var at = 0
+    while at < len(text) {
+        val next = edit.cluster_after(text, at)
+        wide = wide + widget.width_in(
+            m,
+            style.text.body.face,
+            substring(text, at, next),
+            style.text.body.size
+        ) + spacing
+        at = next
+    }
+    return wide
+}
+
+// `caret_at_x` for a letter-spaced run: the nearest boundary between two clusters, where each
+// cluster is its own width **and the room after it** -- the arithmetic `spaced_label` lays out.
+//
+// **Cluster by cluster rather than by prefix**, the opposite of `caret_at_x`'s choice and for the
+// same reason: measure what was drawn. A spaced run is drawn a cluster at a time, so there is no
+// kerning between its clusters for a prefix to account for.
+fn spaced_caret_at_x(text: string, size: float, m: widget.Metrics, x: float, face: int, spacing: float) -> int {
+    if x <= 0.0 {
+        return 0
+    }
+    var at = 0
+    var left = 0.0
+    while at < len(text) {
+        val next = edit.cluster_after(text, at)
+        val right = left + widget.width_in(m, face, substring(text, at, next), size) + spacing
+        if x < (left + right) / 2.0 {
+            return at
+        }
+        left = right
+        at = next
+    }
+    return len(text)
 }
 
 // The caret a point means in a multi-line field: the line from `y`, the column from `x`.
@@ -3222,7 +3354,7 @@ pub fn caret_at_x(text: string, size: float, m: widget.Metrics, x: float, face: 
 // group of one, so a field that uses no colour lays out exactly as it did before this existed.
 fn inked_run(e: Entry, text: string, from_at: int, to_at: int, ink: Color, style: Style) -> widget.Widget {
     if len(e.inks) == 0 || e.masked || to_at <= from_at {
-        return widget.label_in_face(substring(text, from_at, to_at), style.text.body.size, ink, style.text.body.face)
+        return run_label(e, substring(text, from_at, to_at), ink, style)
     }
     val parts = mutable_array_new<widget.Widget>()
     var at = from_at
@@ -3233,21 +3365,15 @@ fn inked_run(e: Entry, text: string, from_at: int, to_at: int, ink: Color, style
         val hi = if span.to > to_at { to_at } else { span.to }
         if hi > lo && lo >= at {
             if lo > at {
-                push(
-                    parts,
-                    widget.label_in_face(substring(text, at, lo), style.text.body.size, ink, style.text.body.face)
-                )
+                push(parts, run_label(e, substring(text, at, lo), ink, style))
             }
-            push(
-                parts,
-                widget.label_in_face(substring(text, lo, hi), style.text.body.size, span.colour, style.text.body.face)
-            )
+            push(parts, run_label(e, substring(text, lo, hi), span.colour, style))
             at = hi
         }
         i = i + 1
     }
     if at < to_at {
-        push(parts, widget.label_in_face(substring(text, at, to_at), style.text.body.size, ink, style.text.body.face))
+        push(parts, run_label(e, substring(text, at, to_at), ink, style))
     }
     return widget.Widget.Group(widget.Stack {
         direction: widget.Direction.Row,
@@ -3266,6 +3392,7 @@ fn selected_runs(e: Entry, text: string, ink: Color, style: Style, line: float) 
     val to = edit.selection_end(e.editor)
     val middle = if edit.has_selection(e.editor) {
         tinted(
+            e,
             substring(text, from, to),
             // **A colour, because this tints a run of glyphs** rather than filling a box: see
             // `paint.flat_of`, which is for exactly the callers a gradient buys nothing.
@@ -3340,23 +3467,59 @@ fn run_between(
 ) -> widget.Widget {
     val piece = substring(text, from, to)
     if from >= marks[0] && to <= marks[1] && marks[0] != marks[1] {
-        return tinted(piece, style.converting_face, ink, style, "converting")
+        return tinted(e, piece, style.converting_face, ink, style, "converting")
     }
     if from >= starts[0] && to <= starts[1] {
-        return tinted(piece, style.composing_face, ink, style, "composing")
+        return tinted(e, piece, style.composing_face, ink, style, "composing")
     }
-    return widget.label_in_face(piece, style.text.body.size, ink, style.text.body.face)
+    return run_label(e, piece, ink, style)
 }
 
-fn tinted(piece: string, face: Color, ink: Color, style: Style, name: string) -> widget.Widget {
+fn tinted(e: Entry, piece: string, face: Color, ink: Color, style: Style, name: string) -> widget.Widget {
     return widget.Widget.Group(widget.Stack {
         direction: widget.Direction.Row,
         spacing: 0.0,
         padding: widget.no_insets(),
         surface: widget.filled(face),
         align: widget.stretched(),
-        children: [widget.label_in_face(piece, style.text.body.size, ink, style.text.body.face)],
+        children: [run_label(e, piece, ink, style)],
         name: name
+    })
+}
+
+// One piece of a field's text as it is drawn: a label, or -- in a letter-spaced field -- a label
+// per cluster with the room after each. **A field that spaces nothing gets the single label every
+// field drew before**, which is what keeps an ordinary field's tree exactly as it was.
+fn run_label(e: Entry, piece: string, ink: Color, style: Style) -> widget.Widget {
+    val spacing = spacing_of(e)
+    if spacing <= 0.0 {
+        return widget.label_in_face(piece, style.text.body.size, ink, style.text.body.face)
+    }
+    return spaced_label(piece, spacing, ink, style)
+}
+
+// `piece` a grapheme cluster at a time, each followed by `spacing` points of room: what
+// `drawn_width` and `spaced_caret_at_x` measure.
+//
+// **By cluster, not by character**, which is `edit`'s own unit: a letter and the accent combining
+// with it are drawn as one, so spacing never pulls a mark off the letter it belongs to.
+fn spaced_label(piece: string, spacing: float, ink: Color, style: Style) -> widget.Widget {
+    val parts = mutable_array_new<widget.Widget>()
+    var at = 0
+    while at < len(piece) {
+        val next = edit.cluster_after(piece, at)
+        push(parts, widget.label_in_face(substring(piece, at, next), style.text.body.size, ink, style.text.body.face))
+        push(parts, widget.fixed_of(spacing, 0.0, widget.Widget.Nothing))
+        at = next
+    }
+    return widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: 0.0,
+        padding: widget.no_insets(),
+        surface: widget.no_surface(),
+        align: widget.stretched(),
+        children: snapshot(parts),
+        name: ""
     })
 }
 
@@ -3478,6 +3641,13 @@ fn multi_line_widget(e: Entry, style: Style, parts: Parts, m: widget.Metrics) ->
     // *indices* and not just its characters: the caret and the selection are positions in the whole
     // string, and a split would throw away the only thing that relates them to a line.
     var more = true
+    // **An empty text area with a hint draws the hint on its first line**, after the caret -- the
+    // one-line field's arrangement, see `hinted_runs`. Its single line is nothing but the caret
+    // otherwise, so the line is replaced rather than added to.
+    if text == "" && e.placeholder != "" && Option.is_None(e.preedit) {
+        push(lines, widget.fixed_of(0.0, line, widget.row_of(0.0, hinted_runs(e, ink, style, line))))
+        more = false
+    }
     while more {
         val stop = edit.line_end(text, at)
         push(lines, entry_line(e, at, stop, index == caret_line, ink, style, line))
@@ -3506,7 +3676,7 @@ fn multi_line_widget(e: Entry, style: Style, parts: Parts, m: widget.Metrics) ->
         name: e.name,
         role: widget.Role.TextField,
         label: e.label,
-        description: "",
+        description: e.placeholder,
         value: text,
         state: with widget.no_state() { disabled: e.disabled, readonly: e.readonly, multiline: true },
         focus_part: "",
@@ -3574,9 +3744,41 @@ fn field_runs(e: Entry, style: Style, parts: Parts, m: widget.Metrics) -> [widge
     val line = line_for(m, style.text.body)
     val text = shown_text(e)
     if Option.is_Some(e.preedit) {
-        return composed_runs(e, text, parts.ink, style, line)
+        return aligned_runs(e, composed_runs(e, text, parts.ink, style, line))
     }
-    return selected_runs(e, text, parts.ink, style, line)
+    if text == "" && e.placeholder != "" {
+        return aligned_runs(e, hinted_runs(e, parts.ink, style, line))
+    }
+    return aligned_runs(e, selected_runs(e, text, parts.ink, style, line))
+}
+
+// An empty field with a hint: the caret, then the hint in the look's faint ink -- the ink every
+// quiet thing in this module is drawn in, from a search box's magnifier to a calendar's pager.
+//
+// **Not a selection and not a composition**, because an empty field has neither: there is nothing
+// to select and a composition makes the shown text non-empty, so this is the third case of
+// `field_runs` rather than a decoration on one of the other two. A masked field's hint is words,
+// not bullets -- the hint is not the secret.
+fn hinted_runs(e: Entry, ink: Color, style: Style, line: float) -> [widget.Widget] {
+    return [caret_box(ink, line), run_label(e, e.placeholder, style.states.disabled.ink, style)]
+}
+
+// The runs placed across the field's box by `Entry.align`. **A field that starts at the start gets
+// its runs back untouched** -- the tree every field had before -- and any other is one expanding
+// row whose own alignment places them, which is how a stack puts children that do not fill it.
+fn aligned_runs(e: Entry, runs: [widget.Widget]) -> [widget.Widget] {
+    if widget.Along.is_Start(e.align) {
+        return runs
+    }
+    return [widget.expand(widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: 0.0,
+        padding: widget.no_insets(),
+        surface: widget.no_surface(),
+        align: widget.Alignment { across: widget.Across.Stretch, along: e.align },
+        children: runs,
+        name: ""
+    }))]
 }
 
 pub fn entry_widget(e: Entry, f: Frame) -> widget.Widget {
@@ -3599,7 +3801,8 @@ pub fn entry_widget(e: Entry, f: Frame) -> widget.Widget {
         name: e.name,
         role: if e.masked { widget.Role.Password } else { widget.Role.TextField },
         label: e.label,
-        description: "",
+        // The hint, which a reader says after the name: see `Entry.placeholder`.
+        description: e.placeholder,
         // The field's content, which is what a reader says after the name -- and for a masked
         // field that is `text`, which is already the bullets. **The secret never enters the
         // accessibility tree at all**, rather than entering it and being filtered somewhere
@@ -8946,11 +9149,11 @@ pub struct Search {
     entry: Entry
 }
 
-// **There is no placeholder here, deliberately.** A hint drawn inside an empty field has to share
-// the box with the caret, which means it belongs to `Entry` and its run building rather than to a
-// composition sitting on top of one -- and a half-built one that made the caret disappear while
-// the field was empty would be worse than none. A label beside the field says the same thing and
-// keeps saying it after somebody types, which is what the accessibility guidance asks for anyway.
+// **The hint is the entry's**, `Entry.placeholder`: a hint drawn inside an empty field shares the
+// box with the caret, which means it belongs to `Entry` and its run building rather than to a
+// composition sitting on top of one. That is where it was built, so a search box draws one by
+// setting its entry's -- `search_of`'s third argument does it -- and still says it to a reader as
+// its description.
 
 pub struct SearchStep {
     search: Search
@@ -8961,6 +9164,11 @@ pub struct SearchStep {
 
 pub fn search_of(name: string, label: string) -> Search {
     return Search { entry: entry_of(name, label, "") }
+}
+
+// A search box with `hint` inside it while it is empty: "Search foods". See `Entry.placeholder`.
+pub fn search_of(name: string, label: string, hint: string) -> Search {
+    return Search { entry: entry_of(name, label, "", hint) }
 }
 
 pub fn search_text(s: Search) -> string {
@@ -9133,7 +9341,7 @@ pub fn search_widget(s: Search, f: Frame) -> widget.Widget {
         name: s.entry.name,
         role: widget.Role.TextField,
         label: s.entry.label,
-        description: "",
+        description: s.entry.placeholder,
         value: search_text(s),
         state: with widget.no_state() { disabled: s.entry.disabled, readonly: s.entry.readonly },
         focus_part: "",

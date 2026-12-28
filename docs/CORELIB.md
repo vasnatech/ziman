@@ -1656,9 +1656,51 @@ pub struct Entry {
     // draws bullets instead -- so a span would colour the wrong ones, and there is nothing in a
     // password worth colouring.
     inks: [Ink]
+    // Words drawn inside the field while it is empty, in the look's faint ink -- "Search foods",
+    // "name@example.org" -- and gone the moment there is text. "" draws nothing, as every field
+    // did before this.
+    //
+    // **The caret is drawn before the hint, not instead of it.** A hint that is a composition
+    // sitting on top of a field hides the caret while the field is empty, which is the one moment
+    // a user is looking for it; built into the field's own runs, the caret stands at the start of
+    // the hint and typing replaces the hint where the caret is.
+    //
+    // **Said to a reader as the field's description, always**, not only while it is drawn. A hint
+    // is a fact about what the field wants, and it is no less true after somebody types: GTK's
+    // `placeholder-text` and the platform readers' placeholder property are read beside the name,
+    // and the description is where this tree says a second thing about a control. **It is not the
+    // label** -- a field whose only name is a hint inside it loses its name the moment it is
+    // filled, which is the accessibility guidance's whole objection to placeholders, so `label`
+    // is still the field's name and is still required.
+    placeholder: string
+    // Where a one-line field's text sits across its box: from the start, centred, or from the end.
+    // `Start` is every field before this; `End` lines up a column of figures; `Centre` is the
+    // one-time code, the PIN, the short value standing alone in a wide box.
+    //
+    // **A one-line field's**, as `masked` is. A text area's lines are each their own run, and
+    // centring them is justification -- a paragraph's business -- rather than placing one value in
+    // a box. A text area ignores this.
+    //
+    // **The pointer is measured from where the text is drawn**, so a press on a centred field
+    // places the caret under the character pressed: the offset `caret_for` subtracts is worked
+    // out from the same widths the run is laid out with.
+    align: widget.Along
+    // Extra room after every character, in points: CSS's `letter-spacing`, Pango's
+    // `letter_spacing`. 0 is ordinary text, and draws as it always did.
+    //
+    // **Every character, the last included**, which is what CSS does and what keeps a caret after
+    // the last character the same distance from it as one between two. Each grapheme cluster is
+    // drawn as a label of its own with the room after it -- so a spaced field gives up the kerning
+    // between its letters, which is CSS's rule too, and which a field spaced for a code does not
+    // want anyway.
+    //
+    // **A one-line field's**, for `align`'s reason: a text area ignores it.
+    letter_spacing: float
 }
 
 pub fn entry_of(name: string, label: string, text: string) -> Entry
+
+pub fn entry_of(name: string, label: string, text: string, hint: string) -> Entry
 
 pub fn text_area_of(name: string, label: string, text: string, rows: int) -> Entry
 
@@ -2404,6 +2446,8 @@ pub struct SearchStep {
 }
 
 pub fn search_of(name: string, label: string) -> Search
+
+pub fn search_of(name: string, label: string, hint: string) -> Search
 
 pub fn search_text(s: Search) -> string
 
