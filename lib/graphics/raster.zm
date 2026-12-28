@@ -32,11 +32,15 @@ use geom.point_of
 use geom.rect_of
 use geom.transform_point
 use image
+use math
 use math.ceil
 use math.floor
+use math.floor_float
 use math.round
 use math.sqrt
+use paint
 use paint.Color
+use paint.Hatch
 use paint.Paint
 use paint.Stop
 use scene
@@ -1612,6 +1616,7 @@ fn blitter_of(k: Ink, m: Matrix, clip: Option<Mask>, o: Options) -> Result<Blitt
         Axial(_) { Option<Premul>.None }
         Radial(_) { Option<Premul>.None }
         Tiled(_) { Option<Premul>.None }
+        Lined(_) { Option<Premul>.None }
         Placed(_) { Option<Premul>.None }
     }
     val clipped = switch clip {
@@ -2136,6 +2141,7 @@ fn fill_shape(
         Axial(_) { false }
         Radial(_) { false }
         Tiled(_) { false }
+        Lined(_) { false }
         Placed(_) { false }
     }
     val flat_ink_value = switch ready {
@@ -2143,6 +2149,7 @@ fn fill_shape(
         Axial(_) { Premul { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 } }
         Radial(_) { Premul { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 } }
         Tiled(_) { Premul { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 } }
+        Lined(_) { Premul { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 } }
         Placed(_) { Premul { red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0 } }
     }
     // Decided once, like `is_flat` above: an ink the native can evaluate crosses as a flat spec,
@@ -2519,6 +2526,19 @@ struct ReadyTiled {
     inverse: Matrix
 }
 
+// A hatch with its angle turned into the unit vector across its lines, once per fill, so the
+// per-pixel work -- here and in `composite_row_gradient` -- is multiplies and adds. `width` is
+// already capped at `spacing`, past which the lines merge into solid ink.
+struct ReadyHatch {
+    across_x: float
+    across_y: float
+    spacing: float
+    width: float
+    crossed: bool
+    ink: Premul
+    ground: Premul
+}
+
 struct ReadyPlaced {
     img: image.Image
     into: Rect
@@ -2529,6 +2549,7 @@ enum Ready {
     Axial(ReadyAxial)
     Radial(ReadyRadial)
     Tiled(ReadyTiled)
+    Lined(ReadyHatch)
     Placed(ReadyPlaced)
 }
 
@@ -2568,29 +2589,49 @@ fn prepare(k: Ink, images: [image.Image]) -> Result<Ready, string> {
                         stops: try ready_stops(g.stops)
                     }))
                 }
-                Pattern(tiled) {
-                    if tiled.image < 0 || tiled.image >= len(images) {
-                        return err(concat(
-                            "raster: a pattern names image ",
-                            str(tiled.image),
-                            " but Options.images holds ",
-                            str(len(images))
-                        ))
-                    }
-                    // **The raster backend can draw this and the PDF one cannot**, which is the
-                    // asymmetry invariant 2 exists for: a backend says what it cannot do instead
-                    // of approximating. Sampling is nearest-neighbour, which is honest and
-                    // obviously improvable, where a half-finished bilinear would be neither.
-                    switch invert(tiled.transform) {
-                        Ok(i) { ok(Ready.Tiled(ReadyTiled { img: images[tiled.image], inverse: i })) }
-                        Err(why) {
-                            err(concat("raster: this pattern's matrix cannot be inverted (", why, ")"))
-                        }
+                Pattern(tiling) {
+                    switch tiling {
+                        Image(tiled) { prepare_tiled(tiled, images) }
+                        Lines(h) { prepare_hatch(h) }
                     }
                 }
             }
         }
     }
+}
+
+fn prepare_tiled(tiled: paint.Tiled, images: [image.Image]) -> Result<Ready, string> {
+    if tiled.image < 0 || tiled.image >= len(images) {
+        return err(concat(
+            "raster: a pattern names image ",
+            str(tiled.image),
+            " but Options.images holds ",
+            str(len(images))
+        ))
+    }
+    // **The raster backend can draw this and the PDF one cannot**, which is the asymmetry
+    // invariant 2 exists for: a backend says what it cannot do instead of approximating. Sampling
+    // is nearest-neighbour, which is honest and obviously improvable, where a half-finished
+    // bilinear would be neither.
+    return switch invert(tiled.transform) {
+        Ok(i) { ok(Ready.Tiled(ReadyTiled { img: images[tiled.image], inverse: i })) }
+        Err(why) { err(concat("raster: this pattern's matrix cannot be inverted (", why, ")")) }
+    }
+}
+
+fn prepare_hatch(h: Hatch) -> Result<Ready, string> {
+    try paint.check_hatch(h, "raster")
+    val radians = h.angle * 3.14159265358979323846 / 180.0
+    return ok(Ready.Lined(ReadyHatch {
+        // The lines run along (cos, sin); across them is that turned a quarter.
+        across_x: 0.0 - math.sin(radians),
+        across_y: math.cos(radians),
+        spacing: h.spacing,
+        width: if h.width > h.spacing { h.spacing } else { h.width },
+        crossed: h.crossed,
+        ink: premul_of(h.ink),
+        ground: premul_of(h.background)
+    }))
 }
 
 fn ready_stops(stops: [Stop]) -> Result<[ReadyStop], string> {
@@ -2626,12 +2667,101 @@ fn ready_at(r: Ready, inv: Matrix, device: Point) -> Premul {
                 local.y / (tile.img.height as float)
             )
         }
+        Lined(h) {
+            val user = transform_point(inv, device)
+            hatch_at(h, inv, user)
+        }
         Placed(tile) {
             val user = transform_point(inv, device)
             val r2 = tile.into
             sample_image(tile.img, (user.x - r2.x) / r2.width, (user.y - r2.y) / r2.height)
         }
     }
+}
+
+// A hatch's colour at one pixel: the ground, and the ink over it by **how much of the pixel the
+// lines cover** -- the pixel's area, not its centre, or a line thinner than a pixel would flicker
+// in and out of existence as it crossed the grid, and a 45-degree hatch would come out stair-stepped.
+//
+// The area is exact, not sampled. Across the lines the pattern is one-dimensional, so a pixel is
+// fully described by its centre's position `s` there and how far `s` moves per device pixel in x
+// and in y. The pixel's footprint across the lines is then two boxes of those widths convolved --
+// a trapezoid -- and its overlap with periodic lines is a second difference of their twice-integrated
+// indicator (`lines_twice`). The same arithmetic is in `composite_row_gradient`, statement for
+// statement.
+fn hatch_at(h: ReadyHatch, inv: Matrix, user: Point) -> Premul {
+    val one = lines_cover(
+        h.across_x * user.x + h.across_y * user.y,
+        h.across_x * inv.a + h.across_y * inv.b,
+        h.across_x * inv.c + h.across_y * inv.d,
+        h.spacing,
+        h.width
+    )
+    var cover = one
+    if h.crossed {
+        // The second set runs across the first, so what is across it is the first set's direction.
+        val two = lines_cover(
+            h.across_y * user.x - h.across_x * user.y,
+            h.across_y * inv.a - h.across_x * inv.b,
+            h.across_y * inv.c - h.across_x * inv.d,
+            h.spacing,
+            h.width
+        )
+        // Where the sets cross, the ink is laid once: the union, taking the two as independent.
+        cover = one + two - one * two
+    }
+    // The lines are laid **on** the ground, source-over with their coverage, as a PDF reader lays
+    // them: under a translucent ink the ground shows through a line rather than stopping at it.
+    val keep = 1.0 - h.ink.alpha * cover
+    return Premul {
+        red: h.ink.red * cover + h.ground.red * keep,
+        green: h.ink.green * cover + h.ground.green * keep,
+        blue: h.ink.blue * cover + h.ground.blue * keep,
+        alpha: h.ink.alpha * cover + h.ground.alpha * keep
+    }
+}
+
+// The fraction of a pixel covered by lines `width` wide centred every `spacing`, for a pixel whose
+// centre is at `s` across them and moves by `dx` and `dy` across them per device pixel.
+fn lines_cover(s: float, dx: float, dy: float, spacing: float, width: float) -> float {
+    // The lines repeat, so only `s`'s place within one period matters; reducing it first keeps
+    // the differences below small, where they would otherwise cancel in the millions. The `+ width
+    // / 2` moves a line from centred on zero to starting there, which is what `lines_once` counts.
+    val x = s - floor_float(s / spacing) * spacing + width / 2.0
+    val a = math.abs(dx)
+    val b = math.abs(dy)
+    val wide = if a > b { a } else { b }
+    val narrow = if a > b { b } else { a }
+    if wide < 0.000000001 {
+        // No footprint at all -- a transform that collapses the lines' direction. The centre decides.
+        return if x - floor_float(x / spacing) * spacing < width { 1.0 } else { 0.0 }
+    }
+    if narrow <= wide * 0.000001 {
+        // Lines (near enough) parallel to a pixel edge: the footprint is one box, a first difference.
+        return (lines_once(x + wide / 2.0, spacing, width) - lines_once(x - wide / 2.0, spacing, width)) / wide
+    }
+    val outer = (wide + narrow) / 2.0
+    val inner = (wide - narrow) / 2.0
+    val area = lines_twice(x + outer, spacing, width) - lines_twice(x + inner, spacing, width) -
+        lines_twice(x - inner, spacing, width) + lines_twice(x - outer, spacing, width)
+    return area / (wide * narrow)
+}
+
+// How much line lies between 0 and `x`, for lines occupying [k spacing, k spacing + width].
+fn lines_once(x: float, spacing: float, width: float) -> float {
+    val periods = floor_float(x / spacing)
+    val into = x - periods * spacing
+    return periods * width + (if into < width { into } else { width })
+}
+
+// The integral of `lines_once` from 0 to `x`, in closed form. Valid for negative `x` as well: the
+// sum over whole periods is a polynomial in their count, and a polynomial extends.
+fn lines_twice(x: float, spacing: float, width: float) -> float {
+    val periods = floor_float(x / spacing)
+    val into = x - periods * spacing
+    val whole = width * spacing * periods * (periods - 1.0) / 2.0 + periods * (width * spacing - width * width / 2.0)
+    val part = if into < width { into * into / 2.0 } else { width * width / 2.0 + width * (into - width) }
+    return whole + periods * width * into + part
 }
 
 // Interpolation **in premultiplied alpha**, over stops that were premultiplied once. Done on
@@ -2666,6 +2796,19 @@ fn gradient_spec(r: Ready, inv: Matrix) -> Option<[float]> {
             push(out, 0.0)
             push(out, 0.0)
             g.stops
+        }
+        Lined(h) {
+            // Kind 4, and no stops: its own layout from [7], which the native reads separately.
+            push(out, 4.0)
+            push_matrix(out, inv)
+            push(out, h.spacing)
+            push(out, h.width)
+            push(out, if h.crossed { 1.0 } else { 0.0 })
+            push(out, h.across_x)
+            push(out, h.across_y)
+            push_premul(out, h.ink)
+            push_premul(out, h.ground)
+            return Option<[float]>.Some(snapshot(out))
         }
         Flat(_) { return Option<[float]>.None }
         Tiled(_) { return Option<[float]>.None }
@@ -2715,6 +2858,7 @@ fn image_spec(r: Ready, inv: Matrix) -> Option<ImageInk> {
         Flat(_) { return Option<ImageInk>.None }
         Axial(_) { return Option<ImageInk>.None }
         Radial(_) { return Option<ImageInk>.None }
+        Lined(_) { return Option<ImageInk>.None }
     }
     // A degenerate destination would divide by zero per pixel; the Ziman path produces an infinity
     // that `sample_image` then clamps, and reproducing that in C is not worth the argument -- so it
@@ -2734,6 +2878,13 @@ fn push_image_shape(out: MutableArray<float>, img: image.Image) {
     push(out, img.width as float)
     push(out, img.height as float)
     push(out, image.channels_of(img.format) as float)
+}
+
+fn push_premul(out: MutableArray<float>, c: Premul) {
+    push(out, c.red)
+    push(out, c.green)
+    push(out, c.blue)
+    push(out, c.alpha)
 }
 
 fn push_matrix(out: MutableArray<float>, m: Matrix) {

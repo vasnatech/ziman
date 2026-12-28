@@ -143,6 +143,19 @@ invariant 2: a raster device can sample an image through an inverse matrix, a PD
 would need a `/Pattern` colour space, and the one that cannot do it says so rather than
 approximating. Sampling is nearest-neighbour, as designed.
 
+**A hatch, added 2026-12, renders in both.** `Pattern` now holds a `paint.Tiling`: the image above,
+or `Lines(Hatch)` -- parallel lines at an angle, a spacing, a width, an ink over a ground, optionally
+crossed. Here each pixel's coverage is **exact area**, not a sample: across the lines the pattern
+is one-dimensional, so a pixel's footprint is a trapezoid and its overlap with periodic lines a
+second difference of a closed-form integral. A line thinner than a pixel keeps its weight and the
+mean is `width / spacing` at every angle (the fixture prints both). It is kind 4 of
+`composite_row_gradient`, transcribed from `hatch_at` so a fill and a glyph (which still goes
+through `ready_at`) give the same bytes: 57 ms over 1280x800, against 31 for a solid fill. The PDF
+backend writes the ground, then the lines as parallelograms in one non-zero path clipped to the
+shape; `tests/run_pdf_tests.sh` has Poppler draw that and compares it with this backend's picture,
+which is how a cross-hatch whose second set wound the wrong way -- a hole at every crossing --
+was found before it shipped.
+
 **Where the design's verification was wrong, and what replaced it.** Three of the listed checks did
 not work as written:
 

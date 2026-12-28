@@ -22,8 +22,10 @@ same scene into a `Gray8`, `Rgb8` or `Rgba8` image, with anti-aliased fills unde
 rules, stroking with caps, joins and dashes, arbitrary clip paths, and cached glyph rendering.
 
 Where the two differ, the one that cannot do something **says so** rather than approximating it
-(invariant 2): `paint.Pattern` draws in the raster backend and is refused by PDF, and a standard
-font names a face a PDF reader resolves but a raster device cannot.
+(invariant 2): an image `paint.Pattern` draws in the raster backend and is refused by PDF, and a
+standard font names a face a PDF reader resolves but a raster device cannot. A **hatch**
+(`paint.hatch`, the other kind of `Pattern`) draws in both: exact per-pixel coverage in the raster
+backend, the lines as clipped paths in PDF.
 
 A sixth phase is **designed but not built**, in `docs/graphics/phase-6-layout.md`: a **document
 layout layer** (flows, paragraph wrapping,

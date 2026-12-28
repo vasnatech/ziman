@@ -413,6 +413,101 @@ PYEOF
     fi
 fi
 
+# ---- a hatch, drawn by Poppler and by the raster backend
+#
+# The two backends draw a hatch differently -- the raster one computes each pixel's coverage, the
+# PDF one writes the lines as paths and leaves the drawing to the reader -- so this is the check
+# that they mean the same lines: the same scene both ways, compared pixel by pixel. A line put at
+# the wrong angle, the wrong phase or the wrong side of the origin moves ink by whole lines and
+# shows as a large difference; two anti-aliasers disagreeing about edges shows as a small one.
+cat > "$WORK/hatch.zm" <<'ZM'
+use fs
+use geom
+use image
+use os
+use paint
+use pdf
+use raster
+use scene
+use shape
+fn main() {
+    val bar = shape.rect_path(geom.rect_of(8.0, 10.0, 70.0, 24.0))
+    val s = scene.with_ops(scene.scene_of(120.0, 90.0), [
+        scene.fill(shape.rect_path(geom.rect_of(0.0, 0.0, 120.0, 90.0)), paint.solid(paint.gray(0.95))),
+        scene.fill(bar, paint.hatched(with paint.hatch_of(-45.0, 6.0, paint.rgb(0.1, 0.2, 0.6)) { width: 2.0 })),
+        scene.group(geom.matrix_concat(geom.translation(60.0, 40.0), geom.rotation(0.3)), [
+            scene.fill(shape.rect_path(geom.rect_of(0.0, 0.0, 50.0, 40.0)), paint.hatched(with paint.hatch_of(
+                20.0,
+                5.0,
+                paint.rgba(0.7, 0.1, 0.1, 0.8)
+            ) {
+                width: 1.5,
+                background: paint.rgba(1.0, 0.9, 0.3, 0.6),
+                crossed: true
+            }))
+        ])
+    ])
+    val _p = unwrap(fs.write_bytes(os.args()[0], unwrap(pdf.render(s, with pdf.options() {
+        size: pdf.page_size_of(120.0, 90.0)
+    }))))
+    val mine = unwrap(raster.render(s, with raster.options() { samples: 16, format: image.Pixels.Rgb8 }))
+    val theirs = unwrap(image.decode_png(unwrap(fs.read_bytes(os.args()[1])), 1000000))
+    // Poppler drew at four times the size; each of our pixels is the mean of its 4x4 block, which
+    // takes Poppler's own anti-aliasing -- coarser than this backend's exact coverage, and darker
+    // on thin lines -- mostly out of the comparison.
+    if theirs.width != mine.width * 4 || theirs.height != mine.height * 4 {
+        print(concat("sizes differ: ", str(theirs.width), "x", str(theirs.height)))
+        return
+    }
+    val step = image.channels_of(theirs.format)
+    var total = 0.0
+    var y = 0
+    while y < mine.height {
+        var x = 0
+        while x < mine.width {
+            var c = 0
+            while c < 3 {
+                var sum = 0
+                var dy = 0
+                while dy < 4 {
+                    var dx = 0
+                    while dx < 4 {
+                        sum = sum + (theirs.data[((y * 4 + dy) * theirs.width + x * 4 + dx) * step + c] as int)
+                        dx = dx + 1
+                    }
+                    dy = dy + 1
+                }
+                val d = ((mine.data[(y * mine.width + x) * 3 + c] as int) as float) - (sum as float) / 16.0
+                total = total + (if d < 0.0 { 0.0 - d } else { d })
+                c = c + 1
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    print(concat("mean difference ", format("{:.2}", total / (len(mine.data) as float))))
+}
+ZM
+
+# Poppler first, then the comparison reads its picture -- so the PDF is written by a first run that
+# has no picture to read yet and stops there.
+"$BIN" "$WORK/hatch.zm" -- "$WORK/hatch.pdf" "$WORK/none.png" >/dev/null 2>&1
+if [ ! -s "$WORK/hatch.pdf" ]; then
+    fail "a hatched scene renders to PDF" "$("$BIN" "$WORK/hatch.zm" -- "$WORK/hatch.pdf" "$WORK/none.png" 2>&1 | head -3)"
+else
+    pdftoppm -r 288 -png -singlefile "$WORK/hatch.pdf" "$WORK/hatch" 2>/dev/null
+    got=$("$BIN" "$WORK/hatch.zm" -- "$WORK/hatch.pdf" "$WORK/hatch.png" 2>&1)
+    diff=$(grep -o 'mean difference [0-9.]*' <<<"$got" | cut -d' ' -f3)
+    # Measured at 0.68 levels when this was written. The cross-hatch's second set of lines wound
+    # the wrong way, so that non-zero filling cut a hole at every crossing, measured 2.18; a whole
+    # set of lines moved by half a spacing is far more.
+    if [ -n "$diff" ] && awk "BEGIN{exit !($diff < 1.2)}"; then
+        pass "Poppler draws a hatch where the raster backend does (mean difference $diff of 255)"
+    else
+        fail "Poppler draws a hatch where the raster backend does" "$got"
+    fi
+fi
+
 # ---- the raster backend's text, and the round trip between the two backends
 #
 # This is the check phase 5's design names: render **one scene** to PDF and to an image, and assert

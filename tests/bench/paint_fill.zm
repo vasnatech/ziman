@@ -95,12 +95,10 @@ fn main() {
     bench("1280x800 radial  ", panels(1280.0, 800.0, radial, 1), o)
     bench("1280x800 solid x20 ", panels(1280.0, 800.0, solid, 20), o)
     bench("1280x800 linear x20", panels(1280.0, 800.0, linear, 20), o)
+    bench("1280x800 hatch   ", panels(1280.0, 800.0, paint.hatch(-45.0, 6.0, paint.black()), 1), o)
     // The two image inks, which need an image in `Options`.
     val with_image = with o { images: [tile(16)] }
-    bench("1280x800 pattern ", panels(1280.0, 800.0, paint.Paint.Pattern(paint.Tiled {
-        image: 0,
-        transform: geom.identity()
-    }), 1), with_image)
+    bench("1280x800 pattern ", panels(1280.0, 800.0, paint.pattern(0, geom.identity()), 1), with_image)
     bench("1280x800 placed  ", scene.with_ops(scene.scene_of(1280.0, 800.0), [
         scene.image(0, geom.rect_of(0.0, 0.0, 1280.0, 800.0))
     ]), with_image)

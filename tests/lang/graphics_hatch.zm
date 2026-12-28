@@ -1,0 +1,302 @@
+// `paint.hatch`: parallel lines as a paint, in both backends.
+//
+// **What a hatch has to get right is area, not position**, so most of what is printed here is
+// coverage: a line half a pixel off the grid shades two rows half each rather than one row fully,
+// the mean over a large shape is `width / spacing` at every angle, and a line thinner than a pixel
+// keeps its weight instead of flickering in and out. Then the properties a chart leans on: two
+// shapes filled with one hatch meet without a seam, and a hatch scales with its group.
+//
+// **Both raster paths are held to each other.** A fill goes through `composite_row_gradient`'s
+// native hatch; a glyph goes through `ready_at`, the Ziman one. Every pixel a glyph covers fully
+// must come out exactly the colour the fill gives the same pixel.
+//
+// The PDF backend is checked for what it writes; `tests/run_pdf_tests.sh` has Poppler draw that
+// and compares it with the raster backend's picture of the same scene.
+use font
+use fs
+use geom
+use image
+use paint
+use pdf
+use pdfobj
+use raster
+use scene
+use shape
+
+fn render(w: int, h: int, ops: [scene.Op]) -> image.Image {
+    return unwrap(raster.render(scene.with_ops(scene.scene_of(w as float, h as float), ops), raster.options()))
+}
+
+fn whole(w: int, h: int) -> shape.Path {
+    return shape.rect_path(geom.rect_of(0.0, 0.0, w as float, h as float))
+}
+
+// Black lines over nothing: a pixel's alpha is how much line it holds.
+fn ink_at(img: image.Image, x: int, y: int) -> float {
+    return unwrap(image.pixel_at(img, x, y)).alpha
+}
+
+fn mean_ink(img: image.Image) -> float {
+    var total = 0.0
+    var y = 0
+    while y < img.height {
+        var x = 0
+        while x < img.width {
+            total = total + ink_at(img, x, y)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    return total / ((img.width * img.height) as float)
+}
+
+fn column(img: image.Image, x: int, rows: int) -> string {
+    val out = mutable_array_new<string>()
+    var y = 0
+    while y < rows {
+        push(out, format("{:.2}", ink_at(img, x, y)))
+        y = y + 1
+    }
+    return join(separator: " ", pieces: snapshot(out))
+}
+
+fn row(img: image.Image, y: int, columns: int) -> string {
+    val out = mutable_array_new<string>()
+    var x = 0
+    while x < columns {
+        push(out, format("{:.2}", ink_at(img, x, y)))
+        x = x + 1
+    }
+    return join(separator: " ", pieces: snapshot(out))
+}
+
+fn refusal(r: Result<image.Image, string>) -> string {
+    return switch r {
+        Ok(_) { "UNEXPECTEDLY ACCEPTED" }
+        Err(why) { why }
+    }
+}
+
+fn pdf_refusal(r: Result<[byte], string>) -> string {
+    return switch r {
+        Ok(_) { "UNEXPECTEDLY ACCEPTED" }
+        Err(why) { why }
+    }
+}
+
+// How often `piece` occurs in a document. Bytes, not a string: a PDF's second line is binary on
+// purpose, so the file is not UTF-8.
+fn count_of(doc: [byte], piece: string) -> int {
+    val needle = to_bytes(piece)
+    var n = 0
+    var at = index_of(doc, needle, 0)
+    while at >= 0 {
+        n = n + 1
+        at = index_of(doc, needle, at + len(needle))
+    }
+    return n
+}
+
+fn main() {
+    val black = paint.black()
+
+    // ---- area, not position
+    // Lines along x, 2 wide every 4, centred on y = 0, 4, 8: they cover [-1, 1], [3, 5], [7, 9].
+    val rows = render(
+        8,
+        12,
+        [scene.fill(whole(8, 12), paint.hatched(with paint.hatch_of(0.0, 4.0, black) { width: 2.0 }))]
+    )
+    print(concat("2 wide every 4, by row:   ", column(rows, 3, 12)))
+    // 1 wide: [-0.5, 0.5], [3.5, 4.5] -- every line straddles a row boundary, so it is two halves.
+    val halves = render(8, 12, [scene.fill(whole(8, 12), paint.hatch(0.0, 4.0, black))])
+    print(concat("1 wide, off the grid:     ", column(halves, 3, 12)))
+    // 90 degrees runs the lines down the page; the same numbers, read along a row.
+    val upright = render(12, 4, [scene.fill(whole(12, 4), paint.hatch(90.0, 4.0, black))])
+    print(concat("90 degrees, along a row:  ", row(upright, 1, 12)))
+
+    // ---- the mean is width / spacing at every angle: 1.5 every 6 is a quarter
+    for angle in [0.0, 30.0, 45.0, -45.0, 90.0, 123.0] {
+        val img = render(240, 240, [scene.fill(whole(240, 240), paint.hatched(with paint.hatch_of(angle, 6.0, black) {
+            width: 1.5
+        }))])
+        print(format("mean at {} degrees: {:.3}", angle, mean_ink(img)))
+    }
+    // Crossed, the ink is the union: 1 - 0.75 * 0.75 of the area, not twice a quarter.
+    val crossed = render(240, 240, [scene.fill(whole(240, 240), paint.hatched(with paint.hatch_of(30.0, 6.0, black) {
+        width: 1.5,
+        crossed: true
+    }))])
+    print(format("crossed at 30, union 0.4375: {:.3}", mean_ink(crossed)))
+
+    // ---- a line thinner than a pixel keeps its weight
+    val fine = render(120, 120, [scene.fill(whole(120, 120), paint.hatched(with paint.hatch_of(-45.0, 3.0, black) {
+        width: 0.3
+    }))])
+    var strongest = 0.0
+    var y = 0
+    while y < fine.height {
+        var x = 0
+        while x < fine.width {
+            if ink_at(fine, x, y) > strongest {
+                strongest = ink_at(fine, x, y)
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    print(format("0.3 wide at -45: mean {:.3} (0.1 wanted), no pixel solid: {}", mean_ink(fine), strongest < 0.5))
+
+    // ---- a ground under the lines, and a hatch at least as wide as its spacing is solid
+    val grounded = render(8, 8, [scene.fill(whole(8, 8), paint.hatched(with paint.hatch_of(0.0, 4.0, black) {
+        width: 2.0,
+        background: paint.rgb(1.0, 0.0, 0.0)
+    }))])
+    val line_px = unwrap(image.pixel_at(grounded, 2, 0))
+    val ground_px = unwrap(image.pixel_at(grounded, 2, 1))
+    print(format(
+        "on a red ground: line {:.1},{:.1},{:.1} between {:.1},{:.1},{:.1}",
+        line_px.red,
+        line_px.green,
+        line_px.blue,
+        ground_px.red,
+        ground_px.green,
+        ground_px.blue
+    ))
+    // A translucent line is laid on the ground, not cut into it: half-blue over red is purple.
+    val laid = render(
+        8,
+        8,
+        [scene.fill(whole(8, 8), paint.hatched(with paint.hatch_of(0.0, 4.0, paint.rgba(0.0, 0.0, 1.0, 0.5)) {
+            width: 2.0,
+            background: paint.rgb(1.0, 0.0, 0.0)
+        }))]
+    )
+    val laid_px = unwrap(image.pixel_at(laid, 2, 0))
+    print(format(
+        "half-blue line on red:   {:.2},{:.2},{:.2} alpha {:.2}",
+        laid_px.red,
+        laid_px.green,
+        laid_px.blue,
+        laid_px.alpha
+    ))
+    val merged = render(16, 16, [scene.fill(whole(16, 16), paint.hatched(with paint.hatch_of(20.0, 3.0, black) {
+        width: 7.0
+    }))])
+    print(format("wider than its spacing, mean ink: {:.3}", mean_ink(merged)))
+
+    // ---- anchored in user space: neighbours meet without a seam, and a group scales it
+    val ink = paint.hatched(with paint.hatch_of(-45.0, 5.0, black) { width: 1.5 })
+    val one_shape = render(40, 20, [scene.fill(whole(40, 20), ink)])
+    val two_shapes = render(40, 20, [
+        scene.fill(shape.rect_path(geom.rect_of(0.0, 0.0, 17.0, 20.0)), ink),
+        scene.fill(shape.rect_path(geom.rect_of(17.0, 0.0, 23.0, 20.0)), ink)
+    ])
+    print(concat("two bars meet like one:   ", str(one_shape.data == two_shapes.data)))
+    val scaled = render(
+        40,
+        20,
+        [scene.group(geom.scaling(2.0, 2.0), [scene.fill(whole(20, 10), paint.hatched(with paint.hatch_of(
+            -45.0,
+            2.5,
+            black
+        ) {
+            width: 0.75
+        }))])]
+    )
+    print(concat("scaled 2x is twice as big: ", str(scaled.data == one_shape.data)))
+
+    // ---- the Ziman path and the native one agree: a glyph's solid interior is the fill's colour
+    val face = unwrap(font.load(unwrap(fs.read_bytes("vendor/fonts/Caladea-Bold.ttf"))))
+    val lines = paint.hatched(with paint.hatch_of(30.0, 4.0, paint.rgba(0.1, 0.2, 0.7, 0.7)) {
+        width: 1.3,
+        background: paint.rgb(1.0, 0.9, 0.6),
+        crossed: true
+    })
+    val turned = geom.matrix_concat(geom.rotation(0.25), geom.shearing(0.2, 0.0))
+    val text_scene = scene.with_ops(
+        scene.scene_of(120.0, 80.0),
+        [scene.group(turned, [scene.text_of("HM", geom.point_of(4.0, 70.0), 72.0, 0, lines)])]
+    )
+    val glyphs = unwrap(raster.render(text_scene, with raster.options() { fonts: [face] }))
+    // Under a group that turns and shears, so every term of the inverse matrix is in play -- with
+    // an upright one half of them are zero, and a wrong sign on one of those cannot show.
+    val filled = render(
+        120,
+        80,
+        [scene.group(turned, [scene.fill(shape.rect_path(geom.rect_of(-60.0, -60.0, 240.0, 200.0)), lines)])]
+    )
+    var solid = 0
+    var differ = 0
+    var p = 0
+    while p < 120 * 80 {
+        if glyphs.data[p * 4 + 3] == 255b {
+            solid = solid + 1
+            if glyphs.data[p * 4] != filled.data[p * 4] || glyphs.data[p * 4 + 1] != filled.data[p * 4 + 1] ||
+                glyphs.data[p * 4 + 2] != filled.data[p * 4 + 2] {
+                differ = differ + 1
+            }
+        }
+        p = p + 1
+    }
+    print(format("glyph interiors compared: more than 1000: {}, differing: {}", str(solid > 1000), str(differ)))
+
+    // ---- what the raster backend refuses
+    for bad in [
+        with paint.hatch_of(45.0, 0.0, black) {},
+        with paint.hatch_of(45.0, 4.0, black) { width: -1.0 },
+        with paint.hatch_of(0.0 / 0.0, 4.0, black) {}
+    ] {
+        print(refusal(raster.render(
+            scene.with_ops(scene.scene_of(4.0, 4.0), [scene.fill(whole(4, 4), paint.hatched(bad))]),
+            raster.options()
+        )))
+    }
+
+    // ---- PDF: the ground, then the lines clipped to the shape
+    val bar = shape.rect_path(geom.rect_of(10.0, 10.0, 40.0, 20.0))
+    val doc = unwrap(pdf.render(
+        scene.with_ops(scene.scene_of(60.0, 40.0), [scene.fill(bar, paint.hatched(with paint.hatch_of(0.0, 4.0, black) {
+            width: 1.0,
+            background: paint.rgba(1.0, 0.0, 0.0, 0.5)
+        }))]),
+        with pdf.options() { compress: false }
+    ))
+    print(concat("pdf structurally sound:   ", str(is_ok(pdfobj.check(doc)))))
+    // Every closed parallelogram ends `l h`, and so does the bar's own outline, written twice (once
+    // filled for the ground, once as the clip). The lines that reach the bar's [10, 30] in y are
+    // k = ceil(9.5 / 4) = 3 to floor(30.5 / 4) = 7: five, so seven in all.
+    print(concat("pdf closed paths:          ", str(count_of(doc, " l\nh\n"))))
+    print(concat("pdf clips to the shape:    ", str(count_of(doc, "W n\n"))))
+    print(concat("pdf ground is translucent: ", str(count_of(doc, "/GS0 gs\n1 0 0 rg\n"))))
+    val crossed_doc = unwrap(pdf.render(
+        scene.with_ops(scene.scene_of(60.0, 40.0), [scene.fill(bar, paint.hatched(with paint.hatch_of(0.0, 4.0, black) {
+            crossed: true
+        }))]),
+        with pdf.options() { compress: false }
+    ))
+    // The second set's lines reach [10, 50] in x for k = 3 to 12: ten more, so fifteen and the
+    // clip -- no ground this time, it is transparent -- and still one fill for all of them.
+    print(concat(
+        "crossed, closed paths:     ",
+        str(count_of(crossed_doc, " l\nh\n")),
+        ", fills: ",
+        str(count_of(crossed_doc, "\nf\n"))
+    ))
+
+    // ---- what the PDF backend refuses
+    val page = scene.scene_of(60.0, 40.0)
+    val o = with pdf.options() { compress: false }
+    print(pdf_refusal(pdf.render(
+        scene.with_ops(page, [scene.stroke(bar, paint.hatch(45.0, 4.0, black), paint.stroke_of(2.0))]),
+        o
+    )))
+    print(pdf_refusal(pdf.render(scene.with_ops(page, [scene.fill(bar, paint.hatch(45.0, 0.0 - 1.0, black))]), o)))
+    print(pdf_refusal(pdf.render(
+        scene.with_ops(
+            page,
+            [scene.fill(shape.rect_path(geom.rect_of(0.0, 0.0, 100000.0, 100000.0)), paint.hatch(45.0, 0.5, black))]
+        ),
+        o
+    )))
+}

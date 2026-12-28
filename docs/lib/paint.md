@@ -10,7 +10,10 @@ reopens it with one callback variant, and its PDF backend rasterises "fallback r
 exactly that reason.
 
 These four cases are what PDF has native shading dictionaries for, so every paint here survives
-as vectors in both backends. Adding a fifth means adding it to both, on purpose.
+as vectors in both backends. Adding a fifth means adding it to both, on purpose. (A `Pattern` is
+an image, which PDF refuses by name, or a hatch, which it writes as clipped paths -- vectors
+still. The hatch went inside `Pattern` rather than becoming a fifth case for that reason: it is
+a repeated motif, which is what `Pattern` already meant.)
 
 `use paint` -- or `use paint.Name` to bring one item in bare.
 
@@ -468,6 +471,45 @@ pub struct Tiled {
 An image, placed by a matrix. The handle is an index into the scene's image table (phase 4);
 paints do not own images, so the same image can back several paints and be written once.
 
+### `Hatch`
+
+```
+pub struct Hatch {
+    // The direction the lines run, in degrees, turned from the x axis the way `geom.rotation`
+    // turns: towards +y. In a y-down space (a page, a window) 45 runs down to the right and -45 up
+    // to the right, which is the usual chart hatch.
+    angle: float
+    // From one line's centre to the next, measured across the lines. Must be positive.
+    spacing: float
+    // Each line's thickness. Zero draws no lines; `spacing` or more is solid ink.
+    width: float
+    ink: Color
+    // Between the lines. Transparent shows whatever is underneath.
+    background: Color
+    // A second set of lines at `angle + 90`, for a cross-hatch. Where two lines cross the ink is
+    // laid once, not twice, so a translucent ink does not darken at the crossings.
+    crossed: bool
+}
+```
+
+Parallel lines over a ground: the fill a chart uses to say "this part is different" without a
+second colour -- a bar cut short by its axis, a range that is estimated, a region left out.
+
+**Everything is in user space, anchored at its origin**, as a gradient's points are. Two shapes
+filled with one hatch therefore line up where they meet, which is what a chart's neighbouring
+bars need, and a hatch scales and turns with the group that draws it.
+
+### `Tiling`
+
+```
+pub enum Tiling {
+    Image(Tiled)
+    Lines(Hatch)
+}
+```
+
+What a `Pattern` repeats: an image, or lines.
+
 ### `Paint`
 
 ```
@@ -475,7 +517,7 @@ pub enum Paint {
     Solid(Color)
     LinearGradient(Linear)
     RadialGradient(Radial)
-    Pattern(Tiled)
+    Pattern(Tiling)
 }
 ```
 
@@ -495,7 +537,7 @@ The one colour a paint is, or the one it starts at.
 
 **For the callers that are structurally a colour**, not for painting: a run of text tinted under
 an input method's composition, a mark, anything a gradient would buy nothing. A caller that can
-draw a paint should draw the paint.
+draw a paint should draw the paint. A hatch answers its ink, the colour that says what it is.
 
 ### `linear`
 
@@ -515,8 +557,45 @@ pub fn radial(centre: Point, radius: float, stops: [Stop]) -> Paint
 pub fn pattern(image: int, transform: Matrix) -> Paint
 ```
 
-The constructor exists so the variant is reachable the same way the others are; **no backend
-draws it yet**, and both say so rather than painting nothing (lib/graphics/pdf.zm).
+An image repeated under a matrix. The raster backend draws it; the PDF one refuses it by name
+rather than painting nothing (lib/graphics/pdf.zm), because a PDF tiling pattern is a resource
+kind of its own that nothing has needed yet -- `scene.image` places an image once.
+
+### `hatch_of`
+
+```
+pub fn hatch_of(angle: float, spacing: float, ink: Color) -> Hatch
+```
+
+The common hatch: lines one unit wide, nothing between them, one direction.
+
+### `hatch`
+
+```
+pub fn hatch(angle: float, spacing: float, ink: Color) -> Paint
+```
+
+A hatch as a paint, usable wherever a solid one is: a fill, a stroke, a run of text, in both
+backends -- except that PDF strokes and text take only a solid ink, which it says by name.
+`hatch(45.0, 6.0, ink)` for the common one; `hatched(with hatch_of(45.0, 6.0, ink) { width: 2.0 })`
+for the rest.
+
+### `hatched`
+
+```
+pub fn hatched(h: Hatch) -> Paint
+```
+
+### `check_hatch`
+
+```
+pub fn check_hatch(h: Hatch, backend: string) -> Result<unit, string>
+```
+
+What every backend refuses in a hatch, in one place so they refuse it in the same words: a
+spacing that is not positive would put infinitely many lines in any shape, and a negative or
+unmeasurable width or angle has no lines to draw. `backend` starts the message, as each
+backend's own errors do.
 
 ### `Cap`
 

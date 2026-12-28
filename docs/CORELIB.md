@@ -6753,11 +6753,33 @@ pub struct Tiled {
     transform: Matrix
 }
 
+pub struct Hatch {
+    // The direction the lines run, in degrees, turned from the x axis the way `geom.rotation`
+    // turns: towards +y. In a y-down space (a page, a window) 45 runs down to the right and -45 up
+    // to the right, which is the usual chart hatch.
+    angle: float
+    // From one line's centre to the next, measured across the lines. Must be positive.
+    spacing: float
+    // Each line's thickness. Zero draws no lines; `spacing` or more is solid ink.
+    width: float
+    ink: Color
+    // Between the lines. Transparent shows whatever is underneath.
+    background: Color
+    // A second set of lines at `angle + 90`, for a cross-hatch. Where two lines cross the ink is
+    // laid once, not twice, so a translucent ink does not darken at the crossings.
+    crossed: bool
+}
+
+pub enum Tiling {
+    Image(Tiled)
+    Lines(Hatch)
+}
+
 pub enum Paint {
     Solid(Color)
     LinearGradient(Linear)
     RadialGradient(Radial)
-    Pattern(Tiled)
+    Pattern(Tiling)
 }
 
 pub fn solid(c: Color) -> Paint
@@ -6769,6 +6791,14 @@ pub fn linear(from: Point, to: Point, stops: [Stop]) -> Paint
 pub fn radial(centre: Point, radius: float, stops: [Stop]) -> Paint
 
 pub fn pattern(image: int, transform: Matrix) -> Paint
+
+pub fn hatch_of(angle: float, spacing: float, ink: Color) -> Hatch
+
+pub fn hatch(angle: float, spacing: float, ink: Color) -> Paint
+
+pub fn hatched(h: Hatch) -> Paint
+
+pub fn check_hatch(h: Hatch, backend: string) -> Result<unit, string>
 
 pub enum Cap {
     Butt

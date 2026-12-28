@@ -1,0 +1,28 @@
+2 wide every 4, by row:   1.00 0.00 0.00 1.00 1.00 0.00 0.00 1.00 1.00 0.00 0.00 1.00
+1 wide, off the grid:     0.50 0.00 0.00 0.50 0.50 0.00 0.00 0.50 0.50 0.00 0.00 0.50
+90 degrees, along a row:  0.50 0.00 0.00 0.50 0.50 0.00 0.00 0.50 0.50 0.00 0.00 0.50
+mean at 0.0 degrees: 0.250
+mean at 30.0 degrees: 0.250
+mean at 45.0 degrees: 0.250
+mean at -45.0 degrees: 0.250
+mean at 90.0 degrees: 0.250
+mean at 123.0 degrees: 0.250
+crossed at 30, union 0.4375: 0.437
+0.3 wide at -45: mean 0.100 (0.1 wanted), no pixel solid: true
+on a red ground: line 0.0,0.0,0.0 between 1.0,0.0,0.0
+half-blue line on red:   0.50,0.00,0.50 alpha 1.00
+wider than its spacing, mean ink: 1.000
+two bars meet like one:   true
+scaled 2x is twice as big: true
+glyph interiors compared: more than 1000: true, differing: 0
+raster: a hatch needs a positive spacing, got 0.0
+raster: a hatch's line width cannot be negative, got -1.0
+raster: a hatch's angle must be a number, got nan
+pdf structurally sound:   true
+pdf closed paths:          7
+pdf clips to the shape:    1
+pdf ground is translucent: 1
+crossed, closed paths:     16, fills: 1
+pdf: a hatch-stroked path is not supported; fill stroker.outline(path, stroke) with the hatch instead
+pdf: a hatch needs a positive spacing, got -1.0
+pdf: this hatch is more than 100000 lines over its shape; widen the spacing or hatch a smaller shape

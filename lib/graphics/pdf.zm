@@ -13,6 +13,8 @@ use geom.Rect
 use geom.identity
 use geom.matrix_concat
 use image
+use math
+use paint
 use paint.Cap
 use paint.Color
 use paint.Join
@@ -606,14 +608,110 @@ fn emit_fill(out: MutableString, b: Built, o: Options, p: Path, with_paint: Pain
             val name = try add_radial(b, g.centre, g.radius, g.stops)
             return emit_shading_fill(out, p, name)
         }
-        Pattern(_) {
-            // Deferred rather than done: a tiling pattern is a `/Pattern` colour space, a pattern
-            // resource with its own `/Resources` and content stream, and `scn` -- a fourth resource
-            // category for something nothing has asked for yet. `DrawImage` covers placing an
-            // image, which is what phase 4 was actually for.
-            return err("pdf: an image pattern (paint.Pattern) is not implemented; draw the image with scene.image instead")
+        Pattern(tiling) {
+            return switch tiling {
+                // Deferred rather than done: a tiling pattern is a `/Pattern` colour space, a
+                // pattern resource with its own `/Resources` and content stream, and `scn` -- a
+                // fourth resource category for something nothing has asked for yet. `DrawImage`
+                // covers placing an image, which is what phase 4 was actually for.
+                Image(_) {
+                    err("pdf: an image pattern (paint.Pattern) is not implemented; draw the image with scene.image instead")
+                }
+                Lines(h) { emit_hatch_fill(out, b, p, h) }
+            }
         }
     }
+}
+
+// A hatch is lowered to what it looks like: the ground filled, then the lines as parallelograms
+// clipped to the path -- **not** a `/Pattern` colour space, for the reason an image pattern is
+// not one either, and because a reader's pattern cell is where viewers disagree most (seams between
+// cells, and lines that change weight with zoom). Plain filled paths are drawn the same everywhere.
+//
+// The lines are laid over the path's bounds, in the user space the fill is drawn in, so they sit
+// exactly where the raster backend puts them: anchored at the origin, turned by the same angle.
+// **All the lines are one path filled non-zero**, and they all wind the same way, so where a
+// cross-hatch crosses itself the ink is laid once -- the union the raster backend computes, rather
+// than a darker square at every crossing under a translucent ink.
+//
+// Each layer is inside its own `q`/`Q`, because `set_alpha` leaves its graphics state in force:
+// a translucent ground would otherwise fade the ink above it.
+fn emit_hatch_fill(out: MutableString, b: Built, p: Path, h: paint.Hatch) -> Result<unit, string> {
+    try paint.check_hatch(h, "pdf")
+    val bounds = geom.normalized(shape.path_bounds(p))
+    val radians = h.angle * 3.14159265358979323846 / 180.0
+    val along = geom.point_of(math.cos(radians), math.sin(radians))
+    val across = geom.point_of(0.0 - along.y, along.x)
+    val width = if h.width > h.spacing { h.spacing } else { h.width }
+    // The second set's frame is the first turned a quarter, **not** the first with its axes
+    // swapped: a swap mirrors it, its parallelograms then wind the other way, and non-zero filling
+    // cancels them against the first set's -- a hole at every crossing. The lines are the same
+    // either way, because they sit at every multiple of the spacing on both sides of zero.
+    val turned = geom.point_of(0.0 - along.x, 0.0 - along.y)
+    val sets = if h.crossed { [[along, across], [across, turned]] } else { [[along, across]] }
+    val lines = mutable_string_new()
+    var count = 0
+    for set in sets {
+        val run = span_along(bounds, set[0])
+        val reach = span_along(bounds, set[1])
+        // A line k sits at k * spacing across, so these are the first and last that touch the bounds.
+        val first = math.ceil((reach.x - width / 2.0) / h.spacing)
+        val last = math.floor((reach.y + width / 2.0) / h.spacing)
+        count = count + (if last >= first { last - first + 1 } else { 0 })
+        if count > max_hatch_lines {
+            return err(concat(
+                "pdf: this hatch is more than ",
+                str(max_hatch_lines),
+                " lines over its shape; widen the spacing or hatch a smaller shape"
+            ))
+        }
+        var k = first
+        while k <= last {
+            val low = (k as float) * h.spacing - width / 2.0
+            val high = low + width
+            append(lines, corner_text(set[0], set[1], run.x, low), " m\n")
+            append(lines, corner_text(set[0], set[1], run.y, low), " l\n")
+            append(lines, corner_text(set[0], set[1], run.y, high), " l\n")
+            append(lines, corner_text(set[0], set[1], run.x, high), " l\nh\n")
+            k = k + 1
+        }
+    }
+    if h.background.alpha > 0.0 {
+        append(out, "q\n")
+        try set_alpha(out, b, h.background.alpha)
+        append(out, colour_text(h.background), " rg\n")
+        emit_path(out, p)
+        append(out, fill_operator(p.winding), "\nQ\n")
+    }
+    if h.ink.alpha > 0.0 && width > 0.0 && count > 0 {
+        append(out, "q\n")
+        emit_path(out, p)
+        append(out, if is_even_odd(p.winding) { "W* n\n" } else { "W n\n" })
+        try set_alpha(out, b, h.ink.alpha)
+        append(out, colour_text(h.ink), " rg\n")
+        append(out, snapshot(lines))
+        append(out, "f\nQ\n")
+    }
+    return unit
+}
+
+// Enough for a hatch at a spacing of one point across a page several metres on a side; past it a
+// caller has almost certainly mixed up units, and a file of a million paths is the symptom.
+val max_hatch_lines = 100000
+
+// The range a rect covers along a direction, as (low, high) in a point's two fields.
+fn span_along(r: Rect, direction: Point) -> Point {
+    val corners = [
+        r.x * direction.x + r.y * direction.y,
+        (r.x + r.width) * direction.x + r.y * direction.y,
+        r.x * direction.x + (r.y + r.height) * direction.y,
+        (r.x + r.width) * direction.x + (r.y + r.height) * direction.y
+    ]
+    return geom.point_of(math.min(corners), math.max(corners))
+}
+
+fn corner_text(along: Point, across: Point, t: float, s: float) -> string {
+    return concat(real_text(along.x * t + across.x * s), " ", real_text(along.y * t + across.y * s))
 }
 
 // A shading is painted by clipping to the path and running `sh`, which is simpler and more portable
@@ -649,7 +747,12 @@ fn emit_stroke(
                 "pdf: a gradient-stroked path is not supported; fill stroker.outline(path, stroke) with the gradient instead"
             )
         }
-        Pattern(_) {
+        Pattern(tiling) {
+            if Lines(_) = tiling {
+                return err(
+                    "pdf: a hatch-stroked path is not supported; fill stroker.outline(path, stroke) with the hatch instead"
+                )
+            }
             return err("pdf: an image pattern (paint.Pattern) is not implemented; draw the image with scene.image instead")
         }
     }

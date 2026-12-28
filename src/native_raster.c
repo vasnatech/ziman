@@ -384,7 +384,7 @@ static Value native_raster_add_span(Value *args, int argc, int line, int col) {
  * **The paint arrives as one flat `[float]` rather than a dozen parameters**, which is what makes
  * this extensible to the tiled and placed-image inks later without changing the signature:
  *
- *     [0]      kind: 0 linear, 1 radial
+ *     [0]      kind: 0 linear, 1 radial (4, a hatch, has a layout of its own: see above)
  *     [1..6]   the inverse matrix a, b, c, d, e, f
  *     [7..9]   linear: from.x, from.y, span     radial: centre.x, centre.y, radius
  *     [10..11] linear: dx, dy                   radial: unused
@@ -399,6 +399,98 @@ static Value native_raster_add_span(Value *args, int argc, int line, int col) {
  * zero-width guard, and the lerp written as `a + (b - a) * f` rather than the algebraically equal
  * `a * (1 - f) + b * f`, which rounds differently. Coverage accumulates into bytes, so those are
  * not free choices. */
+/* A hatch's coverage, `lines_cover` and its two helpers in raster.zm transcribed statement for
+ * statement -- see that comment for why the footprint is a trapezoid and the area a second
+ * difference. */
+static double hatch_once(double x, double spacing, double width) {
+    double periods = floor(x / spacing);
+    double into = x - periods * spacing;
+    return periods * width + (into < width ? into : width);
+}
+
+static double hatch_twice(double x, double spacing, double width) {
+    double periods = floor(x / spacing);
+    double into = x - periods * spacing;
+    double whole = width * spacing * periods * (periods - 1.0) / 2.0 + periods * (width * spacing - width * width / 2.0);
+    double part = into < width ? into * into / 2.0 : width * width / 2.0 + width * (into - width);
+    return whole + periods * width * into + part;
+}
+
+static double hatch_cover(double s, double dx, double dy, double spacing, double width) {
+    double x = s - floor(s / spacing) * spacing + width / 2.0;
+    double a = fabs(dx);
+    double b = fabs(dy);
+    double wide = a > b ? a : b;
+    double narrow = a > b ? b : a;
+    if (wide < 0.000000001) return x - floor(x / spacing) * spacing < width ? 1.0 : 0.0;
+    if (narrow <= wide * 0.000001)
+        return (hatch_once(x + wide / 2.0, spacing, width) - hatch_once(x - wide / 2.0, spacing, width)) / wide;
+    double outer = (wide + narrow) / 2.0;
+    double inner = (wide - narrow) / 2.0;
+    double area = hatch_twice(x + outer, spacing, width) - hatch_twice(x + inner, spacing, width) -
+                  hatch_twice(x - inner, spacing, width) + hatch_twice(x - outer, spacing, width);
+    return area / (wide * narrow);
+}
+
+/* Kind 4, a hatch, whose layout after the matrix is its own:
+ *
+ *     [7..9]   spacing, width (already capped at spacing), crossed (0 or 1)
+ *     [10..11] the unit vector across the lines
+ *     [12..15] the ink, premultiplied     [16..19] the ground, premultiplied
+ *
+ * `hatch_at` in raster.zm, transcribed: the same order of operations, so the same bytes. */
+static void composite_row_hatch(double *data, size_t canvas_len, const double *coverage, size_t cov_len,
+                                int64_t row_base, int64_t first_col, int64_t last_col, double row_y,
+                                const double *spec, const double *mask, int has_mask, size_t mask_len,
+                                int64_t mask_base) {
+    double ia = spec[1], ib = spec[2], ic = spec[3], id = spec[4], ie = spec[5], iff = spec[6];
+    double spacing = spec[7], width = spec[8];
+    int crossed = spec[9] != 0.0;
+    double nx = spec[10], ny = spec[11];
+    const double *ink = spec + 12;
+    const double *ground = spec + 16;
+    if (!(spacing > 0.0)) return;
+    /* Per fill, as `hatch_at` computes per pixel: the same products, so the same values. */
+    double one_dx = nx * ia + ny * ib, one_dy = nx * ic + ny * id;
+    double two_dx = ny * ia - nx * ib, two_dy = ny * ic - nx * id;
+    for (int64_t x = first_col; x <= last_col; x++) {
+        if (x < 0 || (size_t)x >= cov_len) continue;
+        double cov = coverage[x];
+        if (cov <= 0.002) continue;
+        double through = 1.0;
+        int64_t pi = row_base + x;
+        if (pi < 0) continue;
+        if (has_mask) {
+            int64_t mi = mask_base + x;
+            if (mi < 0 || (size_t)mi >= mask_len) continue;
+            through = mask[mi];
+        }
+        if (through <= 0.002) continue;
+        double px = (double)x + 0.5;
+        double ux = ia * px + ic * row_y + ie;
+        double uy = ib * px + id * row_y + iff;
+        double one = hatch_cover(nx * ux + ny * uy, one_dx, one_dy, spacing, width);
+        double c = one;
+        if (crossed) {
+            double two = hatch_cover(ny * ux - nx * uy, two_dx, two_dy, spacing, width);
+            c = one + two - one * two;
+        }
+        double laid = 1.0 - ink[3] * c;
+        double r = ink[0] * c + ground[0] * laid;
+        double g = ink[1] * c + ground[1] * laid;
+        double b = ink[2] * c + ground[2] * laid;
+        double a = ink[3] * c + ground[3] * laid;
+        double weight = cov * through;
+        size_t at = (size_t)pi * CHANNELS;
+        if (at + 3 >= canvas_len) continue;
+        double keep = 1.0 - a * weight;
+        data[at + 0] = r * weight + data[at + 0] * keep;
+        data[at + 1] = g * weight + data[at + 1] * keep;
+        data[at + 2] = b * weight + data[at + 2] * keep;
+        data[at + 3] = a * weight + data[at + 3] * keep;
+    }
+}
+
 static Value native_raster_composite_row_gradient(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     size_t canvas_len = 0;
@@ -423,6 +515,12 @@ static Value native_raster_composite_row_gradient(Value *args, int argc, int lin
                           ? (size_t)mask_arr->count : 0;
     int64_t mask_base = args[9].as.i;
 
+    if (spec[0] == 4.0) {
+        if (spec_len < 20) return value_unit();
+        composite_row_hatch(data, canvas_len, coverage, cov_len, row_base, first_col, last_col, row_y,
+                            spec, mask, has_mask, mask_len, mask_base);
+        return value_unit();
+    }
     int radial = spec[0] != 0.0;
     double ia = spec[1], ib = spec[2], ic = spec[3], id = spec[4], ie = spec[5], iff = spec[6];
     double g0 = spec[7], g1 = spec[8], g2 = spec[9], g3 = spec[10], g4 = spec[11];
