@@ -1,4 +1,8 @@
-#define _POSIX_C_SOURCE 200809L
+/* POSIX with XSI rather than bare POSIX, for one function: `realpath` is an XSI interface, so bare
+ * POSIX hides it on glibc, on musl (the wasm32 build) and on macOS alike, and only the default
+ * Linux build -- which passes -D_GNU_SOURCE -- would have seen it. _XOPEN_SOURCE 700 is the one
+ * spelling all three read the same way, and it implies POSIX.1-2008. */
+#define _XOPEN_SOURCE 700
 #include "native_fs.h"
 
 #ifdef ZIMAN_GC
