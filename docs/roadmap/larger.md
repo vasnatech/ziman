@@ -467,6 +467,16 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
   questions 2 (writing into another module), 4 (materialising generated declarations) and 5
   (checking the name contract) are all easier to answer once the generator is Ziman.
 
+- **Distinct types: `type Extension = distinct string`, so that a change of meaning is a change of
+  type. Designed first, in `docs/design/distinct-types.md`** -- not started.
+  Raised 2026-12-28 by `e1e86004`: `fs.extension` stopped answering the dot, every caller still
+  type-checked, and three of them in two other programs broke silently. The design is explicit `as`
+  in both directions, no literal adoption, and `==`/`hash`/ordering/printing carried over with
+  nothing else (no borrowing, no arithmetic, no unit algebra). A prototype replayed the incident and
+  caught all three callers, disturbed one fixture of 1,661, and found the one real hazard: a generic
+  native's result is stamped with the call's static type, which crashed on an erased value. First
+  user proposed: `fs.Extension`, five call sites across three repositories.
+
 - **Byte streams: name the pull shape that already exists three times, and give it decorators.
   Designed first, in `docs/design/byte-streams.md`** -- not started.
   Raised 2026-11-02, out of asking what "streaming XML" would actually take and finding that the
