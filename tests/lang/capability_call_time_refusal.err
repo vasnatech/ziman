@@ -1,0 +1,1 @@
+capability 'clock' refused at run time: the native 'clock.now_iso' reads the clock, and this run was started with --deny clock.

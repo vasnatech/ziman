@@ -1,0 +1,39 @@
+// `--deny all` is a run that may compute and print and nothing else -- and a program that does only
+// that runs under it unchanged: several bundled modules imported, a derived `Ord` the interpreter
+// calls by name, an error enum's message, a thread and a channel. None of it reaches past the
+// process, so none of it is refused.
+use json
+use math
+use regex
+
+#[derive(Ord)]
+struct Version {
+    major: int
+    minor: int
+}
+
+enum Problem {
+    TooSmall(int)
+}
+
+fn problem_message(p: Problem) -> string {
+    switch p {
+        TooSmall(n) { return format("{} is too small", n) }
+    }
+}
+
+fn work(out: Channel<int>, n: int) {
+    send(out, n * n)
+}
+
+fn main() {
+    val sorted = sort([Version { major: 2, minor: 0 }, Version { major: 1, minor: 9 }])
+    print(format("{}.{}", sorted[0].major, sorted[0].minor))
+    print(error_message(Problem.TooSmall(3)))
+    print(json.format(unwrap(json.parse("{\"a\":[1,2]}"))))
+    print(math.sqrt(16.0))
+    print(is_ok(regex.compile("[a-z]+")))
+    val ch: Channel<int> = channel_new()
+    spawn work(ch, 7)
+    print(receive(ch))
+}

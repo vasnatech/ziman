@@ -1417,3 +1417,60 @@ binding: the controller reads `val export = try uploaded_source(file)` and passe
 source is valid only until the handler returns, the file being deleted then — plus a rule about which
 part gets streamed when several are bound. Filed as judged-unnecessary with that reasoning, rather
 than silently dropped.
+
+## 2026-12-28 — a program can be proved not to reach the network before it runs
+
+`ziman --deny net,process,fs-write file.zm` refuses, as a `capability` error at each call site, a
+program that can reach a native of a denied class; `--allow-write`/`--allow-read DIR` hold the
+file-system natives to directories at the call. The person running an agent's program gets the
+"capability envelope" -- no egress, no child processes, writes only under `out/` -- from the
+compiler, with no sandbox, for the common case. docs/syntax/system.md has the rules; this is why
+they are those rules.
+
+**Built on P1-10's machinery, and it showed what P1-10 covers.** The wasm refusal
+(`native_resolve_decl` in `check_call`) is per call *site*, but every function body in the merged
+program is checked -- the user's, every imported module's, the prelude's -- so it refuses a call
+written anywhere in anything loaded, reached or not. A test proves it: a file whose never-called
+`fn unused()` calls an unregistered native is refused. For wasm that is harmless, because the
+library's absent natives sit in modules a browser program does not import. For `--deny` it would
+be useless: `fs.zm` holds `write_text` beside `read_text`, so "deny writes" would refuse every
+program that reads a file. So `--deny` shares the resolution (the class is looked up on the
+symbol `native_resolve_decl` derives, so the class checked is always the class of the C function
+that would run) and the error machinery, but not the rule.
+
+**The rule is reachability, with the roots chosen to be sound.** Every function gets the set of
+classes it can reach -- a native's own, unioned over its calls (`call_fn`), function references
+(`fn_ref`), spawns (`spawn_fn`) and the lambdas in its body, to a fixed point. The roots are every
+function in the user's files (called or not: as conservative as wasm inside your own code), every
+module-level `val` (all evaluated at start), and every `<type>_compare`/`<type>_message`, the two
+names `interpreter.c` looks up at run time instead of from a call site -- found by reading every
+`find_function` call in the interpreter, which also showed there is no other. Reports land where
+the user's code crosses into the library, one per crossing rather than one per caller. Measured:
+importing each of the 97 bundled modules into an empty `main` under `--deny all` refuses none of
+them, and the pass adds nothing measurable to a 0.4 s check of the gallery.
+
+**Fail closed in three places.** The table names every one of the 440 natives, pure ones as 0, and
+`ziman --capabilities` exits 1 while one is missing (`make capability-check`). An unclassified
+native is refused under *any* policy. And the call-time check sits at the one place a declaration
+becomes a C function, before it is memoised, so a refused native is never cached and costs an
+allowed one nothing.
+
+**The backstop is not hypothetical.** A project's own generator is Ziman run while the program
+loads -- under `--check` too, before the program's own check -- and without a policy it can write
+files: `ziman --check` of `tests/lang/capability_generator_refused` wrote one. Under `--deny` it is
+refused twice over: statically in the generator's own type check, and at the call if that is left
+out (`ZIMAN_CAPABILITY_CALL_TIME_ONLY`, which exists so the backstop can be shown to fire).
+
+**Paths are resolved, then used resolved.** Absolute, `..` and every symlink followed; a missing
+name through its nearest existing ancestor; a `..` after a missing directory refused (it is how
+`make_dirs("root/x/../../out")` would have escaped, since it creates `x` first); a symlink to
+nothing refused (the open would create its target). The native then operates on the path it
+checked rather than re-resolving the one written, which narrows the window between check and use
+to a program racing its own renames. `openat2(RESOLVE_BENEATH)` would close it and is the next
+step if that ever matters. sqlite needed two more: `ATTACH` and `VACUUM INTO` name files in SQL,
+and `SQLITE_LIMIT_ATTACHED = 0` makes SQLite refuse both -- with a control in the test proving
+the same statement writes outside when no root is set.
+
+**`--allow-write` replaces `fs-write` in `--deny` rather than contradicting it**, so
+`--deny all --allow-write out` says what it means. `all` exists because a run that means
+"nothing" should stay that when a class is added.

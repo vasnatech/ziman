@@ -13,6 +13,7 @@
 #include "error.h"
 #include "handles.h"
 #include "native.h"
+#include "capability.h"
 #include "utf8.h"
 #include "xalloc.h"
 
@@ -200,7 +201,26 @@ static Value native_sqlite_open_raw(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     Type int_type = type_scalar(TY_INT);
     sqlite3 *db = NULL;
-    int rc = sqlite3_open_v2(value_cstr(args[0]), &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL);
+    const char *path = value_cstr(args[0]);
+    /* **A database opened read-write is a write**, so under --allow-write (and --allow-read) its
+     * file must lie under a root. `:memory:` touches no file. The two other spellings SQLite gives a
+     * meaning of its own are refused rather than interpreted: "" is a temporary database in a
+     * directory SQLite chooses, and a `file:` URI can carry its own options. */
+    int roots = capability_has_write_roots() || capability_has_read_roots();
+    if (roots && strcmp(path, ":memory:") != 0) {
+        if (path[0] == '\0' || strncmp(path, "file:", 5) == 0) {
+            ziman_error("runtime", line, col,
+                        "sqlite.open: '%s' is refused under --allow-write/--allow-read: %s. Open a file by its path "
+                        "under one of the allowed directories, or ':memory:'",
+                        path, path[0] == '\0' ? "an empty name is a temporary database in a directory SQLite chooses"
+                                              : "a 'file:' URI is not checked against the allowed directories");
+        }
+        path = capability_fs_path("sqlite.open", path, CAP_PATH_READ | CAP_PATH_WRITE, line, col);
+    }
+    int rc = sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL);
+    /* **ATTACH opens a second database file by a name in SQL**, which no path check above can see,
+     * and `VACUUM INTO` writes one. With the limit at zero, both are refused by SQLite itself. */
+    if (rc == SQLITE_OK && roots) sqlite3_limit(db, SQLITE_LIMIT_ATTACHED, 0);
     if (rc != SQLITE_OK) {
         Value r = err_result(int_type, "connection", db != NULL ? sqlite3_errmsg(db) : sqlite3_errstr(rc));
         if (db != NULL) sqlite3_close(db);

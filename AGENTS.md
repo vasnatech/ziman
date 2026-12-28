@@ -43,6 +43,21 @@ A check is cheap: 7 ms for a small program on this machine, and about 100 ms
 for one where `#[derive]` has to run its generators. Run it after every edit;
 there is no reason to find a type error by running a program.
 
+## Ask what it may touch
+
+```sh
+ziman --check --deny net,process,fs-write file.zm   # refused here if it can reach any of them
+ziman --deny all --allow-write out file.zm          # runs computing, printing, writing under out/
+ziman --capabilities                                # the classes, and which natives are in each
+```
+
+Whoever runs your program may run it like this, and the check happens before it starts: a
+`capability` error (its own `phase` under `--json`) at every call that can reach a denied class,
+naming the function, the path to the native and the flag that would allow it. If you are told a
+run denies something, check against that flag rather than finding out at run time. Importing a
+module is not a refusal -- `use fs` to read is fine under `--deny fs-write` -- only reaching
+the native is. `docs/syntax/system.md` has the rules for `--allow-write` and `--allow-read`.
+
 ## Then ask what it costs
 
 ```sh

@@ -241,3 +241,82 @@ fn load_config() -> Result<ServerConfig, string> {
   those) generates `<snake>_from_properties(props, prefix) -> Result<T, string>` and
   `<snake>_keys(prefix) -> [string]`. `idle_timeout_ms` binds to `<prefix>.idle-timeout-ms`;
   `Option<T>` fields are optional, others required. Needs only `use properties`.
+
+## Capabilities (`--deny`, `--allow-write`, `--allow-read`)
+
+What a program may reach beyond the values it holds and the stdin/stdout it was handed is decided
+by whoever runs it, on the command line, and checked **before it runs**:
+
+```sh
+ziman --check --deny net,process,fs-write agent.zm   # refused here, or it cannot do any of the three
+ziman --deny net agent.zm                            # the same check, then the run
+ziman --deny all --allow-write out agent.zm          # compute, print, and write under out/ -- nothing else
+```
+
+Every native the interpreter registers has a class, in one table (`src/capability.c`);
+`ziman --capabilities` prints them. The classes:
+
+| class | what a native of it does |
+|---|---|
+| `net` | reaches the network: TCP, TLS, Unix sockets. The HTTP client and server, Postgres and MySQL are all built on it |
+| `process` | starts, waits for or signals another process |
+| `fs-write` | creates, changes or deletes a file or directory, including opening an sqlite database (always read-write) |
+| `fs-read` | reads a file or directory, or asks whether one exists |
+| `env` | reads or sets environment variables |
+| `sysinfo` | reads the machine's facts: host name, working directory, CPU, memory, disk, load, process figures |
+| `ui` | uses the desktop session: windows, the clipboard, the input method, the accessibility bus |
+| `clock` | reads the time (`sleep` does not) |
+| `random` | draws from the system's random source, including the crypto functions that make a salt, nonce or key |
+
+`all` is every class, and stays so when a class is added -- which is why it exists: a run that
+means "nothing" should not have to be edited when the language grows. An unknown name is a usage
+error (exit 2) that lists the real ones.
+
+**The check is a `capability` error at each place the program crosses into something that reaches
+a denied class** -- `phase: "capability"` under `--json`, so a tool can tell it from a type error.
+It names the function, the class, the path to the native and how to allow it:
+
+```
+ziman: capability error at 4:13 in w.zm: calling 'fs.write_text' creates, changes or deletes files
+(capability 'fs-write'), which this run refuses (--deny fs-write): fs.write_text -> fs.write_text_raw,
+a native. To allow writes under one directory only, add --allow-write DIR; to allow them anywhere,
+drop 'fs-write' from --deny.
+```
+
+**What it covers.** Every function in your own files, called or not; every module-level `val`,
+the library's included; and every `<type>_compare` and `<type>_message`, which the interpreter
+calls by name. From those, everything they call, take as a value, `spawn` or create a lambda
+around, through the library, to a native. **What it does not refuse** is a library function
+nothing reaches: `use fs` to read a file is fine under `--deny fs-write`, though `fs.write_text`
+is in the same module. It is conservative inside your own code (a function you never call still
+counts), and exact across the library.
+
+**Then again at run time.** A native of a denied class also refuses at its call, and does
+nothing. Nothing in a program is known to get past the check before the run; the one thing that
+runs before it is a project's own generator (`#![generator(X)]`), which is Ziman executed while
+the program loads -- under `--check` too -- and which is held to both checks.
+
+**`--allow-write DIR[,DIR...]` and `--allow-read DIR[,DIR...]`** hold the file-system natives
+(`fs`, `ndjson.records`, `sqlite.open`, and `net.listen_unix`, which creates a file) to
+directories, at each call:
+
+- A path is resolved before it is compared: made absolute, `..` and every symlink followed. A path
+  that does not exist yet is resolved through its nearest existing ancestor, and a `..` after a
+  missing directory is refused rather than guessed at. A symlink to nothing is refused. A root is a
+  directory, not a prefix: `--allow-write out` does not allow `out-old/`.
+- `remove`, `rename`, `read_link`, `is_symlink` and the link of `make_symlink` act on the entry
+  itself, so removing a link inside a root is allowed wherever it points. `make_symlink` refuses a
+  target outside the write roots. `rename` and `copy_file` check both ends.
+- sqlite: `:memory:` is always allowed; `""` (a temporary file SQLite places) and `file:` URIs are
+  refused; and `ATTACH` and `VACUUM INTO`, which name a file in SQL, are refused by SQLite itself.
+- Each root must exist when the run starts, and is resolved once then.
+- **An `--allow-*` flag replaces its class in `--deny`**: `--deny all --allow-write out` denies
+  everything except writes under `out/`. Reads are only held by `--allow-read`.
+
+A refusal at run time is a runtime error, not an `Err` a program can catch and carry on from.
+
+**What it is not.** It is not a sandbox: the interpreter's own C code is trusted, and a child
+process (`process`) is outside every check, so a run that denies anything should usually deny
+`process` too. The path check is made at the call, so a program racing its own renames from two
+threads against a symlink that already points out of a root could in principle change what a
+checked path names before it is opened. Nothing is applied to `ziman test` or `--lsp`.

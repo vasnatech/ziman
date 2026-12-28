@@ -16,6 +16,7 @@
 #include "iter.h"
 #include "mapobj.h"
 #include "native.h"
+#include "capability.h"
 #include "utf8.h"
 #include "xalloc.h"
 
@@ -504,7 +505,7 @@ static Value native_ndjson_records_raw(Value *args, int argc, int line, int col)
     (void)argc; (void)line; (void)col;
     Type str = type_scalar(TY_STRING);
     Type iter_type = type_struct("Iter");
-    const char *path = value_cstr(args[0]);
+    const char *path = capability_fs_path("ndjson.records", value_cstr(args[0]), CAP_PATH_READ, line, col);
     LineSource *ls = line_source_open(path);
     if (ls == NULL) {
         char msg[1024];

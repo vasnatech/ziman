@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "capability.h"
 #include "iter.h"
 #include "native.h"
 #include "utf8.h"
@@ -55,12 +56,18 @@ static Value fs_ok_int(int64_t n) {
     return value_result(type_ref(type_result(type_scalar(TY_INT), string_type())), result_obj_new(1, value_int(n)));
 }
 
+/* The path a native uses: `v` itself, or under --allow-write/--allow-read the resolved path, after
+ * refusing one outside the roots (src/capability.h). With no root in force this is `value_cstr(v)`
+ * and nothing else, so a run without the flags is unchanged. */
+static const char *fs_path(Value v, const char *op, int access, int line, int col) {
+    return capability_fs_path(op, value_cstr(v), access, line, col);
+}
+
 static Value fs_ok_unit(void) {
     return value_result(type_ref(type_result(type_scalar(TY_UNIT), string_type())), result_obj_new(1, value_unit()));
 }
 
-static Value fs_write(Value *args, const char *mode, const char *what) {
-    const char *path = value_cstr(args[0]);
+static Value fs_write(Value *args, const char *path, const char *mode, const char *what) {
     FILE *f = fopen(path, mode);
     if (f == NULL) return fs_err(type_scalar(TY_INT), what, path);
     size_t n = fwrite(args[1].as.str.ptr, 1, args[1].as.str.len, f);
@@ -71,30 +78,30 @@ static Value fs_write(Value *args, const char *mode, const char *what) {
 }
 
 static Value native_fs_write_text(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
-    return fs_write(args, "wb", "cannot write");
+    (void)argc;
+    return fs_write(args, fs_path(args[0], "fs.write_text", CAP_PATH_WRITE, line, col), "wb", "cannot write");
 }
 
 static Value native_fs_append_text(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
-    return fs_write(args, "ab", "cannot append to");
+    (void)argc;
+    return fs_write(args, fs_path(args[0], "fs.append_text", CAP_PATH_WRITE, line, col), "ab", "cannot append to");
 }
 
 static Value native_fs_exists(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     struct stat st;
-    return value_bool(stat(value_cstr(args[0]), &st) == 0);
+    return value_bool(stat(fs_path(args[0], "fs.exists", CAP_PATH_READ, line, col), &st) == 0);
 }
 
 static Value native_fs_is_dir(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     struct stat st;
-    return value_bool(stat(value_cstr(args[0]), &st) == 0 && S_ISDIR(st.st_mode));
+    return value_bool(stat(fs_path(args[0], "fs.is_dir", CAP_PATH_READ, line, col), &st) == 0 && S_ISDIR(st.st_mode));
 }
 
 static Value native_fs_size(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.size", CAP_PATH_READ, line, col);
     struct stat st;
     if (stat(path, &st) != 0) return fs_err(type_scalar(TY_INT), "cannot stat", path);
     return fs_ok_int((int64_t)st.st_size);
@@ -102,7 +109,7 @@ static Value native_fs_size(Value *args, int argc, int line, int col) {
 
 static Value native_fs_remove(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.remove", CAP_PATH_WRITE | CAP_PATH_NOFOLLOW, line, col);
     if (remove(path) != 0) return fs_err(type_scalar(TY_UNIT), "cannot remove", path);
     return fs_ok_unit();
 }
@@ -157,7 +164,7 @@ static int remove_tree(const char *path, const char **failed_at) {
 
 static Value native_fs_remove_all(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.remove_all", CAP_PATH_WRITE | CAP_PATH_NOFOLLOW, line, col);
     const char *failed_at = NULL;
     errno = 0;
     if (remove_tree(path, &failed_at) != 0) {
@@ -168,15 +175,16 @@ static Value native_fs_remove_all(Value *args, int argc, int line, int col) {
 
 static Value native_fs_make_dir(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.make_dir", CAP_PATH_WRITE, line, col);
     if (mkdir(path, 0777) != 0) return fs_err(type_scalar(TY_UNIT), "cannot create directory", path);
     return fs_ok_unit();
 }
 
 static Value native_fs_rename(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *from = value_cstr(args[0]);
-    if (rename(from, value_cstr(args[1])) != 0) return fs_err(type_scalar(TY_UNIT), "cannot rename", from);
+    const char *from = fs_path(args[0], "fs.rename (from)", CAP_PATH_WRITE | CAP_PATH_NOFOLLOW, line, col);
+    const char *to = fs_path(args[1], "fs.rename (to)", CAP_PATH_WRITE | CAP_PATH_NOFOLLOW, line, col);
+    if (rename(from, to) != 0) return fs_err(type_scalar(TY_UNIT), "cannot rename", from);
     return fs_ok_unit();
 }
 
@@ -184,7 +192,7 @@ static Value native_fs_rename(Value *args, int argc, int line, int col) {
  * has one is an error rather than a silently truncated string. */
 static Value native_fs_read_text(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.read_text", CAP_PATH_READ, line, col);
     Type str = string_type();
     FILE *f = fopen(path, "rb");
     if (f == NULL) return fs_err(str, "cannot read", path);
@@ -233,7 +241,7 @@ static int compare_names(const void *a, const void *b) {
  * directory's on-disk order. */
 static Value native_fs_list_dir(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.list_dir", CAP_PATH_READ, line, col);
     Type list_type = type_array(string_type());
     DIR *d = opendir(path);
     if (d == NULL) return fs_err(list_type, "cannot list", path);
@@ -265,7 +273,7 @@ static Value fs_ok_bytes(uint8_t *buf, size_t n) {
 
 static Value native_fs_read_bytes(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.read_bytes", CAP_PATH_READ, line, col);
     Type bt = type_array(type_scalar(TY_BYTE));
     FILE *f = fopen(path, "rb");
     if (f == NULL) return fs_err(bt, "cannot read", path);
@@ -286,8 +294,7 @@ static Value native_fs_read_bytes(Value *args, int argc, int line, int col) {
     return v;
 }
 
-static Value fs_write_bytes(Value *args, const char *mode, const char *what) {
-    const char *path = value_cstr(args[0]);
+static Value fs_write_bytes(Value *args, const char *path, const char *mode, const char *what) {
     int n = 0;
     uint8_t *data = array_copy_bytes(args[1].as.arr, &n);
     FILE *f = fopen(path, mode);
@@ -301,20 +308,20 @@ static Value fs_write_bytes(Value *args, const char *mode, const char *what) {
 }
 
 static Value native_fs_write_bytes(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
-    return fs_write_bytes(args, "wb", "cannot write");
+    (void)argc;
+    return fs_write_bytes(args, fs_path(args[0], "fs.write_bytes", CAP_PATH_WRITE, line, col), "wb", "cannot write");
 }
 
 static Value native_fs_append_bytes(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
-    return fs_write_bytes(args, "ab", "cannot append to");
+    (void)argc;
+    return fs_write_bytes(args, fs_path(args[0], "fs.append_bytes", CAP_PATH_WRITE, line, col), "ab", "cannot append to");
 }
 
 /* Writes to a temporary file in the same directory, then renames it over `path`, so a reader
  * (or a crash) sees the old contents or the new, never half of the new. */
 static Value native_fs_write_text_atomic(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.write_text_atomic", CAP_PATH_WRITE, line, col);
     char tmp[4096];
     snprintf(tmp, sizeof tmp, "%s.tmp%d", path, (int)getpid());
     FILE *f = fopen(tmp, "wb");
@@ -346,7 +353,7 @@ static Value native_fs_write_text_atomic(Value *args, int argc, int line, int co
  * The rename carries the mode with it, so the file at `path` is 0600 whether or not it existed. */
 static Value native_fs_write_text_private(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.write_text_private", CAP_PATH_WRITE, line, col);
     char tmp[4096];
     snprintf(tmp, sizeof tmp, "%s.tmp%d", path, (int)getpid());
     int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
@@ -381,7 +388,7 @@ static Value native_fs_write_text_private(Value *args, int argc, int line, int c
 static Value native_fs_is_file(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     struct stat st;
-    return value_bool(stat(value_cstr(args[0]), &st) == 0 && S_ISREG(st.st_mode));
+    return value_bool(stat(fs_path(args[0], "fs.is_file", CAP_PATH_READ, line, col), &st) == 0 && S_ISREG(st.st_mode));
 }
 
 /* fs.is_symlink(path): `lstat`, which answers about the link itself where `stat` -- and so
@@ -389,7 +396,8 @@ static Value native_fs_is_file(Value *args, int argc, int line, int col) {
 static Value native_fs_is_symlink(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     struct stat st;
-    return value_bool(lstat(value_cstr(args[0]), &st) == 0 && S_ISLNK(st.st_mode));
+    return value_bool(lstat(fs_path(args[0], "fs.is_symlink", CAP_PATH_READ | CAP_PATH_NOFOLLOW, line, col), &st) == 0 &&
+                      S_ISLNK(st.st_mode));
 }
 
 static Value fs_ok_string(const char *text, size_t n) {
@@ -408,7 +416,7 @@ static Value fs_ok_string(const char *text, size_t n) {
  * a link's target is not a path the kernel has resolved and nothing stops one being longer. */
 static Value native_fs_read_link(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.read_link", CAP_PATH_READ | CAP_PATH_NOFOLLOW, line, col);
     size_t cap = 256;
     for (;;) {
         char *buf = zalloc_atomic(cap);
@@ -427,7 +435,8 @@ static Value native_fs_read_link(Value *args, int argc, int line, int col) {
  * given and need not exist. */
 static Value native_fs_make_symlink(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *link = value_cstr(args[1]);
+    const char *link = fs_path(args[1], "fs.make_symlink", CAP_PATH_WRITE | CAP_PATH_NOFOLLOW, line, col);
+    capability_check_symlink_target(value_cstr(args[0]), link, line, col);
     if (symlink(value_cstr(args[0]), link) != 0) return fs_err(type_scalar(TY_UNIT), "cannot create the link", link);
     return fs_ok_unit();
 }
@@ -442,7 +451,7 @@ static Value native_fs_make_symlink(Value *args, int argc, int line, int col) {
 #endif
 static Value native_fs_real_path(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.real_path", CAP_PATH_READ, line, col);
     char *buf = zalloc_atomic(PATH_MAX + 1);
     if (realpath(path, buf) == NULL) return fs_err(string_type(), "cannot resolve", path);
     return fs_ok_string(buf, strlen(buf));
@@ -451,7 +460,7 @@ static Value native_fs_real_path(Value *args, int argc, int line, int col) {
 /* mkdir -p: creates every missing directory on the path; Ok(unit) if it already exists as a directory. */
 static Value native_fs_make_dirs(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.make_dirs", CAP_PATH_WRITE, line, col);
     char buf[4096];
     if (strlen(path) >= sizeof buf) { errno = ENAMETOOLONG; return fs_err(type_scalar(TY_UNIT), "cannot create directory", path); }
     strcpy(buf, path);
@@ -471,8 +480,8 @@ static Value native_fs_make_dirs(Value *args, int argc, int line, int col) {
 
 static Value native_fs_copy_file(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *from = value_cstr(args[0]);
-    const char *to = value_cstr(args[1]);
+    const char *from = fs_path(args[0], "fs.copy_file (from)", CAP_PATH_READ, line, col);
+    const char *to = fs_path(args[1], "fs.copy_file (to)", CAP_PATH_WRITE, line, col);
     FILE *in = fopen(from, "rb");
     if (in == NULL) return fs_err(type_scalar(TY_INT), "cannot read", from);
     FILE *out = fopen(to, "wb");
@@ -494,7 +503,7 @@ static Value native_fs_copy_file(Value *args, int argc, int line, int col) {
 /* Last modification time, in seconds since the Unix epoch. */
 static Value native_fs_modified_seconds(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.modified_seconds", CAP_PATH_READ, line, col);
     struct stat st;
     if (stat(path, &st) != 0) return fs_err(type_scalar(TY_INT), "cannot stat", path);
     return fs_ok_int((int64_t)st.st_mtime);
@@ -538,7 +547,7 @@ static Value native_fs_lines(Value *args, int argc, int line, int col) {
     (void)argc;
     (void)line;
     (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.lines", CAP_PATH_READ, line, col);
     Type iter_type = type_struct("Iter");
     LineSource *ls = line_source_open(path);
     if (ls == NULL) return fs_err(iter_type, "cannot read", path);
@@ -595,7 +604,7 @@ static void chunks_release(IterObj *it) {
 
 static Value native_fs_chunks(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
-    const char *path = value_cstr(args[0]);
+    const char *path = fs_path(args[0], "fs.chunks", CAP_PATH_READ, line, col);
     Type iter_type = type_struct("Iter");
     int64_t size = args[1].as.i;
     if (size < 1 || size > (int64_t)1 << 30) {
@@ -718,6 +727,10 @@ static void walk_release(IterObj *it) {
 static Value native_fs_walk(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     const char *path = value_cstr(args[0]);
+    /* Checked, but walked from the path as given: the entries it answers are built from it, and a
+     * run under --allow-read must not see them spelled differently. It descends only into real
+     * directories (`lstat`), so nothing under a root leads out of it. */
+    (void)fs_path(args[0], "fs.walk", CAP_PATH_READ, line, col);
     Type iter_type = type_struct("Iter");
     WalkState *st = ziman_xcalloc(1, sizeof(WalkState));
     if (!walk_push(st, path)) return fs_err(iter_type, "cannot list", path);

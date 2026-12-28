@@ -3,11 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "capability.h"
 #include "derive.h"
 #include "gc_boehm_roots.h"
 #include "stack.h"
 #include "format.h"
 #include "lsp.h"
+#include "native.h"
 #include "native_compress.h"
 #include "native_csv.h"
 #include "native_encoding.h"
@@ -107,7 +109,20 @@ static void usage(FILE *out) {
           "  --thread-stack-mb=N  the stack of each `spawn`ed thread in MB (default: computed)\n"
           "  --threads=N      how many threads to plan stacks for (default 64)\n"
           "                   (the environment variables ZIMAN_STACK_MB, ZIMAN_THREAD_STACK_MB and\n"
-          "                   ZIMAN_THREADS do the same; a flag wins)\n"
+          "                   ZIMAN_THREADS do the same; a flag wins)\n", out);
+    /* Split again for the same 4,095-character limit the second call below states. */
+    fputs("  --deny CAPS      refuse a program that can reach any of CAPS -- a comma-separated\n"
+          "                   list of net, process, fs-write, fs-read, env, sysinfo, ui, clock,\n"
+          "                   random, or `all` -- before it runs (a \"capability\" error at each\n"
+          "                   call that reaches one), and again at the call if anything gets past\n"
+          "                   that. Works with --check and --json. `ziman --capabilities` lists\n"
+          "                   the natives each one covers\n"
+          "  --allow-write DIRS  file writes only under these directories (comma-separated),\n"
+          "                   checked at each call after resolving `..` and symlinks; overrides\n"
+          "                   fs-write in --deny, so `--deny all --allow-write out` is a run that\n"
+          "                   can do nothing but compute and write under out/\n"
+          "  --allow-read DIRS   the same for reads\n"
+          "  --capabilities   list the capability classes and the natives in each\n"
           "  --version        print the version and exit\n"
           "  --help           print this help and exit\n", out);
     /* A second call rather than more of the one above: concatenated literals are one object, and
@@ -914,6 +929,56 @@ int main(int argc, char **argv) {
             printf("  'ziman --api' lists the bundled modules; 'ziman --api <module>' prints its\n"
                    "  signatures, and 'ziman --api builtins' the names that need no 'use'.\n");
             return 0;
+        }
+        else if (strcmp(a, "--deny") == 0 || strncmp(a, "--deny=", 7) == 0 ||
+                 strcmp(a, "--allow-write") == 0 || strncmp(a, "--allow-write=", 14) == 0 ||
+                 strcmp(a, "--allow-read") == 0 || strncmp(a, "--allow-read=", 13) == 0) {
+            /* The capability policy (src/capability.h). Set here, before anything is loaded,
+             * because loading runs Ziman: a generator is code, and it is held to the policy too. */
+            const char *eq = strchr(a, '=');
+            const char *flag_end = eq != NULL ? eq : a + strlen(a);
+            char flag[32];
+            snprintf(flag, sizeof flag, "%.*s", (int)(flag_end - a), a);
+            const char *value = eq != NULL ? eq + 1 : (i + 1 < argc ? argv[++i] : NULL);
+            if (value == NULL || value[0] == '\0') {
+                fprintf(stderr, "ziman: %s needs a value: %s\n", flag,
+                        strcmp(flag, "--deny") == 0 ? "a comma-separated list of capabilities, or 'all'"
+                                                    : "a comma-separated list of directories");
+                return 2;
+            }
+            if (strcmp(flag, "--deny") == 0) {
+                int mask = 0;
+                char bad[64];
+                if (capability_parse_list(value, &mask, bad, sizeof bad) != 0) {
+                    fprintf(stderr, "ziman: --deny: unknown capability '%s' -- the capabilities are", bad);
+                    for (int c = 0; c < capability_class_count(); c++) {
+                        fprintf(stderr, "%s %s", c == 0 ? "" : ",", capability_class_name(c));
+                    }
+                    fprintf(stderr, ", or 'all' for every one of them ('ziman --capabilities' says what each covers)\n");
+                    return 2;
+                }
+                int named_all = 0;
+                for (const char *p = value; (p = strstr(p, "all")) != NULL; p += 3) {
+                    if ((p == value || p[-1] == ',') && (p[3] == '\0' || p[3] == ',')) named_all = 1;
+                }
+                capability_deny(mask, named_all);
+            } else {
+                char err[1024];
+                if (capability_add_roots(value, strcmp(flag, "--allow-write") == 0, err, sizeof err) != 0) {
+                    fprintf(stderr, "ziman: %s\n", err);
+                    return 2;
+                }
+            }
+        }
+        else if (strcmp(a, "--capabilities") == 0) {
+            register_all_natives();
+            int n = native_count();
+            CapabilityListing *listing = ziman_xmalloc((size_t)(n > 0 ? n : 1) * sizeof(CapabilityListing));
+            for (int k = 0; k < n; k++) {
+                listing[k].name = native_name_at(k);
+                listing[k].caps = native_caps_at(k);
+            }
+            return capability_report(listing, n);
         }
         else if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0) { usage(stdout); return 0; }
         else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, "ziman: unknown option '%s'\n", a); usage(stderr); return 2; }

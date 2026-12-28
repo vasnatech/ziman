@@ -1,0 +1,13 @@
+// **A generator is code that runs while the program loads** -- under `--check` too, before
+// anything this file says has run -- so it is held to `--deny` as the program is. This one writes
+// a file as it generates; the run is refused in the generator, and nothing is written.
+use derive_noisy
+
+#[derive(Noisy)]
+struct Thing {
+    id: int
+}
+
+fn main() {
+    print(thing_noise())
+}

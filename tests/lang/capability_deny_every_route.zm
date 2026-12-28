@@ -1,0 +1,41 @@
+// Every way one function reaches another, each refused at the place it crosses from this program
+// into the library: a direct call, a call inside a lambda, a function taken as a value, a `spawn`,
+// a module-level `val` (evaluated at start, so a root of its own), and a call made by a helper this
+// program never calls at all (every function here is a root, as the wasm refusal treats them).
+//
+// Not reported: `main`'s calls to `save` and `stamp`. They stay inside this program, and each of
+// those functions reports its own crossing -- one error per crossing, not one per caller.
+use clock
+use fs
+use net
+use os
+
+val started = clock.now_iso()
+
+fn save(path: string) {
+    val _ = fs.write_text(path, "x")
+}
+
+fn stamp() -> string {
+    return clock.now_iso()
+}
+
+fn never_called() {
+    os.set_env("A", "b")
+}
+
+fn hang_up(s: net.Socket) {
+    spawn net.close(s)
+}
+
+fn main() {
+    save("out.txt")
+    print(stamp())
+    val writes = map([1, 2], fn(n: int) -> int {
+        val _ = fs.append_text("out.txt", "y")
+        return n
+    })
+    val now = clock.now_iso
+    print(now())
+    print(len(writes))
+}

@@ -31,6 +31,7 @@
 #include "gc_thread_heap.h"
 #include "mapobj.h"
 #include "native.h"
+#include "capability.h"
 #include "native_locale.h"
 #include "value_copy.h"
 #include "value.h"
@@ -611,6 +612,16 @@ static Value call_function(Module *module, FunctionDecl *fn, Value *raw_args, in
             native = native_resolve_decl(fn);
             if (native == NULL) {
                 ziman_error("runtime", call_line, call_col, "native function '%s' has no registered implementation", fn->name);
+            }
+            /* **The call-time half of `--deny`** (src/capability.h). Here, at the one place a
+             * declaration becomes a C function, and before it is memoised: a refused native is
+             * never stored, so every call to it comes back through this branch and is refused
+             * again, while an allowed one is stored as before and costs nothing more. With no
+             * policy this is one load and one test, once per declaration. */
+            if (capability_policy_active()) {
+                const char *symbol = fn->name;
+                int caps = native_resolve_decl_caps(fn, &symbol);
+                if (caps & capability_refused()) capability_refuse_native(symbol, caps, call_line, call_col);
             }
             __atomic_store_n(&fn->native_impl, (void (*)(void))native, __ATOMIC_RELAXED);
             /* And the one-element shortcut, if this native has one. Done here so the per-call

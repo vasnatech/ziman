@@ -289,5 +289,6 @@ them against the code.
 - [2026-11-01 — what makes a module a library module is its import list](part-09.md#2026-11-01-what-makes-a-module-a-library-module-is-its-import-list)
 - [2026-11-02 — the root source whose key was the bug](part-09.md#2026-11-02-the-root-source-whose-key-was-the-bug)
 - [2026-11-03 — the upload that is never held, and the copy that never happens](part-09.md#2026-11-03-the-upload-that-is-never-held-and-the-copy-that-never-happens)
+- [2026-12-28 — a program can be proved not to reach the network before it runs](part-09.md#2026-12-28-a-program-can-be-proved-not-to-reach-the-network-before-it-runs)
 
 <!-- end index -->

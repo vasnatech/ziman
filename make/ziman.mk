@@ -122,6 +122,15 @@ module-path-check: $(BIN)
 private-file-check: $(BIN)
 	@./tests/run_private_file_test.sh ./$(BIN)
 
+# **`--deny` fails closed, and this is what keeps it so.** `--capabilities` exits 1 while any
+# registered native has no class in src/capability.c's table, so a new native cannot reach a
+# release unclassified -- where every policy would refuse it, but nobody would have decided whether
+# it should be. Then every way a path can leave an --allow-write/--allow-read root, tried against
+# the file system (tests/run_capability_test.sh says why that is a script).
+capability-check: $(BIN)
+	@./$(BIN) --capabilities >/dev/null
+	@./tests/run_capability_test.sh ./$(BIN)
+
 # Two compile-time blowups that `make check` would otherwise never notice, because every fixture it
 # runs is small: the loader was cubic in a dotted chain and the formatter quadratic in commas on one
 # line, and both were found by a fuzzer rather than by the suite. The bounds are 100x the healthy

@@ -1,0 +1,2 @@
+capability 7:13 calling 'net.connect' reaches the network (capability 'net'), which this run refuses (--deny net): net.connect -> net.connect_raw, a native. To allow it, drop 'net' from --deny.
+capability 9:9 calling 'net.close' reaches the network

@@ -1,0 +1,10 @@
+// **The backstop.** With the check before the run left out (ZIMAN_CAPABILITY_CALL_TIME_ONLY, which
+// exists for this fixture), the program starts, and the denied native refuses at its call and does
+// nothing. No path past the static check is known in a user's program, so this is the one way to
+// show the second check works at all -- a backstop nobody has seen fire is a guess.
+use clock
+
+fn main() {
+    print("started")
+    print(clock.now_iso())
+}

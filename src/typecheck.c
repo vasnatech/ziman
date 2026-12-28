@@ -2,6 +2,8 @@
 #include <limits.h>
 #include <ctype.h>
 #include "typecheck.h"
+#include "capability.h"
+#include "capcheck.h"
 #include "loader.h"
 
 #include <stdint.h>
@@ -8936,6 +8938,12 @@ void typecheck(Module *module) {
         ziman_recovery_pop();
         ziman_set_error_file(NULL);
     }
+
+    /* **`--deny`, before the program runs** (src/capcheck.c). Last, and only on a program that
+     * checked clean: the pass reads the resolutions every call above recorded, and a function whose
+     * check failed part-way has calls it never resolved, which would make the answer a guess. A
+     * type error is the first thing to fix anyway. Nothing at all without a policy. */
+    if (capability_policy_active() && ziman_error_count() == 0) capability_check_module(module);
 
     ziman_finish_errors();
 }

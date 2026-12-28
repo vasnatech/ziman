@@ -25,6 +25,17 @@ NativeFn native_lookup(const char *qualified_name);
  * answer; the type checker calls it to refuse a call this build cannot serve. */
 NativeFn native_resolve_decl(const FunctionDecl *fn);
 
+/* The same resolution, for the capability check (src/capability.h): the class bits of the native a
+ * declaration resolves to, with its registered symbol in `*symbol` when that is not NULL; -1 when
+ * this build registers nothing for it. Shared with `native_resolve_decl` rather than repeated, so
+ * the class checked is always the class of the C function that would run. */
+int native_resolve_decl_caps(const FunctionDecl *fn, const char **symbol);
+
+/* Every registered native, for `ziman --capabilities`. */
+int native_count(void);
+const char *native_name_at(int i);
+int native_caps_at(int i);
+
 /* Calls a Ziman function value (a named function or a lambda) from native code: the
  * result of `fn(args...)`. Valid once a program is running. Implemented by the interpreter. */
 Value native_call_closure(Value fn, Value *args, int argc, int line, int col);

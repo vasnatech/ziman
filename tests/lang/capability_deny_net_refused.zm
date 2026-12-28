@@ -1,0 +1,11 @@
+// `--deny net` refuses, before the program runs, a call that reaches the network -- here a library
+// function whose own body reaches the native, so the message names the way it gets there.
+use net
+
+fn main() {
+    print("never printed: the program is refused before it starts")
+    val s = net.connect("example.com", 80)
+    if is_ok(s) {
+        net.close(unwrap(s))
+    }
+}

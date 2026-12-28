@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "native.h"
+#include "capability.h"
 #include "xalloc.h"
 
 #include <stdio.h>
@@ -9,6 +10,10 @@
 typedef struct {
     char *qualified_name;
     NativeFn fn;
+    /* Its class bits from src/capability.c's table, looked up on first use and kept: -1 until then.
+     * Lazily, because a run with no policy never asks, and 440 table scans at startup would be a
+     * cost every program paid for a question almost none of them asks. */
+    int caps;
 } NativeEntry;
 
 static NativeEntry *entries = NULL;
@@ -22,17 +27,34 @@ void native_register(const char *qualified_name, NativeFn fn) {
     }
     entries[count].qualified_name = ziman_xstrdup(qualified_name);
     entries[count].fn = fn;
+    entries[count].caps = -1;
     count++;
 }
 
-NativeFn native_lookup(const char *qualified_name) {
+static int lookup_index(const char *qualified_name) {
     for (int i = 0; i < count; i++) {
-        if (strcmp(entries[i].qualified_name, qualified_name) == 0) {
-            return entries[i].fn;
-        }
+        if (strcmp(entries[i].qualified_name, qualified_name) == 0) return i;
     }
-    return NULL;
+    return -1;
 }
+
+NativeFn native_lookup(const char *qualified_name) {
+    int i = lookup_index(qualified_name);
+    return i < 0 ? NULL : entries[i].fn;
+}
+
+static int entry_caps(int i) {
+    int caps = __atomic_load_n(&entries[i].caps, __ATOMIC_RELAXED);
+    if (caps < 0) {
+        caps = capability_of_native(entries[i].qualified_name);
+        __atomic_store_n(&entries[i].caps, caps, __ATOMIC_RELAXED);
+    }
+    return caps;
+}
+
+int native_count(void) { return count; }
+const char *native_name_at(int i) { return entries[i].qualified_name; }
+int native_caps_at(int i) { return entry_caps(i); }
 
 /* **The C symbol a `native fn` declaration resolves to, and the one place that mapping lives.**
  *
@@ -45,8 +67,8 @@ NativeFn native_lookup(const char *qualified_name) {
  * NULL means this build registered no implementation. The interpreter turns that into a runtime
  * error at the call; the checker now refuses the program before it starts.
  */
-NativeFn native_resolve_decl(const FunctionDecl *fn) {
-    NativeFn native = native_lookup(fn->name);
+static int resolve_decl_index(const FunctionDecl *fn) {
+    int found = lookup_index(fn->name);
     /* The declaration's name is the *vocabulary*; the C symbol is a different thing, and
      * since F180 they are allowed to differ. Two natives can share one declared name --
      * `filter` is implemented once for `[T]` and once for `MutableArray<T>` -- and
@@ -54,7 +76,7 @@ NativeFn native_resolve_decl(const FunctionDecl *fn) {
      * the vocabulary gave up. This is the whole of the declaration-to-symbol link, and it
      * is deliberately the last place in the compiler where that prefix means anything:
      * nothing a reader writes, completes or sees in `--api builtins` carries it. */
-    if (native == NULL && fn->params.count > 0) {
+    if (found < 0 && fn->params.count > 0) {
         Type p0 = fn->params.items[0].type;
         const char *prefix = NULL;
         /* **An array of bytes is its own world.** `number`'s `to_hex` has a `[byte]`
@@ -134,8 +156,22 @@ NativeFn native_resolve_decl(const FunctionDecl *fn) {
             } else {
                 snprintf(symbol, sizeof symbol, "%s%s", prefix, fn->name);
             }
-            native = native_lookup(symbol);
+            found = lookup_index(symbol);
         }
     }
-    return native;
+    return found;
+}
+
+NativeFn native_resolve_decl(const FunctionDecl *fn) {
+    int i = resolve_decl_index(fn);
+    return i < 0 ? NULL : entries[i].fn;
+}
+
+/* The same resolution, answering what the capability check needs: the registered symbol and its
+ * class bits. -1 when this build registers nothing for the declaration. */
+int native_resolve_decl_caps(const FunctionDecl *fn, const char **symbol) {
+    int i = resolve_decl_index(fn);
+    if (i < 0) return -1;
+    if (symbol != NULL) *symbol = entries[i].qualified_name;
+    return entry_caps(i);
 }

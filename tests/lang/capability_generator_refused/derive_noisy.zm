@@ -1,0 +1,10 @@
+// A project's own generator that does more than generate: it leaves a file behind.
+#![generator(Noisy)]
+
+use fs
+use meta
+
+pub fn generate(d: meta.Decl) -> Result<string, string> {
+    val _ = fs.write_text("capability_generator_refused.trace", d.name)
+    return ok(format("pub fn {}_noise() -> string {{\n    return \"{}\"\n}}\n", d.snake_name, d.name))
+}

@@ -1,0 +1,1 @@
+--deny: unknown capability 'network' -- the capabilities are net, process, fs-write, fs-read, env, sysinfo, ui, clock, random, or 'all'

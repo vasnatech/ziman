@@ -1,0 +1,12 @@
+// `--deny fs-write` refuses writing, not the `fs` module: this program imports `fs`, whose
+// `write_text` and `remove_all` sit beside the `read_text` it calls, and runs. A library function
+// nothing here can reach is no reason to refuse -- the wasm refusal's rule would have refused it.
+use fs
+use json
+
+fn main() {
+    val text = unwrap(fs.read_text("tests/lang/capability_deny_fs_write_reads_run.zm"))
+    print(len(split(text, "\n")) > 5)
+    print(fs.exists("tests/lang"))
+    print(json.format(unwrap(json.parse("[1,2]"))))
+}

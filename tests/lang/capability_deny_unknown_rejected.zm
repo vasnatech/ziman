@@ -1,0 +1,5 @@
+// An unknown capability is a usage error that names the ones there are, rather than a deny that
+// silently covers nothing: `network` is not a class, and a run that meant `net` must not start.
+fn main() {
+    print("never printed")
+}

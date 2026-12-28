@@ -1,0 +1,13 @@
+// The generator of capability_generator_refused, with the check before the run left out: the
+// write is refused at its call instead, while the program loads, and reported as the generator
+// failing. Derived code has no way round the call-time check.
+use derive_noisy
+
+#[derive(Noisy)]
+struct Thing {
+    id: int
+}
+
+fn main() {
+    print(thing_noise())
+}

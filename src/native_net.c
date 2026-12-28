@@ -28,6 +28,7 @@
 #include "error.h"
 #include "handles.h"
 #include "native.h"
+#include "capability.h"
 #include "native_os.h"
 #include "xalloc.h"
 
@@ -724,7 +725,11 @@ static Value native_net_connect_unix_raw(Value *args, int argc, int line, int co
 }
 
 static Value native_net_listen_unix_raw(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
+    (void)argc;
+    /* Binding creates the socket file, so under --allow-write its directory must be one of the
+     * roots. Checked, then bound by the path as given: `bind` never follows a symlink at the last
+     * name, and the resolved path could pass the 107-byte limit a relative one was well inside. */
+    (void)capability_fs_path("net.listen_unix", value_cstr(args[0]), CAP_PATH_WRITE, line, col);
     return open_unix_socket(value_cstr(args[0]), 1);
 }
 

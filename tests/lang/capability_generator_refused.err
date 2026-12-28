@@ -1,0 +1,1 @@
+derive_noisy.zm: calling 'fs.write_text' creates, changes or deletes files (capability 'fs-write'), which this run refuses (--deny fs-write)
