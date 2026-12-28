@@ -1,0 +1,21 @@
+Ok(unit)
+Ok(5)
+Ok(unit)
+is_symlink: true, is_file: true
+Ok(real/file.txt)
+Ok(hello)
+Ok(unit)
+is_symlink: true, is_dir: true
+Ok(unit)
+is_symlink: true, exists: false
+Ok(../usr/share/zoneinfo/Europe/Paris)
+plain file is_symlink: false
+read_link of a plain file is an Err: true
+read_link of nothing: NotFound
+is_symlink of nothing: false
+make_symlink over a link: Exists
+real_path agrees through a link: true
+absolute: true, ends: true
+real_path of a dangling link is an Err: true
+Ok(unit)
+gone: true

@@ -4426,6 +4426,14 @@ pub native fn is_dir(path: string) -> bool
 
 pub native fn is_file(path: string) -> bool
 
+pub native fn is_symlink(path: string) -> bool
+
+pub fn read_link(path: string) -> Result<string, FsError>
+
+pub fn make_symlink(target: string, link: string) -> Result<unit, FsError>
+
+pub fn real_path(path: string) -> Result<string, FsError>
+
 pub fn size(path: string) -> Result<int, FsError>
 
 pub fn modified_seconds(path: string) -> Result<int, FsError>

@@ -1,0 +1,93 @@
+// `fs.is_symlink`, `fs.read_link`, `fs.make_symlink` and `fs.real_path`.
+//
+// **The asymmetry with `exists`, `is_dir` and `is_file` is the thing under test.** Those follow a
+// link, so a dangling one is nothing to them and a link to a directory is a directory; these four
+// answer about the link itself. Each pair below is one path asked both ways.
+use fs
+
+fn main() {
+    val base = fs.path_join(fs.temp_dir(), "ziman_fixture_fs_symlink")
+    val _ = fs.remove_all(base)
+    print(fs.make_dirs(fs.path_join(base, "real", "inner")))
+    print(fs.write_text(fs.path_join(base, "real", "file.txt"), "hello"))
+
+    // a relative link to a file, kept exactly as written
+    val to_file = fs.path_join(base, "to_file")
+    print(fs.make_symlink("real/file.txt", to_file))
+    print(concat("is_symlink: ", str(fs.is_symlink(to_file)), ", is_file: ", str(fs.is_file(to_file))))
+    print(fs.read_link(to_file))
+    // reading through it reads the target, relative to the link's own directory
+    print(fs.read_text(to_file))
+
+    // a link to a directory: a directory to `is_dir`, a link to `is_symlink`
+    val to_dir = fs.path_join(base, "to_dir")
+    print(fs.make_symlink(fs.path_join(base, "real"), to_dir))
+    print(concat("is_symlink: ", str(fs.is_symlink(to_dir)), ", is_dir: ", str(fs.is_dir(to_dir))))
+
+    // a dangling link: nothing to `exists`, still a link, and its target still readable
+    val dangling = fs.path_join(base, "dangling")
+    print(fs.make_symlink("../usr/share/zoneinfo/Europe/Paris", dangling))
+    print(concat("is_symlink: ", str(fs.is_symlink(dangling)), ", exists: ", str(fs.exists(dangling))))
+    print(fs.read_link(dangling))
+
+    // not a link: false, and read_link refuses
+    val plain = fs.path_join(base, "real", "file.txt")
+    print(concat("plain file is_symlink: ", str(fs.is_symlink(plain))))
+    print(concat("read_link of a plain file is an Err: ", str(!is_ok(fs.read_link(plain)))))
+    print(read_link_missing(fs.read_link(fs.path_join(base, "nothing_here"))))
+    print(concat("is_symlink of nothing: ", str(fs.is_symlink(fs.path_join(base, "nothing_here")))))
+
+    // a second link where one already is
+    print(exists_error(fs.make_symlink("anything", to_file)))
+
+    // real_path follows every link on the way and answers an absolute path; the two routes to the
+    // same file agree, and a dangling link cannot be resolved
+    val through_link = fs.real_path(fs.path_join(to_dir, "inner", "..", "file.txt"))
+    val direct = fs.real_path(plain)
+    print(concat("real_path agrees through a link: ", str(through_link == direct)))
+    switch direct {
+        Ok(p) { print(concat(
+            "absolute: ",
+            str(starts_with(p, "/")),
+            ", ends: ",
+            str(ends_with(p, "/real/file.txt"))
+        )) }
+        Err(e) { print(fs.fs_error_message(e)) }
+    }
+    print(concat("real_path of a dangling link is an Err: ", str(!is_ok(fs.real_path(dangling)))))
+
+    print(fs.remove_all(base))
+    print(concat("gone: ", str(!fs.exists(base))))
+}
+
+fn read_link_missing(r: Result<string, fs.FsError>) -> string {
+    return switch r {
+        Ok(target) { concat("unexpected target ", target) }
+        Err(e) {
+            switch e {
+                NotFound(_) { "read_link of nothing: NotFound" }
+                Denied(m) { m }
+                IsDirectory(m) { m }
+                NotDirectory(m) { m }
+                Exists(m) { m }
+                Other(m) { m }
+            }
+        }
+    }
+}
+
+fn exists_error(r: Result<unit, fs.FsError>) -> string {
+    return switch r {
+        Ok(_) { "a second link was made over the first" }
+        Err(e) {
+            switch e {
+                Exists(_) { "make_symlink over a link: Exists" }
+                NotFound(m) { m }
+                Denied(m) { m }
+                IsDirectory(m) { m }
+                NotDirectory(m) { m }
+                Other(m) { m }
+            }
+        }
+    }
+}

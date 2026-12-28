@@ -264,6 +264,53 @@ pub native fn is_file(path: string) -> bool
 
 True if `path` is a regular file.
 
+## Symbolic links
+
+### `is_symlink`
+
+```
+pub native fn is_symlink(path: string) -> bool
+```
+
+True if `path` is itself a symbolic link, whether or not its target exists.
+
+### `read_link`
+
+```
+pub fn read_link(path: string) -> Result<string, FsError>
+```
+
+**The target a symbolic link holds, exactly as it was written** -- `../usr/share/zoneinfo/UTC`
+stays relative, and nothing is checked to exist. An Err for a path that is not a link
+(`FsError.Other`, carrying the OS's "Invalid argument") or is not there (`NotFound`).
+
+Resolving it is a separate question with its own answer: a relative target is relative to the
+link's *directory*, not to the working directory, so `path_join(parent_dir(link), target)` is
+the file it names -- or ask `real_path`, which follows every link on the way.
+
+### `make_symlink`
+
+```
+pub fn make_symlink(target: string, link: string) -> Result<unit, FsError>
+```
+
+A new symbolic link at `link` holding `target`. The target is stored as given and need not
+exist; a relative one is read from the link's own directory when the link is followed. An Err
+(`Exists`) when something is already at `link`.
+
+**The argument order is `ln -s`'s, POSIX `symlink`'s and Rust's**: what it points at, then where
+the link goes.
+
+### `real_path`
+
+```
+pub fn real_path(path: string) -> Result<string, FsError>
+```
+
+`path` made absolute, with every `.`, `..` and symbolic link along it resolved -- POSIX
+`realpath`, Python's `os.path.realpath`, Rust's `canonicalize`. The path must exist: a dangling
+link, or a missing component, is an Err.
+
 ### `size`
 
 ```

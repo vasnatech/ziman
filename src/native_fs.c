@@ -7,6 +7,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -379,6 +380,70 @@ static Value native_fs_is_file(Value *args, int argc, int line, int col) {
     return value_bool(stat(value_cstr(args[0]), &st) == 0 && S_ISREG(st.st_mode));
 }
 
+/* fs.is_symlink(path): `lstat`, which answers about the link itself where `stat` -- and so
+ * `exists`, `is_dir` and `is_file` -- answers about what it points at. A dangling link is a link. */
+static Value native_fs_is_symlink(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    struct stat st;
+    return value_bool(lstat(value_cstr(args[0]), &st) == 0 && S_ISLNK(st.st_mode));
+}
+
+static Value fs_ok_string(const char *text, size_t n) {
+    char *copy = zalloc_atomic(n + 1);
+    memcpy(copy, text, n);
+    copy[n] = '\0';
+    return value_result(type_ref(type_result(string_type(), string_type())), result_obj_new(1, value_string(copy)));
+}
+
+/* fs.read_link(path): the target a symbolic link holds, exactly as written -- relative or absolute,
+ * and whether or not anything is there.
+ *
+ * **`readlink` does not say how long the target is and does not terminate what it writes**, so the
+ * buffer grows until an answer comes back shorter than the room it was given: a result that fills
+ * the buffer may have been cut off, and is not to be trusted. `PATH_MAX` is not the bound, because
+ * a link's target is not a path the kernel has resolved and nothing stops one being longer. */
+static Value native_fs_read_link(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    const char *path = value_cstr(args[0]);
+    size_t cap = 256;
+    for (;;) {
+        char *buf = zalloc_atomic(cap);
+        ssize_t n = readlink(path, buf, cap);
+        if (n < 0) return fs_err(string_type(), "cannot read the link", path);
+        if ((size_t)n < cap) return fs_ok_string(buf, (size_t)n);
+        if (cap > ((size_t)1 << 24)) {
+            errno = ENAMETOOLONG;
+            return fs_err(string_type(), "cannot read the link", path);
+        }
+        cap *= 2;
+    }
+}
+
+/* fs.make_symlink(target, link): a new symbolic link at `link` holding `target`, which is stored as
+ * given and need not exist. */
+static Value native_fs_make_symlink(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    const char *link = value_cstr(args[1]);
+    if (symlink(value_cstr(args[0]), link) != 0) return fs_err(type_scalar(TY_UNIT), "cannot create the link", link);
+    return fs_ok_unit();
+}
+
+/* fs.real_path(path): absolute, with every `.`, `..` and symbolic link resolved -- POSIX `realpath`.
+ *
+ * **Into a buffer of our own rather than `realpath(path, NULL)`**, whose answer comes from libc's
+ * `malloc`: tools/check_libc_free.py says why a block the collector did not hand out must not be
+ * released through the redirected `free`. `PATH_MAX` is the bound POSIX gives this call. */
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
+static Value native_fs_real_path(Value *args, int argc, int line, int col) {
+    (void)argc; (void)line; (void)col;
+    const char *path = value_cstr(args[0]);
+    char *buf = zalloc_atomic(PATH_MAX + 1);
+    if (realpath(path, buf) == NULL) return fs_err(string_type(), "cannot resolve", path);
+    return fs_ok_string(buf, strlen(buf));
+}
+
 /* mkdir -p: creates every missing directory on the path; Ok(unit) if it already exists as a directory. */
 static Value native_fs_make_dirs(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
@@ -686,4 +751,8 @@ void native_fs_register(void) {
     native_register("fs::make_dirs_raw", native_fs_make_dirs);
     native_register("fs::copy_file_raw", native_fs_copy_file);
     native_register("fs::modified_seconds_raw", native_fs_modified_seconds);
+    native_register("fs::is_symlink", native_fs_is_symlink);
+    native_register("fs::read_link_raw", native_fs_read_link);
+    native_register("fs::make_symlink_raw", native_fs_make_symlink);
+    native_register("fs::real_path_raw", native_fs_real_path);
 }
