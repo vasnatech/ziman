@@ -3120,6 +3120,182 @@ pub fn calendar_layer(d: DateField, laid: Laid, within: Rect, f: Frame) -> Optio
 
 The month grid, or nothing while it is shut.
 
+## The time field
+
+### `TimePart`
+
+```
+pub enum TimePart {
+    Hour
+    Minute
+    // AM or PM, on a twelve-hour field only.
+    Period
+}
+```
+
+Which part of a time the keyboard is editing.
+
+### `TimeField`
+
+```
+pub struct TimeField {
+    name: string
+    label: string
+    // What is chosen. **Always a real time**; seconds and below are kept as they came and never
+    // shown or edited, so a field round-trips a stored time it did not change.
+    on: time.LocalTime
+    disabled: bool
+    twelve_hour: bool
+    am: string
+    pm: string
+    // The part the keyboard is on, lit while the field has the focus.
+    part: TimePart
+    // The digits typed into `part` so far that are waiting for a second: "1" after a 1 typed into
+    // the hours, which could be 1 or the start of 12. "" almost always.
+    typed: string
+    // How far Up and Down move the minutes. 1 by default; 5 or 15 for a field that never needs the
+    // minute between.
+    step: int
+    // Minutes between the times the popup lists: 30 by default, so the list is forty-eight rows.
+    every: int
+    open: bool
+    // The popup list's own state -- which row is lit, how far it has scrolled. **Its `items` are
+    // not state**, the autocomplete's rule: they are a function of `every` and are filled in
+    // whenever anything reads them.
+    times: List
+    // As `DateField.optional` and `DateField.blank`: a field that may hold no time, and whether it
+    // holds none. While blank, `on` is the time the first edit starts from.
+    optional: bool
+    blank: bool
+}
+```
+
+A time of day: hours and minutes, typed or stepped a part at a time, or picked from a list.
+
+**The date field's shape and the date field's argument**: one box showing the value, a chevron
+saying it opens, one tab stop, one thing a reader names -- and the value is always a real time,
+never `14:` on its way to one. What a time has that a date does not is a keyboard that can be
+trusted with it: there are only two or three numbers, each with a known range. So the box is
+**segmented**, as a browser's `<input type="time">`, GTK's and Qt's time edits are: Left and
+Right choose the part, Up and Down step it, and digits type it -- `1`, `4` is fourteen and moves
+on to the minutes, `7` alone is seven because no hour starts with seven and a second digit.
+Every keystroke leaves a whole time behind it, which is what lets the value stay a `LocalTime`.
+
+**The popup is a list of times**, every `every` minutes, the one at or before the value lit and
+scrolled into the middle: the list every calendar application drops from a time field, and what
+a pointer wants -- nobody drags a clock hand to say half past two. It is a `List` driven by the
+same popup rules as a combo box's.
+
+**Twelve hours or twenty-four is the field's**, not the locale's: this library has no source for
+which a locale prefers, and guessing is how a form shows a nurse "2:00 PM" on a ward that writes
+14:00. `am` and `pm` are the words, so a caller can say them in its own language.
+
+### `TimeStep`
+
+```
+pub struct TimeStep {
+    field: TimeField
+    changed: bool
+}
+```
+
+### `time_field_of`
+
+```
+pub fn time_field_of(name: string, label: string, on: time.LocalTime) -> TimeField
+```
+
+### `time_field_empty`
+
+```
+pub fn time_field_empty(name: string, label: string, around: time.LocalTime) -> TimeField
+```
+
+A field holding no time yet, which may be cleared again: see `TimeField.blank`. `around` is the
+time its first edit starts from and its list opens on.
+
+### `time_in`
+
+```
+pub fn time_in(t: TimeField) -> time.LocalTime
+```
+
+The time the field holds -- or, while it is blank, the time its first edit starts from.
+
+### `time_or_none`
+
+```
+pub fn time_or_none(t: TimeField) -> Option<time.LocalTime>
+```
+
+### `time_field_holding`
+
+```
+pub fn time_field_holding(t: TimeField, v: Option<time.LocalTime>) -> TimeField
+```
+
+The field holding `v`, or none -- which makes it optional, as `date_field_holding` does.
+
+### `time_text`
+
+```
+pub fn time_text(t: TimeField) -> string
+```
+
+What the box shows and a reader is told: `14:05`, or `2:05 PM` on a twelve-hour field, or ""
+while it holds no time.
+
+### `time_part_name`
+
+```
+pub fn time_part_name(t: TimeField, which: TimePart) -> string
+```
+
+The name of a part of the box, which is where a press lands to choose it.
+
+### `time_clear_name`
+
+```
+pub fn time_clear_name(t: TimeField) -> string
+```
+
+### `time_field_input`
+
+```
+pub fn time_field_input(t: TimeField, input: Input, laid: Laid, within: Rect, f: Frame) -> TimeStep
+```
+
+## The list of times
+
+### `time_popup_box`
+
+```
+pub fn time_popup_box(t: TimeField, laid: Laid, within: Rect, f: Frame) -> Rect
+```
+
+Where the list goes: under the box, as wide as it, `anchored_popup_box`'s rule.
+
+### `time_popup_layer`
+
+```
+pub fn time_popup_layer(t: TimeField, laid: Laid, within: Rect, f: Frame) -> Option<widget.Layer>
+```
+
+The list, or nothing while the field is shut.
+
+### `time_field_widget`
+
+```
+pub fn time_field_widget(t: TimeField, f: Frame) -> widget.Widget
+```
+
+The box: the parts, the room, the clear mark when there is a time to clear, and the chevron --
+`date_field_widget`'s arrangement, so the two stand in a form as one family.
+
+**The part the keyboard is on is lit only while the field has the focus**, in the selection's own
+colours, which is what a segmented field draws and what tells a user where their digits will go.
+Without the focus the box is a value like a date field's.
+
 ## The toolbar
 
 ### `ToolItem`

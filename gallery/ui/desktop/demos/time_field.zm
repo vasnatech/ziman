@@ -1,0 +1,86 @@
+// A time of day, typed a part at a time or picked from a list.
+//
+// **Click the field and type `0930`.** The hours take two digits and move on to the minutes, which
+// take two more: half past nine, with no colon typed. Then type `7` -- no hour starts with seven
+// and a second digit, so seven it is, and the keyboard is on the minutes already.
+//
+// **Left and Right choose the part, Up and Down step it.** The hours wrap round the day and the
+// minutes round the hour without carrying, and the second field steps its minutes by fifteen.
+//
+// **Enter opens the list**, every half hour, lit and scrolled to the time already chosen -- the
+// arrows cannot open it as they open a date field's calendar, because here they step the time.
+// A click anywhere in the box but its digits opens it too.
+//
+// **The second field is on a twelve-hour dial and may hold no time.** It starts as dashes; the
+// first Up fills it with the time it was given to start from. Type `a` or `p` anywhere to change
+// the half of the day; the clear mark or Delete take it back to none.
+use controls
+use demos/time_field_ui
+use time
+use widget
+
+pub struct Demo {
+    dose: controls.TimeField
+    expiry: controls.TimeField
+}
+
+fn at(hour: int, minute: int) -> time.LocalTime {
+    return switch time.localtime_of(hour, minute, 0, 0) {
+        Ok(t) { t }
+        Err(_) { time.add_minutes(at(0, 0), hour * 60 + minute) }
+    }
+}
+
+pub fn demo() -> Demo {
+    return Demo {
+        dose: controls.time_field_of("time-dose", "Dose taken at", at(8, 30)),
+        expiry: with controls.time_field_empty("time-expiry", "Expires at", at(17, 0)) {
+            twelve_hour: true,
+            step: 15
+        }
+    }
+}
+
+pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
+    return time_field_ui.screen(
+        time_field_ui.Screen {
+            dose: controls.time_field_widget(d.dose, f),
+            expiry: controls.time_field_widget(d.expiry, f),
+            said: said(d)
+        },
+        f
+    )
+}
+
+fn said(d: Demo) -> string {
+    val expires = switch controls.time_or_none(d.expiry) {
+        Some(_) { concat("it expires at ", controls.time_text(d.expiry)) }
+        None { "it does not expire" }
+    }
+    return concat("The dose was taken at ", controls.time_text(d.dose), ", and ", expires, ".")
+}
+
+// **Only one list can be open**, so the demo shows whichever field's is.
+pub fn layer_at(d: Demo, laid: widget.Laid, f: controls.Frame) -> Option<widget.Layer> {
+    if d.expiry.open {
+        return controls.time_popup_layer(d.expiry, laid, laid.bounds, f)
+    }
+    return controls.time_popup_layer(d.dose, laid, laid.bounds, f)
+}
+
+pub fn input(
+    d: Demo,
+    name: string,
+    input: controls.Input,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> Demo {
+    // While a list is open every input belongs to it, which is what lets a click anywhere shut it.
+    if d.dose.open || name == "time-dose" {
+        return with d { dose: controls.time_field_input(d.dose, input, laid, laid.bounds, f).field }
+    }
+    if d.expiry.open || name == "time-expiry" {
+        return with d { expiry: controls.time_field_input(d.expiry, input, laid, laid.bounds, f).field }
+    }
+    return d
+}

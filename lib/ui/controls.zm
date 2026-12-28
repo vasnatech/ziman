@@ -8209,6 +8209,653 @@ fn disc_side(f: Frame) -> float {
     return least - f.style.space.xs * 2.0
 }
 
+// -------------------------------------------------------------- the time field
+
+// Which part of a time the keyboard is editing.
+pub enum TimePart {
+    Hour
+    Minute
+    // AM or PM, on a twelve-hour field only.
+    Period
+}
+
+// A time of day: hours and minutes, typed or stepped a part at a time, or picked from a list.
+//
+// **The date field's shape and the date field's argument**: one box showing the value, a chevron
+// saying it opens, one tab stop, one thing a reader names -- and the value is always a real time,
+// never `14:` on its way to one. What a time has that a date does not is a keyboard that can be
+// trusted with it: there are only two or three numbers, each with a known range. So the box is
+// **segmented**, as a browser's `<input type="time">`, GTK's and Qt's time edits are: Left and
+// Right choose the part, Up and Down step it, and digits type it -- `1`, `4` is fourteen and moves
+// on to the minutes, `7` alone is seven because no hour starts with seven and a second digit.
+// Every keystroke leaves a whole time behind it, which is what lets the value stay a `LocalTime`.
+//
+// **The popup is a list of times**, every `every` minutes, the one at or before the value lit and
+// scrolled into the middle: the list every calendar application drops from a time field, and what
+// a pointer wants -- nobody drags a clock hand to say half past two. It is a `List` driven by the
+// same popup rules as a combo box's.
+//
+// **Twelve hours or twenty-four is the field's**, not the locale's: this library has no source for
+// which a locale prefers, and guessing is how a form shows a nurse "2:00 PM" on a ward that writes
+// 14:00. `am` and `pm` are the words, so a caller can say them in its own language.
+pub struct TimeField {
+    name: string
+    label: string
+    // What is chosen. **Always a real time**; seconds and below are kept as they came and never
+    // shown or edited, so a field round-trips a stored time it did not change.
+    on: time.LocalTime
+    disabled: bool
+    twelve_hour: bool
+    am: string
+    pm: string
+    // The part the keyboard is on, lit while the field has the focus.
+    part: TimePart
+    // The digits typed into `part` so far that are waiting for a second: "1" after a 1 typed into
+    // the hours, which could be 1 or the start of 12. "" almost always.
+    typed: string
+    // How far Up and Down move the minutes. 1 by default; 5 or 15 for a field that never needs the
+    // minute between.
+    step: int
+    // Minutes between the times the popup lists: 30 by default, so the list is forty-eight rows.
+    every: int
+    open: bool
+    // The popup list's own state -- which row is lit, how far it has scrolled. **Its `items` are
+    // not state**, the autocomplete's rule: they are a function of `every` and are filled in
+    // whenever anything reads them.
+    times: List
+    // As `DateField.optional` and `DateField.blank`: a field that may hold no time, and whether it
+    // holds none. While blank, `on` is the time the first edit starts from.
+    optional: bool
+    blank: bool
+}
+
+pub struct TimeStep {
+    field: TimeField
+    changed: bool
+}
+
+pub fn time_field_of(name: string, label: string, on: time.LocalTime) -> TimeField {
+    return TimeField {
+        name: name,
+        label: label,
+        on: on,
+        disabled: false,
+        twelve_hour: false,
+        am: "AM",
+        pm: "PM",
+        part: TimePart.Hour,
+        typed: "",
+        step: 1,
+        every: 30,
+        open: false,
+        times: with list_of(concat(name, "/times"), label, no_values()) {
+            role: widget.Role.List,
+            item_role: widget.Role.ListItem
+        },
+        optional: false,
+        blank: false
+    }
+}
+
+// A field holding no time yet, which may be cleared again: see `TimeField.blank`. `around` is the
+// time its first edit starts from and its list opens on.
+pub fn time_field_empty(name: string, label: string, around: time.LocalTime) -> TimeField {
+    return with time_field_of(name, label, around) { optional: true, blank: true }
+}
+
+// The time the field holds -- or, while it is blank, the time its first edit starts from.
+pub fn time_in(t: TimeField) -> time.LocalTime {
+    return t.on
+}
+
+pub fn time_or_none(t: TimeField) -> Option<time.LocalTime> {
+    if t.blank {
+        return Option<time.LocalTime>.None
+    }
+    return Option<time.LocalTime>.Some(t.on)
+}
+
+// The field holding `v`, or none -- which makes it optional, as `date_field_holding` does.
+pub fn time_field_holding(t: TimeField, v: Option<time.LocalTime>) -> TimeField {
+    return switch v {
+        Some(on) { with t { on: on, blank: false, typed: "" } }
+        None { with t { blank: true, optional: true, typed: "" } }
+    }
+}
+
+// What the box shows and a reader is told: `14:05`, or `2:05 PM` on a twelve-hour field, or ""
+// while it holds no time.
+pub fn time_text(t: TimeField) -> string {
+    if t.blank {
+        return ""
+    }
+    return clock_says(t, t.on.hour, t.on.minute)
+}
+
+fn clock_says(t: TimeField, hour: int, minute: int) -> string {
+    if t.twelve_hour {
+        return concat(str(hour_on_dial(hour)), ":", two_digits(minute), " ", period_word(t, hour))
+    }
+    return concat(two_digits(hour), ":", two_digits(minute))
+}
+
+// The hour a twelve-hour clock shows: 12 for midnight and noon, 1 to 11 otherwise.
+fn hour_on_dial(hour: int) -> int {
+    val h = wrapped(hour, 12)
+    if h == 0 {
+        return 12
+    }
+    return h
+}
+
+fn period_word(t: TimeField, hour: int) -> string {
+    if hour < 12 {
+        return t.am
+    }
+    return t.pm
+}
+
+fn two_digits(n: int) -> string {
+    if n < 10 {
+        return concat("0", str(n))
+    }
+    return str(n)
+}
+
+// The name of a part of the box, which is where a press lands to choose it.
+pub fn time_part_name(t: TimeField, which: TimePart) -> string {
+    return switch which {
+        Hour { concat(t.name, "/hour") }
+        Minute { concat(t.name, "/minute") }
+        Period { concat(t.name, "/period") }
+    }
+}
+
+pub fn time_clear_name(t: TimeField) -> string {
+    return concat(t.name, "/clear")
+}
+
+// The parts the box has, in order: the period only on a twelve-hour field.
+fn time_parts(t: TimeField) -> [TimePart] {
+    if t.twelve_hour {
+        return [TimePart.Hour, TimePart.Minute, TimePart.Period]
+    }
+    return [TimePart.Hour, TimePart.Minute]
+}
+
+fn time_still(t: TimeField) -> TimeStep {
+    return TimeStep { field: t, changed: false }
+}
+
+// The field holding `v`: not blank, nothing half-typed, and a change if it is a different time or
+// there was none.
+fn time_set(t: TimeField, v: time.LocalTime) -> TimeStep {
+    return TimeStep {
+        field: with t { on: v, blank: false },
+        changed: t.blank || time.localtime_compare(v, t.on) != 0
+    }
+}
+
+fn time_cleared(t: TimeField) -> TimeStep {
+    return TimeStep { field: with t { blank: true, typed: "", open: false }, changed: !t.blank }
+}
+
+// A time of day from an hour and a minute, either of them past its range wrapped back into it,
+// with the seconds `like` had.
+fn clock_of(hour: int, minute: int, like: time.LocalTime) -> time.LocalTime {
+    return switch time.localtime_of(wrapped(hour, 24), wrapped(minute, 60), like.second, like.nano) {
+        Ok(it) { it }
+        Err(_) { like }
+    }
+}
+
+pub fn time_field_input(t: TimeField, input: Input, laid: Laid, within: Rect, f: Frame) -> TimeStep {
+    if t.disabled {
+        return time_still(t)
+    }
+    if t.open {
+        return open_times_input(t, input, laid, within, f)
+    }
+    return closed_time_input(t, input, laid, f)
+}
+
+// The shut box.
+//
+// **A press on a part chooses it and a press anywhere else opens the list.** The digits are where
+// a user aims to change a digit, and the rest of the box -- the chevron above all -- is where a
+// combo box opens; both gestures are the ones the two controls already taught.
+fn closed_time_input(t: TimeField, input: Input, laid: Laid, f: Frame) -> TimeStep {
+    switch input {
+        Press(p) {
+            if t.optional && !t.blank && holds_point(laid, time_clear_name(t), p) {
+                return time_cleared(t)
+            }
+            for which in time_parts(t) {
+                if holds_point(laid, time_part_name(t, which), p) {
+                    return time_still(with t { part: which, typed: "" })
+                }
+            }
+            if holds_point(laid, t.name, p) {
+                return time_still(times_opened(t, f))
+            }
+            return time_still(with t { typed: "" })
+        }
+        KeyDown(k) { return time_keyed(t, k, f) }
+        Text(what) { return time_typed(t, what) }
+        KeyUp(_) { return time_still(t) }
+        Paste(_) { return time_still(t) }
+        Release(_) { return time_still(t) }
+        Move(_) { return time_still(t) }
+        Wheel(_) { return time_still(t) }
+        SecondaryPress(_) { return time_still(t) }
+    }
+}
+
+// **Up and Down step the part, so they cannot open the list** as they open a date field's
+// calendar: Enter, Space or Alt+Down do, which is a combo box's other spelling of the same thing.
+fn time_keyed(t: TimeField, k: Keystroke, f: Frame) -> TimeStep {
+    if Key.is_Enter(k.key) || Key.is_Space(k.key) || (k.alt && Key.is_Down(k.key)) {
+        return time_still(times_opened(t, f))
+    }
+    if Key.is_Left(k.key) {
+        return time_still(with t { part: next_part(t, 0 - 1), typed: "" })
+    }
+    if Key.is_Right(k.key) {
+        return time_still(with t { part: next_part(t, 1), typed: "" })
+    }
+    if Key.is_Up(k.key) {
+        return time_stepped(t, 1)
+    }
+    if Key.is_Down(k.key) {
+        return time_stepped(t, 0 - 1)
+    }
+    if Key.is_Delete(k.key) || Key.is_Backspace(k.key) {
+        if t.optional && !t.blank {
+            return time_cleared(t)
+        }
+        return time_still(with t { typed: "" })
+    }
+    if Key.is_Escape(k.key) {
+        return time_still(with t { typed: "" })
+    }
+    return time_still(t)
+}
+
+// The part `by` places along from the current one, held at the ends: Right on the last part stays
+// there, as it does in every segmented field, rather than wrapping round to the first.
+fn next_part(t: TimeField, by: int) -> TimePart {
+    val parts = time_parts(t)
+    var at = 0
+    var i = 0
+    while i < len(parts) {
+        if parts[i] == t.part {
+            at = i
+        }
+        i = i + 1
+    }
+    val to = at + by
+    if to < 0 {
+        return parts[0]
+    }
+    if to >= len(parts) {
+        return parts[len(parts) - 1]
+    }
+    return parts[to]
+}
+
+// Up or Down on the current part.
+//
+// **The hours wrap round the day and the minutes round the hour**, without carrying: a user
+// stepping the minutes past the hour is choosing a minute, and an hour that moved under them would
+// be a second change they did not ask for. On a twelve-hour field the hours wrap round their own
+// half of the day, and the period is changed by its own part.
+//
+// **A blank field's first step fills it with `on` and does not step it**, so the first arrow shows
+// the time the field was given to start from rather than the time after it.
+fn time_stepped(t: TimeField, by: int) -> TimeStep {
+    val cleared = with t { typed: "" }
+    if t.blank {
+        return time_set(cleared, t.on)
+    }
+    val h = t.on.hour
+    val m = t.on.minute
+    return switch t.part {
+        Hour {
+            if t.twelve_hour {
+                val half = if h >= 12 { 12 } else { 0 }
+                time_set(cleared, clock_of(half + wrapped(h - half + by, 12), m, t.on))
+            } else {
+                time_set(cleared, clock_of(h + by, m, t.on))
+            }
+        }
+        Minute { time_set(cleared, clock_of(h, stepped_minute(m, by, t.step), t.on)) }
+        Period { time_set(cleared, clock_of(h + 12, m, t.on)) }
+    }
+}
+
+// The next minute on the step's grid in the direction asked: from 07 with a step of 5, up is 10
+// and down is 05. **Onto the grid, not along it**, so a time typed off the grid steps back onto it.
+fn stepped_minute(m: int, by: int, step: int) -> int {
+    val s = if step < 1 { 1 } else { if step > 60 { 60 } else { step } }
+    if by > 0 {
+        return (m / s + 1) * s
+    }
+    if m % s != 0 {
+        return (m / s) * s
+    }
+    return m - s
+}
+
+// Characters typed into the box, one at a time.
+fn time_typed(t: TimeField, what: string) -> TimeStep {
+    var step = time_still(t)
+    for ch in what {
+        val next = typed_char(step.field, ch)
+        step = TimeStep { field: next.field, changed: step.changed || next.changed }
+    }
+    // **A change is against where the input started**, so typing 1 then 4 over 14:00 is no change.
+    return TimeStep {
+        field: step.field,
+        changed: t.blank != step.field.blank || time.localtime_compare(step.field.on, t.on) != 0
+    }
+}
+
+// One character into the current part.
+//
+// **A digit that cannot start a two-digit number finishes the part at once**: no hour of the day
+// begins with 3 to 9, so a 7 is seven o'clock and the minutes are next; a 1 waits, because it may
+// be 1 or the start of 12. That is the rule a browser's time input follows, and it is what makes
+// typing `730` into a twelve-hour field mean 7:30 without a separator. A letter A or P sets the
+// period wherever the keyboard is.
+fn typed_char(t: TimeField, ch: string) -> TimeStep {
+    val base = with t { blank: false }
+    val h = t.on.hour
+    val m = t.on.minute
+    if t.twelve_hour && (ch == "a" || ch == "A") {
+        return time_set(with t { typed: "" }, clock_of(if h >= 12 { h - 12 } else { h }, m, t.on))
+    }
+    if t.twelve_hour && (ch == "p" || ch == "P") {
+        return time_set(with t { typed: "" }, clock_of(if h < 12 { h + 12 } else { h }, m, t.on))
+    }
+    if !is_digit(ch) {
+        return time_still(t)
+    }
+    val d = switch parse_int(ch) {
+        Ok(it) { it }
+        Err(_) { 0 }
+    }
+    return switch t.part {
+        Hour { typed_hour(base, t, d) }
+        Minute { typed_minute(base, t, d) }
+        Period { time_still(t) }
+    }
+}
+
+fn typed_hour(base: TimeField, t: TimeField, d: int) -> TimeStep {
+    val m = t.on.minute
+    val h = t.on.hour
+    val on_to_minutes = with base { part: TimePart.Minute, typed: "" }
+    if !t.twelve_hour {
+        if t.typed == "" {
+            if d > 2 {
+                return time_set(on_to_minutes, clock_of(d, m, t.on))
+            }
+            return time_set(with base { typed: str(d) }, clock_of(d, m, t.on))
+        }
+        val both = first_digit(t.typed) * 10 + d
+        return time_set(on_to_minutes, clock_of(if both <= 23 { both } else { d }, m, t.on))
+    }
+    val half = if h >= 12 { 12 } else { 0 }
+    if t.typed == "" {
+        // **A 0 shows nothing yet**: there is no hour 0 on a twelve-hour dial, so it can only be
+        // the start of 01 to 09.
+        if d == 0 {
+            return TimeStep { field: with t { typed: "0" }, changed: false }
+        }
+        if d == 1 {
+            return time_set(with base { typed: "1" }, clock_of(half + 1, m, t.on))
+        }
+        return time_set(on_to_minutes, clock_of(half + wrapped(d, 12), m, t.on))
+    }
+    val both = first_digit(t.typed) * 10 + d
+    val dial = if both >= 1 && both <= 12 { both } else { d }
+    if dial == 0 {
+        return time_still(with t { typed: "" })
+    }
+    return time_set(on_to_minutes, clock_of(half + wrapped(dial, 12), m, t.on))
+}
+
+fn typed_minute(base: TimeField, t: TimeField, d: int) -> TimeStep {
+    val h = t.on.hour
+    // The minutes are the last part of a twenty-four-hour field, so finishing them stays there.
+    val done = with base { part: if t.twelve_hour { TimePart.Period } else { TimePart.Minute }, typed: "" }
+    if t.typed == "" {
+        if d > 5 {
+            return time_set(done, clock_of(h, d, t.on))
+        }
+        return time_set(with base { typed: str(d) }, clock_of(h, d, t.on))
+    }
+    return time_set(done, clock_of(h, first_digit(t.typed) * 10 + d, t.on))
+}
+
+fn first_digit(typed: string) -> int {
+    return switch parse_int(substring(typed, 0, 1)) {
+        Ok(it) { it }
+        Err(_) { 0 }
+    }
+}
+
+// ------------------------------------------------------------ the list of times
+
+// How many times the list holds: a day's worth at `every` minutes, at least one.
+fn time_slots(t: TimeField) -> int {
+    val every = slot_minutes(t)
+    return (24 * 60 + every - 1) / every
+}
+
+fn slot_minutes(t: TimeField) -> int {
+    if t.every < 1 {
+        return 1
+    }
+    if t.every > 24 * 60 {
+        return 24 * 60
+    }
+    return t.every
+}
+
+// The list with its rows filled in, in the field's own twelve- or twenty-four-hour spelling.
+fn time_list(t: TimeField) -> List {
+    val says = mutable_array_new<string>()
+    var i = 0
+    while i < time_slots(t) {
+        val at = i * slot_minutes(t)
+        push(says, clock_says(t, at / 60, at % 60))
+        i = i + 1
+    }
+    return with t.times { items: as_values(snapshot(says)) }
+}
+
+// The row for the value: the time at or before it, so 14:40 lights 14:30.
+fn slot_of(t: TimeField) -> int {
+    val at = (t.on.hour * 60 + t.on.minute) / slot_minutes(t)
+    if at >= time_slots(t) {
+        return time_slots(t) - 1
+    }
+    return at
+}
+
+// How many rows the popup shows before it scrolls.
+val most_times = 8
+
+fn times_tall(t: TimeField, f: Frame) -> float {
+    val showing = if time_slots(t) > most_times { most_times } else { time_slots(t) }
+    return (showing as float) * list_row_height(t.times, f.metrics, f.style)
+}
+
+// The list opened on the value's row, **scrolled to put it in the middle** -- what is either side
+// of the time already chosen is what a user opening the list wants to see. Scrolled by whole rows,
+// so the popup opens with no row cut in half at its edges.
+fn times_opened(t: TimeField, f: Frame) -> TimeField {
+    val tall = list_row_height(t.times, f.metrics, f.style)
+    val row = slot_of(t)
+    val view = times_tall(t, f)
+    val content = (time_slots(t) as float) * tall
+    val above = (((view / tall) as int) - 1) / 2
+    val offset = widget.clamp_offset(((row - above) as float) * tall, view, content)
+    return with t { open: true, typed: "", times: with t.times { selected: row, offset: offset } }
+}
+
+// Where the list goes: under the box, as wide as it, `anchored_popup_box`'s rule.
+pub fn time_popup_box(t: TimeField, laid: Laid, within: Rect, f: Frame) -> Rect {
+    val field = switch widget.node_named(laid, t.name) {
+        Some(n) { n.bounds }
+        None { geom.rect_of(within.x, within.y, 0.0, 0.0) }
+    }
+    return anchored_popup_box(field, field.width, times_tall(t, f), within)
+}
+
+// **The combo box's open half exactly**: `open_popup_input`, so Escape, Enter, a click away and a
+// release on a row mean here what they mean on every popup list in this module.
+fn open_times_input(t: TimeField, input: Input, laid: Laid, within: Rect, f: Frame) -> TimeStep {
+    val field = switch widget.node_named(laid, t.name) {
+        Some(n) { n.bounds }
+        None { geom.rect_of(0.0, 0.0, 0.0, 0.0) }
+    }
+    val step = open_popup_input(time_list(t), input, field, time_popup_box(t, laid, within, f), f)
+    val kept = with t {
+        open: step.open,
+        times: with t.times { selected: step.items.selected, offset: step.items.offset }
+    }
+    if step.chosen >= 0 {
+        val at = step.chosen * slot_minutes(t)
+        return time_set(with kept { open: false }, clock_of(at / 60, at % 60, t.on))
+    }
+    return time_still(kept)
+}
+
+// The list, or nothing while the field is shut.
+pub fn time_popup_layer(t: TimeField, laid: Laid, within: Rect, f: Frame) -> Option<widget.Layer> {
+    if !t.open {
+        return Option<widget.Layer>.None
+    }
+    return Option<widget.Layer>.Some(widget.layer_at(
+        time_popup_box(t, laid, within, f),
+        true,
+        popped(list_widget(time_list(t), f), f.style)
+    ))
+}
+
+// The box: the parts, the room, the clear mark when there is a time to clear, and the chevron --
+// `date_field_widget`'s arrangement, so the two stand in a form as one family.
+//
+// **The part the keyboard is on is lit only while the field has the focus**, in the selection's own
+// colours, which is what a segmented field draws and what tells a user where their digits will go.
+// Without the focus the box is a value like a date field's.
+pub fn time_field_widget(t: TimeField, f: Frame) -> widget.Widget {
+    val style = f.style
+    val parts = parts_for(style, mood_of(t.disabled, t.open, false, hovered_in(f, t.name)))
+    val ink = parts.ink
+    val side = line_for(f.metrics, style.text.label)
+    val editing = f.focused == t.name && !t.disabled
+    val row = mutable_array_new<widget.Widget>()
+    push(row, time_segment(t, TimePart.Hour, editing, ink, f))
+    push(
+        row,
+        widget.label_in_face(
+            ":",
+            style.text.label.size,
+            if t.blank { style.states.disabled.ink } else { ink },
+            style.text.label.face
+        )
+    )
+    push(row, time_segment(t, TimePart.Minute, editing, ink, f))
+    if t.twelve_hour {
+        push(row, widget.fixed_of(style.space.xs, 0.0, widget.Widget.Nothing))
+        push(row, time_segment(t, TimePart.Period, editing, ink, f))
+    }
+    push(row, widget.flex())
+    if t.optional && !t.blank {
+        push(row, widget.part_of(
+            time_clear_name(t),
+            widget.Role.Button,
+            "Clear the time",
+            with widget.no_state() { disabled: t.disabled },
+            widget.fixed_of(side, side, widget.drawn_of(cross_path(), ink))
+        ))
+    }
+    push(row, chevron_widget(true, ink, side))
+    return widget.Widget.Control(widget.Focusable {
+        name: t.name,
+        // **A date editor to a reader**, which is the role the platforms give a time edit too:
+        // AT-SPI and ATK have no separate role for a time, and a reader says "date editor" over a
+        // browser's time input as well.
+        role: widget.Role.DateEditor,
+        label: t.label,
+        description: "",
+        value: time_text(t),
+        state: with widget.no_state() { disabled: t.disabled, expanded: Option<bool>.Some(t.open) },
+        focus_part: "",
+        tab_stop: true,
+        child: widget.Widget.Group(widget.Stack {
+            direction: widget.Direction.Row,
+            spacing: 0.0,
+            padding: padded_for_mark(style, side),
+            surface: surface_of(style, parts),
+            align: widget.Alignment { across: widget.Across.Centre, along: widget.Along.Start },
+            children: snapshot(row),
+            name: ""
+        })
+    })
+}
+
+// One part of the box: its digits -- "--" while the field holds no time -- lit when the keyboard
+// is on it. A part a press can choose and a reader can name, as a spin button: its own value is
+// what Up and Down change.
+fn time_segment(t: TimeField, which: TimePart, editing: bool, ink: Color, f: Frame) -> widget.Widget {
+    val style = f.style
+    val lit = editing && t.part == which
+    val says = segment_says(t, which)
+    val words = if lit {
+        style.states.selected.ink
+    } else {
+        if t.blank { style.states.disabled.ink } else { ink }
+    }
+    return widget.part_of(
+        time_part_name(t, which),
+        widget.Role.SpinButton,
+        concat(part_word(which), " ", says),
+        with widget.no_state() { selected: lit, disabled: t.disabled },
+        widget.Widget.Group(widget.Stack {
+            direction: widget.Direction.Row,
+            spacing: 0.0,
+            padding: widget.no_insets(),
+            surface: if lit { widget.filled(paint.flat_of(style.states.selected.face)) } else { widget.no_surface() },
+            align: widget.stretched(),
+            children: [widget.label_in_face(says, style.text.label.size, words, style.text.label.face)],
+            name: ""
+        })
+    )
+}
+
+fn segment_says(t: TimeField, which: TimePart) -> string {
+    if t.blank {
+        return "--"
+    }
+    return switch which {
+        Hour { if t.twelve_hour { str(hour_on_dial(t.on.hour)) } else { two_digits(t.on.hour) } }
+        Minute { two_digits(t.on.minute) }
+        Period { period_word(t, t.on.hour) }
+    }
+}
+
+fn part_word(which: TimePart) -> string {
+    return switch which {
+        Hour { "Hours" }
+        Minute { "Minutes" }
+        Period { "AM or PM" }
+    }
+}
+
 // ---------------------------------------------------------------- the toolbar
 
 // A strip of commands, which is not a row of buttons.

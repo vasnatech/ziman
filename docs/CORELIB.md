@@ -2312,6 +2312,73 @@ pub fn date_field_widget(d: DateField, f: Frame) -> widget.Widget
 
 pub fn calendar_layer(d: DateField, laid: Laid, within: Rect, f: Frame) -> Option<widget.Layer>
 
+pub enum TimePart {
+    Hour
+    Minute
+    // AM or PM, on a twelve-hour field only.
+    Period
+}
+
+pub struct TimeField {
+    name: string
+    label: string
+    // What is chosen. **Always a real time**; seconds and below are kept as they came and never
+    // shown or edited, so a field round-trips a stored time it did not change.
+    on: time.LocalTime
+    disabled: bool
+    twelve_hour: bool
+    am: string
+    pm: string
+    // The part the keyboard is on, lit while the field has the focus.
+    part: TimePart
+    // The digits typed into `part` so far that are waiting for a second: "1" after a 1 typed into
+    // the hours, which could be 1 or the start of 12. "" almost always.
+    typed: string
+    // How far Up and Down move the minutes. 1 by default; 5 or 15 for a field that never needs the
+    // minute between.
+    step: int
+    // Minutes between the times the popup lists: 30 by default, so the list is forty-eight rows.
+    every: int
+    open: bool
+    // The popup list's own state -- which row is lit, how far it has scrolled. **Its `items` are
+    // not state**, the autocomplete's rule: they are a function of `every` and are filled in
+    // whenever anything reads them.
+    times: List
+    // As `DateField.optional` and `DateField.blank`: a field that may hold no time, and whether it
+    // holds none. While blank, `on` is the time the first edit starts from.
+    optional: bool
+    blank: bool
+}
+
+pub struct TimeStep {
+    field: TimeField
+    changed: bool
+}
+
+pub fn time_field_of(name: string, label: string, on: time.LocalTime) -> TimeField
+
+pub fn time_field_empty(name: string, label: string, around: time.LocalTime) -> TimeField
+
+pub fn time_in(t: TimeField) -> time.LocalTime
+
+pub fn time_or_none(t: TimeField) -> Option<time.LocalTime>
+
+pub fn time_field_holding(t: TimeField, v: Option<time.LocalTime>) -> TimeField
+
+pub fn time_text(t: TimeField) -> string
+
+pub fn time_part_name(t: TimeField, which: TimePart) -> string
+
+pub fn time_clear_name(t: TimeField) -> string
+
+pub fn time_field_input(t: TimeField, input: Input, laid: Laid, within: Rect, f: Frame) -> TimeStep
+
+pub fn time_popup_box(t: TimeField, laid: Laid, within: Rect, f: Frame) -> Rect
+
+pub fn time_popup_layer(t: TimeField, laid: Laid, within: Rect, f: Frame) -> Option<widget.Layer>
+
+pub fn time_field_widget(t: TimeField, f: Frame) -> widget.Widget
+
 pub enum ToolItem {
     Command(Button)
     // A rule between two groups of commands. **Not a `Separator` control**, deliberately: that

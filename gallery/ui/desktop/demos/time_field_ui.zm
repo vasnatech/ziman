@@ -1,0 +1,29 @@
+// The Time field demo, as design.
+use controls
+use widget
+
+val gap = 10.0
+val label_width = 110.0
+val field_width = 150.0
+
+pub struct Screen {
+    dose: widget.Widget
+    expiry: widget.Widget
+    said: string
+}
+
+fn row(title: string, field: widget.Widget, f: controls.Frame) -> widget.Widget {
+    return widget.row_of(gap, [
+        widget.wide_of(label_width, widget.label_of(title, f.style.text.caption.size, f.style.ink)),
+        widget.wide_of(field_width, field),
+        widget.flex()
+    ])
+}
+
+pub fn screen(it: Screen, f: controls.Frame) -> widget.Widget {
+    return widget.column_of(gap, [
+        row("Dose taken at", it.dose, f),
+        row("Expires at", it.expiry, f),
+        widget.label_of(it.said, f.style.text.caption.size, f.style.ink)
+    ])
+}

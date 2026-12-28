@@ -1326,6 +1326,222 @@ fn a_date_field_holds_what_it_is_given() {
     test.assert(back.optional)
 }
 
+// --- the time field
+
+fn clock_at(h: int, m: int) -> time.LocalTime {
+    return switch time.localtime_of(h, m, 0, 0) {
+        Ok(t) { t }
+        Err(_) { time.add_minutes(clock_at(0, 0), h * 60 + m) }
+    }
+}
+
+fn dose() -> controls.TimeField {
+    return controls.time_field_of("dose", "Dose at", clock_at(14, 5))
+}
+
+fn on_dial() -> controls.TimeField {
+    return with dose() { twelve_hour: true }
+}
+
+fn time_base(t: controls.TimeField, f: controls.Frame) -> widget.Widget {
+    return widget.column_of(0.0, [controls.time_field_widget(t, f), widget.flex()])
+}
+
+fn time_laid(t: controls.TimeField) -> widget.Laid {
+    val base = time_base(t, frame())
+    val first = widget.layout(base, date_window, metrics())
+    return switch controls.time_popup_layer(t, first, date_window, frame()) {
+        Some(over) { widget.layout(widget.layered_of([widget.base_layer(base), over]), date_window, metrics()) }
+        None { first }
+    }
+}
+
+fn time_step(t: controls.TimeField, input: controls.Input) -> controls.TimeStep {
+    return controls.time_field_input(t, input, time_laid(t), date_window, frame())
+}
+
+fn time_keyed(t: controls.TimeField, k: controls.Key) -> controls.TimeField {
+    return time_step(t, controls.Input.KeyDown(key(k))).field
+}
+
+fn time_typed(t: controls.TimeField, what: string) -> controls.TimeField {
+    var now = t
+    for ch in what {
+        now = time_step(now, controls.Input.Text(ch)).field
+    }
+    return now
+}
+
+fn time_or_text(t: controls.TimeField) -> string {
+    return switch controls.time_or_none(t) {
+        Some(_) { controls.time_text(t) }
+        None { "none" }
+    }
+}
+
+// **One control holding one real time**, as the date field is: one tab stop, its value said after
+// its name, and the twelve-hour spelling only where the field asks for it.
+#[test]
+fn a_time_field_is_one_control_holding_one_real_time() {
+    test.assert_eq(controls.time_text(dose()), "14:05")
+    test.assert_eq(len(focus.controls(time_laid(dose()))), 1)
+    test.assert_eq(said_of(controls.time_field_widget(dose(), frame()), "dose"), "date field, Dose at, 14:05, collapsed")
+    test.assert_eq(controls.time_text(on_dial()), "2:05 PM")
+    test.assert_eq(controls.time_text(with on_dial() { on: clock_at(0, 5) }), "12:05 AM")
+    test.assert_eq(controls.time_text(with on_dial() { on: clock_at(12, 0) }), "12:00 PM")
+    test.assert_eq(controls.time_text(with on_dial() { am: "ÖÖ", pm: "ÖS" }), "2:05 ÖS")
+}
+
+// **Left and Right choose the part and stop at the ends**, as every segmented field does: Right on
+// the minutes of a twenty-four-hour field stays on the minutes.
+#[test]
+fn left_and_right_choose_the_part_and_stop_at_the_ends() {
+    test.assert(controls.TimePart.is_Hour(dose().part))
+    test.assert(controls.TimePart.is_Minute(time_keyed(dose(), controls.Key.Right).part))
+    test.assert(controls.TimePart.is_Minute(time_keyed(time_keyed(dose(), controls.Key.Right), controls.Key.Right).part))
+    test.assert(controls.TimePart.is_Hour(time_keyed(dose(), controls.Key.Left).part))
+    val period = time_keyed(time_keyed(on_dial(), controls.Key.Right), controls.Key.Right)
+    test.assert(controls.TimePart.is_Period(period.part))
+}
+
+// **Up and Down step the part, wrapping round without carrying**: the hours round the day, the
+// minutes round the hour onto the step's grid, a twelve-hour field's hours round their own half
+// of the day, and the period from one half to the other.
+#[test]
+fn up_and_down_step_the_part_and_wrap_without_carrying() {
+    val up = time_step(dose(), controls.Input.KeyDown(key(controls.Key.Up)))
+    test.assert(up.changed)
+    test.assert_eq(controls.time_text(up.field), "15:05")
+    test.assert_eq(controls.time_text(time_keyed(with dose() { on: clock_at(23, 5) }, controls.Key.Up)), "00:05")
+    val minutes = with dose() { part: controls.TimePart.Minute, on: clock_at(14, 59) }
+    test.assert_eq(controls.time_text(time_keyed(minutes, controls.Key.Up)), "14:00")
+    val quarters = with dose() { part: controls.TimePart.Minute, step: 15 }
+    test.assert_eq(controls.time_text(time_keyed(quarters, controls.Key.Up)), "14:15")
+    test.assert_eq(controls.time_text(time_keyed(quarters, controls.Key.Down)), "14:00")
+    test.assert_eq(controls.time_text(time_keyed(time_keyed(quarters, controls.Key.Down), controls.Key.Down)), "14:45")
+    test.assert_eq(controls.time_text(time_keyed(with on_dial() { on: clock_at(11, 0) }, controls.Key.Up)), "12:00 AM")
+    test.assert_eq(controls.time_text(time_keyed(with on_dial() { part: controls.TimePart.Period }, controls.Key.Up)), "2:05 AM")
+}
+
+// **A digit that cannot start a two-digit number finishes its part at once**, and one that can
+// waits for a second: so `0930` is half past nine, `7` is seven and the minutes are next, and
+// `730` on a twelve-hour field is half past seven in the half of the day it was already in.
+#[test]
+fn typing_digits_fills_a_part_and_moves_on() {
+    val nine = time_typed(dose(), "0930")
+    test.assert_eq(controls.time_text(nine), "09:30")
+    test.assert(controls.TimePart.is_Minute(nine.part))
+    test.assert(time_step(dose(), controls.Input.Text("0")).changed)
+    val seven = time_typed(dose(), "7")
+    test.assert_eq(controls.time_text(seven), "07:05")
+    test.assert(controls.TimePart.is_Minute(seven.part))
+    // Past the day's end, the second digit stands alone.
+    test.assert_eq(controls.time_text(time_typed(dose(), "25")), "05:05")
+    test.assert_eq(controls.time_text(time_typed(on_dial(), "730")), "7:30 PM")
+    test.assert_eq(controls.time_text(time_typed(on_dial(), "730a")), "7:30 AM")
+    test.assert_eq(controls.time_text(time_typed(on_dial(), "12")), "12:05 PM")
+    // And retyping the time it held is no change.
+    test.assert_false(time_step(with dose() { part: controls.TimePart.Minute, typed: "0" }, controls.Input.Text("5")).changed)
+}
+
+// **The list opens on the value, lit and in view, and chooses a time.** Enter opens it rather than
+// the arrows, which step; the arrows walk it once it is open, and Escape shuts it with nothing
+// written.
+#[test]
+fn the_list_of_times_opens_on_the_value_and_chooses_one() {
+    val open = time_keyed(dose(), enter)
+    test.assert(open.open)
+    // Every half hour, so 14:05 is in the row for 14:00.
+    test.assert_eq(open.times.selected, 28)
+    val tall = controls.list_row_height(open.times, metrics(), style())
+    val popup = controls.time_popup_box(open, time_laid(open), date_window, frame())
+    test.assert(28.0 * tall >= open.times.offset)
+    test.assert(29.0 * tall <= open.times.offset + popup.height)
+    val chosen = time_step(time_keyed(open, controls.Key.Down), controls.Input.KeyDown(key(enter)))
+    test.assert(chosen.changed)
+    test.assert_false(chosen.field.open)
+    test.assert_eq(controls.time_text(chosen.field), "14:30")
+    val shut = time_step(open, controls.Input.KeyDown(key(controls.Key.Escape)))
+    test.assert_false(shut.field.open)
+    test.assert_false(shut.changed)
+    // Alt+Down opens it too, and a plain Down steps instead.
+    test.assert(time_keyed(dose(), controls.Key.Space).open)
+    test.assert(time_step(dose(), controls.Input.KeyDown(controls.Keystroke {
+        key: controls.Key.Down,
+        shift: false,
+        control: false,
+        alt: true,
+        meta: false
+    })).field.open)
+    test.assert_false(time_keyed(dose(), controls.Key.Down).open)
+}
+
+// **A press on a part chooses the part; a press anywhere else in the box opens the list** -- the
+// digits are where a user aims to change a digit, and the chevron is where a combo box opens.
+#[test]
+fn a_press_on_a_part_chooses_it_and_elsewhere_opens_the_list() {
+    val on_minutes = time_step(dose(), controls.Input.Press(centre_in(time_laid(dose()), "dose/minute"))).field
+    test.assert(controls.TimePart.is_Minute(on_minutes.part))
+    test.assert_false(on_minutes.open)
+    val whole = boxes_named_rect(time_laid(dose()), "dose")
+    val opened = time_step(dose(), controls.Input.Press(geom.point_of(
+        whole.x + whole.width - 4.0,
+        whole.y + whole.height / 2.0
+    ))).field
+    test.assert(opened.open)
+    // And a row of the list, pressed and released where it is drawn, is chosen.
+    val row = centre_in(time_laid(opened), "dose/times/30")
+    val pressed = time_step(opened, controls.Input.Press(row)).field
+    val released = time_step(pressed, controls.Input.Release(row))
+    test.assert_eq(controls.time_text(released.field), "15:00")
+    test.assert_false(released.field.open)
+}
+
+fn boxes_named_rect(l: widget.Laid, name: string) -> geom.Rect {
+    return switch widget.node_named(l, name) {
+        Some(n) { n.bounds }
+        None { geom.rect_of(0.0, 0.0, 0.0, 0.0) }
+    }
+}
+
+// **The part the keyboard is on is lit only while the field has the focus**: unfocused, the box is
+// a value like a date field's.
+#[test]
+fn the_part_being_edited_is_lit_only_while_the_field_has_the_focus() {
+    val focused = widget.layout(time_base(dose(), with frame() { focused: "dose" }), date_window, metrics())
+    val resting = widget.layout(time_base(dose(), frame()), date_window, metrics())
+    test.assert(selected_in(focused, "dose/hour"))
+    test.assert_false(selected_in(focused, "dose/minute"))
+    test.assert_false(selected_in(resting, "dose/hour"))
+}
+
+fn selected_in(l: widget.Laid, name: string) -> bool {
+    return switch a11y.node_of(a11y.tree_of(l, "x", ""), name) {
+        Some(n) { n.state.selected }
+        None { false }
+    }
+}
+
+// **An optional time field is the optional date field's twin**: dashes while it holds nothing, the
+// first arrow filling it with the time it started from, and the clear mark and Delete taking it
+// back to none. A field that is not optional keeps its time.
+#[test]
+fn an_optional_time_field_holds_none_until_it_is_given_one() {
+    val empty = controls.time_field_empty("dose", "Dose at", clock_at(8, 0))
+    test.assert_eq(time_or_text(empty), "none")
+    test.assert_eq(drawn_runs(controls.time_field_widget(empty, frame())), ["--@faint", ":@faint", "--@faint"])
+    val filled = time_step(empty, controls.Input.KeyDown(key(controls.Key.Up)))
+    test.assert(filled.changed)
+    test.assert_eq(time_or_text(filled.field), "08:00")
+    test.assert_eq(time_or_text(time_typed(empty, "9")), "09:00")
+    val by_mark = time_step(filled.field, controls.Input.Press(centre_in(time_laid(filled.field), "dose/clear")))
+    test.assert(by_mark.changed)
+    test.assert_eq(time_or_text(by_mark.field), "none")
+    test.assert_eq(time_or_text(time_keyed(filled.field, controls.Key.Delete)), "none")
+    test.assert_eq(time_or_text(time_keyed(dose(), controls.Key.Delete)), "14:05")
+    test.assert_false(holds_named(time_laid(dose()), "dose/clear"))
+}
+
 // --- the toolbar
 
 val tools_wide = 600.0
