@@ -2589,6 +2589,30 @@ pub fn spinner_widget(phase: float, ink: Color, side: float) -> widget.Widget
 
 pub fn panel_widget(p: Panel, content: widget.Widget, f: Frame) -> widget.Widget
 
+pub struct Suggestion {
+    // What choosing this row puts in the field.
+    value: string
+    // A quieter second line under the value: a class, a description, a common reaction. "" for
+    // none -- and a popup where no row has one keeps every row one line tall.
+    detail: string
+    // An identifier at the row's trailing edge, in the look's code face, where characters must
+    // line up and `l`, `1` and `I` must differ. "" for none.
+    code: string
+    // Short words drawn as badges after the value: a category, a type.
+    badges: [Badge]
+    // Words the typed text also matches and the row does not show: a drug's class when the class
+    // is not the detail, synonyms, a brand name.
+    keywords: [string]
+}
+
+pub fn suggestion_of(value: string) -> Suggestion
+
+pub fn suggestion_of(value: string, detail: string) -> Suggestion
+
+pub fn no_suggestions() -> [Suggestion]
+
+pub fn suggestion_matches(s: Suggestion, query: string) -> bool
+
 pub struct Autocomplete {
     entry: Entry
     // Every candidate. **Held whole and not pre-filtered by the caller**, because the control has
@@ -2614,6 +2638,31 @@ pub struct Autocomplete {
     // The last value committed, which is what the text reverts to when a user abandons what they
     // were typing.
     chosen: string
+    // Rows with more to them than their words -- see `Suggestion` -- suggested after `all` and
+    // matched on every word they carry. Empty for a field built from strings.
+    catalogue: [Suggestion]
+    // **Whether suggestions also arrive from somewhere else** -- a search over a service, a
+    // database, a file -- for whatever is typed. The field cannot do the searching, since nothing
+    // in this module waits for anything; it says what to search for (`AutocompleteStep.query_changed`
+    // and `autocomplete_query`) and shows what comes back (`autocomplete_arrived`), with a
+    // "searching" line while it is out and an empty one when nothing came.
+    live: bool
+    // The query the live state below answers. **Results are kept against the text they answer**, so
+    // a slow answer to `diab` that lands after the user has typed `diabetes` is not shown as an
+    // answer to `diabetes`: `autocomplete_arrived` drops it.
+    asked: string
+    searching: bool
+    // The rows the live source has sent for `asked`, shown as they came -- the source has done the
+    // matching, by rules this field does not know -- after the local ones, less any whose value a
+    // local row already offers.
+    found: [Suggestion]
+    // Why the search for `asked` failed, or "". **Not the same as finding nothing**, and not drawn
+    // the same: see `Waiting`.
+    failed: string
+    // The words the popup's status line says while a search is out and when nothing matches. The
+    // caller's, so an application can say them in its own language.
+    searching_says: string
+    empty_says: string
 }
 
 pub struct AutocompleteStep {
@@ -2622,15 +2671,39 @@ pub struct AutocompleteStep {
     // free-text field commits something that is in no list and an index could not name it.
     chosen: string
     changed: bool
+    // The row committed, when the value came from one: its code and badges with it. `None` for
+    // typed free text, and for every input that committed nothing.
+    row: Option<Suggestion>
+    // The typed text changed: a live field's caller searches for `autocomplete_query` now, and
+    // marks the field `autocomplete_searching` while it does.
+    query_changed: bool
 }
 
 pub fn autocomplete_of(name: string, label: string, all: [string]) -> Autocomplete
 
+pub fn autocomplete_of(name: string, label: string, rows: [Suggestion]) -> Autocomplete
+
+pub fn live_autocomplete_of(name: string, label: string) -> Autocomplete
+
 pub fn autocomplete_text(a: Autocomplete) -> string
+
+pub fn autocomplete_query(a: Autocomplete) -> string
+
+pub fn autocomplete_searching(a: Autocomplete) -> Autocomplete
+
+pub fn autocomplete_arrived(a: Autocomplete, query: string, rows: [Suggestion], done: bool) -> Autocomplete
+
+pub fn autocomplete_failed(a: Autocomplete, query: string, why: string) -> Autocomplete
+
+pub fn autocomplete_rows(a: Autocomplete) -> [Suggestion]
+
+pub fn autocomplete_status(a: Autocomplete) -> string
 
 pub fn autocomplete_matches(a: Autocomplete) -> [string]
 
 pub fn autocomplete_said(a: Autocomplete) -> string
+
+pub fn autocomplete_highlighted_row(a: Autocomplete) -> Option<Suggestion>
 
 pub fn autocomplete_highlighted(a: Autocomplete) -> string
 

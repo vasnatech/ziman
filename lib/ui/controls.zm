@@ -10374,6 +10374,91 @@ fn message_widget(words: string, style: Style, ink: Color) -> widget.Widget {
 
 // ------------------------------------------------------------ the autocomplete
 
+// A row an autocomplete can suggest, with more to it than the words it puts in the field.
+//
+// **A code beside a name is the commonest suggestion there is**: a diagnosis and its ICD-10 code,
+// a lab test and its LOINC number, a medicine and its class, an allergen with the badges that say
+// what kind it is. A `[string]` could carry the name and nothing else, so every application that
+// had the rest either dropped it or flattened it into the name -- which then went into the field
+// and into the record.
+//
+// **`value` is the only part that goes into the field** and the only part a step reports as
+// `chosen`; the rest is shown in the row and, with `keywords`, matched against. `AutocompleteStep.row`
+// hands the whole row back, so the code a user picked travels with the name they saw.
+pub struct Suggestion {
+    // What choosing this row puts in the field.
+    value: string
+    // A quieter second line under the value: a class, a description, a common reaction. "" for
+    // none -- and a popup where no row has one keeps every row one line tall.
+    detail: string
+    // An identifier at the row's trailing edge, in the look's code face, where characters must
+    // line up and `l`, `1` and `I` must differ. "" for none.
+    code: string
+    // Short words drawn as badges after the value: a category, a type.
+    badges: [Badge]
+    // Words the typed text also matches and the row does not show: a drug's class when the class
+    // is not the detail, synonyms, a brand name.
+    keywords: [string]
+}
+
+pub fn suggestion_of(value: string) -> Suggestion {
+    return Suggestion { value: value, detail: "", code: "", badges: [], keywords: [] }
+}
+
+// A row with a second line, which is most rich rows.
+pub fn suggestion_of(value: string, detail: string) -> Suggestion {
+    return with suggestion_of(value) { detail: detail }
+}
+
+// An empty list of rows, which an empty literal cannot be where `[string]` is also on offer: see
+// `no_values`.
+pub fn no_suggestions() -> [Suggestion] {
+    return snapshot(mutable_array_new<Suggestion>())
+}
+
+// Whether a row answers what was typed: **any of its words** -- the value, the detail, the code,
+// a badge, a keyword -- holding the typed text, by `autocomplete_matches`' fold and for its
+// reasons. Nothing typed matches everything.
+//
+// **Public, because a caller filtering rows of its own should filter them the same way**: two
+// matching rules in one window is a list that narrows differently from the field beside it.
+pub fn suggestion_matches(s: Suggestion, query: string) -> bool {
+    val typed = to_lower(trim(query))
+    if typed == "" {
+        return true
+    }
+    if contains(to_lower(s.value), typed) || contains(to_lower(s.detail), typed) || contains(to_lower(s.code), typed) {
+        return true
+    }
+    for b in s.badges {
+        if contains(to_lower(b.text), typed) {
+            return true
+        }
+    }
+    for word in s.keywords {
+        if contains(to_lower(word), typed) {
+            return true
+        }
+    }
+    return false
+}
+
+// What a reader hears for a row: every word it shows, in the order it shows them.
+fn suggestion_said(s: Suggestion) -> string {
+    val out = mutable_array_new<string>()
+    push(out, s.value)
+    if s.detail != "" {
+        push(out, s.detail)
+    }
+    for b in s.badges {
+        push(out, b.text)
+    }
+    if s.code != "" {
+        push(out, s.code)
+    }
+    return join(separator: ", ", pieces: out)
+}
+
 // A field that suggests from a known set as it is typed into.
 //
 // **The most asked-for control in the application this toolkit is being measured against**: twelve
@@ -10410,6 +10495,31 @@ pub struct Autocomplete {
     // The last value committed, which is what the text reverts to when a user abandons what they
     // were typing.
     chosen: string
+    // Rows with more to them than their words -- see `Suggestion` -- suggested after `all` and
+    // matched on every word they carry. Empty for a field built from strings.
+    catalogue: [Suggestion]
+    // **Whether suggestions also arrive from somewhere else** -- a search over a service, a
+    // database, a file -- for whatever is typed. The field cannot do the searching, since nothing
+    // in this module waits for anything; it says what to search for (`AutocompleteStep.query_changed`
+    // and `autocomplete_query`) and shows what comes back (`autocomplete_arrived`), with a
+    // "searching" line while it is out and an empty one when nothing came.
+    live: bool
+    // The query the live state below answers. **Results are kept against the text they answer**, so
+    // a slow answer to `diab` that lands after the user has typed `diabetes` is not shown as an
+    // answer to `diabetes`: `autocomplete_arrived` drops it.
+    asked: string
+    searching: bool
+    // The rows the live source has sent for `asked`, shown as they came -- the source has done the
+    // matching, by rules this field does not know -- after the local ones, less any whose value a
+    // local row already offers.
+    found: [Suggestion]
+    // Why the search for `asked` failed, or "". **Not the same as finding nothing**, and not drawn
+    // the same: see `Waiting`.
+    failed: string
+    // The words the popup's status line says while a search is out and when nothing matches. The
+    // caller's, so an application can say them in its own language.
+    searching_says: string
+    empty_says: string
 }
 
 pub struct AutocompleteStep {
@@ -10418,6 +10528,12 @@ pub struct AutocompleteStep {
     // free-text field commits something that is in no list and an index could not name it.
     chosen: string
     changed: bool
+    // The row committed, when the value came from one: its code and badges with it. `None` for
+    // typed free text, and for every input that committed nothing.
+    row: Option<Suggestion>
+    // The typed text changed: a live field's caller searches for `autocomplete_query` now, and
+    // marks the field `autocomplete_searching` while it does.
+    query_changed: bool
 }
 
 pub fn autocomplete_of(name: string, label: string, all: [string]) -> Autocomplete {
@@ -10433,13 +10549,145 @@ pub fn autocomplete_of(name: string, label: string, all: [string]) -> Autocomple
         },
         open: false,
         free_text: false,
-        chosen: ""
+        chosen: "",
+        catalogue: no_suggestions(),
+        live: false,
+        asked: "",
+        searching: false,
+        found: no_suggestions(),
+        failed: "",
+        searching_says: "Searching…",
+        empty_says: "No suggestions"
     }
+}
+
+// A field suggesting from rows that carry more than their words: see `Suggestion`.
+pub fn autocomplete_of(name: string, label: string, rows: [Suggestion]) -> Autocomplete {
+    return with autocomplete_of(name, label, as_no_strings()) { catalogue: rows }
+}
+
+fn as_no_strings() -> [string] {
+    return snapshot(mutable_array_new<string>())
+}
+
+// A field whose suggestions arrive for what is typed: see `Autocomplete.live`. `with` a `catalogue`
+// to have local rows offered beside them -- the curated list, merged with the search.
+pub fn live_autocomplete_of(name: string, label: string) -> Autocomplete {
+    return with autocomplete_of(name, label, as_no_strings()) { live: true }
 }
 
 // What the user has typed.
 pub fn autocomplete_text(a: Autocomplete) -> string {
     return a.entry.editor.text
+}
+
+// What a live source should search for: the typed text, trimmed.
+pub fn autocomplete_query(a: Autocomplete) -> string {
+    return trim(autocomplete_text(a))
+}
+
+// A search for the current query has gone out: the popup says it is searching, and what was found
+// for any earlier query is let go.
+pub fn autocomplete_searching(a: Autocomplete) -> Autocomplete {
+    return with a {
+        asked: autocomplete_query(a),
+        searching: true,
+        found: no_suggestions(),
+        failed: ""
+    }
+}
+
+// Rows have arrived for `query`. **Dropped if the user has typed on since**, which is the whole
+// difficulty of a live field and why the query comes back with the rows. Added to what has already
+// arrived for the same query -- a source that streams calls this once a batch -- and `done` says
+// whether the search is over.
+pub fn autocomplete_arrived(a: Autocomplete, query: string, rows: [Suggestion], done: bool) -> Autocomplete {
+    if trim(query) != autocomplete_query(a) {
+        return a
+    }
+    val kept = mutable_array_new<Suggestion>()
+    if a.asked == trim(query) {
+        for one in a.found {
+            push(kept, one)
+        }
+    }
+    for one in rows {
+        push(kept, one)
+    }
+    return with a { asked: trim(query), found: snapshot(kept), searching: !done, failed: "" }
+}
+
+// The search for `query` failed, and `why` is what the popup says instead of "no suggestions".
+// Dropped, like a late answer, if the user has typed on since.
+pub fn autocomplete_failed(a: Autocomplete, query: string, why: string) -> Autocomplete {
+    if trim(query) != autocomplete_query(a) {
+        return a
+    }
+    return with a { asked: trim(query), searching: false, failed: why }
+}
+
+// Whether the live state answers what is typed now.
+fn live_answer(a: Autocomplete) -> bool {
+    return a.live && a.asked == autocomplete_query(a)
+}
+
+// **A field built from strings alone and with no live source draws and behaves exactly as it
+// did**: rows of words, nothing under them. Everything `Suggestion` and `live` added goes through
+// the other door.
+fn plain_suggestions(a: Autocomplete) -> bool {
+    return !a.live && len(a.catalogue) == 0
+}
+
+// Every row the popup offers for what is typed, in order: the strings of `all` that match, then
+// the catalogue's rows that match, then what a live source sent for this query and the local rows
+// do not already offer.
+pub fn autocomplete_rows(a: Autocomplete) -> [Suggestion] {
+    val typed = autocomplete_query(a)
+    val out = mutable_array_new<Suggestion>()
+    for one in autocomplete_plain_matches(a) {
+        push(out, suggestion_of(one))
+    }
+    for one in a.catalogue {
+        if suggestion_matches(one, typed) {
+            push(out, one)
+        }
+    }
+    if live_answer(a) {
+        for one in a.found {
+            if !offers_value(out, one.value) {
+                push(out, one)
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+fn offers_value(rows: MutableArray<Suggestion>, value: string) -> bool {
+    val folded = to_lower(value)
+    for one in rows {
+        if to_lower(one.value) == folded {
+            return true
+        }
+    }
+    return false
+}
+
+// What the popup's status line says, or "" for no line: searching, failed, or nothing to suggest.
+// **Only for a field with rows or a live source**; a field of strings keeps the popup it had.
+pub fn autocomplete_status(a: Autocomplete) -> string {
+    if plain_suggestions(a) {
+        return ""
+    }
+    if live_answer(a) && a.searching {
+        return a.searching_says
+    }
+    if live_answer(a) && a.failed != "" {
+        return a.failed
+    }
+    if len(autocomplete_rows(a)) == 0 {
+        return a.empty_says
+    }
+    return ""
 }
 
 // The candidates the typed text matches.
@@ -10454,6 +10702,18 @@ pub fn autocomplete_text(a: Autocomplete) -> string {
 // roadmap item (`lib/core/locale.zm`'s header says so); until it lands, an accented candidate
 // matches only if its case already agrees.
 pub fn autocomplete_matches(a: Autocomplete) -> [string] {
+    if plain_suggestions(a) {
+        return autocomplete_plain_matches(a)
+    }
+    val out = mutable_array_new<string>()
+    for one in autocomplete_rows(a) {
+        push(out, one.value)
+    }
+    return snapshot(out)
+}
+
+// The strings of `all` that match.
+fn autocomplete_plain_matches(a: Autocomplete) -> [string] {
     val typed = to_lower(trim(autocomplete_text(a)))
     if typed == "" {
         return a.all
@@ -10477,6 +10737,9 @@ pub fn autocomplete_matches(a: Autocomplete) -> [string] {
 // region, so there is no way to say a thing *as it changes* -- only to say it when a reader next
 // reaches the control. That gap is recorded rather than worked around.
 pub fn autocomplete_said(a: Autocomplete) -> string {
+    if !plain_suggestions(a) {
+        return rich_said(a)
+    }
     val found = len(autocomplete_matches(a))
     if !a.open {
         return ""
@@ -10490,13 +10753,67 @@ pub fn autocomplete_said(a: Autocomplete) -> string {
     return concat(str(found), " of ", str(len(a.all)), " suggestions")
 }
 
+// The count and the status line together: "3 suggestions", "3 suggestions, Searching…", or the
+// status alone when there is nothing to count. **No "of how many" for a live field**, which does
+// not know how many there are.
+fn rich_said(a: Autocomplete) -> string {
+    if !a.open {
+        return ""
+    }
+    val found = len(autocomplete_rows(a))
+    val status = autocomplete_status(a)
+    if found == 0 {
+        return status
+    }
+    val total = len(a.all) + len(a.catalogue)
+    val counted = if a.live || found == total {
+        concat(str(found), " suggestions")
+    } else {
+        concat(str(found), " of ", str(total), " suggestions")
+    }
+    if status == "" {
+        return counted
+    }
+    return concat(counted, ", ", status)
+}
+
 // The suggestion list with its rows filled in from the filter.
 fn refreshed_suggestions(a: Autocomplete) -> List {
     return with a.suggestions { items: as_values(autocomplete_matches(a)) }
 }
 
+// The list a press and the arrows are measured against: `refreshed_suggestions`, with the rows two
+// lines tall when any row has a detail -- the height `suggestions_widget` draws them at, so a press
+// lands on the row it was aimed at.
+fn suggestion_list(a: Autocomplete, f: Frame) -> List {
+    val l = refreshed_suggestions(a)
+    if plain_suggestions(a) || !any_detail(autocomplete_rows(a)) {
+        return l
+    }
+    val air = switch l.air {
+        Some(it) { it }
+        None { f.style.row_air }
+    }
+    return with l { air: Option<float>.Some(air + line_for(f.metrics, f.style.text.caption)) }
+}
+
+fn any_detail(rows: [Suggestion]) -> bool {
+    for one in rows {
+        if one.detail != "" {
+            return true
+        }
+    }
+    return false
+}
+
 fn autocomplete_still(a: Autocomplete) -> AutocompleteStep {
-    return AutocompleteStep { field: a, chosen: "", changed: false }
+    return AutocompleteStep {
+        field: a,
+        chosen: "",
+        changed: false,
+        row: Option<Suggestion>.None,
+        query_changed: false
+    }
 }
 
 // A value committed: the text becomes it, the popup shuts, and the step says what it was.
@@ -10509,8 +10826,15 @@ fn committed_to(a: Autocomplete, value: string) -> AutocompleteStep {
             suggestions: with a.suggestions { selected: 0 - 1 }
         },
         chosen: value,
-        changed: value != a.chosen
+        changed: value != a.chosen,
+        row: Option<Suggestion>.None,
+        query_changed: false
     }
+}
+
+// A row committed: its value, and the row itself for the caller who wants its code.
+fn committed_row(a: Autocomplete, one: Suggestion) -> AutocompleteStep {
+    return with committed_to(a, one.value) { row: Option<Suggestion>.Some(one) }
 }
 
 // Abandoned: the text goes back to the last committed value and the popup shuts.
@@ -10524,6 +10848,16 @@ fn abandoned(a: Autocomplete) -> AutocompleteStep {
         open: false,
         suggestions: with a.suggestions { selected: 0 - 1 }
     })
+}
+
+// The highlighted row, or `None` when none is.
+pub fn autocomplete_highlighted_row(a: Autocomplete) -> Option<Suggestion> {
+    val rows = autocomplete_rows(a)
+    val at = a.suggestions.selected
+    if at < 0 || at >= len(rows) {
+        return Option<Suggestion>.None
+    }
+    return Option<Suggestion>.Some(rows[at])
 }
 
 // The highlighted suggestion, or "" when none is.
@@ -10603,9 +10937,8 @@ fn opened_by(step: AutocompleteStep) -> AutocompleteStep {
 }
 
 fn entered(a: Autocomplete) -> AutocompleteStep {
-    val picked = autocomplete_highlighted(a)
-    if picked != "" {
-        return committed_to(a, picked)
+    if Some(one) = autocomplete_highlighted_row(a) {
+        return committed_row(a, one)
     }
     if a.free_text {
         return committed_to(a, trim(autocomplete_text(a)))
@@ -10614,20 +10947,43 @@ fn entered(a: Autocomplete) -> AutocompleteStep {
 }
 
 fn moved(a: Autocomplete, input: Input, popup: Rect, f: Frame) -> AutocompleteStep {
-    val step = list_input(refreshed_suggestions(a), input, popup, f)
+    val step = list_input(suggestion_list(a, f), input, rows_box(a, popup, f), f)
     return autocomplete_still(with a {
         suggestions: with a.suggestions { selected: step.list.selected, offset: step.list.offset }
     })
 }
 
 fn pressed_suggestion(a: Autocomplete, input: Input, popup: Rect, f: Frame) -> AutocompleteStep {
-    val step = list_input(refreshed_suggestions(a), input, popup, f)
-    val rows = autocomplete_matches(a)
+    // **A press on the status line is a press on words**, which choose nothing.
+    val rows_at = rows_box(a, popup, f)
+    if Press(p) = input {
+        if !widget.contains(rows_at, p) {
+            return autocomplete_still(a)
+        }
+    }
+    val step = list_input(suggestion_list(a, f), input, rows_at, f)
+    val rows = autocomplete_rows(a)
     val at = step.list.selected
     if at < 0 || at >= len(rows) {
         return autocomplete_still(a)
     }
-    return committed_to(a, rows[at])
+    return committed_row(a, rows[at])
+}
+
+// The part of the popup the rows scroll in: all of it, less the status line at its foot.
+fn rows_box(a: Autocomplete, popup: Rect, f: Frame) -> Rect {
+    val status = status_tall(a, f)
+    if status <= 0.0 {
+        return popup
+    }
+    return geom.rect_of(popup.x, popup.y, popup.width, popup.height - status)
+}
+
+fn status_tall(a: Autocomplete, f: Frame) -> float {
+    if autocomplete_status(a) == "" {
+        return 0.0
+    }
+    return list_row_height(a.suggestions, f.metrics, f.style)
 }
 
 // Everything else is the entry's, and whatever it did to the text reopens the popup and clears
@@ -10639,11 +10995,13 @@ fn typed_into(a: Autocomplete, input: Input, bounds: Rect, f: Frame) -> Autocomp
     if after == before {
         return autocomplete_still(with a { entry: step.entry })
     }
-    return autocomplete_still(with a {
+    return with autocomplete_still(with a {
         entry: step.entry,
         open: true,
         suggestions: with a.suggestions { selected: 0 - 1, offset: 0.0 }
-    })
+    }) {
+        query_changed: true
+    }
 }
 
 // The field itself: an entry that says what it is and how many suggestions it has.
@@ -10659,8 +11017,9 @@ pub fn autocomplete_widget(a: Autocomplete, f: Frame) -> widget.Widget {
         role: widget.Role.ComboBox,
         label: a.entry.label,
         // The count rides here; see `autocomplete_said` for why it cannot ride anywhere better
-        // yet.
-        description: autocomplete_said(a),
+        // yet. **After the field's hint**, which is a fact about the field where the count is one
+        // about this moment.
+        description: hint_and(a.entry.placeholder, autocomplete_said(a)),
         value: autocomplete_text(a),
         state: with widget.no_state() {
             disabled: a.entry.disabled,
@@ -10681,11 +11040,144 @@ pub fn autocomplete_popup_layer(a: Autocomplete, at: Rect, f: Frame) -> Option<w
     if !a.open {
         return Option<widget.Layer>.None
     }
+    if !plain_suggestions(a) {
+        return Option<widget.Layer>.Some(widget.layer_at(at, true, popped(suggestions_widget(a, f), f.style)))
+    }
     return Option<widget.Layer>.Some(widget.layer_at(
         at,
         true,
         popped(list_widget(refreshed_suggestions(a), f), f.style)
     ))
+}
+
+fn hint_and(hint: string, said: string) -> string {
+    if hint == "" {
+        return said
+    }
+    if said == "" {
+        return hint
+    }
+    return concat(hint, ", ", said)
+}
+
+// The popup of a field with rows or a live source: the rows, as a list's are drawn and with a
+// list's names, so `list_input` and a reader treat them as one -- and under them the status line,
+// when there is something to say.
+//
+// **The status line is outside the scrolled rows**, pinned at the popup's foot: "Searching…" at
+// the bottom of forty rows a user has not scrolled to is a line nobody reads. It is a live region,
+// so a reader hears "Searching…" and then the count without going to look.
+fn suggestions_widget(a: Autocomplete, f: Frame) -> widget.Widget {
+    val style = f.style
+    val l = suggestion_list(a, f)
+    val rows = autocomplete_rows(a)
+    val two_lines = any_detail(rows)
+    val tall = list_row_height(l, f.metrics, style)
+    val drawn = mutable_array_new<widget.Widget>()
+    var i = 0
+    while i < len(rows) {
+        val name = row_name(l, i)
+        val chosen = i == l.selected
+        val row_parts = row_parts_for(
+            style,
+            mood_of(l.disabled, pressed_in(f, name), chosen, hovered_in(f, name)),
+            l.selection
+        )
+        push(drawn, widget.fixed_of(0.0, tall, widget.part_of(
+            name,
+            l.item_role,
+            suggestion_said(rows[i]),
+            with widget.no_state() { selected: chosen, disabled: l.disabled },
+            widget.Widget.Group(widget.Stack {
+                direction: widget.Direction.Row,
+                spacing: 0.0,
+                // A list row's own air: see `list_widget`.
+                padding: widget.insets_of(style.space.s, style.space.xs, style.space.s, style.space.xs),
+                surface: band_of(style, row_parts),
+                align: widget.stretched(),
+                children: [suggestion_row(rows[i], two_lines, row_parts.ink, f)],
+                name: ""
+            })
+        )))
+        i = i + 1
+    }
+    val list = widget.Widget.Control(widget.Focusable {
+        name: l.name,
+        role: l.role,
+        label: l.label,
+        description: "",
+        value: "",
+        state: with widget.no_state() { disabled: l.disabled },
+        focus_part: "",
+        tab_stop: true,
+        child: widget.scroll_with_gutter("", 0.0, l.offset, bar_gutter(style), widget.column_of(0.0, snapshot(drawn)))
+    })
+    val status = autocomplete_status(a)
+    if status == "" {
+        return list
+    }
+    return widget.column_of(0.0, [
+        widget.expand(list),
+        widget.fixed_of(0.0, status_tall(a, f), widget.part_of(
+            concat(a.entry.name, "/status"),
+            widget.Role.Status,
+            status,
+            widget.no_state(),
+            widget.Widget.Group(widget.Stack {
+                direction: widget.Direction.Row,
+                spacing: 0.0,
+                padding: widget.insets_of(style.space.s, style.space.xs, style.space.s, style.space.xs),
+                surface: widget.no_surface(),
+                align: widget.Alignment { across: widget.Across.Centre, along: widget.Along.Start },
+                children: [widget.label_in_face(
+                    status,
+                    style.text.body.size,
+                    // **A failure in the ink, the rest faint**, the panel's rule: "could not
+                    // search" is news a user is about to act on without.
+                    if a.failed != "" && live_answer(a) { style.ink } else { style.states.disabled.ink },
+                    style.text.body.face
+                )],
+                name: ""
+            })
+        ))
+    ])
+}
+
+// One row: the value, its badges, and its code at the trailing edge; the detail on a second line
+// under them when the popup's rows are two lines tall.
+//
+// **The code and the detail in a quieter ink than the value**, faded from the row's own ink so a
+// chosen row's band still carries them -- the value is what the user is choosing between, and the
+// rest is there to tell two of them apart.
+fn suggestion_row(s: Suggestion, two_lines: bool, ink: Color, f: Frame) -> widget.Widget {
+    val style = f.style
+    val first = mutable_array_new<widget.Widget>()
+    push(first, widget.label_in_face(s.value, style.text.body.size, ink, style.text.body.face))
+    for b in s.badges {
+        push(first, widget.fixed_of(style.space.s, 0.0, widget.Widget.Nothing))
+        push(first, badge_inside(b, style))
+    }
+    push(first, widget.flex())
+    if s.code != "" {
+        push(first, widget.fixed_of(style.space.s, 0.0, widget.Widget.Nothing))
+        push(first, widget.label_in_face(s.code, style.text.code.size, quieter(ink), style.text.code.face))
+    }
+    val line = widget.Widget.Group(widget.Stack {
+        direction: widget.Direction.Row,
+        spacing: 0.0,
+        padding: widget.no_insets(),
+        surface: widget.no_surface(),
+        align: widget.Alignment { across: widget.Across.Centre, along: widget.Along.Start },
+        children: snapshot(first),
+        name: ""
+    })
+    if !two_lines {
+        return line
+    }
+    return widget.column_of(0.0, [
+        widget.tall_of(line_for(f.metrics, style.text.body), line),
+        widget.label_in_face(s.detail, style.text.caption.size, quieter(ink), style.text.caption.face)
+    ])
 }
 
 // How tall the popup wants to be: a row per suggestion, and never more than this many on screen.
@@ -10695,10 +11187,24 @@ pub fn autocomplete_popup_layer(a: Autocomplete, at: Rect, f: Frame) -> Option<w
 val most_suggestions = 8
 
 pub fn autocomplete_popup_height(a: Autocomplete, f: Frame) -> float {
+    if !plain_suggestions(a) {
+        return rich_popup_height(a, f)
+    }
     val rows = len(autocomplete_matches(a))
     val showing = if rows > most_suggestions { most_suggestions } else { rows }
     val least = if showing < 1 { 1 } else { showing }
     return (least as float) * list_row_height(a.suggestions, f.metrics, f.style)
+}
+
+// The rows, at most `most_suggestions` of them at their own height, and the status line under them.
+fn rich_popup_height(a: Autocomplete, f: Frame) -> float {
+    val rows = len(autocomplete_rows(a))
+    val showing = if rows > most_suggestions { most_suggestions } else { rows }
+    val tall = (showing as float) * list_row_height(suggestion_list(a, f), f.metrics, f.style) + status_tall(a, f)
+    if tall <= 0.0 {
+        return list_row_height(a.suggestions, f.metrics, f.style)
+    }
+    return tall
 }
 
 // Where the suggestions go, given the field's laid bounds and the window's: as wide as the field

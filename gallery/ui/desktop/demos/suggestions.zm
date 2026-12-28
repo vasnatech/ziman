@@ -1,0 +1,200 @@
+// Suggestions with more to them than their words, and suggestions that arrive as you type.
+//
+// **Type `beta` in the first field.** Amoxicillin comes up though neither word is in its name: a
+// row matches on everything it carries -- its class under the name, its code at the end, its
+// badges, and keywords it does not show. Choose it and only the name goes into the field; the
+// line below shows the code came back with it.
+//
+// **Type `diab` in the second.** Its rows are not in the program: a pretend server answers a
+// moment later, and the popup says it is searching until it does. Type on while it is out and the
+// answer to the shorter text is thrown away when it lands -- a slow reply to `dia` is no answer to
+// `diab`. Type `zz` and it says it found nothing; type `offline` and it says the search failed,
+// in the ink, because that is news to act on rather than a fact about the list.
+//
+// The status line sits under the rows, not after the last of them, so it is read even when the
+// rows scroll.
+use boxes
+use controls
+use demos/suggestions_ui
+use geom
+use widget
+
+pub struct Demo {
+    drug: controls.Autocomplete
+    dx: controls.Autocomplete
+    // Frames until the pretend server answers, or 0 when nothing is out.
+    waiting: int
+    chosen: string
+}
+
+// About half a second at the gallery's frame budget.
+val delay = 30
+
+fn medicines() -> [controls.Suggestion] {
+    return [
+        drug("Amoxicillin", "Penicillin antibiotic", "J01CA04", "Antibiotic", ["beta-lactam"]),
+        drug("Atorvastatin", "Lowers cholesterol", "C10AA05", "Statin", ["lipid"]),
+        drug("Co-amoxiclav", "Penicillin with clavulanic acid", "J01CR02", "Antibiotic", ["beta-lactam"]),
+        drug("Ibuprofen", "Pain and inflammation", "M01AE01", "NSAID", ["painkiller"]),
+        drug("Metformin", "Type 2 diabetes", "A10BA02", "Biguanide", ["glucose"]),
+        drug("Omeprazole", "Reduces stomach acid", "A02BC01", "PPI", ["reflux", "heartburn"]),
+        drug("Paracetamol", "Pain and fever", "N02BE01", "Analgesic", ["painkiller", "acetaminophen"]),
+        drug("Simvastatin", "Lowers cholesterol", "C10AA01", "Statin", ["lipid"])
+    ]
+}
+
+fn drug(
+    name: string,
+    detail: string,
+    code: string,
+    kind: string,
+    keywords: [string]
+) -> controls.Suggestion {
+    return with controls.suggestion_of(name, detail) {
+        code: code,
+        badges: [controls.badge_of(kind)],
+        keywords: keywords
+    }
+}
+
+// What the pretend server knows.
+fn diagnoses() -> [controls.Suggestion] {
+    return [
+        coded("Type 1 diabetes mellitus", "E10"),
+        coded("Type 2 diabetes mellitus", "E11"),
+        coded("Gestational diabetes", "O24.4"),
+        coded("Diabetic retinopathy", "E11.3"),
+        coded("Essential hypertension", "I10"),
+        coded("Asthma", "J45"),
+        coded("Migraine", "G43"),
+        coded("Iron deficiency anaemia", "D50"),
+        coded("Hypothyroidism", "E03.9"),
+        coded("Gastro-oesophageal reflux disease", "K21")
+    ]
+}
+
+fn coded(name: string, code: string) -> controls.Suggestion {
+    return with controls.suggestion_of(name) { code: code }
+}
+
+pub fn demo() -> Demo {
+    return Demo {
+        drug: controls.autocomplete_of("suggest-drug", "Medication", medicines()),
+        dx: with controls.live_autocomplete_of("suggest-dx", "Diagnosis") {
+            entry: with controls.live_autocomplete_of("suggest-dx", "Diagnosis").entry {
+                placeholder: "Search by name or code"
+            }
+        },
+        waiting: 0,
+        chosen: "Nothing chosen yet."
+    }
+}
+
+fn label(text: string, f: controls.Frame) -> widget.Widget {
+    return widget.label_of(text, f.style.text.label.size, f.style.ink)
+}
+
+pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
+    return suggestions_ui.screen(
+        suggestions_ui.Screen {
+            drug_says: label("Medication -- matched on its class, code and badges too", f),
+            dx_says: label("Diagnosis -- searched as you type", f),
+            drug: controls.autocomplete_widget(d.drug, f),
+            dx: controls.autocomplete_widget(d.dx, f),
+            chosen: d.chosen
+        },
+        f
+    )
+}
+
+// The pretend server's next frame: nothing while nothing is out, and the answer when the wait is
+// over -- for the text it was asked about, which `autocomplete_arrived` drops if the field has
+// moved on.
+pub fn tick(d: Demo) -> Option<Demo> {
+    if d.waiting <= 0 {
+        return Option<Demo>.None
+    }
+    if d.waiting > 1 {
+        return Option<Demo>.Some(with d { waiting: d.waiting - 1 })
+    }
+    val query = d.dx.asked
+    if query == "offline" {
+        return Option<Demo>.Some(with d {
+            waiting: 0,
+            dx: controls.autocomplete_failed(d.dx, query, "Could not reach the search")
+        })
+    }
+    val found = mutable_array_new<controls.Suggestion>()
+    for one in diagnoses() {
+        if controls.suggestion_matches(one, query) {
+            push(found, one)
+        }
+    }
+    return Option<Demo>.Some(with d {
+        waiting: 0,
+        dx: controls.autocomplete_arrived(d.dx, query, snapshot(found), true)
+    })
+}
+
+// **Only one popup can be open**, so the demo shows whichever field's is.
+pub fn layer_at(d: Demo, laid: widget.Laid, f: controls.Frame) -> Option<widget.Layer> {
+    if d.dx.open {
+        return controls.autocomplete_popup_layer(d.dx, popup_for(d.dx, "suggest-dx", laid, f), f)
+    }
+    return controls.autocomplete_popup_layer(d.drug, popup_for(d.drug, "suggest-drug", laid, f), f)
+}
+
+fn popup_for(
+    a: controls.Autocomplete,
+    name: string,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> geom.Rect {
+    return controls.autocomplete_popup_box(a, boxes.bounds_of(laid, name), laid.bounds, f)
+}
+
+pub fn input(
+    d: Demo,
+    name: string,
+    input: controls.Input,
+    laid: widget.Laid,
+    f: controls.Frame
+) -> Demo {
+    if d.drug.open || name == "suggest-drug" {
+        val step = controls.autocomplete_input(
+            d.drug,
+            input,
+            boxes.bounds_of(laid, "suggest-drug"),
+            popup_for(d.drug, "suggest-drug", laid, f),
+            f
+        )
+        return with d { drug: step.field, chosen: said_of(step, d.chosen) }
+    }
+    if d.dx.open || name == "suggest-dx" {
+        val step = controls.autocomplete_input(
+            d.dx,
+            input,
+            boxes.bounds_of(laid, "suggest-dx"),
+            popup_for(d.dx, "suggest-dx", laid, f),
+            f
+        )
+        // **The typing changed, so a search goes out**: the field is told it is searching, and the
+        // pretend server starts its wait. Nothing typed is nothing to search for.
+        if step.query_changed && controls.autocomplete_query(step.field) != "" {
+            return with d {
+                dx: controls.autocomplete_searching(step.field),
+                waiting: delay,
+                chosen: said_of(step, d.chosen)
+            }
+        }
+        return with d { dx: step.field, chosen: said_of(step, d.chosen) }
+    }
+    return d
+}
+
+fn said_of(step: controls.AutocompleteStep, before: string) -> string {
+    return switch step.row {
+        Some(row) { concat("Chosen: ", row.value, " (", row.code, ")") }
+        None { before }
+    }
+}

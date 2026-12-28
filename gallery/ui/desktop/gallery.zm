@@ -476,8 +476,8 @@ fn run() -> Result<unit, string> {
                         st = state.step(st, input, laid, frame_at(resting, st))
                     }
                 }
-                // **The one demo that moves gets its next frame**, and says so by answering at
-                // all: a demo with no animation returns nothing and the window stays as it was.
+                // **A demo that moves gets its next frame**, and says so by answering at all: a
+                // demo with nothing moving returns nothing and the window stays as it was.
                 // This is the only thing in the gallery that repaints without an event, which is
                 // what an animation is.
                 if Some(moved) = state.ticked(st, frame_at(resting, st)) {

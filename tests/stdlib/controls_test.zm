@@ -1255,7 +1255,10 @@ fn date_or_text(d: controls.DateField) -> string {
 fn an_empty_date_field_holds_no_date_and_shows_its_placeholder() {
     test.assert_eq(date_or_text(undated()), "none")
     test.assert_eq(controls.date_text(undated()), "")
-    test.assert_eq(said_of(controls.date_field_widget(undated(), frame()), "due"), "date field, Due, collapsed, Any day")
+    test.assert_eq(
+        said_of(controls.date_field_widget(undated(), frame()), "due"),
+        "date field, Due, collapsed, Any day"
+    )
     test.assert_eq(drawn_runs(controls.date_field_widget(undated(), frame())), ["Any day@faint"])
     test.assert_false(holds_named(date_laid(undated()), "due/clear"))
     // A field built with a date is not optional and holds it, as every date field did.
@@ -1385,7 +1388,10 @@ fn time_or_text(t: controls.TimeField) -> string {
 fn a_time_field_is_one_control_holding_one_real_time() {
     test.assert_eq(controls.time_text(dose()), "14:05")
     test.assert_eq(len(focus.controls(time_laid(dose()))), 1)
-    test.assert_eq(said_of(controls.time_field_widget(dose(), frame()), "dose"), "date field, Dose at, 14:05, collapsed")
+    test.assert_eq(
+        said_of(controls.time_field_widget(dose(), frame()), "dose"),
+        "date field, Dose at, 14:05, collapsed"
+    )
     test.assert_eq(controls.time_text(on_dial()), "2:05 PM")
     test.assert_eq(controls.time_text(with on_dial() { on: clock_at(0, 5) }), "12:05 AM")
     test.assert_eq(controls.time_text(with on_dial() { on: clock_at(12, 0) }), "12:00 PM")
@@ -1398,7 +1404,10 @@ fn a_time_field_is_one_control_holding_one_real_time() {
 fn left_and_right_choose_the_part_and_stop_at_the_ends() {
     test.assert(controls.TimePart.is_Hour(dose().part))
     test.assert(controls.TimePart.is_Minute(time_keyed(dose(), controls.Key.Right).part))
-    test.assert(controls.TimePart.is_Minute(time_keyed(time_keyed(dose(), controls.Key.Right), controls.Key.Right).part))
+    test.assert(controls.TimePart.is_Minute(time_keyed(
+        time_keyed(dose(), controls.Key.Right),
+        controls.Key.Right
+    ).part))
     test.assert(controls.TimePart.is_Hour(time_keyed(dose(), controls.Key.Left).part))
     val period = time_keyed(time_keyed(on_dial(), controls.Key.Right), controls.Key.Right)
     test.assert(controls.TimePart.is_Period(period.part))
@@ -1420,7 +1429,10 @@ fn up_and_down_step_the_part_and_wrap_without_carrying() {
     test.assert_eq(controls.time_text(time_keyed(quarters, controls.Key.Down)), "14:00")
     test.assert_eq(controls.time_text(time_keyed(time_keyed(quarters, controls.Key.Down), controls.Key.Down)), "14:45")
     test.assert_eq(controls.time_text(time_keyed(with on_dial() { on: clock_at(11, 0) }, controls.Key.Up)), "12:00 AM")
-    test.assert_eq(controls.time_text(time_keyed(with on_dial() { part: controls.TimePart.Period }, controls.Key.Up)), "2:05 AM")
+    test.assert_eq(
+        controls.time_text(time_keyed(with on_dial() { part: controls.TimePart.Period }, controls.Key.Up)),
+        "2:05 AM"
+    )
 }
 
 // **A digit that cannot start a two-digit number finishes its part at once**, and one that can
@@ -1441,7 +1453,10 @@ fn typing_digits_fills_a_part_and_moves_on() {
     test.assert_eq(controls.time_text(time_typed(on_dial(), "730a")), "7:30 AM")
     test.assert_eq(controls.time_text(time_typed(on_dial(), "12")), "12:05 PM")
     // And retyping the time it held is no change.
-    test.assert_false(time_step(with dose() { part: controls.TimePart.Minute, typed: "0" }, controls.Input.Text("5")).changed)
+    test.assert_false(time_step(
+        with dose() { part: controls.TimePart.Minute, typed: "0" },
+        controls.Input.Text("5")
+    ).changed)
 }
 
 // **The list opens on the value, lit and in view, and chooses a time.** Enter opens it rather than
@@ -5778,10 +5793,13 @@ fn a_centred_spaced_field_places_the_caret_where_both_say() {
     val code = with spaced("123456", 3) { align: widget.Along.Centre }
     val lead = (room() - 6.0 * (char_width + 2.0) - 1.0) / 2.0
     test.assert_eq(caret_x(code), style().padding.left + lead + 3.0 * (char_width + 2.0))
-    val pressed = give(with code { editor: edit.place_caret(code.editor, 0, false) }, controls.Input.Press(geom.point_of(
-        caret_x(code),
-        10.0
-    )))
+    val pressed = give(
+        with code { editor: edit.place_caret(code.editor, 0, false) },
+        controls.Input.Press(geom.point_of(
+            caret_x(code),
+            10.0
+        ))
+    )
     test.assert_eq(pressed.entry.editor.caret, 3)
 }
 
@@ -8275,6 +8293,223 @@ fn an_autocomplete_announces_itself_as_a_combo_box_with_a_count() {
     test.assert_eq(
         said_of(controls.autocomplete_widget(typed, frame()), "drug"),
         "combo box, Medication, amox, expanded, 2 of 5 suggestions"
+    )
+}
+
+// --- suggestions with more to them than words, and suggestions that arrive
+
+fn formulary() -> controls.Autocomplete {
+    return controls.autocomplete_of("drug", "Medication", [
+        with controls.suggestion_of("Amoxicillin", "Penicillin antibiotic") {
+            code: "J01CA04",
+            keywords: ["beta-lactam"]
+        },
+        with controls.suggestion_of("Ibuprofen", "Pain relief") {
+            code: "M01AE01",
+            badges: [controls.badge_of("NSAID")]
+        },
+        controls.suggestion_of("Aspirin")
+    ])
+}
+
+fn values_of(rows: [controls.Suggestion]) -> string {
+    val out = mutable_array_new<string>()
+    for one in rows {
+        push(out, one.value)
+    }
+    return join(separator: ",", pieces: out)
+}
+
+fn searching_for(text: string) -> controls.Autocomplete {
+    return controls.autocomplete_searching(auto_typed(controls.live_autocomplete_of("dx", "Diagnosis"), text))
+}
+
+fn diabetes() -> [controls.Suggestion] {
+    return [
+        with controls.suggestion_of("Type 2 diabetes mellitus") { code: "E11" },
+        with controls.suggestion_of("Type 1 diabetes mellitus") { code: "E10" }
+    ]
+}
+
+fn suggest_window() -> geom.Rect {
+    return geom.rect_of(0.0, 0.0, 200.0, 144.0)
+}
+
+fn popup_laid(a: controls.Autocomplete) -> widget.Laid {
+    val base = widget.column_of(0.0, [widget.tall_of(24.0, controls.autocomplete_widget(a, frame())), widget.flex()])
+    return switch controls.autocomplete_popup_layer(a, suggest_popup, frame()) {
+        Some(over) { widget.layout(widget.layered_of([widget.base_layer(base), over]), suggest_window(), metrics()) }
+        None { widget.layout(base, suggest_window(), metrics()) }
+    }
+}
+
+fn popup_runs(a: controls.Autocomplete) -> [string] {
+    val out = mutable_array_new<string>()
+    runs_into(out, widget.paint_ops(popup_laid(a), metrics()))
+    return snapshot(out)
+}
+
+fn holds_run(runs: [string], text: string) -> bool {
+    for one in runs {
+        // Either the run whole, ink and all, or its text in any ink.
+        if one == text || starts_with(one, concat(text, "@")) {
+            return true
+        }
+    }
+    return false
+}
+
+// **A row matches on every word it carries**, the shown and the unshown: a drug's class, its code,
+// its badge, a keyword nobody sees. Typing "beta" finds the penicillin a user knows only by class.
+#[test]
+fn a_row_matches_on_every_word_it_carries() {
+    test.assert_eq(values_of(controls.autocomplete_rows(auto_typed(formulary(), "beta"))), "Amoxicillin")
+    test.assert_eq(values_of(controls.autocomplete_rows(auto_typed(formulary(), "nsaid"))), "Ibuprofen")
+    test.assert_eq(values_of(controls.autocomplete_rows(auto_typed(formulary(), "m01"))), "Ibuprofen")
+    test.assert_eq(values_of(controls.autocomplete_rows(auto_typed(formulary(), "penicillin"))), "Amoxicillin")
+    test.assert_eq(matched(auto_typed(formulary(), "i")), "Amoxicillin,Ibuprofen,Aspirin")
+    // The rule is public, so a caller filtering its own rows filters them the same way.
+    test.assert(controls.suggestion_matches(controls.suggestion_of("Aspirin"), "SPIR"))
+    test.assert_false(controls.suggestion_matches(controls.suggestion_of("Aspirin"), "beta"))
+}
+
+// **Choosing a row puts only its value in the field**, and hands the whole row back: the code a
+// user picked travels with the name they saw. Free text comes back with no row.
+#[test]
+fn choosing_a_row_puts_its_value_in_the_field_and_hands_back_the_row() {
+    val onto = auto_step(auto_typed(formulary(), "beta"), controls.Input.KeyDown(key(controls.Key.Down))).field
+    test.assert_eq(controls.autocomplete_highlighted(onto), "Amoxicillin")
+    val picked = auto_step(onto, controls.Input.KeyDown(key(enter)))
+    test.assert_eq(picked.chosen, "Amoxicillin")
+    test.assert_eq(controls.autocomplete_text(picked.field), "Amoxicillin")
+    test.assert_eq(switch picked.row {
+        Some(r) { r.code }
+        None { "none" }
+    }, "J01CA04")
+    val loose = auto_step(with auto_typed(formulary(), "zz") { free_text: true }, controls.Input.KeyDown(key(enter)))
+    test.assert_eq(loose.chosen, "zz")
+    test.assert(Option.is_None(loose.row))
+    // A field of strings hands back the string's own row.
+    val plain = auto_step(
+        auto_step(auto_typed(drugs(), "asp"), controls.Input.KeyDown(key(controls.Key.Down))).field,
+        controls.Input.KeyDown(key(enter))
+    )
+    test.assert_eq(switch plain.row {
+        Some(r) { r.value }
+        None { "none" }
+    }, "Aspirin")
+}
+
+// **A row shows its detail, its badges and its code**, the detail on a line of its own and the
+// rows tall enough to hold it -- and a press lands on the row it was aimed at, at that height.
+#[test]
+fn a_rich_row_shows_its_detail_badges_and_code_and_a_press_chooses_it() {
+    val open = auto_step(formulary(), controls.Input.KeyDown(key(controls.Key.Down))).field
+    val runs = popup_runs(open)
+    test.assert(holds_run(runs, "Amoxicillin"))
+    test.assert(holds_run(runs, "Penicillin antibiotic"))
+    test.assert(holds_run(runs, "J01CA04"))
+    test.assert(holds_run(runs, "NSAID"))
+    val laid = popup_laid(open)
+    // Two lines tall, which a row of words is not.
+    test.assert(boxes_named_rect(laid, "drug/suggestions/0").height > controls.list_row_height(
+        open.suggestions,
+        metrics(),
+        style()
+    ))
+    val second = centre_in(laid, "drug/suggestions/1")
+    val pressed = auto_step(open, controls.Input.Press(second))
+    test.assert_eq(pressed.chosen, "Ibuprofen")
+    // And a reader hears every word the row shows.
+    test.assert_eq(
+        said_of_tree(a11y.tree_of(laid, "x", ""), "drug/suggestions/1"),
+        "list item, Ibuprofen, Pain relief, NSAID, M01AE01"
+    )
+}
+
+// **Typing says what to search for; the field shows that it is searching, then what came.** The
+// step that changed the text says so, and nothing else does.
+#[test]
+fn a_live_field_says_what_to_search_for_and_shows_it_searching() {
+    val typed = auto_step(auto_typed(controls.live_autocomplete_of("dx", "Diagnosis"), "dia"), controls.Input.Text("b"))
+    test.assert(typed.query_changed)
+    test.assert_eq(controls.autocomplete_query(typed.field), "diab")
+    test.assert_false(auto_step(typed.field, controls.Input.KeyDown(key(controls.Key.Down))).query_changed)
+    val out = controls.autocomplete_searching(typed.field)
+    test.assert_eq(controls.autocomplete_status(out), "Searching…")
+    test.assert(holds_run(popup_runs(out), "Searching…"))
+    test.assert_eq(controls.autocomplete_said(out), "Searching…")
+    val back = controls.autocomplete_arrived(out, "diab", diabetes(), true)
+    test.assert_eq(values_of(controls.autocomplete_rows(back)), "Type 2 diabetes mellitus,Type 1 diabetes mellitus")
+    test.assert_eq(controls.autocomplete_status(back), "")
+    test.assert_eq(controls.autocomplete_said(back), "2 suggestions")
+}
+
+// **An answer to an older query is dropped**: the user typed on while it was out, and showing it
+// would offer rows for text that is no longer in the field.
+#[test]
+fn a_late_answer_to_an_older_query_is_dropped() {
+    val asked = searching_for("dia")
+    // The search for "diab" is out when the answer for "dia" lands: the field is still searching.
+    val typed_on = controls.autocomplete_searching(auto_step(asked, controls.Input.Text("b")).field)
+    val late = controls.autocomplete_arrived(typed_on, "dia", diabetes(), true)
+    test.assert_eq(len(controls.autocomplete_rows(late)), 0)
+    test.assert_eq(controls.autocomplete_status(late), "Searching…")
+    test.assert_eq(controls.autocomplete_status(controls.autocomplete_failed(typed_on, "dia", "Offline")), "Searching…")
+    // Batches for the same query add up, and the line says searching until the last.
+    val first = controls.autocomplete_arrived(asked, "dia", [diabetes()[0]], false)
+    test.assert_eq(controls.autocomplete_status(first), "Searching…")
+    test.assert_eq(controls.autocomplete_said(first), "1 suggestions, Searching…")
+    val both = controls.autocomplete_arrived(first, "dia", [diabetes()[1]], true)
+    test.assert_eq(len(controls.autocomplete_rows(both)), 2)
+}
+
+// **Finding nothing and failing to search are different news**, and said differently: the empty
+// line in faint ink, the failure in the ink.
+#[test]
+fn finding_nothing_and_failing_to_search_are_said_differently() {
+    val nothing = controls.autocomplete_arrived(searching_for("zz"), "zz", controls.no_suggestions(), true)
+    test.assert_eq(controls.autocomplete_status(nothing), "No suggestions")
+    test.assert(holds_run(popup_runs(nothing), "No suggestions@faint"))
+    val failed = controls.autocomplete_failed(searching_for("zz"), "zz", "Could not search")
+    test.assert_eq(controls.autocomplete_status(failed), "Could not search")
+    test.assert(holds_run(popup_runs(failed), "Could not search@ink"))
+    // A press on the status line chooses nothing.
+    val line = centre_in(popup_laid(failed), "dx/status")
+    test.assert(line.y > 24.0)
+    test.assert_eq(auto_step(failed, controls.Input.Press(line)).chosen, "")
+    // Nor with more rows than the popup shows scrolling above it.
+    val many = mutable_array_new<controls.Suggestion>()
+    for i in 0..12 {
+        push(many, controls.suggestion_of(concat("zz ", str(i))))
+    }
+    val crowded = controls.autocomplete_arrived(searching_for("zz"), "zz", snapshot(many), false)
+    val pinned = centre_in(popup_laid(crowded), "dx/status")
+    test.assert(pinned.y > 24.0)
+    test.assert_eq(auto_step(crowded, controls.Input.Press(pinned)).chosen, "")
+}
+
+// **Local rows and found ones together**, the curated list first and nothing offered twice.
+#[test]
+fn local_rows_come_first_and_a_found_row_is_not_offered_twice() {
+    val both = with controls.live_autocomplete_of("dx", "Diagnosis") {
+        catalogue: [with controls.suggestion_of("Type 2 diabetes mellitus") { badges: [controls.badge_of("Recent")] }]
+    }
+    val asked = controls.autocomplete_searching(auto_typed(both, "type"))
+    test.assert_eq(values_of(controls.autocomplete_rows(asked)), "Type 2 diabetes mellitus")
+    val back = controls.autocomplete_arrived(asked, "type", diabetes(), true)
+    test.assert_eq(values_of(controls.autocomplete_rows(back)), "Type 2 diabetes mellitus,Type 1 diabetes mellitus")
+}
+
+// **A field of strings keeps the popup it had**: no status line, and the hint said before the
+// count rather than in place of it.
+#[test]
+fn a_field_of_strings_keeps_its_popup_and_says_its_hint_before_the_count() {
+    test.assert_eq(controls.autocomplete_status(auto_typed(drugs(), "zzz")), "")
+    val hinted_drugs = with drugs() { entry: with drugs().entry { placeholder: "Start typing a name" } }
+    test.assert_eq(
+        said_of(controls.autocomplete_widget(auto_typed(hinted_drugs, "amox"), frame()), "drug"),
+        "combo box, Medication, amox, expanded, Start typing a name, 2 of 5 suggestions"
     )
 }
 

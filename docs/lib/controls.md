@@ -3956,6 +3956,72 @@ forward in the first place.
 
 ## The autocomplete
 
+### `Suggestion`
+
+```
+pub struct Suggestion {
+    // What choosing this row puts in the field.
+    value: string
+    // A quieter second line under the value: a class, a description, a common reaction. "" for
+    // none -- and a popup where no row has one keeps every row one line tall.
+    detail: string
+    // An identifier at the row's trailing edge, in the look's code face, where characters must
+    // line up and `l`, `1` and `I` must differ. "" for none.
+    code: string
+    // Short words drawn as badges after the value: a category, a type.
+    badges: [Badge]
+    // Words the typed text also matches and the row does not show: a drug's class when the class
+    // is not the detail, synonyms, a brand name.
+    keywords: [string]
+}
+```
+
+A row an autocomplete can suggest, with more to it than the words it puts in the field.
+
+**A code beside a name is the commonest suggestion there is**: a diagnosis and its ICD-10 code,
+a lab test and its LOINC number, a medicine and its class, an allergen with the badges that say
+what kind it is. A `[string]` could carry the name and nothing else, so every application that
+had the rest either dropped it or flattened it into the name -- which then went into the field
+and into the record.
+
+**`value` is the only part that goes into the field** and the only part a step reports as
+`chosen`; the rest is shown in the row and, with `keywords`, matched against. `AutocompleteStep.row`
+hands the whole row back, so the code a user picked travels with the name they saw.
+
+### `suggestion_of`
+
+```
+pub fn suggestion_of(value: string) -> Suggestion
+```
+
+```
+pub fn suggestion_of(value: string, detail: string) -> Suggestion
+```
+
+A row with a second line, which is most rich rows.
+
+### `no_suggestions`
+
+```
+pub fn no_suggestions() -> [Suggestion]
+```
+
+An empty list of rows, which an empty literal cannot be where `[string]` is also on offer: see
+`no_values`.
+
+### `suggestion_matches`
+
+```
+pub fn suggestion_matches(s: Suggestion, query: string) -> bool
+```
+
+Whether a row answers what was typed: **any of its words** -- the value, the detail, the code,
+a badge, a keyword -- holding the typed text, by `autocomplete_matches`' fold and for its
+reasons. Nothing typed matches everything.
+
+**Public, because a caller filtering rows of its own should filter them the same way**: two
+matching rules in one window is a list that narrows differently from the field beside it.
+
 ### `Autocomplete`
 
 ```
@@ -3984,6 +4050,31 @@ pub struct Autocomplete {
     // The last value committed, which is what the text reverts to when a user abandons what they
     // were typing.
     chosen: string
+    // Rows with more to them than their words -- see `Suggestion` -- suggested after `all` and
+    // matched on every word they carry. Empty for a field built from strings.
+    catalogue: [Suggestion]
+    // **Whether suggestions also arrive from somewhere else** -- a search over a service, a
+    // database, a file -- for whatever is typed. The field cannot do the searching, since nothing
+    // in this module waits for anything; it says what to search for (`AutocompleteStep.query_changed`
+    // and `autocomplete_query`) and shows what comes back (`autocomplete_arrived`), with a
+    // "searching" line while it is out and an empty one when nothing came.
+    live: bool
+    // The query the live state below answers. **Results are kept against the text they answer**, so
+    // a slow answer to `diab` that lands after the user has typed `diabetes` is not shown as an
+    // answer to `diabetes`: `autocomplete_arrived` drops it.
+    asked: string
+    searching: bool
+    // The rows the live source has sent for `asked`, shown as they came -- the source has done the
+    // matching, by rules this field does not know -- after the local ones, less any whose value a
+    // local row already offers.
+    found: [Suggestion]
+    // Why the search for `asked` failed, or "". **Not the same as finding nothing**, and not drawn
+    // the same: see `Waiting`.
+    failed: string
+    // The words the popup's status line says while a search is out and when nothing matches. The
+    // caller's, so an application can say them in its own language.
+    searching_says: string
+    empty_says: string
 }
 ```
 
@@ -4008,6 +4099,12 @@ pub struct AutocompleteStep {
     // free-text field commits something that is in no list and an index could not name it.
     chosen: string
     changed: bool
+    // The row committed, when the value came from one: its code and badges with it. `None` for
+    // typed free text, and for every input that committed nothing.
+    row: Option<Suggestion>
+    // The typed text changed: a live field's caller searches for `autocomplete_query` now, and
+    // marks the field `autocomplete_searching` while it does.
+    query_changed: bool
 }
 ```
 
@@ -4017,6 +4114,21 @@ pub struct AutocompleteStep {
 pub fn autocomplete_of(name: string, label: string, all: [string]) -> Autocomplete
 ```
 
+```
+pub fn autocomplete_of(name: string, label: string, rows: [Suggestion]) -> Autocomplete
+```
+
+A field suggesting from rows that carry more than their words: see `Suggestion`.
+
+### `live_autocomplete_of`
+
+```
+pub fn live_autocomplete_of(name: string, label: string) -> Autocomplete
+```
+
+A field whose suggestions arrive for what is typed: see `Autocomplete.live`. `with` a `catalogue`
+to have local rows offered beside them -- the curated list, merged with the search.
+
 ### `autocomplete_text`
 
 ```
@@ -4024,6 +4136,62 @@ pub fn autocomplete_text(a: Autocomplete) -> string
 ```
 
 What the user has typed.
+
+### `autocomplete_query`
+
+```
+pub fn autocomplete_query(a: Autocomplete) -> string
+```
+
+What a live source should search for: the typed text, trimmed.
+
+### `autocomplete_searching`
+
+```
+pub fn autocomplete_searching(a: Autocomplete) -> Autocomplete
+```
+
+A search for the current query has gone out: the popup says it is searching, and what was found
+for any earlier query is let go.
+
+### `autocomplete_arrived`
+
+```
+pub fn autocomplete_arrived(a: Autocomplete, query: string, rows: [Suggestion], done: bool) -> Autocomplete
+```
+
+Rows have arrived for `query`. **Dropped if the user has typed on since**, which is the whole
+difficulty of a live field and why the query comes back with the rows. Added to what has already
+arrived for the same query -- a source that streams calls this once a batch -- and `done` says
+whether the search is over.
+
+### `autocomplete_failed`
+
+```
+pub fn autocomplete_failed(a: Autocomplete, query: string, why: string) -> Autocomplete
+```
+
+The search for `query` failed, and `why` is what the popup says instead of "no suggestions".
+Dropped, like a late answer, if the user has typed on since.
+
+### `autocomplete_rows`
+
+```
+pub fn autocomplete_rows(a: Autocomplete) -> [Suggestion]
+```
+
+Every row the popup offers for what is typed, in order: the strings of `all` that match, then
+the catalogue's rows that match, then what a live source sent for this query and the local rows
+do not already offer.
+
+### `autocomplete_status`
+
+```
+pub fn autocomplete_status(a: Autocomplete) -> string
+```
+
+What the popup's status line says, or "" for no line: searching, failed, or nothing to suggest.
+**Only for a field with rows or a live source**; a field of strings keeps the popup it had.
 
 ### `autocomplete_matches`
 
@@ -4058,6 +4226,14 @@ a sighted user something and a blind user nothing.
 **It rides on the control's description**, which is where it can go today: `a11y` has no live
 region, so there is no way to say a thing *as it changes* -- only to say it when a reader next
 reaches the control. That gap is recorded rather than worked around.
+
+### `autocomplete_highlighted_row`
+
+```
+pub fn autocomplete_highlighted_row(a: Autocomplete) -> Option<Suggestion>
+```
+
+The highlighted row, or `None` when none is.
 
 ### `autocomplete_highlighted`
 
