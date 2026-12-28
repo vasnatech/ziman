@@ -401,7 +401,16 @@ static Value native_raster_add_span(Value *args, int argc, int line, int col) {
  * not free choices. */
 /* A hatch's coverage, `lines_cover` and its two helpers in raster.zm transcribed statement for
  * statement -- see that comment for why the footprint is a trapezoid and the area a second
- * difference. */
+ * difference.
+ *
+ * **No fused multiply-adds in this stretch.** clang contracts `a * b + c * d` into an FMA by
+ * default on arm64, which rounds once where the interpreter rounds twice; a glyph (drawn through
+ * the Ziman `hatch_at`) and a fill (drawn here) would then disagree by an ulp, and now and then by
+ * a byte. graphics_hatch.zm compares the two byte for byte. Scoped to the hatch, so the other
+ * natives in this file compile exactly as they did. */
+#ifdef __clang__
+#pragma STDC FP_CONTRACT OFF
+#endif
 static double hatch_once(double x, double spacing, double width) {
     double periods = floor(x / spacing);
     double into = x - periods * spacing;
@@ -490,6 +499,10 @@ static void composite_row_hatch(double *data, size_t canvas_len, const double *c
         data[at + 3] = a * weight + data[at + 3] * keep;
     }
 }
+
+#ifdef __clang__
+#pragma STDC FP_CONTRACT DEFAULT
+#endif
 
 static Value native_raster_composite_row_gradient(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
