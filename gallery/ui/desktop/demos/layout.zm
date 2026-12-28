@@ -64,11 +64,9 @@ fn a_filled_row(f: controls.Frame) -> widget.Widget {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return layout_ui.screen(
         layout_ui.Screen {
-            picker: controls.combo_box_widget(d.along, controls.frame_of(style, m)),
+            picker: controls.combo_box_widget(d.along, f),
             row: a_row(d, f),
             column: a_filled_row(f),
             said: said(d)
@@ -93,12 +91,10 @@ pub fn anchor(d: Demo) -> string {
 }
 
 pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> widget.Layer {
-    val style = f.style
-    val m = f.metrics
     return controls.combo_box_popup_layer(
         d.along,
-        controls.combo_box_popup_box(d.along, at, within, controls.frame_of(style, m)),
-        controls.frame_of(style, m)
+        controls.combo_box_popup_box(d.along, at, within, f),
+        f
     )
 }
 
@@ -109,8 +105,6 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "layout-along" || name == "layout-along/items" {
         return with d {
             along: controls.combo_box_input(
@@ -118,7 +112,7 @@ pub fn input(
                 input,
                 boxes.bounds_of(laid, "layout-along"),
                 boxes.bounds_of(laid, "layout-along/items"),
-                controls.frame_of(style, m)
+                f
             ).combo
         }
     }

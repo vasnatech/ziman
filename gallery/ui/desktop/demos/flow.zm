@@ -13,6 +13,12 @@
 // than a layout: a title at the top, the slider and this caption at the bottom, and the flow in
 // the middle taking what is left. It is twelve lines of pieces that already existed, which is
 // exactly why it is a function and not a `Widget`.
+//
+// **Under the chips, a sentence in four inks and two faces that wraps the same way** --
+// `widget.paragraph_of`, runs of words in their own colours, cut between words so a line breaks
+// wherever the room runs out, whichever run it is in; and a column that asks it how tall it is
+// gets every line, so nothing below is drawn over the second. The last run is in the look's
+// `emphasis` role: the italic the gallery loaded third.
 use boxes
 use controls
 use demos/flow_ui
@@ -62,12 +68,31 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
         flow_ui.Screen {
             title: widget.label_of("Headers to send", f.style.text.label.size, f.style.ink),
             chips: snapshot(drawn),
+            facts: facts(f),
             at: d.width.value,
             width: controls.slider_widget(d.width, f),
             said: d.said
         },
         f
     )
+}
+
+fn facts(f: controls.Frame) -> widget.Widget {
+    val t = f.style.text
+    val quiet = f.style.states.disabled.ink
+    return widget.paragraph_of(0.0, [
+        widget.run_of("Last sent ", t.caption.size, quiet, t.caption.face),
+        widget.run_of("four minutes ago", t.caption.size, f.style.accent, t.caption.face),
+        widget.run_of(" to ", t.caption.size, quiet, t.caption.face),
+        widget.run_of("api.example.org", t.caption.size, f.style.ink, t.code.face),
+        widget.run_of(", with three of these headers set -- ", t.caption.size, quiet, t.caption.face),
+        widget.run_of(
+            "and one of them still unsaved.",
+            t.caption.size,
+            f.style.ink,
+            controls.emphasised(t, t.caption).face
+        )
+    ])
 }
 
 pub fn input(

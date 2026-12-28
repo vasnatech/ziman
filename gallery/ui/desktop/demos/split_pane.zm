@@ -29,7 +29,6 @@ pub fn demo() -> Demo {
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
     val style = f.style
-    val m = f.metrics
     return split_pane_ui.screen(
         split_pane_ui.Screen {
             pane: controls.split_pane_widget(
@@ -37,7 +36,7 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
                 extent,
                 split_pane_ui.half("Leading", f),
                 split_pane_ui.half("Trailing", f),
-                controls.frame_of(style, m)
+                f
             ),
             said: said(d, style)
         },
@@ -70,14 +69,12 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "split-demo/divider" {
         return with d { split: controls.split_pane_input(
             d.split,
             input,
             boxes.bounds_of(laid, "split-demo"),
-            controls.frame_of(style, m)
+            f
         ).split }
     }
     return d

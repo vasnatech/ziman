@@ -4,10 +4,12 @@ use widget
 
 val gap = 8.0
 val title_width = 110.0
+val add_width = 220.0
 
 pub struct Screen {
     file: widget.Widget
     edit: widget.Widget
+    add: widget.Widget
     said: string
 }
 
@@ -16,6 +18,7 @@ pub fn screen(it: Screen, f: controls.Frame) -> widget.Widget {
         widget.row_of(gap, [
             widget.wide_of(title_width, it.file),
             widget.wide_of(title_width, it.edit),
+            widget.wide_of(add_width, it.add),
             widget.expand(widget.flex())
         ]),
         widget.label_of(it.said, f.style.text.caption.size, f.style.ink)

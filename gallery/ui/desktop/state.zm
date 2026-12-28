@@ -33,6 +33,10 @@ val code_tab = 1
 // whole job is to show indentation is not a small thing.
 pub val code_face = 1
 
+// The face the look's emphasis role reads in: index 2, the italic `gallery.zm` found, or the text
+// face again on a machine with none -- which is the upright fallback the role promises.
+pub val italic_face = 2
+
 pub struct State {
     split: controls.SplitPane
     // How wide the window is, in points: the divider's position is in points and `view` is handed
@@ -431,7 +435,6 @@ pub fn cursor_at(s: State, laid: widget.Laid, at: geom.Point, f: controls.Frame)
 
 pub fn step(s: State, input: controls.Input, laid: widget.Laid, f: controls.Frame) -> State {
     val style = f.style
-    val m = f.metrics
     // Tab moves the focus and reaches no control, which is why it is taken before `target`.
     if is_tab(input) {
         val forward = !shift_held(input)
@@ -464,7 +467,7 @@ pub fn step(s: State, input: controls.Input, laid: widget.Laid, f: controls.Fram
             here.split,
             input,
             boxes.bounds_of(laid, "layout"),
-            controls.frame_of(style, m)
+            f
         ).split }
     }
     if name == "catalogue" {
@@ -472,7 +475,7 @@ pub fn step(s: State, input: controls.Input, laid: widget.Laid, f: controls.Fram
             here.tree,
             input,
             boxes.bounds_of(laid, "catalogue"),
-            controls.frame_of(style, m)
+            f
         )
         val moved = with here { tree: taken.tree }
         // **Selecting shows it; there is nothing to activate.** A tree whose rows had to be
@@ -510,7 +513,7 @@ pub fn step(s: State, input: controls.Input, laid: widget.Laid, f: controls.Fram
             here.source,
             input,
             boxes.bounds_of(laid, "source"),
-            controls.frame_of(as_code(style), m)
+            controls.restyled(f, as_code(style))
         ).entry }
     }
     // Anything else belongs to the demo on show, which routes it by name itself.

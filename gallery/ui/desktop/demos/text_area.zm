@@ -32,11 +32,9 @@ fn starting_text() -> string {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return text_area_ui.screen(
         text_area_ui.Screen {
-            area: controls.entry_widget(d.body, controls.frame_of(style, m)),
+            area: controls.entry_widget(d.body, f),
             said: said(d)
         },
         f
@@ -58,14 +56,12 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "area-body" {
         return with d { body: controls.entry_input(
             d.body,
             input,
             boxes.bounds_of(laid, name),
-            controls.frame_of(style, m)
+            f
         ).entry }
     }
     return d

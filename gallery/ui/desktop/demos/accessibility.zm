@@ -40,12 +40,10 @@ pub fn demo() -> Demo {
 }
 
 fn controls_row(d: Demo, f: controls.Frame) -> [widget.Widget] {
-    val style = f.style
-    val m = f.metrics
     return [
-        controls.button_widget(d.press, controls.frame_of(style, m)),
-        controls.check_box_widget(d.notify, controls.frame_of(style, m)),
-        controls.combo_box_widget(d.picker, controls.frame_of(style, m))
+        controls.button_widget(d.press, f),
+        controls.check_box_widget(d.notify, f),
+        controls.combo_box_widget(d.picker, f)
     ]
 }
 
@@ -92,12 +90,10 @@ pub fn anchor(d: Demo) -> string {
 }
 
 pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> widget.Layer {
-    val style = f.style
-    val m = f.metrics
     return controls.combo_box_popup_layer(
         d.picker,
-        controls.combo_box_popup_box(d.picker, at, within, controls.frame_of(style, m)),
-        controls.frame_of(style, m)
+        controls.combo_box_popup_box(d.picker, at, within, f),
+        f
     )
 }
 
@@ -108,8 +104,6 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     // **The focus the reader follows is this demo's own**, not the window's: the point is to show
     // what "focused" does to an announcement, and the window's focus is on whatever was last
     // clicked, which may be the tree on the left.
@@ -131,7 +125,7 @@ pub fn input(
                 input,
                 boxes.bounds_of(laid, "a11y-picker"),
                 boxes.bounds_of(laid, "a11y-picker/items"),
-                controls.frame_of(style, m)
+                f
             ).combo
         }
     }

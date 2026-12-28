@@ -11,12 +11,15 @@
 use boxes
 use controls
 use demos/toggle_ui
+use paint
 use widget
 
 pub struct Demo {
     alone: controls.ToggleButton
     segmented: controls.ToggleGroup
     styles: controls.ToggleGroup
+    clock: controls.ToggleGroup
+    kinds: [controls.ToggleButton]
 }
 
 pub fn demo() -> Demo {
@@ -49,7 +52,33 @@ pub fn demo() -> Demo {
                     widget.Toggle.Off
                 )
             ]
-        )
+        ),
+        // **Stretched: the segments share the column's width equally**, so the switch is as wide
+        // as the field above it would be and "12-hour" gets no more room than "24-hour".
+        clock: with controls.exclusive_group_of(
+            "toggle-clock",
+            "Time format",
+            [
+                controls.toggle_button_of("h12", "12-hour", widget.Toggle.Off),
+                controls.toggle_button_of("h24", "24-hour", widget.Toggle.Off)
+            ],
+            1
+        ) {
+            stretch: true
+        },
+        // **Each in a colour of its own**: inked in it while off, filled with it when on, the
+        // look's own shape and edges either way.
+        kinds: [
+            kind("toggle-walks", "Walks", paint.rgb8(22, 163, 74), widget.Toggle.On),
+            kind("toggle-runs", "Runs", paint.rgb8(220, 38, 38), widget.Toggle.Off),
+            kind("toggle-swims", "Swims", paint.rgb8(37, 99, 235), widget.Toggle.Off)
+        ]
+    }
+}
+
+fn kind(name: string, label: string, colour: paint.Color, on: widget.Toggle) -> controls.ToggleButton {
+    return with controls.toggle_button_of(name, label, on) {
+        tint: Option<controls.Tint>.Some(controls.tint_of(colour, paint.rgb8(255, 255, 255)))
     }
 }
 
@@ -61,7 +90,14 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
             segmented: controls.toggle_group_widget(d.segmented, f),
             segmented_said: chosen_said(d.segmented),
             styles: controls.toggle_group_widget(d.styles, f),
-            styles_said: on_said(d.styles)
+            styles_said: on_said(d.styles),
+            clock: controls.toggle_group_widget(d.clock, f),
+            clock_said: chosen_said(d.clock),
+            kinds: map(
+                d.kinds,
+                fn(b: controls.ToggleButton) -> widget.Widget { return controls.toggle_button_widget(b, f) }
+            ),
+            kinds_said: kinds_said(d.kinds)
         },
         f
     )
@@ -80,6 +116,19 @@ fn chosen_said(g: controls.ToggleGroup) -> string {
         Some(at) { concat("Showing ", g.items[at].label, ".") }
         None { "Nothing chosen, which this group does not allow." }
     }
+}
+
+fn kinds_said(kinds: [controls.ToggleButton]) -> string {
+    val on = mutable_array_new<string>()
+    for b in kinds {
+        if widget.Toggle.is_On(b.on) {
+            push(on, b.label)
+        }
+    }
+    if len(on) == 0 {
+        return "Showing every kind."
+    }
+    return concat("Showing ", join(separator: " and ", pieces: snapshot(on)), ".")
 }
 
 fn on_said(g: controls.ToggleGroup) -> string {
@@ -115,6 +164,22 @@ pub fn input(
     }
     if name == d.styles.name {
         return with d { styles: controls.toggle_group_input(d.styles, input, laid, f).group }
+    }
+    if name == d.clock.name {
+        return with d { clock: controls.toggle_group_input(d.clock, input, laid, f).group }
+    }
+    val kinds = mutable_array_new<controls.ToggleButton>()
+    var hit = false
+    for b in d.kinds {
+        if name == b.name {
+            hit = true
+            push(kinds, controls.toggle_button_input(b, input, boxes.bounds_of(laid, name)).button)
+        } else {
+            push(kinds, b)
+        }
+    }
+    if hit {
+        return with d { kinds: snapshot(kinds) }
     }
     return d
 }

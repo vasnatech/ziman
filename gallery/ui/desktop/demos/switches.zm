@@ -33,17 +33,15 @@ pub fn demo() -> Demo {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     // **Derived, not stored.** The two below are disabled because the master is off, so there is
     // no second copy of that fact to fall out of step with the first -- the panel cannot be drawn
     // in a state the switches do not say.
     val dead = !Toggle.is_On(d.wifi.on)
     return switches_ui.screen(
         switches_ui.Screen {
-            master: controls.switch_widget(d.wifi, controls.frame_of(style, m)),
-            first: controls.switch_widget(with d.hotspot { disabled: dead }, controls.frame_of(style, m)),
-            second: controls.switch_widget(with d.roaming { disabled: dead }, controls.frame_of(style, m)),
+            master: controls.switch_widget(d.wifi, f),
+            first: controls.switch_widget(with d.hotspot { disabled: dead }, f),
+            second: controls.switch_widget(with d.roaming { disabled: dead }, f),
             said: said(d, dead)
         },
         f

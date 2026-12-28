@@ -14,6 +14,7 @@ use widget
 pub struct Demo {
     picker: controls.ComboBox
     doses: controls.ComboBox
+    sport: controls.ComboBox
 }
 
 pub fn demo() -> Demo {
@@ -40,17 +41,29 @@ pub fn demo() -> Demo {
             ],
             1,
             locale.of("de-DE")
+        ),
+        // **Values under headings, as `<optgroup>` puts them**: the titles head the popup's runs
+        // and nothing can choose one -- the arrows, open or closed, Home, End and type-ahead all
+        // walk the sports and step over the titles, and the index the box answers counts sports.
+        sport: controls.combo_box_of(
+            "combo-sport",
+            "Sport",
+            [
+                controls.value_group_of("Cardio", ["Running", "Cycling", "Rowing machine"]),
+                controls.value_group_of("Water", ["Swimming", "Kayaking"]),
+                controls.value_group_of("Strength", ["Weights", "Climbing"])
+            ],
+            3
         )
     }
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return combo_box_ui.screen(
         combo_box_ui.Screen {
-            picker: controls.combo_box_widget(d.picker, controls.frame_of(style, m)),
-            doses: controls.combo_box_widget(d.doses, controls.frame_of(style, m)),
+            picker: controls.combo_box_widget(d.picker, f),
+            doses: controls.combo_box_widget(d.doses, f),
+            sport: controls.combo_box_widget(d.sport, f),
             said: said(d),
             typed: typed_said(d)
         },
@@ -75,17 +88,18 @@ pub fn anchor(d: Demo) -> string {
     if d.doses.open {
         return "combo-doses"
     }
+    if d.sport.open {
+        return "combo-sport"
+    }
     return ""
 }
 
 pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> widget.Layer {
-    val style = f.style
-    val m = f.metrics
-    val which = if d.doses.open { d.doses } else { d.picker }
+    val which = if d.sport.open { d.sport } else { if d.doses.open { d.doses } else { d.picker } }
     return controls.combo_box_popup_layer(
         which,
-        controls.combo_box_popup_box(which, at, within, controls.frame_of(style, m)),
-        controls.frame_of(style, m)
+        controls.combo_box_popup_box(which, at, within, f),
+        f
     )
 }
 
@@ -96,8 +110,6 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "combo-demo" || name == "combo-demo/items" {
         return with d {
             picker: controls.combo_box_input(
@@ -105,7 +117,7 @@ pub fn input(
                 input,
                 boxes.bounds_of(laid, "combo-demo"),
                 boxes.bounds_of(laid, "combo-demo/items"),
-                controls.frame_of(style, m)
+                f
             ).combo
         }
     }
@@ -116,7 +128,18 @@ pub fn input(
                 input,
                 boxes.bounds_of(laid, "combo-doses"),
                 boxes.bounds_of(laid, "combo-doses/items"),
-                controls.frame_of(style, m)
+                f
+            ).combo
+        }
+    }
+    if name == "combo-sport" || name == "combo-sport/items" {
+        return with d {
+            sport: controls.combo_box_input(
+                d.sport,
+                input,
+                boxes.bounds_of(laid, "combo-sport"),
+                boxes.bounds_of(laid, "combo-sport/items"),
+                f
             ).combo
         }
     }

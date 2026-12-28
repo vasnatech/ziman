@@ -21,12 +21,10 @@ pub fn demo() -> Demo {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return text_field_ui.screen(
         text_field_ui.Screen {
-            plain: controls.entry_widget(d.name, controls.frame_of(style, m)),
-            secret: controls.entry_widget(d.secret, controls.frame_of(style, m)),
+            plain: controls.entry_widget(d.name, f),
+            secret: controls.entry_widget(d.secret, f),
             said: said(d)
         },
         f
@@ -50,14 +48,12 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "entry-name" {
         return with d { name: controls.entry_input(
             d.name,
             input,
             boxes.bounds_of(laid, name),
-            controls.frame_of(style, m)
+            f
         ).entry }
     }
     if name == "entry-secret" {
@@ -65,7 +61,7 @@ pub fn input(
             d.secret,
             input,
             boxes.bounds_of(laid, name),
-            controls.frame_of(style, m)
+            f
         ).entry }
     }
     return d

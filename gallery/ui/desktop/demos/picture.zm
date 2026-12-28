@@ -56,11 +56,9 @@ fn drawing(side: float, f: controls.Frame) -> widget.Widget {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return picture_ui.screen(
         picture_ui.Screen {
-            size: controls.slider_widget(d.size, controls.frame_of(style, m)),
+            size: controls.slider_widget(d.size, f),
             size_said: concat(str(floor(d.size.value)), " points"),
             picture: picture(d.size.value),
             drawing: drawing(d.size.value, f),

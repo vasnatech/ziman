@@ -14,6 +14,7 @@ val label_width = 90.0
 pub struct Screen {
     title: widget.Widget
     chips: [widget.Widget]
+    facts: widget.Widget
     at: float
     width: widget.Widget
     said: string
@@ -21,7 +22,7 @@ pub struct Screen {
 
 pub fn chips(it: Screen) -> widget.Widget {
     return widget.row_of(0.0, [
-        widget.wide_of(it.at, widget.flow_of(chip_gap, line_gap, it.chips)),
+        widget.wide_of(it.at, widget.column_of(stack_gap, [widget.flow_of(chip_gap, line_gap, it.chips), it.facts])),
         widget.flex()
     ])
 }

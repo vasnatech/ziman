@@ -48,21 +48,32 @@ fn text_candidates() -> [string] {
 }
 
 // The faces a window draws in, in the order `raster.Options.fonts` holds them: the text face,
-// then the one the look's `code` role reads in -- see `with_code_face`.
+// the one the look's `code` role reads in, and the italic its `emphasis` role reads in -- see
+// `with_faces`.
 //
-// **Always two, even when there is only one face on the machine.** A `Type` names a face by
+// **Always three, even when there is only one face on the machine.** A `Type` names a face by
 // index, and `widget` lays a tree out against face 0 whatever index it is given -- but the
 // *renderer* refuses a run naming a face the options do not hold. So a code pane set to face 1
 // would lay out correctly and then fail to paint, which is the worst of the three outcomes.
 // Repeating the text face keeps the index real and costs the code pane nothing but its
-// proportions.
+// proportions, and an emphasised line nothing but its slant: the fallback
+// `controls.TypeScale.emphasis` describes.
 fn load_fonts() -> Result<[font.FontRef], string> {
     val text = try load_one(text_candidates(), "text")
     val mono = switch desktop.first_font(mono_candidates()) {
         Some(f) { f }
         None { text }
     }
-    return ok([text, mono])
+    val italic = switch desktop.first_font(italic_candidates()) {
+        Some(f) { f }
+        None { text }
+    }
+    return ok([text, mono, italic])
+}
+
+// The text face's italic, for emphasis. `ZIMAN_GALLERY_ITALIC` is the explicit choice.
+fn italic_candidates() -> [string] {
+    return with_explicit("ZIMAN_GALLERY_ITALIC", desktop.italic_font_paths())
 }
 
 // A monospaced face for code. **Not an error when there is none**: a proportional code pane is
@@ -83,14 +94,20 @@ fn with_explicit(variable: string, paths: [string]) -> [string] {
     return snapshot(out)
 }
 
-// A look with its `code` role in the face `load_fonts` put second, so that every part of the
-// window that asks for code -- the Code tab, the Table demo's code column -- draws in it.
+// A look with its `code` role in the face `load_fonts` put second and its `emphasis` role in the
+// third, so that every part of the window that asks for code -- the Code tab, the Table demo's
+// code column -- or for emphasis draws in them.
 //
-// **The look's own role, pointed at this window's face**, rather than a face poked in where each
+// **The look's own roles, pointed at this window's faces**, rather than a face poked in where each
 // caller draws: a type role names a face by index, and only the application knows what it loaded
 // where.
-fn with_code_face(look: controls.Style) -> controls.Style {
-    return with look { text: with look.text { code: with look.text.code { face: state.code_face } } }
+fn with_faces(look: controls.Style) -> controls.Style {
+    return with look {
+        text: with look.text {
+            code: with look.text.code { face: state.code_face },
+            emphasis: with look.text.emphasis { face: state.italic_face }
+        }
+    }
 }
 
 // The resting frame with this frame's three names filled in.
@@ -213,11 +230,11 @@ fn look_for(want: window.Preference) -> controls.Style {
                 // triangles, which is right for a toolkit and wrong for whatever font a machine
                 // happens to have. A face without U+25B8 would draw `.notdef` and every branch
                 // would look alike.
-                return with_code_face(one.style)
+                return with_faces(one.style)
             }
         }
     }
-    return with_code_face(theme.modern())
+    return with_faces(theme.modern())
 }
 
 // **The look's own colour behind every control, which this file used to argue was the renderer's.**

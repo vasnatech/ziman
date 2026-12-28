@@ -73,14 +73,12 @@ pub fn layer(d: Demo, at: geom.Rect, laid: widget.Laid, f: controls.Frame) -> Op
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return tooltip_ui.screen(
         tooltip_ui.Screen {
-            save: controls.button_widget(d.save, controls.frame_of(style, m)),
-            open: controls.button_widget(d.open, controls.frame_of(style, m)),
-            trash: controls.button_widget(d.trash, controls.frame_of(style, m)),
-            worded: controls.button_widget(d.worded, controls.frame_of(style, m)),
+            save: controls.button_widget(d.save, f),
+            open: controls.button_widget(d.open, f),
+            trash: controls.button_widget(d.trash, f),
+            worded: controls.button_widget(d.worded, f),
             said: said(d)
         },
         f

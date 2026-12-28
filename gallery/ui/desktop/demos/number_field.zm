@@ -29,18 +29,16 @@ pub fn demo() -> Demo {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return number_field_ui.screen(
         number_field_ui.Screen {
             port_label: "Port, stepping by 1",
-            port: controls.number_field_widget(d.port, controls.frame_of(style, m)),
+            port: controls.number_field_widget(d.port, f),
             timeout_label: "Timeout, stepping by 5",
-            timeout: controls.number_field_widget(d.timeout, controls.frame_of(style, m)),
+            timeout: controls.number_field_widget(d.timeout, f),
             count_label: "Count, bounded 10 to 20 -- type 15 into it",
-            count: controls.number_field_widget(d.count, controls.frame_of(style, m)),
+            count: controls.number_field_widget(d.count, f),
             gain_label: "Gain, stepping by 0.5",
-            gain: controls.number_field_widget(d.gain, controls.frame_of(style, m)),
+            gain: controls.number_field_widget(d.gain, f),
             said: said(d)
         },
         f

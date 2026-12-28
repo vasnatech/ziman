@@ -21,11 +21,9 @@ pub fn demo() -> Demo {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return tabs_ui.screen(
         tabs_ui.Screen {
-            strip: controls.tabs_widget(d.tabs, controls.frame_of(style, m)),
+            strip: controls.tabs_widget(d.tabs, f),
             panel: said(d)
         },
         f

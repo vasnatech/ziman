@@ -8,11 +8,14 @@ use boxes
 use controls
 use demos/menu_ui
 use geom
+use paint
+use shape
 use widget
 
 pub struct Demo {
     file: controls.Menu
     edit: controls.Menu
+    add: controls.Menu
     said: string
 }
 
@@ -20,17 +23,46 @@ pub fn demo() -> Demo {
     return Demo {
         file: controls.menu_of("menu-file", "File", ["New", "Open...", "Save", "Save As...", "Close"]),
         edit: controls.menu_of("menu-edit", "Edit", ["Undo", "Redo", "Cut", "Copy", "Paste"]),
+        add: add_menu(),
         said: "Nothing chosen yet."
     }
 }
 
+// **Rows that carry more than words**: each a mark in a colour of its own -- the kind of reading,
+// in the colour it wears everywhere else -- and its unit at the row's trailing edge, quieter than
+// the words. The colours are the menu's, so they step aside on the highlighted row of a look whose
+// highlight is a band of its own, and stay on one whose highlight is pale.
+fn add_menu() -> controls.Menu {
+    val m = controls.menu_of("menu-add", "Add reading", ["Heart rate", "Weight", "Steps", "Temperature"])
+    return with m {
+        items: with m.items {
+            items: [
+                reading("Heart rate", "bpm", paint.rgb8(220, 38, 38)),
+                reading("Weight", "kg", paint.rgb8(37, 99, 235)),
+                reading("Steps", "steps", paint.rgb8(22, 163, 74)),
+                reading("Temperature", "°C", paint.rgb8(217, 119, 6))
+            ]
+        }
+    }
+}
+
+fn reading(words: string, unit: string, colour: paint.Color) -> controls.Value {
+    return controls.Value.Marked(with controls.marked_value_of(widget.icon_of(dot(), words), words) {
+        tint: Option<paint.Color>.Some(colour),
+        suffix: unit
+    })
+}
+
+fn dot() -> shape.Path {
+    return shape.ellipse_path(geom.rect_of(0.25, 0.25, 0.5, 0.5))
+}
+
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return menu_ui.screen(
         menu_ui.Screen {
-            file: controls.menu_title_widget(d.file, controls.frame_of(style, m)),
-            edit: controls.menu_title_widget(d.edit, controls.frame_of(style, m)),
+            file: controls.menu_title_widget(d.file, f),
+            edit: controls.menu_title_widget(d.edit, f),
+            add: controls.menu_title_widget(d.add, f),
             said: d.said
         },
         f
@@ -46,6 +78,9 @@ fn open_menu(d: Demo) -> Option<controls.Menu> {
     if d.edit.open {
         return Option<controls.Menu>.Some(d.edit)
     }
+    if d.add.open {
+        return Option<controls.Menu>.Some(d.add)
+    }
     return Option<controls.Menu>.None
 }
 
@@ -57,14 +92,12 @@ pub fn anchor(d: Demo) -> string {
 }
 
 pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> widget.Layer {
-    val style = f.style
-    val m = f.metrics
     switch open_menu(d) {
         Some(one) {
             return controls.menu_popup_layer(
                 one,
-                controls.menu_popup_box(one, at, within, controls.frame_of(style, m)),
-                controls.frame_of(style, m)
+                controls.menu_popup_box(one, at, within, f),
+                f
             )
         }
         None { return widget.layer_at(geom.rect_of(0.0, 0.0, 0.0, 0.0), false, widget.Widget.Nothing) }
@@ -78,15 +111,13 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "menu-file" || name == "menu-file/items" {
         val taken = controls.menu_input(
             d.file,
             input,
             boxes.bounds_of(laid, "menu-file"),
             boxes.bounds_of(laid, "menu-file/items"),
-            controls.frame_of(style, m)
+            f
         )
         return with d { file: taken.menu, said: word_of(taken, d) }
     }
@@ -96,9 +127,19 @@ pub fn input(
             input,
             boxes.bounds_of(laid, "menu-edit"),
             boxes.bounds_of(laid, "menu-edit/items"),
-            controls.frame_of(style, m)
+            f
         )
         return with d { edit: taken.menu, said: word_of(taken, d) }
+    }
+    if name == "menu-add" || name == "menu-add/items" {
+        val taken = controls.menu_input(
+            d.add,
+            input,
+            boxes.bounds_of(laid, "menu-add"),
+            boxes.bounds_of(laid, "menu-add/items"),
+            f
+        )
+        return with d { add: taken.menu, said: word_of(taken, d) }
     }
     return d
 }

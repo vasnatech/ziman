@@ -80,13 +80,11 @@ fn at_stage(at: int) -> controls.Entry {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return composing_ui.screen(
         composing_ui.Screen {
-            field: controls.entry_widget(d.field, controls.frame_of(style, m)),
-            back: controls.button_widget(d.back, controls.frame_of(style, m)),
-            on: controls.button_widget(d.on, controls.frame_of(style, m)),
+            field: controls.entry_widget(d.field, f),
+            back: controls.button_widget(d.back, f),
+            on: controls.button_widget(d.on, f),
             stage: concat("Stage ", str(d.at + 1), " of ", str(len(stages()))),
             said: names()[d.at],
             note: note_of(d)
@@ -128,8 +126,6 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "composing-on" {
         val taken = controls.button_input(d.on, input, boxes.bounds_of(laid, name))
         return with moved(d, if taken.activated { d.at + 1 } else { d.at }) { on: taken.button }
@@ -143,7 +139,7 @@ pub fn input(
             d.field,
             input,
             boxes.bounds_of(laid, name),
-            controls.frame_of(style, m)
+            f
         ).entry }
     }
     return d

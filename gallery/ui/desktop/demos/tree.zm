@@ -36,11 +36,9 @@ fn rows() -> [controls.TreeRow] {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return tree_ui.screen(
         tree_ui.Screen {
-            tree: controls.tree_widget(d.tree, controls.frame_of(style, m)),
+            tree: controls.tree_widget(d.tree, f),
             said: said(d)
         },
         f
@@ -71,14 +69,12 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "tree-demo" {
         return with d { tree: controls.tree_input(
             d.tree,
             input,
             boxes.bounds_of(laid, name),
-            controls.frame_of(style, m)
+            f
         ).tree }
     }
     return d

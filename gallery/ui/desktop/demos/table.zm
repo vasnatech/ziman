@@ -23,6 +23,7 @@ use boxes
 use controls
 use demos/table_ui
 use geom
+use paint
 use widget
 use widget.Toggle
 
@@ -33,7 +34,7 @@ pub struct Demo {
 
 pub fn demo() -> Demo {
     return Demo {
-        table: controls.table_of("table-demo", "Elements", columns(), rows()),
+        table: with controls.table_of("table-demo", "Elements", columns(), rows()) { inks: inks_of(rows()) },
         chosen: 0
     }
 }
@@ -88,12 +89,33 @@ fn rows() -> [[controls.Value]] {
     ]
 }
 
+// **A cell can have an ink of its own**: a metal's symbol is in a colour of its own, as a
+// periodic table colours its families -- `CellInk.Colour`, which gives way to the highlight's ink
+// on a look whose chosen row is a band; and the metals known since antiquity have no year of
+// discovery, so the 1500 standing in for one is greyed -- `CellInk.Quiet`, the row's own ink a
+// step quieter, so it is still legible on the chosen row. Held beside the rows and indexed by
+// record, so a sort carries each ink with its element.
+fn inks_of(rows: [[controls.Value]]) -> [[controls.CellInk]] {
+    val out = mutable_array_new<[controls.CellInk]>()
+    for row in rows {
+        val metal = len(row) > 4 && row[4] == controls.Value.Flag(Toggle.On)
+        val guessed = len(row) > 5 && row[5] == controls.Value.Code(1500)
+        push(out, [
+            controls.CellInk.Row,
+            controls.CellInk.Row,
+            if metal { controls.CellInk.Colour(paint.rgb8(37, 99, 235)) } else { controls.CellInk.Row },
+            controls.CellInk.Row,
+            controls.CellInk.Row,
+            if guessed { controls.CellInk.Quiet } else { controls.CellInk.Row }
+        ])
+    }
+    return snapshot(out)
+}
+
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return table_ui.screen(
         table_ui.Screen {
-            table: controls.table_widget(d.table, controls.frame_of(style, m)),
+            table: controls.table_widget(d.table, f),
             said: said(d)
         },
         f
@@ -134,14 +156,12 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "table-demo" {
         return with d { table: controls.table_input(
             d.table,
             input,
             boxes.bounds_of(laid, name),
-            controls.frame_of(style, m)
+            f
         ).table }
     }
     return d

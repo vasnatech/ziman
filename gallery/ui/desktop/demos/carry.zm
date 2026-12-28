@@ -57,12 +57,10 @@ fn movable(l: controls.List) -> controls.List {
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
     val style = f.style
-    val m = f.metrics
-    val inner = controls.frame_of(style, m)
     return carry_ui.screen(
         carry_ui.Screen {
-            offered: boxed(controls.list_widget(d.offered, inner, d.over_offered), style),
-            chosen: boxed(controls.list_widget(d.chosen, inner, d.over_chosen), style),
+            offered: boxed(controls.list_widget(d.offered, f, d.over_offered), style),
+            chosen: boxed(controls.list_widget(d.chosen, f, d.over_chosen), style),
             offered_said: heading("Offered", style),
             chosen_said: heading("Chosen, in order", style),
             said: d.said,

@@ -26,8 +26,6 @@ pub fn demo() -> Demo {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return scroll_bar_ui.screen(
         scroll_bar_ui.Screen {
             bar: controls.scroll_bar_widget(
@@ -37,7 +35,7 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
                 content,
                 view_extent,
                 d.offset,
-                controls.frame_of(style, m)
+                f
             ),
             said: said(d)
         },
@@ -62,8 +60,6 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "bar-demo" {
         val at = boxes.bounds_of(laid, name)
         val taken = controls.scroll_bar_input(
@@ -73,7 +69,7 @@ pub fn input(
             content,
             view_extent,
             d.offset,
-            controls.frame_of(style, m)
+            f
         )
         return with d { bar: taken.bar, offset: taken.offset }
     }

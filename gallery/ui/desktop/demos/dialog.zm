@@ -30,11 +30,9 @@ pub fn demo() -> Demo {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return dialog_ui.screen(
         dialog_ui.Screen {
-            open: controls.button_widget(d.open, controls.frame_of(style, m)),
+            open: controls.button_widget(d.open, f),
             said: d.said
         },
         f
@@ -51,17 +49,15 @@ pub fn showing(d: Demo) -> bool {
 }
 
 pub fn layer(d: Demo, f: controls.Frame) -> widget.Layer {
-    val style = f.style
-    val m = f.metrics
     return controls.dialog_layer(
         "dialog-demo",
         "Delete this request?",
         dialog_ui.body("This cannot be undone.", f),
         dialog_ui.actions(
-            controls.button_widget(d.confirm, controls.frame_of(style, m)),
-            controls.button_widget(d.cancel, controls.frame_of(style, m))
+            controls.button_widget(d.confirm, f),
+            controls.button_widget(d.cancel, f)
         ),
-        controls.frame_of(style, m)
+        f
     )
 }
 

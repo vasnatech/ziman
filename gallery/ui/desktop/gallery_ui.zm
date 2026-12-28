@@ -47,7 +47,7 @@ pub fn catalogue(tree: controls.Tree, f: controls.Frame) -> widget.Widget {
     return widget.column_of(gap, [
         widget.tall_of(gap, widget.flex()),
         widget.tall_of(heading_height, label("Controls", f.style.text.heading.size, f)),
-        widget.expand(controls.tree_widget(tree, controls.frame_of(f.style, f.metrics)))
+        widget.expand(controls.tree_widget(tree, f))
     ])
 }
 
@@ -95,7 +95,7 @@ pub fn screen(it: Screen, f: controls.Frame) -> widget.Widget {
             it.split_extent,
             catalogue(it.tree, f),
             demo_pane(it, f),
-            controls.frame_of(f.style, f.metrics)
+            f
         )),
         widget.wide_of(gap, widget.flex())
     ])
@@ -182,7 +182,7 @@ pub fn code_pane(
         // reads as a panel that overflowed rather than one that was placed.
         widget.expand(widget.padded_of(
             widget.insets_of(0.0, 0.0, gap, gap),
-            widget.expand(controls.entry_widget(source, controls.frame_of(f.style, f.metrics)))
+            widget.expand(controls.entry_widget(source, f))
         ))
     ])
 }

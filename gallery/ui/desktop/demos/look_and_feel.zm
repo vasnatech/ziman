@@ -247,29 +247,28 @@ fn designing(d: Demo) -> bool {
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
     val style = f.style
-    val m = f.metrics
     val look = look_of(d, style)
     return look_and_feel_ui.screen(
         look_and_feel_ui.Screen {
             // **The picker keeps the window's own style** so that it stays where the eye expects it
             // while everything beside it changes: a control that restyles itself is harder to find
             // again, and this one is how you get back.
-            picker: controls.combo_box_widget(d.picker, controls.frame_of(style, m)),
-            button: controls.button_widget(d.press, controls.frame_of(look, m)),
-            check: controls.check_box_widget(d.notify, controls.frame_of(look, m)),
-            field: controls.entry_widget(d.field, controls.frame_of(look, m)),
+            picker: controls.combo_box_widget(d.picker, f),
+            button: controls.button_widget(d.press, controls.restyled(f, look)),
+            check: controls.check_box_widget(d.notify, controls.restyled(f, look)),
+            field: controls.entry_widget(d.field, controls.restyled(f, look)),
             said: said(d),
             look: look,
             // **The editor keeps the window's own style, like the picker** -- a control that
             // restyles itself while you are dragging it is one you cannot aim at.
-            neutral_hue: controls.slider_widget(d.neutral_hue, controls.frame_of(style, m)),
-            neutral_chroma: controls.slider_widget(d.neutral_chroma, controls.frame_of(style, m)),
-            accent_hue: controls.slider_widget(d.accent_hue, controls.frame_of(style, m)),
-            accent_chroma: controls.slider_widget(d.accent_chroma, controls.frame_of(style, m)),
-            scheme: controls.combo_box_widget(d.scheme, controls.frame_of(style, m)),
-            surfaces: controls.combo_box_widget(d.surfaces, controls.frame_of(style, m)),
-            density: controls.combo_box_widget(d.density, controls.frame_of(style, m)),
-            edged: controls.switch_widget(d.edged, controls.frame_of(style, m)),
+            neutral_hue: controls.slider_widget(d.neutral_hue, f),
+            neutral_chroma: controls.slider_widget(d.neutral_chroma, f),
+            accent_hue: controls.slider_widget(d.accent_hue, f),
+            accent_chroma: controls.slider_widget(d.accent_chroma, f),
+            scheme: controls.combo_box_widget(d.scheme, f),
+            surfaces: controls.combo_box_widget(d.surfaces, f),
+            density: controls.combo_box_widget(d.density, f),
+            edged: controls.switch_widget(d.edged, f),
             source: source_widget(d, style),
             designing: designing(d)
         },
@@ -326,12 +325,10 @@ pub fn anchor(d: Demo) -> string {
 }
 
 pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> widget.Layer {
-    val style = f.style
-    val m = f.metrics
     return controls.combo_box_popup_layer(
         d.picker,
-        controls.combo_box_popup_box(d.picker, at, within, controls.frame_of(style, m)),
-        controls.frame_of(style, m)
+        controls.combo_box_popup_box(d.picker, at, within, f),
+        f
     )
 }
 
@@ -343,7 +340,6 @@ pub fn input(
     f: controls.Frame
 ) -> Demo {
     val style = f.style
-    val m = f.metrics
     if name == "look-picker" || name == "look-picker/items" {
         return with d {
             picker: controls.combo_box_input(
@@ -351,7 +347,7 @@ pub fn input(
                 input,
                 boxes.bounds_of(laid, "look-picker"),
                 boxes.bounds_of(laid, "look-picker/items"),
-                controls.frame_of(style, m)
+                f
             ).combo
         }
     }
@@ -378,7 +374,7 @@ pub fn input(
                 input,
                 boxes.bounds_of(laid, "look-scheme"),
                 boxes.bounds_of(laid, "look-scheme/items"),
-                controls.frame_of(style, m)
+                f
             ).combo
         }
     }
@@ -389,7 +385,7 @@ pub fn input(
                 input,
                 boxes.bounds_of(laid, "look-surfaces"),
                 boxes.bounds_of(laid, "look-surfaces/items"),
-                controls.frame_of(style, m)
+                f
             ).combo
         }
     }
@@ -400,7 +396,7 @@ pub fn input(
                 input,
                 boxes.bounds_of(laid, "look-density"),
                 boxes.bounds_of(laid, "look-density/items"),
-                controls.frame_of(style, m)
+                f
             ).combo
         }
     }
@@ -419,7 +415,7 @@ pub fn input(
                 d.field,
                 input,
                 boxes.bounds_of(laid, name),
-                controls.frame_of(look_of(d, style), m)
+                controls.restyled(f, look_of(d, style))
             ).entry
         }
     }

@@ -46,16 +46,14 @@ fn next_phase(b: controls.ProgressBar) -> float {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return progress_ui.screen(
         progress_ui.Screen {
             done_label: "Copying files",
-            done: controls.progress_bar_widget(d.done, controls.frame_of(style, m)),
+            done: controls.progress_bar_widget(d.done, f),
             busy_label: "Contacting the server (no total, so no percentage)",
-            busy: controls.progress_bar_widget(d.busy, controls.frame_of(style, m)),
+            busy: controls.progress_bar_widget(d.busy, f),
             finished_label: "Finished",
-            finished: controls.progress_bar_widget(d.finished, controls.frame_of(style, m)),
+            finished: controls.progress_bar_widget(d.finished, f),
             said: "A determinate bar reads its percentage; an indeterminate one reads \"busy\", because there is no percentage to read."
         },
         f

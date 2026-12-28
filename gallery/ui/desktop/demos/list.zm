@@ -79,12 +79,10 @@ fn items() -> [string] {
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
-    val style = f.style
-    val m = f.metrics
     return list_ui.screen(
         list_ui.Screen {
-            list: controls.list_widget(d.list, controls.frame_of(style, m)),
-            typed: controls.list_widget(d.typed, controls.frame_of(style, m)),
+            list: controls.list_widget(d.list, f),
+            typed: controls.list_widget(d.typed, f),
             said: said(d)
         },
         f
@@ -106,14 +104,12 @@ pub fn input(
     laid: widget.Laid,
     f: controls.Frame
 ) -> Demo {
-    val style = f.style
-    val m = f.metrics
     if name == "list-demo" {
         val step = controls.list_input(
             d.list,
             input,
             boxes.bounds_of(laid, name),
-            controls.frame_of(style, m)
+            f
         )
         // **Scroll to the bottom and the list grows.** This is what the target reaches for an
         // IntersectionObserver to do, and it is all a toolkit owes a long list: `reached_end`
