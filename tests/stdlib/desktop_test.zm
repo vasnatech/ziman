@@ -305,3 +305,27 @@ fn a_tree_with_no_caret_reports_none() {
     )
     test.assert_eq(caret_text(laid, window.Position { x: 5, y: 5 }, one_to_one()), "(none)")
 }
+
+// **The italics are the text faces' own, in their order**: each sits in the directory of a face
+// `text_font_paths` names, so the first one a machine has is most likely the italic of the face
+// its text is drawn in.
+#[test]
+fn every_italic_sits_beside_a_text_face() {
+    val texts = desktop.text_font_paths()
+    for italic in desktop.italic_font_paths() {
+        var beside = false
+        for text in texts {
+            if directory_of(text) == directory_of(italic) {
+                beside = true
+            }
+        }
+        test.assert(beside)
+    }
+    test.assert(ends_with(desktop.italic_font_paths()[0], "LiberationSans-Italic.ttf"))
+    test.assert(ends_with(texts[0], "LiberationSans-Regular.ttf"))
+}
+
+fn directory_of(path: string) -> string {
+    val parts = split(path, "/")
+    return join(separator: "/", pieces: mutable(slice(parts, 0, len(parts) - 1)))
+}

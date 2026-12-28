@@ -296,6 +296,24 @@ fn a_density_moves_the_scale_and_leaves_the_floors_alone() {
     }
 }
 
+// **Every shipped look draws emphasis upright, in face 0, at the body's size**: the fallback a
+// window with no italic loaded relies on, and the size a note under a record expects. A density
+// leads it as it leads the body.
+#[test]
+fn every_look_puts_emphasis_on_the_text_face_at_the_bodys_size() {
+    for look in theme.all() {
+        val t = look.style.text
+        test.assert_eq(t.emphasis.face, 0)
+        test.assert_eq(t.emphasis.size, t.body.size)
+        test.assert_eq(t.emphasis.line, t.body.line)
+        for d in theme.densities() {
+            val dense = theme.at_density(look.style, d).text
+            test.assert_eq(dense.emphasis.size, t.emphasis.size)
+            test.assert_eq(dense.emphasis.line, dense.body.line)
+        }
+    }
+}
+
 #[test]
 fn the_scale_stays_a_scale_at_every_density() {
     // A step out of order is the defect a per-density hand-written scale invites: `xs` larger than

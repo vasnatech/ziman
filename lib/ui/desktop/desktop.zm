@@ -504,6 +504,24 @@ pub fn mono_font_paths() -> [string] {
     ]
 }
 
+// Where they keep the italic of a text face, for the look's `emphasis` role, best first.
+//
+// **The text faces' own italics, in `text_font_paths`' order**, so the first one found is usually
+// the italic of the face the window draws its text in: a window whose upright and italic come from
+// two families looks like two windows. A machine with none is not an error -- see
+// `controls.TypeScale.emphasis`, which draws upright when the window loaded no italic.
+pub fn italic_font_paths() -> [string] {
+    return [
+        "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Italic.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Oblique.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Oblique.ttf",
+        "/usr/share/fonts/google-noto-vf/NotoSans-Italic[wdth,wght].ttf",
+        "/usr/share/fonts/google-noto-vf/NotoSans-Italic[wght].ttf",
+        "/Library/Fonts/Arial Italic.ttf"
+    ]
+}
+
 // The first of `paths` that exists and reads as a face, or `None`.
 //
 // **A file that is there and does not load is passed over, not an error**: a broken symlink or a

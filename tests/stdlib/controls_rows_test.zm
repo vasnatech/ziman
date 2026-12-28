@@ -1,0 +1,786 @@
+// `lib/ui/controls`: what a list's, a menu's and a table's rows can carry, and what a toggle can
+// wear -- a mark's own colour and a row's suffix, headings over runs of rows, a segmented group
+// that shares its width, a toggle in a colour of its own, a cell's own ink, and a frame restyled
+// without losing the pointer.
+//
+// **Their own file**, beside `controls_test.zm` rather than inside it: these are the rows' and the
+// toggles' options, and the long file is the input rules'.
+use a11y
+use controls
+use geom
+use paint
+use scene
+use test
+use theme
+use widget
+
+// Ten points a character and a line twice the size, as `controls_test.zm` measures.
+fn metrics() -> widget.Metrics {
+    return widget.metrics_of(
+        fn(text: string, size: float) -> float { return (len(text) as float) * 10.0 },
+        fn(size: float) -> float { return size * 2.0 }
+    )
+}
+
+fn frame() -> controls.Frame {
+    return controls.frame_of(theme.plain(), metrics())
+}
+
+fn frame_in(s: controls.Style) -> controls.Frame {
+    return controls.frame_of(s, metrics())
+}
+
+// The plain look with its chosen row on the accent, and words on it in `on_accent`: the look
+// every rule here about a band of the look's is about.
+fn accented() -> controls.Style {
+    val base = theme.plain()
+    return with base {
+        states: with base.states {
+            selected: with base.states.selected { face: paint.Paint.Solid(base.accent), ink: base.on_accent }
+        }
+    }
+}
+
+fn red() -> paint.Color {
+    return paint.rgb8(200, 30, 40)
+}
+
+fn green() -> paint.Color {
+    return paint.rgb8(20, 140, 70)
+}
+
+fn white() -> paint.Color {
+    return paint.rgb8(255, 255, 255)
+}
+
+fn flattened(ops: [scene.Op]) -> [scene.Op] {
+    val out = mutable_array_new<scene.Op>()
+    for op in ops {
+        if Nested(group) = op {
+            for inner in flattened(group.ops) {
+                push(out, inner)
+            }
+        } else {
+            push(out, op)
+        }
+    }
+    return snapshot(out)
+}
+
+fn ops_of(w: widget.Widget, box: geom.Rect) -> [scene.Op] {
+    return flattened(widget.paint(widget.layout(w, box, metrics()), metrics()).ops)
+}
+
+// Every run drawn with these words, as `words@x,y` and its colour.
+fn runs_of(ops: [scene.Op], text: string) -> [scene.TextRun] {
+    val out = mutable_array_new<scene.TextRun>()
+    for op in ops {
+        if Text(run) = op {
+            if run.text == text {
+                push(out, run)
+            }
+        }
+    }
+    return snapshot(out)
+}
+
+fn colour_of(run: scene.TextRun) -> paint.Color {
+    if Solid(c) = run.fill {
+        return c
+    }
+    return paint.rgba(0.0, 0.0, 0.0, 0.0)
+}
+
+// How many runs are drawn in exactly this colour.
+fn words_in(ops: [scene.Op], colour: paint.Color) -> int {
+    var n = 0
+    for op in ops {
+        if Text(run) = op {
+            if colour_of(run) == colour {
+                n = n + 1
+            }
+        }
+    }
+    return n
+}
+
+// How many fills are in exactly this colour.
+fn fills_of(ops: [scene.Op], colour: paint.Color) -> int {
+    var n = 0
+    for op in ops {
+        if Fill(it) = op {
+            if Solid(c) = it.fill {
+                if c == colour {
+                    n = n + 1
+                }
+            }
+        }
+    }
+    return n
+}
+
+val tall_box = geom.rect_of(0.0, 0.0, 300.0, 400.0)
+
+// ------------------------------------------------------ a mark's own colour, a row's suffix
+
+fn star() -> widget.Icon {
+    return widget.glyph_icon("*", "star")
+}
+
+fn tinted(words: string, colour: paint.Color) -> controls.Value {
+    return controls.Value.Marked(with controls.marked_value_of(star(), words) {
+        tint: Option<paint.Color>.Some(colour)
+    })
+}
+
+fn with_suffix(words: string, suffix: string) -> controls.Value {
+    return controls.Value.Marked(with controls.marked_value_of(star(), words) { suffix: suffix })
+}
+
+fn marks_in(ops: [scene.Op], colour: paint.Color) -> int {
+    var n = 0
+    for run in runs_of(ops, "*") {
+        if colour_of(run) == colour {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+// **A row that says nothing is the row it always was**: `marked` builds no tint and no suffix, and
+// the mark is the row's ink a step quieter.
+#[test]
+fn a_marked_row_without_a_colour_or_a_suffix_is_drawn_as_before() {
+    val plain = controls.marked(star(), "Walk")
+    if Marked(it) = plain {
+        test.assert(Option.is_None(it.tint))
+        test.assert_eq(it.suffix, "")
+    } else {
+        test.assert(false)
+    }
+    val l = controls.list_of("acts", "Activities", [plain])
+    val ops = ops_of(controls.list_widget(with l { selected: -1 }, frame()), tall_box)
+    val ink = theme.plain().states.rest.ink
+    test.assert_eq(1, words_in(ops, ink))
+    test.assert_eq(0, marks_in(ops, ink))
+    test.assert_len(1, runs_of(ops, "*"))
+    // Quieter: the same hue at less than full strength.
+    val mark = colour_of(runs_of(ops, "*")[0])
+    test.assert(mark.red == ink.red && mark.alpha < ink.alpha)
+}
+
+// **A mark can wear its own colour**: the kind of record in the colour it wears everywhere else.
+#[test]
+fn a_mark_can_carry_its_own_colour() {
+    val l = controls.list_of("acts", "Activities", [tinted("Run", red()), tinted("Swim", green())])
+    val ops = ops_of(controls.list_widget(with l { selected: -1 }, frame()), tall_box)
+    test.assert_eq(1, marks_in(ops, red()))
+    test.assert_eq(1, marks_in(ops, green()))
+    // The words are still the row's.
+    test.assert_eq(2, words_in(ops, theme.plain().states.rest.ink))
+}
+
+// **On a band the look inks for itself the colour gives way**, as the words do: a red mark on a
+// chosen row drawn in the accent would be a mark that might not be there at all.
+#[test]
+fn a_marks_colour_gives_way_on_an_accent_band() {
+    val l = controls.list_of("acts", "Activities", [tinted("Run", red()), tinted("Ride", red()), tinted("Row", red())])
+    val ops = ops_of(controls.list_widget(with l { selected: 1 }, frame_in(accented())), tall_box)
+    test.assert_eq(2, marks_in(ops, red()))
+    test.assert_eq(1, marks_in(ops, accented().on_accent))
+}
+
+// **And keeps it on a band whose words stay in the resting ink**, which is the plain look's pale
+// selection: the colour reads there exactly as it does at rest.
+#[test]
+fn a_marks_colour_stays_on_a_pale_selection() {
+    val l = controls.list_of("acts", "Activities", [tinted("Run", red()), tinted("Ride", red()), tinted("Row", red())])
+    val ops = ops_of(controls.list_widget(with l { selected: 1 }, frame()), tall_box)
+    test.assert_eq(3, marks_in(ops, red()))
+}
+
+// **A disabled list greys its marks whatever colour they carry**: a coloured mark would make it
+// look live.
+#[test]
+fn a_disabled_lists_marks_lose_their_colour() {
+    val l = controls.list_of("acts", "Activities", [tinted("Run", red())])
+    val ops = ops_of(controls.list_widget(with l { disabled: true }, frame()), tall_box)
+    test.assert_eq(0, marks_in(ops, red()))
+}
+
+// **A suffix sits at the row's trailing edge**, so a column of units lines up however long the
+// words beside them are.
+#[test]
+fn a_suffix_is_drawn_against_the_rows_trailing_edge() {
+    val l = controls.list_of("units", "Units", [with_suffix("Heart rate", "bpm"), with_suffix("Weight", "kg")])
+    val ops = ops_of(controls.list_widget(l, frame()), tall_box)
+    val bpm = runs_of(ops, "bpm")
+    val kg = runs_of(ops, "kg")
+    test.assert_len(1, bpm)
+    test.assert_len(1, kg)
+    // Their right-hand ends meet, ten points a character.
+    test.assert_eq(bpm[0].at.x + 30.0, kg[0].at.x + 20.0)
+    // And well past the words: the row's width, not the words', decides where they go.
+    test.assert(kg[0].at.x > runs_of(ops, "Weight")[0].at.x + 60.0 + 100.0)
+}
+
+// **Quieter than the words, in the row's own hue**, so it reads as a note on them.
+#[test]
+fn a_suffix_is_in_the_quiet_ink() {
+    val l = controls.list_of("units", "Units", [with_suffix("Weight", "kg")])
+    val ops = ops_of(controls.list_widget(with l { selected: -1 }, frame()), tall_box)
+    val ink = theme.plain().states.rest.ink
+    val note = colour_of(runs_of(ops, "kg")[0])
+    test.assert(note.red == ink.red && note.green == ink.green && note.alpha < ink.alpha)
+    test.assert(colour_of(runs_of(ops, "Weight")[0]) == ink)
+}
+
+// **The words are still the value, and the suffix is what a reader hears after them.**
+#[test]
+fn a_suffix_is_not_the_value_and_is_said_after_it() {
+    val v = with_suffix("Weight", "kg")
+    test.assert_eq(controls.value_text(v, controls.list_of("u", "U", [v]).locale), "Weight")
+    test.assert_eq(controls.value_note(v), "kg")
+    test.assert_eq(controls.value_note(controls.Value.Text("Weight")), "")
+    val l = controls.list_of("units", "Units", [v])
+    val t = a11y.tree_of(widget.layout(controls.list_widget(l, frame()), tall_box, metrics()), "W", "units")
+    switch a11y.node_of(t, "units/0") {
+        Some(n) { test.assert_eq(a11y.announce(n), "list item, Weight, selected, kg") }
+        None { test.assert(false) }
+    }
+}
+
+// **A table cell draws the suffix too**, at its column's trailing edge.
+#[test]
+fn a_table_cell_draws_a_suffix_at_its_columns_edge() {
+    val t = controls.table_of(
+        "m",
+        "Measures",
+        [controls.column_of("What", 200.0)],
+        [[with_suffix("Weight", "kg")], [with_suffix("Heart rate", "bpm")]]
+    )
+    val ops = ops_of(controls.table_widget(t, frame()), tall_box)
+    test.assert_eq(runs_of(ops, "kg")[0].at.x + 20.0, runs_of(ops, "bpm")[0].at.x + 30.0)
+}
+
+// **A context menu is measured wide enough for a row's suffix as well as its words**: a shortcut
+// beside a command is the commonest suffix there is.
+#[test]
+fn a_context_menu_makes_room_for_a_suffix() {
+    val bare = controls.context_menu_of("edit", "Edit", ["Copy"])
+    val noted = with bare {
+        menu: with bare.menu {
+            items: with bare.menu.items { items: [with_suffix("Copy", "Ctrl+C")] }
+        }
+    }
+    val within = geom.rect_of(0.0, 0.0, 800.0, 600.0)
+    val plain_wide = controls.context_menu_box(bare, within, frame()).width
+    val noted_wide = controls.context_menu_box(noted, within, frame()).width
+    test.assert(noted_wide >= plain_wide + 60.0)
+}
+
+// ------------------------------------------------------------------ headings over rows
+
+fn fruit_and_veg() -> [controls.ValueGroup] {
+    return [
+        controls.value_group_of("Fruit", ["Apple", "Banana"]),
+        controls.value_group_of("Vegetables", ["Carrot", "Daikon", "Endive"])
+    ]
+}
+
+fn grouped() -> controls.List {
+    return controls.list_of("food", "Food", fruit_and_veg())
+}
+
+fn row_tall() -> float {
+    return controls.row_height(metrics(), theme.plain())
+}
+
+val short_box = geom.rect_of(0.0, 0.0, 200.0, 60.0)
+
+// **The values are the rows and the titles are beside them**, so every index means a value.
+#[test]
+fn a_grouped_list_holds_its_values_as_rows_and_its_titles_as_headings() {
+    val l = grouped()
+    test.assert_len(5, l.items)
+    test.assert_len(2, l.headings)
+    test.assert_eq(l.headings[0].at, 0)
+    test.assert_eq(l.headings[1].at, 2)
+    test.assert_eq(controls.list_text_at(l, 2), "Carrot")
+    test.assert_eq(controls.list_slots(l), 7)
+    test.assert_eq(controls.list_slot_of(l, 0), 1)
+    test.assert_eq(controls.list_slot_of(l, 1), 2)
+    test.assert_eq(controls.list_slot_of(l, 2), 4)
+    test.assert_eq(controls.list_row_in_slot(l, 0), -1)
+    test.assert_eq(controls.list_row_in_slot(l, 3), -1)
+    test.assert_eq(controls.list_row_in_slot(l, 4), 2)
+    test.assert_eq(controls.list_row_in_slot(l, 6), 4)
+    test.assert_eq(controls.list_row_in_slot(l, 7), -1)
+}
+
+// **A list without headings is the list it was**: a slot is a row.
+#[test]
+fn a_list_without_headings_has_a_slot_per_row() {
+    val l = controls.list_of("p", "People", ["Ada", "Grace"])
+    test.assert_len(0, l.headings)
+    test.assert_eq(controls.list_slots(l), 2)
+    test.assert_eq(controls.list_slot_of(l, 1), 1)
+    test.assert_eq(controls.list_row_in_slot(l, 1), 1)
+}
+
+// **Drawn a row each, above the rows they head, in the caption role**, and the rows below them
+// moved down by a row per heading.
+#[test]
+fn headings_are_drawn_above_their_rows() {
+    val ops = ops_of(controls.list_widget(grouped(), frame()), tall_box)
+    val fruit = runs_of(ops, "Fruit")
+    val veg = runs_of(ops, "Vegetables")
+    val apple = runs_of(ops, "Apple")
+    val carrot = runs_of(ops, "Carrot")
+    test.assert_len(1, fruit)
+    test.assert_len(1, veg)
+    test.assert_eq(fruit[0].size, theme.plain().text.caption.size)
+    test.assert(apple[0].at.y > fruit[0].at.y)
+    // Banana is the third row drawn and Carrot the fifth: a heading between them is a row.
+    test.assert_near(row_tall() * 2.0, carrot[0].at.y - runs_of(ops, "Banana")[0].at.y, 0.001)
+    test.assert(veg[0].at.y > runs_of(ops, "Banana")[0].at.y)
+    test.assert(carrot[0].at.y > veg[0].at.y)
+    // Quieter than the rows' words.
+    test.assert(colour_of(fruit[0]).alpha < colour_of(apple[0]).alpha)
+}
+
+// **A press on a heading selects nothing**, and a press on the row under it selects that row.
+#[test]
+fn a_press_on_a_heading_selects_nothing() {
+    val l = with grouped() { selected: 1 }
+    val on_heading = controls.list_input(
+        l,
+        controls.Input.Press(geom.point_of(20.0, row_tall() * 3.5)),
+        tall_box,
+        frame()
+    )
+    test.assert_eq(on_heading.list.selected, 1)
+    test.assert_false(on_heading.moved)
+    val on_carrot = controls.list_input(
+        l,
+        controls.Input.Press(geom.point_of(20.0, row_tall() * 4.5)),
+        tall_box,
+        frame()
+    )
+    test.assert_eq(on_carrot.list.selected, 2)
+    test.assert(on_carrot.moved)
+}
+
+// **The keyboard steps over a heading**, because there is none among the rows to step onto -- and
+// the view creeps to show the row where it is drawn, headings and all.
+#[test]
+fn the_arrows_walk_the_values_and_reveal_them_where_they_are_drawn() {
+    var l = grouped()
+    val down = controls.keystroke_of(controls.Key.Down)
+    l = controls.list_input(l, controls.Input.KeyDown(down), short_box, frame()).list
+    test.assert_eq(l.selected, 1)
+    l = controls.list_input(l, controls.Input.KeyDown(down), short_box, frame()).list
+    test.assert_eq(l.selected, 2)
+    test.assert_eq(controls.list_text_at(l, l.selected), "Carrot")
+    // Carrot is in the fifth slot: the view's foot is at its foot.
+    test.assert_eq(l.offset, row_tall() * 5.0 - short_box.height)
+    val end = controls.list_input(
+        l,
+        controls.Input.KeyDown(controls.keystroke_of(controls.Key.End)),
+        short_box,
+        frame()
+    )
+    test.assert_eq(end.list.selected, 4)
+    test.assert_eq(end.list.offset, row_tall() * 7.0 - short_box.height)
+}
+
+// **A reader hears a heading as a label among the rows, and counts only the rows as items.**
+#[test]
+fn a_heading_is_a_label_to_a_reader_and_not_an_item() {
+    val laid = widget.layout(controls.list_widget(grouped(), frame()), tall_box, metrics())
+    val t = a11y.tree_of(laid, "W", "food")
+    var items = 0
+    var labels = 0
+    for n in t.nodes {
+        if widget.Role.is_ListItem(n.role) {
+            items = items + 1
+        }
+        if widget.Role.is_Label(n.role) && (n.name == "Fruit" || n.name == "Vegetables") {
+            labels = labels + 1
+        }
+    }
+    test.assert_eq(items, 5)
+    test.assert_eq(labels, 2)
+}
+
+fn sports() -> controls.ComboBox {
+    return controls.combo_box_of(
+        "sport",
+        "Sport",
+        [
+            controls.value_group_of("Cardio", ["Running", "Cycling"]),
+            controls.value_group_of("Water", ["Swimming", "Rowing"])
+        ],
+        1
+    )
+}
+
+val combo_at = geom.rect_of(0.0, 0.0, 160.0, 28.0)
+
+fn closed_key(c: controls.ComboBox, k: controls.Key) -> controls.ComboBoxStep {
+    return controls.combo_box_input(
+        c,
+        controls.Input.KeyDown(controls.keystroke_of(k)),
+        combo_at,
+        geom.rect_of(0.0, 0.0, 0.0, 0.0),
+        frame()
+    )
+}
+
+// **`<optgroup>`: the box holds values, and its titles head the popup's runs of them.**
+#[test]
+fn a_grouped_combo_box_counts_its_values_only() {
+    val c = sports()
+    test.assert_eq(controls.combo_box_value(c), "Cycling")
+    test.assert_len(4, c.items.items)
+    test.assert_len(2, c.items.headings)
+    // A closed Down crosses into the next group without stopping on its title.
+    val next = closed_key(c, controls.Key.Down)
+    test.assert_eq(next.chosen, 2)
+    test.assert_eq(controls.combo_box_value(next.combo), "Swimming")
+    // Type-ahead finds values, never titles: "W" is a title here and no value.
+    val typed = closed_key(c, controls.Key.Char("w"))
+    test.assert_eq(typed.chosen, -1)
+    test.assert_eq(closed_key(c, controls.Key.Char("r")).chosen, 3)
+}
+
+// **The popup is tall enough for its titles too**, a row each.
+#[test]
+fn a_grouped_popup_has_room_for_its_headings() {
+    val within = geom.rect_of(0.0, 0.0, 400.0, 600.0)
+    val popup = controls.combo_box_popup_box(sports(), combo_at, within, frame())
+    test.assert_eq(popup.height, row_tall() * 6.0)
+}
+
+// **A click on a title in the open popup chooses nothing**: the release lands on no row, and the
+// row highlighted before it is not what was clicked.
+#[test]
+fn a_click_on_a_title_in_the_popup_chooses_nothing() {
+    val within = geom.rect_of(0.0, 0.0, 400.0, 600.0)
+    val open = with sports() { open: true }
+    val popup = controls.combo_box_popup_box(open, combo_at, within, frame())
+    // The second title, "Water", is the fourth slot.
+    val on_title = geom.point_of(popup.x + 20.0, popup.y + row_tall() * 3.5)
+    val pressed = controls.combo_box_input(open, controls.Input.Press(on_title), combo_at, popup, frame())
+    val released = controls.combo_box_input(pressed.combo, controls.Input.Release(on_title), combo_at, popup, frame())
+    test.assert_eq(released.chosen, -1)
+    test.assert(released.combo.open)
+    // A row is chosen by the same click.
+    val on_row = geom.point_of(popup.x + 20.0, popup.y + row_tall() * 4.5)
+    val down = controls.combo_box_input(open, controls.Input.Press(on_row), combo_at, popup, frame())
+    val up = controls.combo_box_input(down.combo, controls.Input.Release(on_row), combo_at, popup, frame())
+    test.assert_eq(up.chosen, 2)
+}
+
+// ------------------------------------------------------- a segmented group that fills its row
+
+fn units(stretch: bool) -> controls.ToggleGroup {
+    val g = controls.exclusive_group_of(
+        "clock",
+        "Time format",
+        [
+            controls.toggle_button_of("h12", "12-hour clock", widget.Toggle.Off),
+            controls.toggle_button_of("h24", "24h", widget.Toggle.Off)
+        ],
+        0
+    )
+    return with g { stretch: stretch }
+}
+
+fn segment_boxes(g: controls.ToggleGroup, width: float) -> [geom.Rect] {
+    val laid = widget.layout(
+        widget.column_of(0.0, [controls.toggle_group_widget(g, frame())]),
+        geom.rect_of(0.0, 0.0, width, 200.0),
+        metrics()
+    )
+    val out = mutable_array_new<geom.Rect>()
+    var i = 0
+    while i < len(g.items) {
+        switch widget.node_named(laid, controls.group_item_name(g, i)) {
+            Some(n) { push(out, n.bounds) }
+            None { test.assert(false) }
+        }
+        i = i + 1
+    }
+    return snapshot(out)
+}
+
+// **A group as it was is as wide as what is in it**, each segment its own width.
+#[test]
+fn an_unstretched_group_keeps_its_segments_natural_widths() {
+    val boxes = segment_boxes(units(false), 600.0)
+    test.assert(boxes[0].width > boxes[1].width)
+    test.assert(boxes[1].x + boxes[1].width < 400.0)
+}
+
+// **Stretched, the segments share the whole width equally** -- the long label and the short one get
+// the same room, and the strip runs to the column's edge less its own track.
+#[test]
+fn a_stretched_group_shares_its_width_equally() {
+    val boxes = segment_boxes(units(true), 600.0)
+    test.assert_eq(boxes[0].width, boxes[1].width)
+    val air = theme.plain().space.xs
+    test.assert_eq(boxes[1].x + boxes[1].width, 600.0 - air)
+    test.assert_eq(boxes[0].x, air)
+}
+
+// **A press still lands on the segment drawn there**, because input reads the laid boxes.
+#[test]
+fn a_press_on_a_stretched_segment_chooses_it() {
+    val g = units(true)
+    val laid = widget.layout(
+        widget.column_of(0.0, [controls.toggle_group_widget(g, frame())]),
+        geom.rect_of(0.0, 0.0, 600.0, 200.0),
+        metrics()
+    )
+    // Past the second segment's natural width, which only a stretched segment reaches.
+    val at = geom.point_of(560.0, 10.0)
+    val down = controls.toggle_group_input(g, controls.Input.Press(at), laid, frame())
+    val up = controls.toggle_group_input(down.group, controls.Input.Release(at), laid, frame())
+    test.assert_eq(up.changed, 1)
+    test.assert_eq(controls.chosen_in(up.group), Option<int>.Some(1))
+}
+
+// ------------------------------------------------------------ a toggle in a colour of its own
+
+fn pill(on: widget.Toggle) -> controls.ToggleButton {
+    return with controls.toggle_button_of("walks", "Walks", on) {
+        tint: Option<controls.Tint>.Some(controls.tint_of(green(), white()))
+    }
+}
+
+fn toggle_ops(b: controls.ToggleButton, f: controls.Frame) -> [scene.Op] {
+    return ops_of(controls.toggle_button_widget(b, f), geom.rect_of(0.0, 0.0, 120.0, 40.0))
+}
+
+// **Off, inked in its colour on the look's own face.**
+#[test]
+fn an_unchosen_coloured_toggle_is_inked_in_its_colour() {
+    val ops = toggle_ops(pill(widget.Toggle.Off), frame())
+    test.assert_eq(1, words_in(ops, green()))
+    test.assert_eq(0, fills_of(ops, green()))
+    val rest = paint.flat_of(theme.plain().states.rest.face)
+    test.assert_eq(1, fills_of(ops, rest))
+}
+
+// **On, filled with it, its words in the colour that reads on it.**
+#[test]
+fn a_chosen_coloured_toggle_is_filled_with_its_colour() {
+    val ops = toggle_ops(pill(widget.Toggle.On), frame())
+    test.assert_eq(1, fills_of(ops, green()))
+    test.assert_eq(1, words_in(ops, white()))
+    test.assert_eq(0, words_in(ops, green()))
+}
+
+// **A toggle with no colour is the look's**, as every toggle was.
+#[test]
+fn a_toggle_without_a_colour_wears_the_look() {
+    val b = controls.toggle_button_of("walks", "Walks", widget.Toggle.On)
+    test.assert(Option.is_None(b.tint))
+    val ops = toggle_ops(b, frame())
+    test.assert_eq(0, fills_of(ops, green()))
+    test.assert_eq(1, words_in(ops, theme.plain().states.selected.ink))
+}
+
+// **Disabled, it is the look's disabled toggle**: a colour would make it look live.
+#[test]
+fn a_disabled_coloured_toggle_shows_no_colour() {
+    val ops = toggle_ops(with pill(widget.Toggle.On) { disabled: true }, frame())
+    test.assert_eq(0, fills_of(ops, green()))
+    test.assert_eq(0, words_in(ops, green()))
+    test.assert_eq(0, words_in(ops, white()))
+}
+
+// **Under the pointer, an edge the look draws there comes up in the colour** -- and the resting
+// edge stays the look's, so an unchosen pill sits among its neighbours as one of them.
+#[test]
+fn a_coloured_toggles_edges_follow_the_look() {
+    val look = theme.modern()
+    test.assert(Option.is_Some(look.states.hovered.border))
+    val t = controls.tint_of(green(), white())
+    val coloured = controls.coloured(look, t)
+    switch coloured.states.hovered.border {
+        Some(b) { test.assert(b.colour == green()) }
+        None { test.assert(false) }
+    }
+    test.assert(coloured.states.rest.border == look.states.rest.border)
+    test.assert(coloured.states.disabled == look.states.disabled)
+    test.assert(coloured.shape == look.shape)
+    test.assert(coloured.padding == look.padding)
+    // A look with no edges grows none.
+    test.assert(Option.is_None(controls.coloured(theme.plain(), t).states.hovered.border))
+}
+
+// **A segment of a group wears its colour as a toggle does**: inked when unlit, a filled chip when
+// lit.
+#[test]
+fn a_coloured_segment_is_inked_off_and_filled_on() {
+    val red_pill = with controls.toggle_button_of("runs", "Runs", widget.Toggle.Off) {
+        tint: Option<controls.Tint>.Some(controls.tint_of(red(), white()))
+    }
+    val g = controls.toggle_group_of("kinds", "Kinds", [pill(widget.Toggle.On), red_pill])
+    val ops = ops_of(controls.toggle_group_widget(g, frame()), geom.rect_of(0.0, 0.0, 400.0, 40.0))
+    test.assert_eq(1, fills_of(ops, green()))
+    test.assert_eq(1, words_in(ops, white()))
+    test.assert_eq(1, words_in(ops, red()))
+    test.assert_eq(0, fills_of(ops, red()))
+}
+
+// ------------------------------------------------------------------- a cell's own ink
+
+fn readings() -> controls.Table {
+    val t = controls.table_of(
+        "rows",
+        "Rows",
+        [controls.column_of("Name", 100.0), controls.column_of("Note", 100.0)],
+        [
+            [controls.Value.Text("ada"), controls.Value.Text("NULL")],
+            [controls.Value.Text("bob"), controls.Value.Text("late")]
+        ]
+    )
+    return with t {
+        selected: -1,
+        inks: [[controls.CellInk.Row, controls.CellInk.Quiet], [controls.CellInk.Row, controls.CellInk.Colour(red())]]
+    }
+}
+
+// **A quiet cell is the row's ink a step quieter, and a coloured one its colour**; the rest are the
+// row's.
+#[test]
+fn a_cell_can_be_quiet_or_carry_its_own_ink() {
+    val ops = ops_of(controls.table_widget(readings(), frame()), tall_box)
+    val ink = theme.plain().states.rest.ink
+    test.assert(colour_of(runs_of(ops, "ada")[0]) == ink)
+    test.assert(colour_of(runs_of(ops, "late")[0]) == red())
+    val null = colour_of(runs_of(ops, "NULL")[0])
+    test.assert(null.red == ink.red && null.alpha < ink.alpha)
+}
+
+// **A table that says nothing draws every cell in the row's ink**, and a row of inks shorter than
+// its cells is the row's past its end.
+#[test]
+fn a_cell_with_no_ink_of_its_own_is_the_rows() {
+    val t = with readings() { inks: [[controls.CellInk.Row]] }
+    test.assert(controls.cell_ink_at(t, 0, 1) == controls.CellInk.Row)
+    test.assert(controls.cell_ink_at(t, 5, 0) == controls.CellInk.Row)
+    val ops = ops_of(controls.table_widget(t, frame()), tall_box)
+    // The four cells and the two titles.
+    test.assert_eq(6, words_in(ops, theme.plain().states.rest.ink))
+}
+
+// **On a chosen accent row a colour gives way and a quiet cell is a quiet `on_accent`**, so both
+// still read on the band.
+#[test]
+fn a_cells_ink_follows_a_chosen_accent_row() {
+    val ops = ops_of(controls.table_widget(with readings() { selected: 1 }, frame_in(accented())), tall_box)
+    test.assert(colour_of(runs_of(ops, "late")[0]) == accented().on_accent)
+    val chosen = ops_of(controls.table_widget(with readings() { selected: 0 }, frame_in(accented())), tall_box)
+    val null = colour_of(runs_of(chosen, "NULL")[0])
+    test.assert(null.red == accented().on_accent.red && null.alpha < 1.0)
+}
+
+// **A cell's ink belongs to its record**, so sorting moves it with the record.
+#[test]
+fn a_cells_ink_stays_with_its_record_when_sorted() {
+    // Name, then Name again: descending, so bob's record is drawn first.
+    val sorted = controls.sorted_on(controls.sorted_on(readings(), 0), 0)
+    val ops = ops_of(controls.table_widget(sorted, frame()), tall_box)
+    test.assert(runs_of(ops, "bob")[0].at.y < runs_of(ops, "ada")[0].at.y)
+    test.assert(colour_of(runs_of(ops, "late")[0]) == red())
+    test.assert(colour_of(runs_of(ops, "ada")[0]) == theme.plain().states.rest.ink)
+}
+
+// --------------------------------------------------------- a frame restyled, pointer and all
+
+// **`restyled` keeps the three names, which a fresh frame drops**: the trap health-record found,
+// where a look drawn through `frame_of(look, f.metrics)` never showed its hover.
+#[test]
+fn a_restyled_frame_keeps_the_pointer_the_press_and_the_focus() {
+    val f = with frame() { hovered: "walks", pressed: "runs", focused: "list" }
+    val again = controls.restyled(f, theme.modern())
+    test.assert_eq(again.hovered, "walks")
+    test.assert_eq(again.pressed, "runs")
+    test.assert_eq(again.focused, "list")
+    test.assert(again.style == theme.modern())
+}
+
+// **And a control drawn through it shows its hover**, which is the thing a fresh frame lost.
+#[test]
+fn a_control_drawn_through_a_restyled_frame_shows_its_hover() {
+    val look = theme.modern()
+    val hovered = with frame() { hovered: "walks" }
+    val ops = toggle_ops(
+        controls.toggle_button_of("walks", "Walks", widget.Toggle.Off),
+        controls.restyled(hovered, look)
+    )
+    test.assert_eq(1, fills_of(ops, paint.flat_of(look.states.hovered.face)))
+}
+
+// ------------------------------------------------------------------------ the italic role
+
+// Three faces, as a window that loaded its text, its code and its italic writes them.
+fn three_faces() -> widget.Metrics {
+    val one = widget.face_metrics_of(
+        fn(text: string, size: float) -> float { return (len(text) as float) * 10.0 },
+        fn(size: float) -> float { return size * 2.0 }
+    )
+    return widget.metrics_of_faces([one, one, one])
+}
+
+// The plain look with its emphasis role on face 2, where such a window put its italic.
+fn italic_frame() -> controls.Frame {
+    val s = theme.plain()
+    return controls.frame_of(with s { text: with s.text { emphasis: with s.text.emphasis { face: 2 } } }, three_faces())
+}
+
+fn fonts_of(w: widget.Widget, f: controls.Frame) -> [string] {
+    val out = mutable_array_new<string>()
+    for op in flattened(widget.paint(widget.layout(w, tall_box, f.metrics), f.metrics).ops) {
+        if Text(run) = op {
+            push(out, concat(run.text, "@", str(run.font)))
+        }
+    }
+    return snapshot(out)
+}
+
+// **A role like the others**: a list or a table column asks for it by name and draws in the face
+// the look put it on.
+#[test]
+fn a_list_in_the_emphasis_role_draws_in_the_italic_face() {
+    val l = with controls.list_of("notes", "Notes", ["no data", "seen"]) { text: controls.TypeRole.Emphasis }
+    test.assert_eq(fonts_of(controls.list_widget(l, italic_frame()), italic_frame()), ["no data@2", "seen@2"])
+    test.assert(controls.type_of(
+        italic_frame().style.text,
+        controls.TypeRole.Emphasis
+    ) == italic_frame().style.text.emphasis)
+    // And the same list in the body role is upright, as it always was.
+    val upright = controls.list_of("notes", "Notes", ["no data", "seen"])
+    test.assert_eq(fonts_of(controls.list_widget(upright, italic_frame()), italic_frame()), ["no data@0", "seen@0"])
+}
+
+// **`emphasised` slants a type of any size**: a caption in italic keeps the caption's size.
+#[test]
+fn emphasised_takes_the_italic_face_and_keeps_the_size() {
+    val s = italic_frame().style.text
+    val slanted = controls.emphasised(s, s.caption)
+    test.assert_eq(slanted.face, 2)
+    test.assert_eq(slanted.size, s.caption.size)
+    test.assert_eq(slanted.line, s.caption.line)
+}
+
+// **A look that never heard of the italic draws emphasis upright**, in a window of one face.
+#[test]
+fn emphasis_falls_back_to_the_text_face() {
+    val l = with controls.list_of("notes", "Notes", ["no data"]) { text: controls.TypeRole.Emphasis }
+    test.assert_eq(fonts_of(controls.list_widget(l, frame()), frame()), ["no data@0"])
+}

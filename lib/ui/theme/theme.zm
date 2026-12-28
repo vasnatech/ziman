@@ -312,7 +312,10 @@ pub fn derive(seeds: Seeds, s: Scheme) -> controls.Style {
             body: controls.Type { face: 0, size: 12.0, line: 1.0 },
             label: controls.Type { face: 0, size: 12.0, line: 1.0 },
             caption: controls.Type { face: 0, size: 11.0, line: 1.0 },
-            code: controls.Type { face: 0, size: 12.0, line: 1.0 }
+            code: controls.Type { face: 0, size: 12.0, line: 1.0 },
+            // **Face 0, upright**, until the application points it at the italic it loaded: see
+            // `controls.TypeScale.emphasis`, which is why that is the clean fallback.
+            emphasis: controls.Type { face: 0, size: 12.0, line: 1.0 }
         },
         icon_font: 0,
         icon_gap: 6.0
@@ -469,7 +472,8 @@ fn leaded(s: controls.TypeScale, by: float) -> controls.TypeScale {
         body: stretched(s.body, by),
         label: stretched(s.label, by),
         caption: stretched(s.caption, by),
-        code: stretched(s.code, by)
+        code: stretched(s.code, by),
+        emphasis: stretched(s.emphasis, by)
     }
 }
 

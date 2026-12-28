@@ -295,6 +295,19 @@ Where they keep a monospaced one, for the look's `code` role, best first.
 **Liberation Mono first because Liberation Sans is first above**: a machine with one usually has
 the other, and a window whose two faces come from one family looks like one window.
 
+### `italic_font_paths`
+
+```
+pub fn italic_font_paths() -> [string]
+```
+
+Where they keep the italic of a text face, for the look's `emphasis` role, best first.
+
+**The text faces' own italics, in `text_font_paths`' order**, so the first one found is usually
+the italic of the face the window draws its text in: a window whose upright and italic come from
+two families looks like two windows. A machine with none is not an error -- see
+`controls.TypeScale.emphasis`, which draws upright when the window loaded no italic.
+
 ### `first_font`
 
 ```

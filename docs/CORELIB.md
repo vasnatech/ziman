@@ -1423,7 +1423,20 @@ pub struct ToggleButton {
     held: bool
     // And this is what survives it.
     on: Toggle
+    // **A colour of the toggle's own**, or `None` for the look's: a filter pill per kind of record,
+    // a tag in its tag's colour, a calendar's swatch. Off, the toggle is inked in it; on, filled
+    // with it. See `Tint`, and `coloured`, which is how the colour is said to the look.
+    tint: Option<Tint>
 }
+
+pub struct Tint {
+    colour: Color
+    on: Color
+}
+
+pub fn tint_of(colour: Color, on: Color) -> Tint
+
+pub fn coloured(style: Style, t: Tint) -> Style
 
 pub struct ToggleButtonStep {
     button: ToggleButton
@@ -1449,6 +1462,20 @@ pub struct ToggleGroup {
     // Which item the arrow keys are on. A group is one tab stop, as a toolbar and a list are.
     at: int
     disabled: bool
+    // **Whether the segments share the width the group is given, equally**, where off -- as every
+    // group was -- each is as wide as what is in it and the group as wide as they are.
+    //
+    // A segmented switch across a form's whole column: "12-hour | 24-hour" under a field as wide as
+    // the field, a unit switch the width of the card it sits in. GTK says it with a box's
+    // `homogeneous` and an `hexpand`; this is one field because neither half is wanted without the
+    // other -- equal segments in a group only as wide as its widest would leave the strip ragged
+    // against everything else in the column.
+    //
+    // **The group fills what its parent gives it**: a column's width, or a row's leftover through
+    // `widget.expand`. Measured, it still asks for its natural width, so a stretched group in a row
+    // with no room to spare is the group it always was. The input is unchanged -- a press is found
+    // in the laid boxes, wherever they ended up.
+    stretch: bool
 }
 
 pub struct ToggleGroupStep {
@@ -1748,11 +1775,39 @@ pub struct List {
     // one beside it keep the same rhythm and every press that divides by `row_height` stays
     // right. A role whose line is taller than the body's is drawn centred in the row.
     text: TypeRole
+    // **Headings over runs of the rows**, which no arrow, press or type-ahead can land on: the
+    // categories of a long picker, an `<optgroup>`'s label, a menu's sections. Empty, as every
+    // list was. See `ListHeading`.
+    headings: [ListHeading]
 }
+
+pub struct ListHeading {
+    at: int
+    title: string
+}
+
+pub fn list_heading_of(at: int, title: string) -> ListHeading
+
+pub struct ValueGroup {
+    title: string
+    items: [Value]
+}
+
+pub fn value_group_of(title: string, items: [Value]) -> ValueGroup
+
+pub fn value_group_of(title: string, items: [string]) -> ValueGroup
+
+pub fn list_slots(l: List) -> int
+
+pub fn list_slot_of(l: List, i: int) -> int
+
+pub fn list_row_in_slot(l: List, slot: int) -> int
 
 pub fn list_of(name: string, label: string, items: [Value]) -> List
 
 pub fn list_of(name: string, label: string, items: [Value], l: Locale) -> List
+
+pub fn list_of(name: string, label: string, groups: [ValueGroup]) -> List
 
 pub fn list_of(name: string, label: string, items: [string]) -> List
 
@@ -1824,6 +1879,8 @@ pub fn mark_slot(style: Style) -> float
 pub fn list_widget(l: List, f: Frame) -> widget.Widget
 
 pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget
+
+pub fn list_heading_name(l: List, index: int) -> string
 
 pub fn row_name(l: List, index: int) -> string
 
@@ -2103,6 +2160,8 @@ pub fn combo_box_of(name: string, label: string, items: [Value], selected: int) 
 pub fn combo_box_of(
 
 pub fn combo_box_of(name: string, label: string, items: [string], selected: int) -> ComboBox
+
+pub fn combo_box_of(name: string, label: string, groups: [ValueGroup], selected: int) -> ComboBox
 
 pub fn combo_box_value(c: ComboBox) -> string
 
@@ -2535,9 +2594,30 @@ pub fn split_pane_widget(
 pub struct MarkedValue {
     mark: widget.Icon
     words: string
+    // **The mark's own colour**, where `None` draws it in the row's ink a step quieter, as every
+    // mark was: a kind of record in the colour it wears everywhere else in a window, a status in
+    // its traffic-light colour, a file in its type's.
+    //
+    // **Kept while the row's words are in the look's resting ink, and given up when they are
+    // not.** A chosen row on an accent band, a pressed one, a disabled list and a row in the air
+    // all draw their words in an ink the look chose *for that band*, and a mark in a colour the
+    // look never chose may vanish into it -- a green mark on a green selection is the case. So
+    // the mark takes the row's ink there, as the words do, and its own colour everywhere the
+    // words are in their resting ink. See `own_ink`, which is the one place that rule lives.
+    tint: Option<Color>
+    // **Words at the row's trailing edge, in the quiet ink a mark is drawn in**: a unit beside a
+    // measurement's name, a count beside a folder, a shortcut beside a command. `""` for none,
+    // which draws the row exactly as it was.
+    //
+    // **Not part of the value.** `value_text` still answers `words`, so sorting, type-ahead and a
+    // closed combo box are unchanged by it; a list row tells a reader it as the row's description,
+    // after its name, which is where a unit is heard.
+    suffix: string
 }
 
 pub fn marked(mark: widget.Icon, words: string) -> Value
+
+pub fn marked_value_of(mark: widget.Icon, words: string) -> MarkedValue
 
 pub enum Value {
     Text(string)
@@ -2586,6 +2666,8 @@ pub enum Value {
     // measurement of "" are different facts, and a reader should not be told they are the same.
     Blank
 }
+
+pub fn value_note(v: Value) -> string
 
 pub fn value_text(v: Value, l: Locale) -> string
 
@@ -2707,6 +2789,28 @@ pub struct Table {
     // This table's own colours for its chosen row, or `None` for the look's -- `List.selection`,
     // for the same reason and with the same rules: face and ink together, paint only.
     selection: Option<Selection>
+    // **Each cell's ink, a row at a time beside `rows`**: a NULL out of a database greyed, a
+    // negative balance in red, a value that failed a check in the error colour. Empty, as every
+    // table was, and **a row shorter than its cells is the row's ink past its end**, as a short
+    // row of `rows` is `Blank` -- so a caller says only the cells that differ.
+    //
+    // **Beside the values and not inside them**, which is Qt's `ForegroundRole` and GTK's
+    // `foreground` attribute: how a cell is drawn is a second fact about it, and a `Value` that
+    // carried an ink would sort, compare and read out differently for a colour. Indexed by the
+    // *data* row, as `rows` is, so a sorted table keeps each ink on its own record.
+    inks: [[CellInk]]
+}
+
+pub enum CellInk {
+    // The row's own, as every cell was: the look's resting ink, or the chosen row's.
+    Row
+    // **The row's ink a step quieter**: the mark's fade (`quieter`), so a quiet cell on a chosen
+    // row is a quiet `on_accent` and still reads. What a missing value, a default or a placeholder
+    // wants, and the one to reach for first -- it is the look's, and moves with it.
+    Quiet
+    // **A colour of the cell's own**, given up for the row's ink on a band the look inks for
+    // itself -- a chosen row on an accent, a disabled table -- by `own_ink`'s rule.
+    Colour(Color)
 }
 
 pub fn table_of(name: string, label: string, columns: [Column], rows: [[Value]]) -> Table
@@ -2765,6 +2869,8 @@ pub struct TableStep {
 }
 
 pub fn table_input(t: Table, input: Input, bounds: Rect, f: Frame) -> TableStep
+
+pub fn cell_ink_at(t: Table, row: int, column: int) -> CellInk
 
 pub fn table_widget(t: Table, f: Frame) -> widget.Widget
 
@@ -2880,7 +2986,25 @@ pub struct TypeScale {
     // A monospaced pane. The gallery's Code tab is the first caller this layer ever had for a
     // second face, and it used to reach it by overriding `text_font` at the call site.
     code: Type
+    // **Text set apart from the words around it, in the italic face**: a note under a record, a
+    // "no data" line, a title quoted in a sentence -- what HTML's `<em>` and every word processor's
+    // Ctrl+I are for. The body's size, by default, and drawn in whichever face the window loaded
+    // its italic at.
+    //
+    // **A role, not a flag on a label**, for `code`'s reason: a face is an index into what the
+    // window loaded, and only the application knows where it put the italic -- so it says so once,
+    // here (`with look.text.emphasis { face: 2 }`), and everything that asks for emphasis draws in
+    // it. A list or a table column can ask for it by name (`TypeRole.Emphasis`), and a part in
+    // another role can be slanted with `emphasised`.
+    //
+    // **Upright until the application says otherwise**, which is the fallback and the reason it is
+    // a clean one: the shipped looks put it on face 0, so a window that loaded no italic -- or
+    // found none on the machine -- draws emphasis in the text face it has, never in a face it does
+    // not. `desktop.italic_font_paths` is where a desktop keeps one.
+    emphasis: Type
 }
+
+pub fn emphasised(s: TypeScale, t: Type) -> Type
 
 pub enum TypeRole {
     Heading
@@ -2888,6 +3012,7 @@ pub enum TypeRole {
     Label
     Caption
     Code
+    Emphasis
 }
 
 pub fn type_of(s: TypeScale, role: TypeRole) -> Type
@@ -3083,6 +3208,8 @@ pub struct Frame {
 pub fn rounded(style: Style) -> Style
 
 pub fn frame_of(style: Style, m: widget.Metrics) -> Frame
+
+pub fn restyled(f: Frame, style: Style) -> Frame
 
 pub struct Parts {
     // **A paint, not a colour** (D10): a look may write a gradient as well as a solid, so the
@@ -3571,6 +3698,8 @@ pub fn openable(url: string) -> bool
 pub fn text_font_paths() -> [string]
 
 pub fn mono_font_paths() -> [string]
+
+pub fn italic_font_paths() -> [string]
 
 pub fn first_font(paths: [string]) -> Option<font.FontRef>
 

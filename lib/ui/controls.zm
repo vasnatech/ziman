@@ -1135,6 +1135,65 @@ pub struct ToggleButton {
     held: bool
     // And this is what survives it.
     on: Toggle
+    // **A colour of the toggle's own**, or `None` for the look's: a filter pill per kind of record,
+    // a tag in its tag's colour, a calendar's swatch. Off, the toggle is inked in it; on, filled
+    // with it. See `Tint`, and `coloured`, which is how the colour is said to the look.
+    tint: Option<Tint>
+}
+
+// A colour something wears, and the colour that reads on it.
+//
+// **Both, always**, as `Selection` is and for its reason: whether white or the look's ink reads on
+// a colour the look never chose is a question only the caller can answer, and guessing from its
+// luminance is how a theme ends up grey on grey at exactly one value. `tint_of` is the one door.
+pub struct Tint {
+    colour: Color
+    on: Color
+}
+
+pub fn tint_of(colour: Color, on: Color) -> Tint {
+    return Tint { colour: colour, on: on }
+}
+
+// The same look, said in `t`'s colour: **what a control that wears its own colour is drawn in.**
+//
+// **A restyle of the look's rows rather than a second way to draw**, which is what keeps a
+// coloured toggle in the look: its shape, padding, corners, expansions and disabled row are the
+// look's, and only the colours move --
+//
+//   * at rest, hovered and pressed its words and icon are in the colour, on the look's own faces;
+//   * chosen (`selected`) it is **filled** with the colour, its words in `on`;
+//   * an edge the look draws when hovered, pressed or chosen takes the colour, so a look whose
+//     hovered row brings an edge up brings it up in the colour, and a look with no edges grows
+//     none; **the resting edge stays the look's**, so an unchosen toggle sits among its
+//     neighbours as one of them, and says its colour in its words;
+//   * **disabled is untouched**, because a disabled control says so in the look's own words and a
+//     colour would make it look live.
+//
+// Public, as `rounded` is, for anything else that should wear a colour: a caller draws through
+// `with f { style: controls.coloured(f.style, t) }`, which keeps the frame's pointer and focus.
+pub fn coloured(style: Style, t: Tint) -> Style {
+    val s = style.states
+    return with style {
+        states: with s {
+            rest: with s.rest { ink: t.colour },
+            hovered: with s.hovered { ink: t.colour, border: edge_in(s.hovered.border, t.colour) },
+            pressed: with s.pressed { ink: t.colour, border: edge_in(s.pressed.border, t.colour) },
+            selected: with s.selected {
+                face: Paint.Solid(t.colour),
+                ink: t.on,
+                border: edge_in(s.selected.border, t.colour)
+            }
+        }
+    }
+}
+
+// The look's edge in a colour, or no edge where the look draws none.
+fn edge_in(edge: Option<widget.Border>, colour: Color) -> Option<widget.Border> {
+    return switch edge {
+        Some(b) { Option<widget.Border>.Some(with b { colour: colour }) }
+        None { Option<widget.Border>.None }
+    }
 }
 
 pub struct ToggleButtonStep {
@@ -1149,7 +1208,8 @@ pub fn toggle_button_of(name: string, label: string, on: Toggle) -> ToggleButton
         icon: Option<widget.Icon>.None,
         disabled: false,
         held: false,
-        on: on
+        on: on,
+        tint: Option<Tint>.None
     }
 }
 
@@ -1211,9 +1271,16 @@ pub fn toggle_button_widget(b: ToggleButton, f: Frame) -> widget.Widget {
 }
 
 // Drawn by the button's own code, which is why `button_inside` is split out of `button_widget`.
+//
+// **A toggle with a colour of its own is drawn in `coloured`'s restyle of the look**, which is the
+// whole of what the colour does: the `selected` row it wears when on is the filled one.
 fn toggle_inside(b: ToggleButton, f: Frame) -> widget.Widget {
+    val style = switch b.tint {
+        Some(t) { coloured(f.style, t) }
+        None { f.style }
+    }
     val parts = parts_for(
-        f.style,
+        style,
         mood_of(b.disabled, b.held, Toggle.is_On(b.on) || Toggle.is_Mixed(b.on), hovered_in(f, b.name))
     )
     return button_inside(as_press_button(b), parts, f.style)
@@ -1247,6 +1314,20 @@ pub struct ToggleGroup {
     // Which item the arrow keys are on. A group is one tab stop, as a toolbar and a list are.
     at: int
     disabled: bool
+    // **Whether the segments share the width the group is given, equally**, where off -- as every
+    // group was -- each is as wide as what is in it and the group as wide as they are.
+    //
+    // A segmented switch across a form's whole column: "12-hour | 24-hour" under a field as wide as
+    // the field, a unit switch the width of the card it sits in. GTK says it with a box's
+    // `homogeneous` and an `hexpand`; this is one field because neither half is wanted without the
+    // other -- equal segments in a group only as wide as its widest would leave the strip ragged
+    // against everything else in the column.
+    //
+    // **The group fills what its parent gives it**: a column's width, or a row's leftover through
+    // `widget.expand`. Measured, it still asks for its natural width, so a stretched group in a row
+    // with no room to spare is the group it always was. The input is unchanged -- a press is found
+    // in the laid boxes, wherever they ended up.
+    stretch: bool
 }
 
 pub struct ToggleGroupStep {
@@ -1264,7 +1345,8 @@ pub fn toggle_group_of(name: string, label: string, items: [ToggleButton]) -> To
         items: items,
         exclusive: false,
         at: 0,
-        disabled: false
+        disabled: false,
+        stretch: false
     }
 }
 
@@ -1413,7 +1495,7 @@ pub fn toggle_group_widget(g: ToggleGroup, f: Frame) -> widget.Widget {
     var i = 0
     for item in g.items {
         val shown = with item { name: group_item_name(g, i), disabled: item.disabled || g.disabled }
-        push(cells, widget.part_of(
+        val cell = widget.part_of(
             shown.name,
             widget.Role.ToggleButton,
             announced_name(as_press_button(shown)),
@@ -1422,7 +1504,11 @@ pub fn toggle_group_widget(g: ToggleGroup, f: Frame) -> widget.Widget {
                 checked: Option<Toggle>.Some(shown.on)
             },
             segment_inside(shown, f)
-        ))
+        )
+        // **Every segment a flexible share of one weight**, which is what makes the shares equal:
+        // a flexible child's natural width does not count, so a long label and a short one get the
+        // same room and centre their words in it.
+        push(cells, if g.stretch { widget.expand(cell) } else { cell })
         i = i + 1
     }
     return widget.Widget.Control(widget.Focusable {
@@ -1511,7 +1597,17 @@ fn segment_inside(b: ToggleButton, f: Frame) -> widget.Widget {
         )
     }
     val lit = Toggle.is_On(b.on) || Toggle.is_Mixed(b.on)
-    val parts = parts_for(style, mood_of(b.disabled, b.held, lit, hovered_in(f, b.name)))
+    // **A segment with a colour of its own wears it as a toggle does** (`coloured`): its words in
+    // it, and, lit, a chip filled with it in place of the panel. Not when disabled, which keeps the
+    // look's own disabled words for the reason `coloured` leaves that row alone.
+    val own = if b.disabled { Option<Tint>.None } else { b.tint }
+    val parts = parts_for(
+        switch own {
+            Some(t) { coloured(style, t) }
+            None { style }
+        },
+        mood_of(b.disabled, b.held, lit, hovered_in(f, b.name))
+    )
     // **A lit segment is the panel over the track, inked in the accent.** That is the relationship
     // every segmented control uses and the one the application this was measured against writes
     // out in hexes: a white chip on a tinted well, with the accent for its word. Both halves have
@@ -1525,8 +1621,14 @@ fn segment_inside(b: ToggleButton, f: Frame) -> widget.Widget {
     // read, and not before.
     val shown = if lit {
         with parts {
-            face: Paint.Solid(style.panel),
-            ink: style.accent,
+            face: switch own {
+                Some(t) { Paint.Solid(t.colour) }
+                None { Paint.Solid(style.panel) }
+            },
+            ink: switch own {
+                Some(t) { t.on }
+                None { style.accent }
+            },
             border: Option<widget.Border>.None,
             // Rounded a step tighter than the track, or the chip's corners fight the well's.
             corner: Option<widget.Radius>.Some(style.shape.small)
@@ -1538,9 +1640,15 @@ fn segment_inside(b: ToggleButton, f: Frame) -> widget.Widget {
             // **Transparent, and quieter, not disabled.** An unchosen segment is still a thing you
             // may press; `quieter` is the fade F343 added for a mark that must not shout, and the
             // disabled ink would say something untrue about it.
+            //
+            // **A colour of its own is not faded**: it is what tells the segment apart from its
+            // neighbours, and a quieter one would say less of it.
             with parts {
                 face: Paint.Solid(paint.transparent()),
-                ink: quieter(parts.ink),
+                ink: switch own {
+                    Some(t) { t.colour }
+                    None { quieter(parts.ink) }
+                },
                 border: Option<widget.Border>.None
             }
         }
@@ -3597,6 +3705,124 @@ pub struct List {
     // one beside it keep the same rhythm and every press that divides by `row_height` stays
     // right. A role whose line is taller than the body's is drawn centred in the row.
     text: TypeRole
+    // **Headings over runs of the rows**, which no arrow, press or type-ahead can land on: the
+    // categories of a long picker, an `<optgroup>`'s label, a menu's sections. Empty, as every
+    // list was. See `ListHeading`.
+    headings: [ListHeading]
+}
+
+// A heading drawn above row `at`: the title of the run of rows it starts.
+//
+// **Beside the rows and not among them**, which is HTML's answer and the one that keeps every
+// index an application holds meaning what it meant: `<select>`'s `selectedIndex` counts options
+// and never an `<optgroup>`, and here `selected`, `chosen`, `ListStep` and `combo_box_chosen` count
+// `items` and never a heading. A heading in `items` would have made every one of them an index
+// into a list with holes, and every caller the one to skip them -- where kept apart, **the
+// keyboard skips them by construction**: the arrows, Home, End, a page and type-ahead walk `items`
+// and there is no heading there to step onto.
+//
+// **A row of its own, a row tall**, so a list's rhythm and its arithmetic stay one number: a row's
+// place is its index plus the headings at or above it (`list_slot_of`), and a press is turned back
+// into a row the same way. Drawn in the look's caption role and a quieter ink, which is how every
+// system marks a section it will not let you choose.
+//
+// **In order of `at`**, as `Ink`'s spans are, and for its reason: a caller builds them walking its
+// groups once. A heading at `len(items)` heads nothing and is still drawn, last; one outside
+// `0..len(items)` is not drawn at all.
+pub struct ListHeading {
+    at: int
+    title: string
+}
+
+pub fn list_heading_of(at: int, title: string) -> ListHeading {
+    return ListHeading { at: at, title: title }
+}
+
+// A titled run of values, which is how a grouped list is usually written down: see
+// `list_of(name, label, groups)` and `combo_box_of(name, label, groups, selected)`.
+pub struct ValueGroup {
+    title: string
+    items: [Value]
+}
+
+pub fn value_group_of(title: string, items: [Value]) -> ValueGroup {
+    return ValueGroup { title: title, items: items }
+}
+
+pub fn value_group_of(title: string, items: [string]) -> ValueGroup {
+    return ValueGroup { title: title, items: as_values(items) }
+}
+
+// The groups' rows, one run after another.
+fn group_rows(groups: [ValueGroup]) -> [Value] {
+    val out = mutable_array_new<Value>()
+    for g in groups {
+        for v in g.items {
+            push(out, v)
+        }
+    }
+    return snapshot(out)
+}
+
+// A heading over the first row of each group.
+fn group_headings(groups: [ValueGroup]) -> [ListHeading] {
+    val out = mutable_array_new<ListHeading>()
+    var at = 0
+    for g in groups {
+        push(out, list_heading_of(at, g.title))
+        at = at + len(g.items)
+    }
+    return snapshot(out)
+}
+
+// Whether a heading is drawn: at a row, or just after the last one.
+fn heading_shown(l: List, h: ListHeading) -> bool {
+    return h.at >= 0 && h.at <= len(l.items)
+}
+
+// How many rows tall the list is: its rows and the headings drawn among them.
+pub fn list_slots(l: List) -> int {
+    var n = len(l.items)
+    for h in l.headings {
+        if heading_shown(l, h) {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+// Which row of the list row `i` is drawn as: `i` itself, moved down by every heading at or above
+// it. **The one place a heading moves a row**, so the press, the layout, the reveal and a drag's
+// mark cannot disagree about where row `i` is.
+pub fn list_slot_of(l: List, i: int) -> int {
+    var slot = i
+    for h in l.headings {
+        if heading_shown(l, h) && h.at <= i {
+            slot = slot + 1
+        }
+    }
+    return slot
+}
+
+// The row drawn in `slot`, or -1 for a heading or a slot past the end: what a press there means.
+pub fn list_row_in_slot(l: List, slot: int) -> int {
+    if slot < 0 {
+        return -1
+    }
+    var shift = 0
+    for h in l.headings {
+        if heading_shown(l, h) {
+            val at = h.at + shift
+            if at == slot {
+                return -1
+            }
+            if at < slot {
+                shift = shift + 1
+            }
+        }
+    }
+    val row = slot - shift
+    return if row >= len(l.items) { -1 } else { row }
 }
 
 pub fn list_of(name: string, label: string, items: [Value]) -> List {
@@ -3618,8 +3844,15 @@ pub fn list_of(name: string, label: string, items: [Value], l: Locale) -> List {
         air: Option<float>.None,
         selection: Option<Selection>.None,
         movable_rows: false,
-        text: TypeRole.Body
+        text: TypeRole.Body,
+        headings: []
     }
+}
+
+// A list of titled runs of values: every group's rows, with its title as a heading over the first.
+// See `ListHeading`, which says why the headings are not rows.
+pub fn list_of(name: string, label: string, groups: [ValueGroup]) -> List {
+    return with list_of(name, label, group_rows(groups)) { headings: group_headings(groups) }
 }
 
 // A list of plain text, which is what most of them are.
@@ -3789,10 +4022,12 @@ pub fn list_input(l: List, input: Input, bounds: Rect, f: Frame) -> ListStep {
             // one does not: a sidebar menu beside a wide screen took presses meant for that
             // screen, so a button seven hundred points to its right changed which screen was
             // showing. Found by pressing that button.
+            // **A heading answers -1**, as the space past the last row does: it is not a row and a
+            // press on it selects nothing.
             val row = if p.x < bounds.x || p.x > bounds.x + bounds.width {
                 -1
             } else {
-                floor((p.y - bounds.y + l.offset) / tall)
+                list_row_in_slot(l, floor((p.y - bounds.y + l.offset) / tall))
             }
             if row < 0 || row > last {
                 held_still(l)
@@ -3826,7 +4061,7 @@ fn list_for_the_bar(l: List, input: Input, style: Style, bounds: Rect, tall: flo
 }
 
 fn list_content(l: List, tall: float) -> float {
-    return (len(l.items) as float) * tall
+    return (list_slots(l) as float) * tall
 }
 
 fn list_bar_step(l: List, input: Input, bounds: Rect, tall: float, f: Frame) -> ListStep {
@@ -3936,7 +4171,7 @@ fn selected_to(l: List, want: int, bounds: Rect, tall: float) -> ListStep {
     val revealed = widget.scroll_to_reveal(
         bounds.height,
         l.offset,
-        (row as float) * tall,
+        (list_slot_of(l, row) as float) * tall,
         tall
     )
     val shown = with l { selected: row, offset: clamped(l, revealed, bounds, tall) }
@@ -3966,7 +4201,7 @@ fn scrolled(l: List, offset: float, bounds: Rect, tall: float) -> ListStep {
 }
 
 fn clamped(l: List, offset: float, bounds: Rect, tall: float) -> float {
-    return widget.clamp_offset(offset, bounds.height, (len(l.items) as float) * tall)
+    return widget.clamp_offset(offset, bounds.height, list_content(l, tall))
 }
 
 // Nothing happened, so nothing was reached: this is the answer for an input the list ignored.
@@ -4008,7 +4243,7 @@ fn taken_up(
         at: at,
         grab: geom.point_of(
             at.x - bounds.x,
-            at.y - bounds.y + l.offset - (row as float) * tall
+            at.y - bounds.y + l.offset - (list_slot_of(l, row) as float) * tall
         ),
         wide: bounds.width - bar_gutter(style),
         tall: tall,
@@ -4067,15 +4302,40 @@ pub fn mark_slot(style: Style) -> float {
 }
 
 fn in_mark_slot(mark: widget.Icon, style: Style, ink: Color) -> widget.Widget {
+    return in_mark_slot(mark, style, ink, quieter(ink))
+}
+
+// The slot, with the mark in `colour`: the row's ink a step quieter, or a colour of the mark's own.
+fn in_mark_slot(mark: widget.Icon, style: Style, ink: Color, colour: Color) -> widget.Widget {
     return widget.wide_of(mark_slot(style), widget.Widget.Group(widget.Stack {
         direction: widget.Direction.Row,
         spacing: 0.0,
         padding: widget.insets_of(0.0, 0.0, 0.0, 0.0),
         surface: widget.no_surface(),
         align: widget.centred(),
-        children: [widget.icon_widget(mark, style.text.body.size, quieter(ink), style.icon_font)],
+        children: [widget.icon_widget(mark, style.text.body.size, colour, style.icon_font)],
         name: ""
     }))
+}
+
+// **A colour a part of a row asked for, or the row's ink when the row is on a band of the look's.**
+//
+// The one rule for every colour a row's content carries of its own -- a mark's tint, a cell's ink:
+// **kept while the row's words are in the look's resting ink**, which says the row is on a surface
+// the resting colours were chosen to read on, and **given up for the row's ink when they are not**.
+// A chosen row on an accent band, a pressed or disabled one and a row being carried all draw their
+// words in an ink the look picked for that band, and a colour the look never saw may vanish into
+// it -- a green mark on a green selection, a grey cell on a grey disabled table, which then reads
+// as enabled. A look whose chosen row keeps the resting ink (a pale band) keeps the colours too.
+//
+// **By the ink and not by the mood**, because the ink is what the question is about: a look whose
+// hovered row is a dark band changes its ink there and the colours step aside with it, and one
+// whose hovered row is a tint keeps them.
+fn own_ink(want: Color, ink: Color, style: Style) -> Color {
+    if ink == style.states.rest.ink {
+        return want
+    }
+    return ink
 }
 
 fn plain_row(v: Value, locale: Locale, style: Style, ink: Color) -> widget.Widget {
@@ -4099,7 +4359,9 @@ pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget {
     val tall = list_row_height(l, m, style)
     val rows = mutable_array_new<widget.Widget>()
     var i = 0
+    var heading = 0
     while i < len(l.items) {
+        heading = headings_at(l, i, heading, rows, tall, style)
         val gone = i == drag.carried
         // **A carried row is drawn out of its selection and faded, not hidden.** Taking it out of
         // the list would move every row below it up by one under the pointer -- the rows would
@@ -4135,16 +4397,23 @@ pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget {
         push(rows, widget.fixed_of(
             0.0,
             tall,
-            widget.part_of(
-                row_name(l, i),
-                l.item_role,
-                value_text(l.items[i], l.locale),
-                with widget.no_state() { selected: chosen, disabled: l.disabled },
-                row
-            )
+            widget.Widget.Control(widget.Focusable {
+                name: row_name(l, i),
+                role: l.item_role,
+                label: value_text(l.items[i], l.locale),
+                // **A marked row's suffix is what a reader hears after its name**: a unit, a count.
+                // Every other row has none, and is the `part_of` it always was.
+                description: value_note(l.items[i]),
+                value: "",
+                state: with widget.no_state() { selected: chosen, disabled: l.disabled },
+                focus_part: "",
+                tab_stop: false,
+                child: row
+            })
         ))
         i = i + 1
     }
+    headings_at(l, len(l.items), heading, rows, tall, style)
     return widget.Widget.Control(widget.Focusable {
         name: l.name,
         role: l.role,
@@ -4159,8 +4428,63 @@ pub fn list_widget(l: List, f: Frame, drag: Dragged) -> widget.Widget {
             0.0,
             l.offset,
             bar_gutter(style),
-            rows_marked(widget.column_of(0.0, snapshot(rows)), drag, tall, style)
+            rows_marked(widget.column_of(0.0, snapshot(rows)), l, drag, tall, style)
         )
+    })
+}
+
+// The headings standing above row `at`, pushed onto `rows`; answers the index of the next heading
+// still to come. **Walked once, beside the rows**, which is what their being in order buys.
+fn headings_at(
+    l: List,
+    at: int,
+    from: int,
+    rows: MutableArray<widget.Widget>,
+    tall: float,
+    style: Style
+) -> int {
+    var k = from
+    while k < len(l.headings) && l.headings[k].at <= at {
+        val h = l.headings[k]
+        if h.at == at {
+            push(rows, widget.fixed_of(0.0, tall, heading_row(l, k, style)))
+        }
+        k = k + 1
+    }
+    return k
+}
+
+// A heading's name: the list's, a `heading/` and its index, so it cannot collide with a row's.
+pub fn list_heading_name(l: List, index: int) -> string {
+    return concat(l.name, "/heading/", str(index))
+}
+
+// One heading: the caption role, a quieter ink, the row's own air, and no band in any state.
+//
+// **A `Label` to a reader and not a `ListItem`**, so a reader walking the rows hears "Fruit,
+// label" before the fruit and never counts it among the items; no state, because nothing can
+// select, press or disable a title.
+fn heading_row(l: List, index: int, style: Style) -> widget.Widget {
+    val ink = quieter(parts_for(style, mood_of(l.disabled, false, false, false)).ink)
+    val caption = style.text.caption
+    return widget.Widget.Control(widget.Focusable {
+        name: list_heading_name(l, index),
+        role: widget.Role.Label,
+        label: l.headings[index].title,
+        description: "",
+        value: "",
+        state: with widget.no_state() { disabled: l.disabled },
+        focus_part: "",
+        tab_stop: false,
+        child: widget.Widget.Group(widget.Stack {
+            direction: widget.Direction.Row,
+            spacing: 0.0,
+            padding: widget.insets_of(style.space.s, style.space.xs, style.space.s, style.space.xs),
+            surface: widget.no_surface(),
+            align: widget.Alignment { across: widget.Across.Centre, along: widget.Along.Start },
+            children: [widget.label_in_face(l.headings[index].title, caption.size, ink, caption.face)],
+            name: ""
+        })
     })
 }
 
@@ -4197,12 +4521,12 @@ fn faded_if(gone: bool, p: Parts) -> Parts {
 // public constructor for a row with an icon in it -- unreachable from outside the module: ziman
 // reads one name as one overload set, so a private member poisons the whole set and the error
 // names the *public* function as private. `viewport_of` carries the same note.
-fn rows_marked(rows: widget.Widget, drag: Dragged, tall: float, style: Style) -> widget.Widget {
+fn rows_marked(rows: widget.Widget, l: List, drag: Dragged, tall: float, style: Style) -> widget.Widget {
     if drag.insert < 0 {
         return rows
     }
     // Centred on the boundary, except at the top, where half of it would be outside the list.
-    val above = (drag.insert as float) * tall - drop_mark / 2.0
+    val above = boundary_at(l, drag.insert, tall) - drop_mark / 2.0
     val line = widget.Widget.Group(widget.Stack {
         direction: widget.Direction.Row,
         spacing: 0.0,
@@ -4225,6 +4549,19 @@ fn rows_marked(rows: widget.Widget, drag: Dragged, tall: float, style: Style) ->
             ]))
         ]
     })
+}
+
+// How far down the list the boundary above row `insert` is: the top of that row's slot, or the foot
+// of the last row's for the boundary after it. **Under a heading and not over it**, so a row
+// dropped at the start of a group is marked inside the group.
+fn boundary_at(l: List, insert: int, tall: float) -> float {
+    if insert < len(l.items) {
+        return (list_slot_of(l, insert) as float) * tall
+    }
+    if len(l.items) == 0 {
+        return 0.0
+    }
+    return ((list_slot_of(l, len(l.items) - 1) + 1) as float) * tall
 }
 
 // A row's name, which focus and accessibility both address it by. The list's name and the index,
@@ -4455,16 +4792,33 @@ fn insert_in(c: Carry, l: List, bounds: Rect, f: Frame) -> int {
     // In the content's coordinates, which is where the rows are: a scrolled list is being aimed
     // at by its pixels and answered by its rows.
     val y = c.at.y - bounds.y + l.offset
-    val row = floor(y / tall)
-    if row >= count {
+    val slot = floor(y / tall)
+    if slot >= list_slots(l) {
         return count
     }
-    if row < 0 {
+    if slot < 0 {
         return 0
+    }
+    val row = list_row_in_slot(l, slot)
+    // **Over a heading is above the row it heads**: the start of its group.
+    if row < 0 {
+        return row_after_slot(l, slot)
     }
     // **The nearer half decides**, which is what puts the mark where the eye expects: a pointer
     // in the top half of a row means "above this one", in the bottom half "below it".
-    return if y - (row as float) * tall > tall / 2.0 { row + 1 } else { row }
+    return if y - (slot as float) * tall > tall / 2.0 { row + 1 } else { row }
+}
+
+// The first row drawn below `slot`, or the row count when none is.
+fn row_after_slot(l: List, slot: int) -> int {
+    var i = 0
+    while i < len(l.items) {
+        if list_slot_of(l, i) > slot {
+            return i
+        }
+        i = i + 1
+    }
+    return len(l.items)
 }
 
 // The floating row that follows the pointer, as a layer over the whole window.
@@ -4517,7 +4871,7 @@ pub fn list_cursor(l: List, bounds: Rect, at: Point, f: Frame) -> widget.Cursor 
         return widget.Cursor.Arrow
     }
     val tall = list_row_height(l, f.metrics, f.style)
-    val row = floor((at.y - bounds.y + l.offset) / tall)
+    val row = list_row_in_slot(l, floor((at.y - bounds.y + l.offset) / tall))
     if row < 0 || row >= len(l.items) {
         return widget.Cursor.Arrow
     }
@@ -5749,6 +6103,15 @@ pub fn combo_box_of(name: string, label: string, items: [string], selected: int)
     return combo_box_of(name, label, as_values(items), selected)
 }
 
+// A picker of titled runs of values: HTML's `<select>` with its `<optgroup>`s. The titles are the
+// popup's headings (`ListHeading`), and **`selected` and every index the box answers count the
+// values only**, as `selectedIndex` counts options -- so the arrows, Home, End and type-ahead of a
+// closed box, and the arrows of an open one, never land on a title.
+pub fn combo_box_of(name: string, label: string, groups: [ValueGroup], selected: int) -> ComboBox {
+    val c = combo_box_of(name, label, group_rows(groups), selected)
+    return with c { items: with c.items { headings: group_headings(groups) } }
+}
+
 // The value it is showing, or "" when nothing is chosen -- which an empty item list makes real.
 pub fn combo_box_value(c: ComboBox) -> string {
     return value_text(combo_box_chosen(c), c.items.locale)
@@ -5830,7 +6193,7 @@ pub fn combo_box_widget(c: ComboBox, f: Frame) -> widget.Widget {
 // **Rows at `list_row_height`**, the height the list lays them out at, so a list with its own
 // `air` is given the room it actually draws.
 pub fn combo_box_popup_box(c: ComboBox, box: Rect, within: Rect, f: Frame) -> Rect {
-    val tall = (len(c.items.items) as float) * list_row_height(c.items, f.metrics, f.style)
+    val tall = (list_slots(c.items) as float) * list_row_height(c.items, f.metrics, f.style)
     return anchored_popup_box(box, box.width, tall, within)
 }
 
@@ -6139,13 +6502,23 @@ fn open_popup_input(
     // click is a press and a release on the same row. It also means a press that opened it cannot
     // immediately choose, since that release lands on the collapsed control.
     if Release(p) = input {
-        if widget.contains(popup_bounds, p) && items.selected >= 0 {
+        if widget.contains(popup_bounds, p) && items.selected >= 0 && !on_a_heading(items, p, popup_bounds, f) {
             return PopupStep { items: items, open: false, chosen: items.selected, dismissed: false }
         }
     }
     // Everything else is the list's: arrows, Home, End, the wheel, and a press on a row.
     val step = list_input(items, input, popup_bounds, f)
     return popup_held(step.list)
+}
+
+// Whether `p` is over one of the list's headings. **A release there chooses nothing**: a heading is
+// not a row, and a click on one is not a click on whatever row was highlighted before it.
+fn on_a_heading(l: List, p: Point, bounds: Rect, f: Frame) -> bool {
+    if len(l.headings) == 0 {
+        return false
+    }
+    val slot = floor((p.y - bounds.y + l.offset) / list_row_height(l, f.metrics, f.style))
+    return slot >= 0 && slot < list_slots(l) && list_row_in_slot(l, slot) < 0
 }
 
 // The menu's open half, which is `open_popup_input` and nothing else. It kept its own name
@@ -6225,7 +6598,7 @@ pub fn menu_title_widget(menu: Menu, f: Frame) -> widget.Widget {
 // and a row per command tall, by `anchored_popup_box`'s rule -- below, else above, else the roomier
 // side, shortened and scrolled. A menu on a bar at the foot of a window opens upward.
 pub fn menu_popup_box(menu: Menu, title: Rect, within: Rect, f: Frame) -> Rect {
-    val tall = (len(menu.items.items) as float) * list_row_height(menu.items, f.metrics, f.style)
+    val tall = (list_slots(menu.items) as float) * list_row_height(menu.items, f.metrics, f.style)
     return anchored_popup_box(title, title.width, tall, within)
 }
 
@@ -9385,12 +9758,25 @@ fn context_menu_width(c: ContextMenu, f: Frame) -> float {
     val m = f.metrics
     var widest = 0.0
     for row in c.menu.items.items {
-        val w = widget.width_in(
+        val words = widget.width_in(
             m,
             face_for(m, style.text.body.face),
             value_text(row, c.menu.items.locale),
             style.text.body.size
         )
+        // **A suffix -- a shortcut, a unit -- is room the row needs too**, past the gaps either
+        // side of the space that pushes it to the edge. See `marked_row`.
+        val note = value_note(row)
+        val w = if note == "" {
+            words
+        } else {
+            words + style.space.s * 2.0 + widget.width_in(
+                m,
+                face_for(m, style.text.body.face),
+                note,
+                style.text.body.size
+            )
+        }
         if w > widest {
             widest = w
         }
@@ -9413,7 +9799,7 @@ fn context_menu_width(c: ContextMenu, f: Frame) -> float {
 // click on one of its own rows.
 pub fn context_menu_box(c: ContextMenu, within: Rect, f: Frame) -> Rect {
     val wide = context_menu_width(c, f)
-    val tall = (len(c.menu.items.items) as float) * list_row_height(c.menu.items, f.metrics, f.style)
+    val tall = (list_slots(c.menu.items) as float) * list_row_height(c.menu.items, f.metrics, f.style)
     return anchored_popup_box(geom.rect_of(c.at.x, c.at.y, 0.0, 0.0), wide, tall, within)
 }
 
@@ -10071,10 +10457,42 @@ pub fn split_pane_widget(
 pub struct MarkedValue {
     mark: widget.Icon
     words: string
+    // **The mark's own colour**, where `None` draws it in the row's ink a step quieter, as every
+    // mark was: a kind of record in the colour it wears everywhere else in a window, a status in
+    // its traffic-light colour, a file in its type's.
+    //
+    // **Kept while the row's words are in the look's resting ink, and given up when they are
+    // not.** A chosen row on an accent band, a pressed one, a disabled list and a row in the air
+    // all draw their words in an ink the look chose *for that band*, and a mark in a colour the
+    // look never chose may vanish into it -- a green mark on a green selection is the case. So
+    // the mark takes the row's ink there, as the words do, and its own colour everywhere the
+    // words are in their resting ink. See `own_ink`, which is the one place that rule lives.
+    tint: Option<Color>
+    // **Words at the row's trailing edge, in the quiet ink a mark is drawn in**: a unit beside a
+    // measurement's name, a count beside a folder, a shortcut beside a command. `""` for none,
+    // which draws the row exactly as it was.
+    //
+    // **Not part of the value.** `value_text` still answers `words`, so sorting, type-ahead and a
+    // closed combo box are unchanged by it; a list row tells a reader it as the row's description,
+    // after its name, which is where a unit is heard.
+    suffix: string
 }
 
 pub fn marked(mark: widget.Icon, words: string) -> Value {
-    return Value.Marked(MarkedValue { mark: mark, words: words })
+    return Value.Marked(marked_value_of(mark, words))
+}
+
+// An icon and the words beside it, as the struct, so a caller can say the rest with `with`:
+//
+//     controls.Value.Marked(with controls.marked_value_of(icon, "Heart rate") {
+//         tint: Option<paint.Color>.Some(red),
+//         suffix: "bpm"
+//     })
+//
+// **A constructor rather than the literal**, because the literal names every field and so breaks
+// on every addition to the struct -- which is what `tint` and `suffix` were.
+pub fn marked_value_of(mark: widget.Icon, words: string) -> MarkedValue {
+    return MarkedValue { mark: mark, words: words, tint: Option<Color>.None, suffix: "" }
 }
 
 pub enum Value {
@@ -10123,6 +10541,15 @@ pub enum Value {
     // A cell with nothing in it, which is **not** the empty string: a missing measurement and a
     // measurement of "" are different facts, and a reader should not be told they are the same.
     Blank
+}
+
+// What a value says after its words, for a reader: a marked value's suffix, and nothing for the
+// rest. See `MarkedValue.suffix`.
+pub fn value_note(v: Value) -> string {
+    if Marked(it) = v {
+        return it.suffix
+    }
+    return ""
 }
 
 // What a value reads as: what a text cell draws and what a reader hears.
@@ -10363,6 +10790,29 @@ pub struct Table {
     // This table's own colours for its chosen row, or `None` for the look's -- `List.selection`,
     // for the same reason and with the same rules: face and ink together, paint only.
     selection: Option<Selection>
+    // **Each cell's ink, a row at a time beside `rows`**: a NULL out of a database greyed, a
+    // negative balance in red, a value that failed a check in the error colour. Empty, as every
+    // table was, and **a row shorter than its cells is the row's ink past its end**, as a short
+    // row of `rows` is `Blank` -- so a caller says only the cells that differ.
+    //
+    // **Beside the values and not inside them**, which is Qt's `ForegroundRole` and GTK's
+    // `foreground` attribute: how a cell is drawn is a second fact about it, and a `Value` that
+    // carried an ink would sort, compare and read out differently for a colour. Indexed by the
+    // *data* row, as `rows` is, so a sorted table keeps each ink on its own record.
+    inks: [[CellInk]]
+}
+
+// What ink one cell is drawn in. See `Table.inks`.
+pub enum CellInk {
+    // The row's own, as every cell was: the look's resting ink, or the chosen row's.
+    Row
+    // **The row's ink a step quieter**: the mark's fade (`quieter`), so a quiet cell on a chosen
+    // row is a quiet `on_accent` and still reads. What a missing value, a default or a placeholder
+    // wants, and the one to reach for first -- it is the look's, and moves with it.
+    Quiet
+    // **A colour of the cell's own**, given up for the row's ink on a band the look inks for
+    // itself -- a chosen row on an accent, a disabled table -- by `own_ink`'s rule.
+    Colour(Color)
 }
 
 pub fn table_of(name: string, label: string, columns: [Column], rows: [[Value]]) -> Table {
@@ -10395,7 +10845,8 @@ pub fn table_of(
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
         bar_x: horizontal_scroll_bar_of(concat(name, "/bar-x"), 20.0),
         disabled: false,
-        selection: Option<Selection>.None
+        selection: Option<Selection>.None,
+        inks: []
     }
 }
 
@@ -11229,6 +11680,23 @@ fn value_cell_widget(t: Table, f: Frame, column: int, v: Value, ink: Color) -> w
     return cell_box_widget(t, f.style, column, cell_content(t, in_column, v, ink))
 }
 
+// The ink a cell asked for, or `Row` when it asked for nothing. See `Table.inks`.
+pub fn cell_ink_at(t: Table, row: int, column: int) -> CellInk {
+    if row < 0 || row >= len(t.inks) || column < 0 || column >= len(t.inks[row]) {
+        return CellInk.Row
+    }
+    return t.inks[row][column]
+}
+
+// The colour a cell's ink comes to on a row drawn in `ink`.
+fn cell_ink(want: CellInk, ink: Color, style: Style) -> Color {
+    return switch want {
+        Row { ink }
+        Quiet { quieter(ink) }
+        Colour(it) { own_ink(it, ink, style) }
+    }
+}
+
 fn cell_content(t: Table, f: Frame, v: Value, ink: Color) -> widget.Widget {
     val style = f.style
     return switch v {
@@ -11263,18 +11731,41 @@ fn marked_row(it: MarkedValue, style: Style, ink: Color) -> widget.Widget {
     //
     // **The same slot a mark-only row uses**, which is what keeps the two lined up: a menu
     // collapsing to its marks leaves them where they were instead of sliding them sideways.
-    return widget.Widget.Group(widget.Stack {
+    val mark = switch it.tint {
+        Some(colour) { in_mark_slot(it.mark, style, ink, own_ink(colour, ink, style)) }
+        None { in_mark_slot(it.mark, style, ink) }
+    }
+    val words = widget.label_in_face(it.words, style.text.body.size, ink, style.text.body.face)
+    if it.suffix == "" {
+        return widget.Widget.Group(widget.Stack {
+            direction: widget.Direction.Row,
+            spacing: style.space.s,
+            padding: widget.insets_of(0.0, 0.0, 0.0, 0.0),
+            surface: widget.no_surface(),
+            align: widget.Alignment { across: widget.Across.Centre, along: widget.Along.Start },
+            children: [mark, words],
+            name: ""
+        })
+    }
+    // **The suffix at the trailing edge, so the row takes the width it is given**: `expand` over
+    // the row and a `flex` between the words and the suffix, which is what puts a column of units
+    // flush against the list's edge whatever the words beside them measure. **Quieter, as the mark
+    // is**, so it reads as a note on the words rather than a second value; and in the row's ink,
+    // so a chosen row's suffix follows the band as its words do.
+    return widget.expand(widget.Widget.Group(widget.Stack {
         direction: widget.Direction.Row,
         spacing: style.space.s,
         padding: widget.insets_of(0.0, 0.0, 0.0, 0.0),
         surface: widget.no_surface(),
         align: widget.Alignment { across: widget.Across.Centre, along: widget.Along.Start },
         children: [
-            in_mark_slot(it.mark, style, ink),
-            widget.label_in_face(it.words, style.text.body.size, ink, style.text.body.face)
+            mark,
+            words,
+            widget.flex(),
+            widget.label_in_face(it.suffix, style.text.body.size, quieter(ink), style.text.body.face)
         ],
         name: ""
-    })
+    }))
 }
 
 // A row's mark, **a step quieter than its words**.
@@ -11406,7 +11897,13 @@ pub fn table_widget(t: Table, f: Frame) -> widget.Widget {
             // **The row's ink, so a cell's text follows the band under it.** A chosen row on an
             // accented selection needs `on_accent` here, and the table was the one control that
             // drew its words from the control and its band from the row.
-            push(cells, value_cell_widget(t, f, c, value_at(t, r, c), row_parts.ink))
+            push(cells, value_cell_widget(
+                t,
+                f,
+                c,
+                value_at(t, r, c),
+                cell_ink(cell_ink_at(t, r, c), row_parts.ink, style)
+            ))
             c = c + 1
         }
         val body = widget.part_of(
@@ -12231,6 +12728,29 @@ pub struct TypeScale {
     // A monospaced pane. The gallery's Code tab is the first caller this layer ever had for a
     // second face, and it used to reach it by overriding `text_font` at the call site.
     code: Type
+    // **Text set apart from the words around it, in the italic face**: a note under a record, a
+    // "no data" line, a title quoted in a sentence -- what HTML's `<em>` and every word processor's
+    // Ctrl+I are for. The body's size, by default, and drawn in whichever face the window loaded
+    // its italic at.
+    //
+    // **A role, not a flag on a label**, for `code`'s reason: a face is an index into what the
+    // window loaded, and only the application knows where it put the italic -- so it says so once,
+    // here (`with look.text.emphasis { face: 2 }`), and everything that asks for emphasis draws in
+    // it. A list or a table column can ask for it by name (`TypeRole.Emphasis`), and a part in
+    // another role can be slanted with `emphasised`.
+    //
+    // **Upright until the application says otherwise**, which is the fallback and the reason it is
+    // a clean one: the shipped looks put it on face 0, so a window that loaded no italic -- or
+    // found none on the machine -- draws emphasis in the text face it has, never in a face it does
+    // not. `desktop.italic_font_paths` is where a desktop keeps one.
+    emphasis: Type
+}
+
+// `t` in the emphasis role's face: **italic at any size and line**, for a caption or a heading
+// that should lean. `with t { face: s.emphasis.face }`, named, so a caller does not reach past the
+// role for the index.
+pub fn emphasised(s: TypeScale, t: Type) -> Type {
+    return with t { face: s.emphasis.face }
 }
 
 // One of `TypeScale`'s five roles, **by name rather than by value**: what a control is told to
@@ -12246,6 +12766,7 @@ pub enum TypeRole {
     Label
     Caption
     Code
+    Emphasis
 }
 
 // The look's type for a role.
@@ -12256,6 +12777,7 @@ pub fn type_of(s: TypeScale, role: TypeRole) -> Type {
         Label { s.label }
         Caption { s.caption }
         Code { s.code }
+        Emphasis { s.emphasis }
     }
 }
 
@@ -12511,7 +13033,9 @@ pub struct Frame {
 //
 // **A style, not a control flag.** Roundness is a property of a look, and a `Button.round` would
 // be a control arguing with its theme -- which is the argument `Style` exists to settle. A caller
-// draws through a frame built from this: `controls.frame_of(controls.rounded(f.style), f.metrics)`.
+// draws through the frame it has, restyled: `controls.restyled(f, controls.rounded(f.style))` --
+// not through `frame_of`, which would start a frame with nothing under the pointer. See
+// `restyled`.
 pub fn rounded(style: Style) -> Style {
     return with style {
         states: with style.states {
@@ -12534,8 +13058,24 @@ fn full_corner(p: Parts, style: Style) -> Parts {
 // three empty strings out of thirty call sites. An application fills the names in from what it
 // already holds: `with controls.frame_of(style, m) { hovered: st.hovered, pressed: st.pressed,
 // focused: st.focused }`.
+//
+// **For a frame at rest, and not for one in another look.** A control drawn in a different look
+// from the window's -- a rounded button, a pill in its own colour, a code pane -- needs *the
+// window's* frame in that look, and `frame_of(look, f.metrics)` is a frame nobody is pointing at:
+// the control draws, never lights under the pointer, never shows its press, and nothing says why.
+// That is `restyled`'s job.
 pub fn frame_of(style: Style, m: widget.Metrics) -> Frame {
     return Frame { style: style, metrics: m, hovered: "", pressed: "", focused: "" }
+}
+
+// **The same frame in another look**: the pointer, the press and the focus kept, only the style
+// changed. `with f { style: look }`, named, because the spelling that comes to hand --
+// `frame_of(look, f.metrics)` -- builds a frame at rest and silently drops all three: found by the
+// health-record port, whose coloured filter pills never took their colour under the pointer, and
+// then in the gallery, whose demos drew every control through a fresh frame and so showed no
+// hover at all.
+pub fn restyled(f: Frame, style: Style) -> Frame {
+    return with f { style: style }
 }
 
 // What a control is drawn as in one state: its fill, its text, its edge, and the two shape
