@@ -2262,6 +2262,23 @@ pub struct DateField {
     // default so that the common case says nothing, and a caller with two panels in two languages
     // can still set it per field.
     locale: Locale
+    // Whether the field may hold no date at all -- a range's open end, a date not yet known -- and
+    // so offers a way back to none: a clear mark in the box, Delete or Backspace on it, and a
+    // `Clear` at the foot of the calendar. False for every field before this, which keep a date
+    // always.
+    optional: bool
+    // Whether the field holds no date. **Only an optional field gets here**, by being built empty
+    // (`date_field_empty`) or cleared, and the next date chosen ends it.
+    //
+    // **`on` is still a date while this is true**, and it is where the calendar opens: the month a
+    // user is most likely to want -- today, or the other end of a range. Keeping the value a
+    // `LocalDate` and saying separately that it is not chosen is what leaves every existing reader
+    // of `on` and `date_in` compiling and correct for every field that is not optional; a caller
+    // that made a field optional reads `date_or_none`, which cannot be misread.
+    blank: bool
+    // What the box says while it is blank -- "Any date", "No end" -- in the look's faint ink, and
+    // what a reader hears as its description. "" leaves the box empty but for its marks.
+    placeholder: string
 }
 
 pub struct DateStep {
@@ -2272,6 +2289,16 @@ pub struct DateStep {
 pub fn date_field_of(name: string, label: string, on: time.LocalDate) -> DateField
 
 pub fn date_field_of(name: string, label: string, on: time.LocalDate, l: Locale) -> DateField
+
+pub fn date_field_empty(name: string, label: string, around: time.LocalDate) -> DateField
+
+pub fn date_field_empty(name: string, label: string, around: time.LocalDate, l: Locale) -> DateField
+
+pub fn date_or_none(d: DateField) -> Option<time.LocalDate>
+
+pub fn date_field_holding(d: DateField, v: Option<time.LocalDate>) -> DateField
+
+pub fn date_clear_name(d: DateField) -> string
 
 pub fn date_in(d: DateField) -> time.LocalDate
 

@@ -1236,6 +1236,96 @@ fn cell_centre(grid: geom.Rect, index: int) -> geom.Point {
     )
 }
 
+// --- a date field that may hold no date
+
+fn undated() -> controls.DateField {
+    return with controls.date_field_empty("due", "Due", november()) { placeholder: "Any day" }
+}
+
+fn date_or_text(d: controls.DateField) -> string {
+    return switch controls.date_or_none(d) {
+        Some(on) { time.format(on, time.datetime_format_of("yyyy-MM-dd")) }
+        None { "none" }
+    }
+}
+
+// **An empty field holds no date and says so**: no value to a reader, its placeholder as the
+// description and drawn faint in the box, and no clear mark, since there is nothing to clear.
+#[test]
+fn an_empty_date_field_holds_no_date_and_shows_its_placeholder() {
+    test.assert_eq(date_or_text(undated()), "none")
+    test.assert_eq(controls.date_text(undated()), "")
+    test.assert_eq(said_of(controls.date_field_widget(undated(), frame()), "due"), "date field, Due, collapsed, Any day")
+    test.assert_eq(drawn_runs(controls.date_field_widget(undated(), frame())), ["Any day@faint"])
+    test.assert_false(holds_named(date_laid(undated()), "due/clear"))
+    // A field built with a date is not optional and holds it, as every date field did.
+    test.assert_eq(date_or_text(due()), "2026-11-19")
+    test.assert_false(due().optional)
+}
+
+// **Its calendar opens on the date it was given to open around**, and choosing a day fills it --
+// a change even when the day chosen is that very date, because any date is a change from none.
+#[test]
+fn choosing_a_day_fills_an_empty_field_and_is_a_change() {
+    val opened = date_step(undated(), controls.Input.Press(centre_in(date_laid(undated()), "due"))).field
+    test.assert(opened.open)
+    test.assert_eq(time.localdate_compare(opened.at, november()), 0)
+    val chosen = date_step(opened, controls.Input.KeyDown(key(enter)))
+    test.assert(chosen.changed)
+    test.assert_eq(date_or_text(chosen.field), "2026-11-19")
+    test.assert_eq(controls.date_text(chosen.field), "2026-11-19")
+    // And now there is something to clear.
+    test.assert(holds_named(date_laid(chosen.field), "due/clear"))
+}
+
+// **Three ways back to none**: the clear mark in the box, Delete or Backspace on the shut field,
+// and `Clear` at the foot of the calendar. Each is a change from a date and none from nothing.
+#[test]
+fn an_optional_field_is_emptied_by_its_mark_its_keys_and_its_calendar() {
+    val held = with due() { optional: true }
+    val by_mark = date_step(held, controls.Input.Press(centre_in(date_laid(held), "due/clear")))
+    test.assert(by_mark.changed)
+    test.assert_eq(date_or_text(by_mark.field), "none")
+    test.assert_false(by_mark.field.open)
+    for k in [controls.Key.Delete, controls.Key.Backspace] {
+        val by_key = date_step(held, controls.Input.KeyDown(key(k)))
+        test.assert(by_key.changed)
+        test.assert_eq(date_or_text(by_key.field), "none")
+    }
+    val open = date_step(held, controls.Input.KeyDown(key(enter))).field
+    val by_button = date_step(open, controls.Input.Press(centre_in(calendar_laid(open), "due/clear-date")))
+    test.assert(by_button.changed)
+    test.assert_false(by_button.field.open)
+    test.assert_eq(date_or_text(by_button.field), "none")
+    // Emptying an empty field changes nothing.
+    test.assert_false(date_step(by_key_once(held), controls.Input.KeyDown(key(controls.Key.Delete))).changed)
+}
+
+fn by_key_once(d: controls.DateField) -> controls.DateField {
+    return date_step(d, controls.Input.KeyDown(key(controls.Key.Delete))).field
+}
+
+// **A field that is not optional keeps its date**, whatever is pressed: no mark, no `Clear`, and
+// Delete does nothing -- every date field before this one.
+#[test]
+fn a_date_field_that_is_not_optional_cannot_be_emptied() {
+    test.assert_false(holds_named(date_laid(due()), "due/clear"))
+    test.assert_false(date_step(due(), controls.Input.KeyDown(key(controls.Key.Delete))).field.blank)
+    test.assert_false(holds_named(calendar_laid(opened_calendar()), "due/clear-date"))
+}
+
+// `date_field_holding` is how a caller sets one from what it stored: a date, or none -- which
+// makes the field optional, since a field that holds none has to be able to.
+#[test]
+fn a_date_field_holds_what_it_is_given() {
+    val none = controls.date_field_holding(due(), Option<time.LocalDate>.None)
+    test.assert(none.optional)
+    test.assert_eq(date_or_text(none), "none")
+    val back = controls.date_field_holding(none, Option<time.LocalDate>.Some(time.add_days(november(), 2)))
+    test.assert_eq(date_or_text(back), "2026-11-21")
+    test.assert(back.optional)
+}
+
 // --- the toolbar
 
 val tools_wide = 600.0

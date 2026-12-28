@@ -2961,6 +2961,23 @@ pub struct DateField {
     // default so that the common case says nothing, and a caller with two panels in two languages
     // can still set it per field.
     locale: Locale
+    // Whether the field may hold no date at all -- a range's open end, a date not yet known -- and
+    // so offers a way back to none: a clear mark in the box, Delete or Backspace on it, and a
+    // `Clear` at the foot of the calendar. False for every field before this, which keep a date
+    // always.
+    optional: bool
+    // Whether the field holds no date. **Only an optional field gets here**, by being built empty
+    // (`date_field_empty`) or cleared, and the next date chosen ends it.
+    //
+    // **`on` is still a date while this is true**, and it is where the calendar opens: the month a
+    // user is most likely to want -- today, or the other end of a range. Keeping the value a
+    // `LocalDate` and saying separately that it is not chosen is what leaves every existing reader
+    // of `on` and `date_in` compiling and correct for every field that is not optional; a caller
+    // that made a field optional reads `date_or_none`, which cannot be misread.
+    blank: bool
+    // What the box says while it is blank -- "Any date", "No end" -- in the look's faint ink, and
+    // what a reader hears as its description. "" leaves the box empty but for its marks.
+    placeholder: string
 }
 ```
 
@@ -2998,6 +3015,46 @@ pub fn date_field_of(name: string, label: string, on: time.LocalDate) -> DateFie
 pub fn date_field_of(name: string, label: string, on: time.LocalDate, l: Locale) -> DateField
 ```
 
+### `date_field_empty`
+
+```
+pub fn date_field_empty(name: string, label: string, around: time.LocalDate) -> DateField
+```
+
+A field holding no date yet, which may be cleared again once it holds one: see
+`DateField.optional`. `around` is where its calendar opens -- usually today.
+
+```
+pub fn date_field_empty(name: string, label: string, around: time.LocalDate, l: Locale) -> DateField
+```
+
+### `date_or_none`
+
+```
+pub fn date_or_none(d: DateField) -> Option<time.LocalDate>
+```
+
+The date the field holds, or `None` while it holds none. **What a caller of an optional field
+reads**; `date_in` answers the date the calendar opens on for a blank field.
+
+### `date_field_holding`
+
+```
+pub fn date_field_holding(d: DateField, v: Option<time.LocalDate>) -> DateField
+```
+
+The field holding `v`, or none -- which makes it optional, since a field that holds none has to
+be able to. Setting a date leaves `optional` as it was.
+
+### `date_clear_name`
+
+```
+pub fn date_clear_name(d: DateField) -> string
+```
+
+The name of the clear mark in an optional field's box, which a caller routing a press by name
+needs: it is a part of the field, so the press is the field's.
+
 ### `date_in`
 
 ```
@@ -3021,6 +3078,9 @@ What the box shows.
 means two different days on two sides of an ocean -- and this library has no source for each
 locale's date *pattern*, only for its month and day names. Inventing one here would be guessing
 in a format whose whole job is to be read correctly.
+
+**"" while it is blank**, which is the value a reader is told and the text a form would save:
+the placeholder is drawn instead, and is the description rather than the value.
 
 ## The month and year lists
 

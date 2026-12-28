@@ -6865,6 +6865,23 @@ pub struct DateField {
     // default so that the common case says nothing, and a caller with two panels in two languages
     // can still set it per field.
     locale: Locale
+    // Whether the field may hold no date at all -- a range's open end, a date not yet known -- and
+    // so offers a way back to none: a clear mark in the box, Delete or Backspace on it, and a
+    // `Clear` at the foot of the calendar. False for every field before this, which keep a date
+    // always.
+    optional: bool
+    // Whether the field holds no date. **Only an optional field gets here**, by being built empty
+    // (`date_field_empty`) or cleared, and the next date chosen ends it.
+    //
+    // **`on` is still a date while this is true**, and it is where the calendar opens: the month a
+    // user is most likely to want -- today, or the other end of a range. Keeping the value a
+    // `LocalDate` and saying separately that it is not chosen is what leaves every existing reader
+    // of `on` and `date_in` compiling and correct for every field that is not optional; a caller
+    // that made a field optional reads `date_or_none`, which cannot be misread.
+    blank: bool
+    // What the box says while it is blank -- "Any date", "No end" -- in the look's faint ink, and
+    // what a reader hears as its description. "" leaves the box empty but for its marks.
+    placeholder: string
 }
 
 pub struct DateStep {
@@ -6887,8 +6904,45 @@ pub fn date_field_of(name: string, label: string, on: time.LocalDate, l: Locale)
         at: on,
         open: false,
         view: CalendarView.Days,
-        locale: l
+        locale: l,
+        optional: false,
+        blank: false,
+        placeholder: ""
     }
+}
+
+// A field holding no date yet, which may be cleared again once it holds one: see
+// `DateField.optional`. `around` is where its calendar opens -- usually today.
+pub fn date_field_empty(name: string, label: string, around: time.LocalDate) -> DateField {
+    return date_field_empty(name, label, around, locale.default())
+}
+
+pub fn date_field_empty(name: string, label: string, around: time.LocalDate, l: Locale) -> DateField {
+    return with date_field_of(name, label, around, l) { optional: true, blank: true }
+}
+
+// The date the field holds, or `None` while it holds none. **What a caller of an optional field
+// reads**; `date_in` answers the date the calendar opens on for a blank field.
+pub fn date_or_none(d: DateField) -> Option<time.LocalDate> {
+    if d.blank {
+        return Option<time.LocalDate>.None
+    }
+    return Option<time.LocalDate>.Some(d.on)
+}
+
+// The field holding `v`, or none -- which makes it optional, since a field that holds none has to
+// be able to. Setting a date leaves `optional` as it was.
+pub fn date_field_holding(d: DateField, v: Option<time.LocalDate>) -> DateField {
+    return switch v {
+        Some(on) { with d { on: on, at: on, blank: false } }
+        None { with d { blank: true, optional: true } }
+    }
+}
+
+// The name of the clear mark in an optional field's box, which a caller routing a press by name
+// needs: it is a part of the field, so the press is the field's.
+pub fn date_clear_name(d: DateField) -> string {
+    return concat(d.name, "/clear")
 }
 
 // The date the field holds.
@@ -6905,12 +6959,29 @@ pub fn date_in(d: DateField) -> time.LocalDate {
 // means two different days on two sides of an ocean -- and this library has no source for each
 // locale's date *pattern*, only for its month and day names. Inventing one here would be guessing
 // in a format whose whole job is to be read correctly.
+//
+// **"" while it is blank**, which is the value a reader is told and the text a form would save:
+// the placeholder is drawn instead, and is the description rather than the value.
 pub fn date_text(d: DateField) -> string {
+    if d.blank {
+        return ""
+    }
     return time.format(d.on, time.datetime_format_of(iso_date), d.locale)
 }
 
 fn date_still(d: DateField) -> DateStep {
     return DateStep { field: d, changed: false }
+}
+
+// The field emptied: no date, the calendar shut, and a change only if there was a date to lose.
+//
+// **`on` is kept**, so the calendar opens again where the date was -- the month a user clearing a
+// date by mistake is about to look for.
+fn cleared_date(d: DateField) -> DateStep {
+    return DateStep {
+        field: with d { blank: true, open: false, at: d.on, view: CalendarView.Days },
+        changed: !d.blank
+    }
 }
 
 fn written(d: DateField, on: time.LocalDate) -> DateStep {
@@ -6920,9 +6991,11 @@ fn written(d: DateField, on: time.LocalDate) -> DateStep {
             at: on,
             open: false,
             // Back to days, so the calendar is where it was left when it next opens.
-            view: CalendarView.Days
+            view: CalendarView.Days,
+            blank: false
         },
-        changed: time.localdate_compare(on, d.on) != 0
+        // **Any date is a change from none**, whichever day the blank field's calendar opened on.
+        changed: d.blank || time.localdate_compare(on, d.on) != 0
     }
 }
 
@@ -7073,6 +7146,9 @@ fn button_tall(f: Frame) -> float {
 struct CalendarFoot {
     cancel: Rect
     select: Rect
+    // At the leading edge, apart from the other two: an optional field's way back to no date.
+    // Measured for every field and drawn only for an optional one.
+    clear: Rect
 }
 
 fn foot_boxes(at: Rect, f: Frame) -> CalendarFoot {
@@ -7084,7 +7160,8 @@ fn foot_boxes(at: Rect, f: Frame) -> CalendarFoot {
     val cancel_wide = button_wide(cancel_says, f)
     return CalendarFoot {
         cancel: geom.rect_of(right - select_wide - f.style.space.s - cancel_wide, y, cancel_wide, tall),
-        select: geom.rect_of(right - select_wide, y, select_wide, tall)
+        select: geom.rect_of(right - select_wide, y, select_wide, tall),
+        clear: geom.rect_of(at.x + pad, y, button_wide(clear_says, f), tall)
     }
 }
 
@@ -7101,6 +7178,7 @@ fn button_wide(says: string, f: Frame) -> float {
 
 val cancel_says = "Cancel"
 val select_says = "Select"
+val clear_says = "Clear"
 
 // ---------------------------------------------------------- the month and year lists
 //
@@ -7393,10 +7471,15 @@ pub fn date_field_input(d: DateField, input: Input, laid: Laid, within: Rect, f:
 // **A shut picker opens the way a combo box does**: a press on the box, or Down, Enter or Space
 // from the keyboard. There is nothing else it can do -- it holds a date and the only way to
 // change one is to open the calendar.
+//
+// **An optional field holding a date can also be emptied**: a press on its clear mark, or Delete
+// or Backspace -- the keys that empty a text field, and what a date input in a browser answers.
 fn closed_date_input(d: DateField, input: Input, laid: Laid) -> DateStep {
     return switch input {
         Press(p) {
-            if holds_point(laid, d.name, p) {
+            if clearable(d) && holds_point(laid, date_clear_name(d), p) {
+                cleared_date(d)
+            } else if holds_point(laid, d.name, p) {
                 date_still(with d { open: true, at: d.on })
             } else {
                 date_still(d)
@@ -7405,6 +7488,8 @@ fn closed_date_input(d: DateField, input: Input, laid: Laid) -> DateStep {
         KeyDown(k) {
             if Key.is_Down(k.key) || Key.is_Enter(k.key) || Key.is_Space(k.key) {
                 date_still(with d { open: true, at: d.on })
+            } else if clearable(d) && (Key.is_Delete(k.key) || Key.is_Backspace(k.key)) {
+                cleared_date(d)
             } else {
                 date_still(d)
             }
@@ -7417,6 +7502,11 @@ fn closed_date_input(d: DateField, input: Input, laid: Laid) -> DateStep {
         Wheel(_) { date_still(d) }
         SecondaryPress(_) { date_still(d) }
     }
+}
+
+// Whether the field has a date it may give up.
+fn clearable(d: DateField) -> bool {
+    return d.optional && !d.blank
 }
 
 fn open_calendar_input(d: DateField, input: Input, laid: Laid, within: Rect, f: Frame) -> DateStep {
@@ -7462,6 +7552,12 @@ fn calendar_pressed(d: DateField, p: Point, laid: Laid, within: Rect, f: Frame) 
     val foot = foot_boxes(at, f)
     if widget.contains(foot.select, p) {
         return written(d, d.at)
+    }
+    // **Even from a blank field**, where it changes nothing but shuts the popup: the button is
+    // there whenever the field is optional, so it must not be a button that sometimes does not
+    // work.
+    if d.optional && widget.contains(foot.clear, p) {
+        return cleared_date(d)
     }
     if widget.contains(foot.cancel, p) {
         // **The field keeps what it had**, which is the whole point of there being a Cancel: `at`
@@ -7606,26 +7702,42 @@ pub fn date_field_widget(d: DateField, f: Frame) -> widget.Widget {
     val style = f.style
     val parts = parts_for(style, mood_of(d.disabled, d.open, false, hovered_in(f, d.name)))
     val ink = parts.ink
+    val side = line_for(f.metrics, style.text.label)
+    val row = mutable_array_new<widget.Widget>()
+    push(row, if d.blank {
+        widget.label_in_face(d.placeholder, style.text.label.size, style.states.disabled.ink, style.text.label.face)
+    } else {
+        widget.label_in_face(date_text(d), style.text.label.size, ink, style.text.label.face)
+    })
+    push(row, widget.flex())
+    // **The clear mark only when there is a date to clear**, the search box's rule: a mark that
+    // does nothing promises otherwise. A part, so the field stays one tab stop.
+    if clearable(d) {
+        push(row, widget.part_of(
+            date_clear_name(d),
+            widget.Role.Button,
+            "Clear the date",
+            with widget.no_state() { disabled: d.disabled },
+            widget.fixed_of(side, side, widget.drawn_of(cross_path(), ink))
+        ))
+    }
+    // **The tree's own downward arrow**, which means "this opens downward" there and means the
+    // same here: one shape rather than two that could drift apart.
+    push(row, chevron_widget(true, ink, side))
     val inside = widget.Widget.Group(widget.Stack {
         direction: widget.Direction.Row,
         spacing: 0.0,
-        padding: padded_for_mark(style, line_for(f.metrics, style.text.label)),
+        padding: padded_for_mark(style, side),
         surface: surface_of(style, parts),
         align: widget.Alignment { across: widget.Across.Centre, along: widget.Along.Start },
-        children: [
-            widget.label_in_face(date_text(d), style.text.label.size, ink, style.text.label.face),
-            widget.flex(),
-            // **The tree's own downward arrow**, which means "this opens downward" there and means
-            // the same here: one shape rather than two that could drift apart.
-            chevron_widget(true, ink, line_for(f.metrics, style.text.label))
-        ],
+        children: snapshot(row),
         name: ""
     })
     return widget.Widget.Control(widget.Focusable {
         name: d.name,
         role: widget.Role.DateEditor,
         label: d.label,
-        description: "",
+        description: d.placeholder,
         // The value a reader says after the name, as a combo box's is: a picker that published
         // none would announce "Due, date field" and leave the user to open it to find out.
         value: date_text(d),
@@ -7922,13 +8034,35 @@ fn calendar_footer(d: DateField, f: Frame) -> widget.Widget {
         padding: widget.insets_of(0.0, calendar_pad(f), 0.0, 0.0),
         surface: widget.no_surface(),
         align: widget.Alignment { across: widget.Across.Centre, along: widget.Along.Start },
-        children: [
-            widget.expand(widget.flex()),
-            widget.fixed_of(boxes.cancel.width, boxes.cancel.height, foot_part(d, false, f)),
-            widget.fixed_of(boxes.select.width, boxes.select.height, foot_part(d, true, f))
-        ],
+        children: foot_children(d, boxes, f),
         name: ""
     })
+}
+
+// The footer's buttons: `Clear` at the leading edge when the field is optional, then the room,
+// then `Cancel` and `Select` -- the arrangement a dialog's footer has, where the button that undoes
+// something stands apart from the two that answer it.
+fn foot_children(d: DateField, boxes: CalendarFoot, f: Frame) -> [widget.Widget] {
+    val out = mutable_array_new<widget.Widget>()
+    if d.optional {
+        push(out, widget.fixed_of(boxes.clear.width, boxes.clear.height, clear_part(d, f)))
+    }
+    push(out, widget.expand(widget.flex()))
+    push(out, widget.fixed_of(boxes.cancel.width, boxes.cancel.height, foot_part(d, false, f)))
+    push(out, widget.fixed_of(boxes.select.width, boxes.select.height, foot_part(d, true, f)))
+    return snapshot(out)
+}
+
+fn clear_part(d: DateField, f: Frame) -> widget.Widget {
+    val name = concat(d.name, "/clear-date")
+    val parts = parts_for(f.style, mood_of(false, false, false, hovered_in(f, name)))
+    return widget.part_of(
+        name,
+        widget.Role.Button,
+        clear_says,
+        widget.no_state(),
+        button_inside(button_of(name, clear_says), parts, f.style)
+    )
 }
 
 fn foot_part(d: DateField, commits: bool, f: Frame) -> widget.Widget {

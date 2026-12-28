@@ -19,6 +19,12 @@
 // The week starts where the locale says it does: Sunday in the United States and Japan, Monday
 // across most of Europe, Saturday in much of the Arabic-speaking world. The grid rotates rather
 // than being relabelled, so the 19th stays under Thursday either way.
+//
+// **The second field may hold no date**, which is how a range is left open at one end: "from the
+// 19th, to whenever". It starts empty and says so in the faint ink; choose a day and a clear mark
+// appears beside the chevron. The mark, Delete or Backspace, or `Clear` at the foot of its
+// calendar take it back to no date -- and the first field, which was never made optional, offers
+// none of the three.
 use controls
 use demos/date_field_ui
 use time
@@ -26,10 +32,14 @@ use widget
 
 pub struct Demo {
     due: controls.DateField
+    until: controls.DateField
 }
 
 pub fn demo() -> Demo {
-    return Demo { due: controls.date_field_of("date-due", "Due", chosen()) }
+    return Demo {
+        due: controls.date_field_of("date-due", "Due", chosen()),
+        until: with controls.date_field_empty("date-until", "Until", chosen()) { placeholder: "No end" }
+    }
 }
 
 fn chosen() -> time.LocalDate {
@@ -41,7 +51,12 @@ fn chosen() -> time.LocalDate {
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
     return date_field_ui.screen(
-        date_field_ui.Screen { field: controls.date_field_widget(d.due, f), said: said(d) },
+        date_field_ui.Screen {
+            field: controls.date_field_widget(d.due, f),
+            until: controls.date_field_widget(d.until, f),
+            said: said(d),
+            ranged: until_said(d)
+        },
         f
     )
 }
@@ -54,7 +69,21 @@ fn said(d: Demo) -> string {
     )
 }
 
+fn until_said(d: Demo) -> string {
+    return switch controls.date_or_none(d.until) {
+        Some(on) { concat(
+            "The range runs until ",
+            time.format(on, time.datetime_format_of("dd MMMM"), d.until.locale),
+            "."
+        ) }
+        None { "The range has no end." }
+    }
+}
+
 pub fn layer_at(d: Demo, laid: widget.Laid, f: controls.Frame) -> Option<widget.Layer> {
+    if d.until.open {
+        return controls.calendar_layer(d.until, laid, laid.bounds, f)
+    }
     return controls.calendar_layer(d.due, laid, laid.bounds, f)
 }
 
@@ -67,8 +96,12 @@ pub fn input(
 ) -> Demo {
     // While the calendar is open every input belongs to it, which is what lets a click anywhere
     // dismiss it. Shut, only the box's own name counts.
-    if !d.due.open && name != "date-due" {
-        return d
+    if d.due.open || name == "date-due" {
+        return with d { due: controls.date_field_input(d.due, input, laid, laid.bounds, f).field }
     }
-    return with d { due: controls.date_field_input(d.due, input, laid, laid.bounds, f).field }
+    // **The clear mark is a part of the field**, so a press on it arrives under the field's name.
+    if d.until.open || name == "date-until" {
+        return with d { until: controls.date_field_input(d.until, input, laid, laid.bounds, f).field }
+    }
+    return d
 }
