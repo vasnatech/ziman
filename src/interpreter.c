@@ -279,77 +279,18 @@ static void defer_env_untrack(Env *env) {
     env->defers_tracked = 0;
 }
 
-/* The `Iter` struct value(s) a `for ... in <iter>` loop on this thread is currently driving,
- * innermost last -- a strict LIFO stack, since one such loop nested inside another's body is the
- * only way more than one is ever active on one thread at once. Needed because that `Iter` value is
- * otherwise never bound to anything a root source can walk: it is a bare C local in STMT_FOR's own
- * `exec_stmt` frame (interpreter.c), found by the stack scan well enough to keep its own StructObj
- * header alive, but the stack scan dispatches through gc_mark_object (gc_mark.c), which has no
- * Value and so no type name to look `iter_mark_contents`'s own registration (iter.c) up by -- the
- * seam gc_mark_register_struct_content_marker needs a type-directed visit to fire at all. Pushing it
- * here, instead, means gc_mark_env_chain's root walk never needs to find it: `mark_this_threads_roots`
- * marks this stack directly, through `gc_mark_value`, which *does* have the type name.
- *
- * Binding it into the loop's own `scope` Env instead (tried first) is wrong in a much worse way than
- * just failing to fix the bug: `env_define`-ing anything into a scope the type checker's own
- * `env_lookup_resolved` has already assigned fixed slot indices for (every loop binder reached
- * through `env_at_slot`'s fast path) shifts every later binding's *runtime* index without the type
- * checker ever knowing -- the type checker's own resolution has no idea an extra binding now exists,
- * so a binder's compile-time-resolved slot silently stops meaning the same thing at runtime. Found
- * by the corruption it caused looking nothing like a GC bug at all (reading a stale/wrong slot, not
- * a swept one) -- a different failure signature from everything else is itself a hint one error got
- * fixed into a different one, not that it got fixed. */
-static __thread Value *t_active_iters = NULL;
-static __thread int t_active_iter_count = 0;
-static __thread int t_active_iter_capacity = 0;
-
-/* Same "the collector does not reliably scan thread-local storage" reasoning as t_defer_envs's own
- * comment above -- allocated uncollectable so Boehm itself never reclaims the array out from under a
- * running thread, independent of this module's own gc_heap mark phase reading it correctly. */
-static void active_iters_grow(int capacity) {
-#ifdef ZIMAN_GC
-    Value *fresh = ziman_xcheck(GC_MALLOC_UNCOLLECTABLE(sizeof(Value) * (size_t)capacity));
-    Value *old = t_active_iters;
-    if (old != NULL) memcpy(fresh, old, sizeof(Value) * (size_t)t_active_iter_count);
-    /* Published before the old block is freed, not after -- the ordering error.c was
-     * given twice (A23 in frames_grow, F128 in ziman_call_stack_release) and states
-     * in full at error.c:347. ziman_interp_root_ranges hands the collector this
-     * pointer and t_active_iter_count together, from whichever thread is collecting,
-     * so freeing first leaves a window in which the pointer is on Boehm's free list
-     * while the count still says how many entries to walk. Unlike the three releases,
-     * this runs on the ordinary execution path -- every time the array doubles. */
-    t_active_iters = fresh;
-    if (old != NULL) GC_FREE(old);
-#else
-    Value *fresh = ziman_xrealloc(t_active_iters, sizeof(Value) * (size_t)capacity);
-    t_active_iters = fresh;
-#endif
-    t_active_iter_capacity = capacity;
-}
-
-static void active_iters_release(void) {
-    /* Cleared before the free, never after -- error.c:347 again, which the
-     * ziman_call_stack_release beside it does exactly this way. Teardown-only,
-     * but the collector's root scan is the same reader. */
-    Value *old = t_active_iters;
-    t_active_iters = NULL;
-    t_active_iter_count = 0;
-    t_active_iter_capacity = 0;
-#ifdef ZIMAN_GC
-    if (old != NULL) GC_FREE(old);
-#else
-    free(old);
-#endif
-}
-
-static void active_iter_push(Value v) {
-    if (t_active_iter_count == t_active_iter_capacity) active_iters_grow(t_active_iter_capacity == 0 ? 4 : t_active_iter_capacity * 2);
-    t_active_iters[t_active_iter_count++] = v;
-}
-
-static void active_iter_pop(void) {
-    t_active_iter_count--;
-}
+/* **No separate root for a `for` loop's Iter.** There was one: `t_active_iters`, a per-thread
+ * stack of the Iter values `for ... in <iter>` loops were driving, marked through gc_mark_value so
+ * `iter_mark_contents` could run -- the stack scan found the Iter's StructObj but, having no type,
+ * could not look its content marker up. Two later changes each made it redundant: STMT_FOR pushes
+ * every iterable as a typed PendingValues root for the whole loop (19d9b574), and the scan now
+ * recognises an Iter by its field-name array (gc_mark.h). It was also the one root source that an
+ * error did not unwind: `ziman_error` jumping out of a loop body left its entry on the stack, so
+ * every `ziman test` case that failed inside such a loop kept its Iter -- and the whole array it
+ * walked -- marked for the rest of the run (3,000 failing cases over 2,000-string arrays: 628 MB
+ * peak). PendingValues nodes are put back by the unwind hook (gc_pending.h), so nothing is left
+ * behind. (Binding the Iter into the loop's own `scope` Env, tried before any of this, is wrong for
+ * a different reason: it shifts the slot indices the checker resolved every later binder to.) */
 
 /* A per-thread free list of Env structs already sized for a function call's own top-level
  * scope, reused by call_function instead of allocating (and, in a GC build, simply abandoning
@@ -814,7 +755,6 @@ static void *spawn_thread_entry(void *raw) {
     }
     t_has_pending_handler = 0;
     defer_envs_release();
-    active_iters_release();
     env_pool_release_all();
     ziman_call_stack_release();
     ziman_thread_heap_release();
@@ -2080,9 +2020,6 @@ static void mark_this_threads_roots(const Arena *a, void *ctx) {
      * on_error handler, for as long as it might still be needed, is reachable through nothing else
      * this function already walks. */
     if (t_has_pending_handler) gc_mark_value(a, t_pending_handler);
-    /* See t_active_iters's own comment (just above defer_env_untrack): every `for ... in <iter>`
-     * loop currently running on this thread, innermost last. */
-    for (int i = 0; i < t_active_iter_count; i++) gc_mark_value(a, t_active_iters[i]);
     /* Every buffer of `Value`s this thread's C code is holding or still filling -- an argument
      * array, an array or struct literal, a `with`'s fields. See src/gc_pending.h: these used to
      * forbid a collection instead of being marked by one, which is F267. */
@@ -2093,7 +2030,7 @@ static void mark_this_threads_roots(const Arena *a, void *ctx) {
 }
 
 /* The Boehm-visible counterpart of mark_this_threads_roots just above -- same four root sources
- * (g_global_env plus this thread's own t_defer_envs/t_env_pool/t_active_iters/t_pending_handler),
+ * (g_global_env plus this thread's own t_defer_envs/t_env_pool/t_pending_handler),
  * handed back as raw address pairs for gc_boehm_roots.c to re-read (through
  * ziman_interp_root_ranges, at collection time, from whichever thread is doing the collecting)
  * rather than walked here directly -- see gc_boehm_roots.h's own header comment for why a second,
@@ -2106,8 +2043,6 @@ ZimanInterpRootAddrs ziman_interp_root_addrs(void) {
     addrs.defer_env_count_addr = &t_defer_env_count;
     addrs.env_pool_ptr_addr = (void **)&t_env_pool;
     addrs.env_pool_count_addr = &t_env_pool_count;
-    addrs.active_iters_ptr_addr = (void **)&t_active_iters;
-    addrs.active_iter_count_addr = &t_active_iter_count;
     addrs.pending_handler_addr = &t_pending_handler;
     addrs.has_pending_handler_addr = &t_has_pending_handler;
     return addrs;
@@ -2127,13 +2062,6 @@ int ziman_interp_root_ranges(ZimanInterpRootAddrs addrs, ZimanMemRange *out_rang
     if (env_pool != NULL && env_pool_count > 0 && n < max_ranges) {
         out_ranges[n].start = env_pool;
         out_ranges[n].end = env_pool + env_pool_count;
-        n++;
-    }
-    Value *active_iters = *(Value **)addrs.active_iters_ptr_addr;
-    int active_iter_count = *addrs.active_iter_count_addr;
-    if (active_iters != NULL && active_iter_count > 0 && n < max_ranges) {
-        out_ranges[n].start = active_iters;
-        out_ranges[n].end = active_iters + active_iter_count;
         n++;
     }
     if (*addrs.has_pending_handler_addr && n < max_ranges) {
@@ -2393,10 +2321,6 @@ static ExecResult exec_for_each(Module *module, Env *env, Stmt *s, Value iterabl
         Type item_type = s->as.for_stmt.iterable->resolved_type.type_args.items[0];
         Value item;
         Env *scope = env_pool_acquire(env);
-        /* See t_active_iters's own comment just above: `iterable` needs this push for the
-         * entire loop, popped on every exit path (both below and the two loop-internal
-         * returns right here). */
-        active_iter_push(iterable);
         while (iter_advance(handle, &item, s->line, s->col)) {
             env_reset(scope);
             env_define(scope, s->as.for_stmt.binder1, item_type, 0, item);
@@ -2404,7 +2328,6 @@ static ExecResult exec_for_each(Module *module, Env *env, Stmt *s, Value iterabl
             if (result.kind == CTRL_RETURN) {
                 env_pool_release(scope);
                 iter_close_handle(handle);
-                active_iter_pop();
                 return result;
             }
             if (result.kind == CTRL_BREAK) {
@@ -2412,7 +2335,6 @@ static ExecResult exec_for_each(Module *module, Env *env, Stmt *s, Value iterabl
                 break;
             }
         }
-        active_iter_pop();
         env_pool_release(scope);
         return no_ctrl();
     }

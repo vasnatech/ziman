@@ -107,6 +107,37 @@ static __attribute__((noinline)) void scrub_stack(void) {
     for (size_t i = 0; i < sizeof junk; i++) junk[i] = 0;
 }
 
+/* --- A pointer only a callee-saved register holds ---------------------------------------------
+ * The stack scan reads memory. A heap pointer that a caller keeps in a callee-saved register
+ * (rbx, rbp, r12-r15 on x86-64) is on the stack only if some frame between it and the scan saved
+ * that register -- and gc_heap_collect and gc_scan_stack_roots save only the ones they use, which
+ * did not include r15. So the scan has to spill every callee-saved register into a frame it reads,
+ * as Boehm does in GC_with_callee_saves_pushed. This puts a string's address in r15 and nowhere
+ * else -- built encoded, decoded inside the register -- and asks whether a collection keeps it.
+ * x86-64 only: the register and the asm are the architecture's. */
+#if defined(__x86_64__) && defined(__GNUC__)
+#define REGISTER_TEST 1
+#define REGISTER_MASK ((uintptr_t)0x5a5a5a5a5a5a5a5aULL)
+static const char *g_register_text;
+
+static __attribute__((noinline)) uintptr_t register_test_string(void) {
+    const char *text = "held only in a callee-saved register";
+    Value s = value_string_copy(text, strlen(text));
+    g_register_text = s.as.str.ptr;
+    uintptr_t encoded = (uintptr_t)s.as.str.ptr ^ REGISTER_MASK;
+    g_register_text = (const char *)((uintptr_t)g_register_text ^ REGISTER_MASK);
+    return encoded;
+}
+
+static __attribute__((noinline)) void collect_with_pointer_in_r15(uintptr_t encoded) {
+    __asm__ volatile("mov %0, %%r15\n\txor %1, %%r15" : : "r"(encoded), "r"(REGISTER_MASK) : "r15");
+    gc_heap_collect(ziman_thread_heap(), NULL, NULL);
+    /* r15 must still hold it after the call, so nothing between here and the scan could have
+     * treated it as dead. */
+    __asm__ volatile("" : : : "r15");
+}
+#endif
+
 int main(void) {
     GcHeap *h = gc_heap_create();
 
@@ -320,6 +351,19 @@ int main(void) {
         check("a closure held only by a C local keeps what it captured through a collection",
               gc_kind_of(g_held_text[3]) == GC_ATOMIC && strcmp(closure->captured[0].as.str.ptr, "captured by a closure") == 0);
     }
+
+#ifdef REGISTER_TEST
+    {
+        uintptr_t encoded = register_test_string();
+        scrub_stack();
+        collect_with_pointer_in_r15(encoded);
+        const char *text = (const char *)((uintptr_t)g_register_text ^ REGISTER_MASK);
+        check("a string whose only reference is in a callee-saved register survives a collection",
+              gc_kind_of(text) == GC_ATOMIC && strcmp(text, "held only in a callee-saved register") == 0);
+    }
+#else
+    printf("SKIP a string whose only reference is in a callee-saved register (x86-64 only)\n");
+#endif
 
     printf("%d failure(s)\n", failures);
     return failures ? 1 : 0;

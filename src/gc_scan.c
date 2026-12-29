@@ -67,7 +67,10 @@ static void scan_words(const Arena *a, uintptr_t start, uintptr_t limit,
     }
 }
 
-int gc_scan_stack_roots(const Arena *a, void (*visit)(const void *obj, void *ctx), void *ctx) {
+/* The scan proper, in a frame of its own below gc_scan_stack_roots's -- see that function for why
+ * the split matters. `noinline` because the whole point is that this frame's locals sit below the
+ * caller's register save area, whatever order a compiler lays one frame out in. */
+static __attribute__((noinline)) int scan_from_here(const Arena *a, void (*visit)(const void *obj, void *ctx), void *ctx) {
     char *low, *high;
     if (!ziman_stack_bounds(&low, &high)) return 0;
     (void)low; /* the scan only ever runs upward from here toward `high` -- see this file's own header comment */
@@ -82,4 +85,32 @@ int gc_scan_stack_roots(const Arena *a, void (*visit)(const void *obj, void *ctx
 
     scan_words(a, start, limit, visit, ctx);
     return 1;
+}
+
+/* **Callee-saved registers are spilled before the scan, or a pointer only a register holds is
+ * missed.** The scan reads memory. A caller that keeps a heap pointer in a callee-saved register
+ * (rbx, rbp, r12-r15 on x86-64; x19-x28 on AArch64) has it on the stack only if some frame between
+ * that caller and the scan saved the register, and each frame saves only the ones it uses: with
+ * GCC 15 -O2, gc_heap_collect saved r14/rbp/rbx and this function r12-r14/rbp/rbx, so a pointer
+ * the interpreter kept in r15 across the call to the collector was invisible to it. It held by
+ * luck -- exec_stmt, the usual caller, saves all six on entry and has no heap pointer in one when
+ * it collects -- and gc_heap_test.c's register case, which puts a string's only reference in r15,
+ * was swept. `__builtin_unwind_init` makes this frame save every callee-saved register, the way
+ * Boehm's GC_with_callee_saves_pushed does (bdwgc mach_dep.c, which prefers the same builtin to
+ * setjmp: glibc's setjmp mangles rbp, which is one of the registers in question).
+ *
+ * The scan then starts in a callee, not here, because where the save area sits relative to this
+ * frame's own locals is the compiler's choice -- above them on x86-64, below them in AArch64 GCC's
+ * layout -- and a local of a function this one calls is below all of it either way. The result is
+ * used after the call so it cannot become a tail call, which would pop this frame, saves and all,
+ * before the scan ran. Not under Emscripten: wasm has no registers a stack scan could read. */
+int gc_scan_stack_roots(const Arena *a, void (*visit)(const void *obj, void *ctx), void *ctx) {
+#if defined(__GNUC__) && !defined(__EMSCRIPTEN__)
+    __builtin_unwind_init();
+    int scanned = scan_from_here(a, visit, ctx);
+    __asm__ volatile("" : "+r"(scanned));
+    return scanned;
+#else
+    return scan_from_here(a, visit, ctx);
+#endif
 }

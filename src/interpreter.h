@@ -56,7 +56,7 @@ void ziman_set_gc_stress(int every);
  * measurements behind the default. Refuses a value it cannot use rather than clamping silently. */
 void ziman_gc_configure(long floor_mb);
 
-/* This thread's own per-thread root-source addresses (t_defer_envs, t_env_pool, t_active_iters,
+/* This thread's own per-thread root-source addresses (t_defer_envs, t_env_pool,
  * t_pending_handler/t_has_pending_handler) -- addresses, not values, for the same reason
  * ZimanFramesRootAddrs (error.h) is: each array is reallocated as it grows, so
  * ziman_interp_root_ranges must re-read these pointers at collection time. Captured once at
@@ -66,14 +66,12 @@ typedef struct {
     int *defer_env_count_addr;
     void **env_pool_ptr_addr;
     int *env_pool_count_addr;
-    void **active_iters_ptr_addr;
-    int *active_iter_count_addr;
     void *pending_handler_addr;
     int *has_pending_handler_addr;
 } ZimanInterpRootAddrs;
 ZimanInterpRootAddrs ziman_interp_root_addrs(void);
 
-/* Writes this thread's own current defer_envs/env_pool/active_iters ranges, plus
+/* Writes this thread's own current defer_envs/env_pool ranges, plus
  * pending_handler's own single-slot range if one is live, into out_ranges (up to max_ranges) and
  * returns how many it wrote. Reads addrs' pointers now, not whatever they pointed to when
  * captured -- see ZimanInterpRootAddrs's own comment. */

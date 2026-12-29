@@ -23,7 +23,7 @@
  *
  * This module installs one that walks the *same* root set `gc_mark_interpreter_roots` already does
  * for Ziman's own collector (`error.c`'s per-thread call frames, `interpreter.c`'s per-thread
- * `t_defer_envs`/`t_env_pool`/`t_active_iters`/`t_pending_handler`, and the shared `g_global_env`),
+ * `t_defer_envs`/`t_env_pool`/`t_pending_handler`, and the shared `g_global_env`),
  * unifying what the two collectors consider reachable instead of leaving Boehm to guess.
  *
  * The one real complication: `GC_push_other_roots_proc` takes no arguments and runs on whichever

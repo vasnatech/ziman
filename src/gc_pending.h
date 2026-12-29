@@ -7,7 +7,7 @@
 /* **Values that only C is holding, made visible to the mark phase instead of forbidding a
  * collection while they exist.**
  *
- * The per-thread heap's mark phase is precise: it walks `Env` chains, active iterators and a few
+ * The per-thread heap's mark phase is precise: it walks `Env` chains and a few
  * named thread-locals. Its scan of the C stack (gc_scan.c) resolves a word only to an object this
  * heap allocated, and with no type to go by -- so a buffer allocated anywhere else (a `Value[]`
  * being filled, a snapshot's keys) is not found at all. Every Value-backing *wrapper* is a heap
@@ -24,7 +24,7 @@
  * 215 MB heap around a live set that never passed 2.4 MB. The same work with the call hoisted into a
  * `val` was 72 MB. `tests/bench/gc_argument_position.zm` is the forty-line version.
  *
- * So a part-built buffer becomes a **root source**, the way `t_active_iters` already is. A site
+ * So a part-built buffer becomes a **root source**, the way `t_active_iters` was then. A site
  * declares a `PendingValues` **on its own C stack**, links it in, and keeps `count` current as it
  * fills:
  *
