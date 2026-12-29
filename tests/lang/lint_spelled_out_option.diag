@@ -1,0 +1,19 @@
+# One finding per position, and none below the `-- silent --` line: the count is exact, so a
+# finding on any of the silent shapes (no expected type, nested Option, an overloaded or generic
+# callee, an `==` operand, a variadic tail, a Result<Option<T>, E>, an omitted parameter's own
+# synthetic None) fails this fixture.
+lint 23:12 'Option<Rect>.Some(whole)' -- the return type already says Option<Rect>; write 'whole'
+lint 27:12 'Option<Rect>.None' -- the return type already says Option<Rect>; write 'None'
+lint 31:26 'Option<int>.Some(5)' -- the declared type already says Option<int>; write '5'
+lint 32:26 'Option<int>.None' -- the declared type already says Option<int>; write 'None'
+lint 33:9 'Option<int>.Some(6)' -- the declared type of 'b' already says Option<int>; write '6'
+lint 38:26 'Option<string>.Some("x")' -- field 'label' already says Option<string>; write '"x"'
+lint 38:58 'Option<Rect>.None' -- field 'area' already says Option<Rect>; write 'None'
+lint 39:27 'Option<Rect>.Some(r)' -- field 'area' already says Option<Rect>; write 'r'
+lint 43:17 'Option<Rect>.Some(r)' -- parameter 'r' of 'grow' already says Option<Rect>; write 'r'
+lint 46:31 'Option<int>.Some(3)' -- parameter 'n' already says Option<int>; write '3'
+lint 46:69 '= Option<int>.None' -- an omitted Option<int> parameter is already None; drop the default
+lint 51:33 'Option<int>.Some(1)' -- the arm's expected type already says Option<int>; write '1'
+lint 51:62 'Option<int>.None' -- the arm's expected type already says Option<int>; write 'None'
+lint 57:29 'Option<[int]>.Some([])' -- the declared type already says Option<[int]>; write 'Some([])'
+lint 58:42 'Option<Result<int, string>>.Some(5)' -- the declared type already says Option<Result<int, string>>; write 'Some(5)'

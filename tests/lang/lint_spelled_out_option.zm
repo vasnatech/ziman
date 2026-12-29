@@ -1,0 +1,158 @@
+// `Option<T>.Some(x)` / `Option<T>.None` where the position already expects `Option<T>`: --lint
+// advises the shortest spelling that means the same -- the payload bare, `Some(x)` where the payload
+// takes its type from the `T`, or `None`. Every function below `-- silent --` is a shape where it
+// must say nothing, because the shorter spelling would not compile or would mean something else.
+
+struct Rect {
+    w: int
+}
+
+struct Box {
+    label: Option<string>
+    area: Option<Rect>
+}
+
+fn grow(r: Option<Rect>) -> int {
+    return switch r {
+        Some(x) { x.w }
+        None { 0 }
+    }
+}
+
+fn returns_bare(whole: Rect) -> Option<Rect> {
+    return Option<Rect>.Some(whole)
+}
+
+fn returns_none() -> Option<Rect> {
+    return Option<Rect>.None
+}
+
+fn declared() -> int {
+    val a: Option<int> = Option<int>.Some(5)
+    var b: Option<int> = Option<int>.None
+    b = Option<int>.Some(6)
+    return unwrap(a) + unwrap(b)
+}
+
+fn fields(r: Rect) -> Box {
+    val b = Box { label: Option<string>.Some("x"), area: Option<Rect>.None }
+    return with b { area: Option<Rect>.Some(r) }
+}
+
+fn argument(r: Rect) -> int {
+    return grow(Option<Rect>.Some(r))
+}
+
+fn defaulted(n: Option<int> = Option<int>.Some(3), m: Option<int> = Option<int>.None) -> int {
+    return unwrap(n) + get_or(m, 0)
+}
+
+fn arm(c: bool) -> Option<int> {
+    val v: Option<int> = if c { Option<int>.Some(1) } else { Option<int>.None }
+    return v
+}
+
+// The payload takes its type from the `T`, so only `Some(..)` can stand in for the constructor.
+fn payload_needs_the_type() -> int {
+    val xs: Option<[int]> = Option<[int]>.Some([])
+    val r: Option<Result<int, string>> = Option<Result<int, string>>.Some(5)
+    return len(unwrap(xs)) + unwrap(unwrap(r))
+}
+
+// -- silent --
+
+fn no_expected_type() -> int {
+    val x = Option<int>.Some(5)
+    return unwrap(x)
+}
+
+fn nested() -> int {
+    val inner: Option<int> = None
+    val o: Option<Option<int>> = Option<Option<int>>.Some(inner)
+    val p: Option<Option<int>> = Option<Option<int>>.None
+    return get_or(unwrap(o), 0) + (if is_None(p) { 1 } else { 0 })
+}
+
+fn pick(v: Option<int>) -> string {
+    return "option"
+}
+
+fn pick(v: int) -> string {
+    return "int"
+}
+
+fn overloaded() -> string {
+    return pick(Option<int>.Some(1))
+}
+
+// Told apart by arity alone, so the argument never took part in the choice and a bare one would
+// choose the same -- but an overloaded name is left alone whatever decided it.
+fn pick_by_count(v: Option<int>) -> int {
+    return 1
+}
+
+fn pick_by_count(v: Option<int>, w: int) -> int {
+    return 2
+}
+
+fn overloaded_by_arity() -> int {
+    return pick_by_count(Option<int>.Some(1))
+}
+
+fn first_or<T>(o: Option<T>, d: T) -> T {
+    return get_or(o, d)
+}
+
+fn keep<T>(v: T) -> T {
+    return v
+}
+
+fn generic() -> int {
+    val a = first_or(Option<int>.Some(1), 0)
+    val b = keep(Option<int>.Some(2))
+    // Type arguments written out, so nothing is inferred from the argument -- but a parameter
+    // that mentions the function's own type parameters is left alone either way.
+    val c = first_or<int>(Option<int>.Some(3), 0)
+    return a + unwrap(b) + c
+}
+
+// The `None` an omitted parameter receives is built by the compiler, already typed, at the call.
+fn omitted(a: int, b: Option<int>) -> int {
+    return a + get_or(b, 0)
+}
+
+fn compared(o: Option<int>) -> bool {
+    return o == Option<int>.Some(3)
+}
+
+fn many(xs: variadic Option<int>) -> int {
+    return len(xs)
+}
+
+fn variadic_tail() -> int {
+    return many(Option<int>.Some(1))
+}
+
+fn inside_a_result(found: bool) -> Result<Option<int>, string> {
+    return Option<int>.Some(1)
+}
+
+fn main() {
+    print(grow(returns_bare(Rect { w: 2 })))
+    print(grow(returns_none()))
+    print(declared())
+    print(fields(Rect { w: 1 }).label)
+    print(argument(Rect { w: 4 }))
+    print(defaulted())
+    print(arm(true))
+    print(payload_needs_the_type())
+    print(no_expected_type())
+    print(nested())
+    print(overloaded())
+    print(overloaded_by_arity())
+    print(generic())
+    print(omitted(a: 1))
+    print(compared(Some(3)))
+    print(variadic_tail())
+    print(inside_a_result(true))
+}

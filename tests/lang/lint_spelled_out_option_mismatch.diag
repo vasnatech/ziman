@@ -1,0 +1,3 @@
+# Exactly the two type errors, and no advice ahead of either.
+type 10:12 returned Option<int> but function is declared to return Option<string>
+type 14:25 field 'label' of 'Box' expects Option<string>, found Option<int>

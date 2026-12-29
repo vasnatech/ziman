@@ -85,6 +85,9 @@ const char *ziman_error_file(void);
  * excerpt, unchanged. `text` is kept for the life of the process, matching every
  * other compile-time buffer here -- see ast.h's own no-free-policy note. */
 void ziman_register_source(const char *file, const char *text);
+/* The text registered for `file` above, or NULL when none was. For a diagnostic that has to quote
+ * what was written rather than point at it -- a lint advising a shorter spelling names both. */
+const char *ziman_source_text(const char *file);
 
 /* --- a call-frame stack, for a trace on a fatal runtime error --------------------
  * call_function (interpreter.c) pushes a frame on entry -- the callee's own name and

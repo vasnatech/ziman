@@ -91,6 +91,8 @@ static const char *lookup_source(const char *file) {
     return NULL;
 }
 
+const char *ziman_source_text(const char *file) { return lookup_source(file); }
+
 /* Prints `line` (1-based) of `file`'s registered text, with a caret under `col` (1-based), indented under a
  * gutter the width of the line number -- the same shape rustc/clang use, minus an end column (most call sites
  * only ever had a start position to give; a caret spanning the whole culprit needs each one to also carry

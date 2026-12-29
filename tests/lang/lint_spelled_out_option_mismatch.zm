@@ -1,0 +1,20 @@
+// A constructor of the wrong Option is a type error and nothing else: --lint must not first advise
+// shortening it, which would be advising a spelling that is just as wrong. The field and `return`
+// positions report their mismatch after the lint has run, which is why this needs its own fixture.
+
+struct Box {
+    label: Option<string>
+}
+
+fn wrong_return() -> Option<string> {
+    return Option<int>.Some(1)
+}
+
+fn wrong_field() -> Box {
+    return Box { label: Option<int>.None }
+}
+
+fn main() {
+    print(wrong_return())
+    print(wrong_field())
+}

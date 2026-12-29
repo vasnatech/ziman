@@ -1529,6 +1529,201 @@ static Expr *make_default_ref_expr(Param *param, int line, int col) {
     return e;
 }
 
+/* **`Option<T>.Some(x)` where `Option<T>` is already expected.** A bare `x` is auto-wrapped there
+ * and a bare `None`/`Some(x)` takes its `T` from the position (docs/syntax/functions-and-types.md),
+ * so the spelled-out constructor says the type twice -- and the library had several hundred of
+ * them, which is the code the next agent copies. This advises the shortest spelling that means the
+ * same thing: the payload bare, else `Some(payload)`, and `None` for `Option<T>.None`. It runs at a
+ * `return`, a `val`/`var` with a declared type and an assignment to one, a struct literal field, a
+ * `with` override, a call argument, a parameter default, and an `if`/`switch` arm (below). Not at
+ * a `Result<Option<T>, E>` (`return Option<T>.None` there could be `return None` too): the type
+ * expected there is the Result, and the rule is about saying the Option twice.
+ *
+ * **Only where the replacement provably means the same.** Every position this runs at checks its
+ * value with a fixed expected type that does not depend on the value -- `check_expr_expecting` or
+ * `check_value_against_param_type`, called unconditionally -- so a shorter spelling put in the same
+ * slot goes through the same function with the same type. That rules out, by not calling this:
+ *   - a value with no expected type at all (`val x = Option<int>.Some(5)`), where the long form is
+ *     the only one that compiles;
+ *   - an `==` operand, which is checked against the other side only when it *needs* a type, so a
+ *     bare payload there would be compared unwrapped rather than wrapped;
+ *   - a call to an overloaded name, where a bare value takes part in choosing the declaration --
+ *     the second pass of overload selection admits the auto-wrap and an exact match beats it --
+ *     and a parameter whose type mentions the function's own type parameters, where it takes part
+ *     in inferring them;
+ *   - a variadic tail, where a lone trailing argument decides "one element or a spread array" from
+ *     its own type.
+ *
+ * An arm of an `if`/`switch` used as a value *is* a position, through check_initializer, and only
+ * when the block was offered a type: a block always waits for one (expr_needs_expected_type), so
+ * what it is offered never depends on what its arms say, and where it is checked with none -- an
+ * unannotated `val`, a lone variadic argument -- its arms are not linted at all.
+ *
+ * Inside those positions it narrows further, staying silent rather than guessing:
+ *   - `Option<Option<U>>`, where a bare `Option<U>` is the one auto-wrap the compiler refuses as
+ *     ambiguous, and whose error asks for this very spelling;
+ *   - and the payload is offered bare only when it carries a type of its own (`[]`, `ok(..)`,
+ *     `None`, an unannotated lambda, an `if` used as a value take theirs from the `T` the
+ *     constructor offered) *and* it was not itself auto-wrapped on the way in (`Option<Result<int,
+ *     string>>.Some(5)` makes the `5` an `ok(5)`, which a bare `5` would not). For those the
+ *     advice is `Some(payload)`, which checks its payload against `T` exactly as the written
+ *     constructor does.
+ *
+ * **Captured before the check and judged after it**, because checking rewrites in place: a bare
+ * `None` payload becomes a call, an auto-wrapped payload is replaced in its slot, and a synthetic
+ * `Option<T>.None` built for an omitted parameter arrives already typed -- which is what
+ * `resolved_type == TY_VOID` excludes, so only a constructor somebody wrote is ever reported. A
+ * value some earlier pass already checked (an overload or inference pass) is excluded the same way,
+ * which can only cost a finding. */
+typedef struct {
+    Expr *node;     /* the written constructor, not yet checked; NULL when the value is anything else */
+    Expr *payload;  /* `x` in `Option<T>.Some(x)`; NULL for `.None` */
+    int payload_types_alone;
+} SpelledOption;
+
+static SpelledOption spelled_option_of(Expr *e) {
+    SpelledOption s = {0};
+    if (e == NULL || e->kind != EXPR_ENUM_ACCESS || e->resolved_type.kind != TY_VOID) return s;
+    if (strcmp(e->as.enum_access.enum_name, "Option") != 0 || e->as.enum_access.type_args.count != 1) return s;
+    const char *member = e->as.enum_access.member_name;
+    if (strcmp(member, "None") == 0 && !e->as.enum_access.has_parens) {
+        s.node = e;
+    } else if (strcmp(member, "Some") == 0 && e->as.enum_access.has_parens && e->as.enum_access.args.count == 1) {
+        s.node = e;
+        s.payload = e->as.enum_access.args.items[0];
+        s.payload_types_alone = !expr_needs_expected_type(s.payload);
+    }
+    return s;
+}
+
+/* The end of a bracketed run starting at `p` (which is at `open`), skipping string literals --
+ * `"..."` with escapes and `"""..."""` -- and `//` comments; NULL when it never closes. `->` is not
+ * a closing `>`, so `Option<fn(int) -> int>` is one run. */
+static const char *spelled_option_close(const char *p, char open, char close) {
+    int depth = 0;
+    for (; *p != '\0'; p++) {
+        if (p[0] == '"' && p[1] == '"' && p[2] == '"') {
+            const char *end = strstr(p + 3, "\"\"\"");
+            if (end == NULL) return NULL;
+            p = end + 2;
+        } else if (*p == '"') {
+            for (p++; *p != '\0' && *p != '"'; p++) {
+                if (*p == '\\' && p[1] != '\0') p++;
+            }
+            if (*p == '\0') return NULL;
+        } else if (p[0] == '/' && p[1] == '/') {
+            while (*p != '\0' && *p != '\n') p++;
+            if (*p == '\0') return NULL;
+        } else if (*p == open) {
+            depth++;
+        } else if (*p == close && !(close == '>' && p[-1] == '-')) {
+            if (--depth == 0) return p;
+        }
+    }
+    return NULL;
+}
+
+/* Copies `[from, to)` into `out` when it is one line and fits; leaves `out` empty otherwise. */
+static void spelled_option_copy(char *out, size_t cap, const char *from, const char *to) {
+    out[0] = '\0';
+    size_t n = (size_t)(to - from);
+    if (n + 1 > cap || memchr(from, '\n', n) != NULL) return;
+    memcpy(out, from, n);
+    out[n] = '\0';
+}
+
+/* The written constructor's text, its type's (`Option<Rect>`, as written rather than as the checker
+ * names it, `Option<raster.Rect>`) and its payload's, read back from the registered source at the
+ * node's own position. Each stays empty when the source is not to hand, the text there is not the
+ * shape expected, or it spans lines -- the finding is still made, in words instead of a quotation. */
+static void spelled_option_text(const Expr *node, char *whole, size_t whole_cap, char *type_text,
+                                size_t type_cap, char *payload, size_t payload_cap) {
+    whole[0] = '\0';
+    type_text[0] = '\0';
+    payload[0] = '\0';
+    const char *text = ziman_source_text(g_lint_file);
+    if (text == NULL) return;
+    const char *p = text;
+    for (int line = 1; line < node->line && *p != '\0'; p++) {
+        if (*p == '\n') line++;
+    }
+    for (int col = 1; col < node->col && *p != '\0' && *p != '\n'; col++) p++;
+    if (strncmp(p, "Option", 6) != 0) return;
+    const char *start = p;
+    p += 6;
+    while (*p == ' ') p++;
+    if (*p != '<' || (p = spelled_option_close(p, '<', '>')) == NULL) return;
+    p++;
+    const char *type_end = p;
+    while (*p == ' ') p++;
+    if (*p != '.') return;
+    p++;
+    while (*p == ' ') p++;
+    const char *end;
+    if (strncmp(p, "None", 4) == 0) {
+        end = p + 4;
+    } else if (strncmp(p, "Some", 4) == 0) {
+        p += 4;
+        while (*p == ' ') p++;
+        const char *close = *p == '(' ? spelled_option_close(p, '(', ')') : NULL;
+        if (close == NULL) return;
+        const char *in = p + 1, *in_end = close;
+        while (in < in_end && (*in == ' ' || *in == '\n')) in++;
+        while (in_end > in && (in_end[-1] == ' ' || in_end[-1] == '\n')) in_end--;
+        spelled_option_copy(payload, payload_cap, in, in_end);
+        end = close + 1;
+    } else {
+        return;
+    }
+    spelled_option_copy(whole, whole_cap, start, end);
+    spelled_option_copy(type_text, type_cap, start, type_end);
+}
+
+/* `expected` is the type the position offered, and `owner` the words for what offered it ("the
+ * return type", "field 'x'"). The constructor's own type has to *be* that type, which also covers
+ * every case where the check wrapped or replaced it: a written `Option<int>` the position wrapped
+ * into `Some(..)` or `ok(..)` has a type other than the one expected, and so does one that is
+ * about to be refused as a mismatch -- a struct field and a `return` report theirs after this. */
+static void lint_spelled_option(SpelledOption s, Type expected, const char *owner) {
+    if (!g_lint_active || s.node == NULL) return;
+    if (!type_equals(s.node->resolved_type, expected)) return;  /* so `expected` is an Option too */
+    Type elem = option_elem_type(expected);
+    if (is_option_type(elem)) return;
+    char whole[256], type_text[160], payload[200];
+    spelled_option_text(s.node, whole, sizeof whole, type_text, sizeof type_text, payload, sizeof payload);
+    const char *expected_name = type_text[0] != '\0' ? type_text : type_name(expected);
+    char written[256];
+    if (whole[0] != '\0') {
+        snprintf(written, sizeof written, "%s", whole);
+    } else {
+        snprintf(written, sizeof written, "%s.%s", expected_name, s.payload == NULL ? "None" : "Some(..)");
+    }
+    char advice[512];
+    if (s.payload == NULL) {
+        snprintf(advice, sizeof advice, "write 'None'");
+    } else {
+        const Expr *in = s.node->as.enum_access.args.items[0];
+        int bare = s.payload_types_alone && in == s.payload && type_equals(in->resolved_type, elem);
+        if (payload[0] == '\0') {
+            snprintf(advice, sizeof advice, "%s", bare ? "write the value bare" : "write 'Some(..)'");
+        } else if (bare) {
+            snprintf(advice, sizeof advice, "write '%s'", payload);
+        } else {
+            snprintf(advice, sizeof advice, "write 'Some(%s)'", payload);
+        }
+    }
+    ziman_warning(g_lint_file, s.node->line, s.node->col, "'%s' -- %s already says %s; %s", written, owner,
+                  expected_name, advice);
+    g_lint_count++;
+}
+
+static void lint_spelled_option_field(SpelledOption s, Type expected, const char *field) {
+    if (!g_lint_active || s.node == NULL) return;
+    char owner[160];
+    snprintf(owner, sizeof owner, "field '%s'", field);
+    lint_spelled_option(s, expected, owner);
+}
+
 /* Checks `*arg_slot` against `param_type`. Two auto-wrap exceptions to
  * check_call's usual always-exact-match rule, both narrow and both
  * driven entirely by `param_type`'s own shape:
@@ -5559,11 +5754,27 @@ ordinary_call:;
                     name, fn->params.count, e->as.call.args.count,
                     omit != NULL ? omit : "", shadow != NULL ? shadow : "");
     }
+    /* Only where the argument cannot have taken part in choosing the declaration or its type
+     * arguments: one declaration of the name, and a parameter type free of the function's own type
+     * parameters (see lint_spelled_option). */
+    int lint_arguments = g_lint_active && overload_set_size(module, fn->name) == 1;
     for (int i = 0; i < fixed_count; i++) {
         Type expected = substitute_type(fn->params.items[i].type, &fn->type_params, type_args);
         Type arg_type;
-        if (!check_value_against_param_type(module, env, &e->as.call.args.items[i], expected, &arg_type,
-                                            "as an argument")) {
+        SpelledOption spelled = {0};
+        if (lint_arguments && !type_mentions_any(fn->params.items[i].type, &fn->type_params)) {
+            spelled = spelled_option_of(e->as.call.args.items[i]);
+        }
+        int arg_ok = check_value_against_param_type(module, env, &e->as.call.args.items[i], expected, &arg_type,
+                                                    "as an argument");
+        if (arg_ok && spelled.node != NULL) {
+            char owner[200];
+            /* The name as the reader knows it: a module's functions are merged in as `module::name`. */
+            const char *shown = strrchr(name, ':') != NULL ? strrchr(name, ':') + 1 : name;
+            snprintf(owner, sizeof owner, "parameter '%s' of '%s'", fn->params.items[i].name, shown);
+            lint_spelled_option(spelled, expected, owner);
+        }
+        if (!arg_ok) {
             Expr *arg = e->as.call.args.items[i];
             if (is_option_type(expected)) {
                 ziman_error("type", arg->line, arg->col,
@@ -6130,8 +6341,10 @@ static Type check_struct_literal(Module *module, Env *env, Expr *e) {
     for (int i = 0; i < inits->count; i++) {
         Param *field = resolve_field_init(decl, inits, i);
         Type field_type = substitute_type(field->type, &decl->type_params, type_args);
+        SpelledOption spelled = spelled_option_of(inits->items[i].value);
         Type value_type = check_expr_expecting(module, env, &inits->items[i].value, field_type);
         require_not_void(inits->items[i].value, "as a field value");
+        lint_spelled_option_field(spelled, field_type, field->name);
         if (!type_equals(value_type, field_type)) {
             ziman_error("type", inits->items[i].value->line, inits->items[i].value->col,
                         "field '%s' of '%s' expects %s, found %s",
@@ -6329,8 +6542,10 @@ static Type check_with_expr(Module *module, Env *env, Expr *e) {
     for (int i = 0; i < overrides->count; i++) {
         Param *field = resolve_field_init(decl, overrides, i);
         Type field_type = substitute_type(field->type, &decl->type_params, &base_type.type_args);
+        SpelledOption spelled = spelled_option_of(overrides->items[i].value);
         Type value_type = check_expr_expecting(module, env, &overrides->items[i].value, field_type);
         require_not_void(overrides->items[i].value, "as a field value");
+        lint_spelled_option_field(spelled, field_type, field->name);
         if (!type_equals(value_type, field_type)) {
             ziman_error("type", overrides->items[i].value->line, overrides->items[i].value->col,
                         "field '%s' of '%s' expects %s, found %s",
@@ -7178,6 +7393,7 @@ static Type check_initializer(Module *module, Env *env, Expr **init_slot, int ha
                               const char *name_for_msg, Type fn_return_type) {
     Expr *init = *init_slot;
     Type declared;
+    SpelledOption spelled = has_declared ? spelled_option_of(init) : (SpelledOption){0};
     /* `val|var NAME = inner?` -- checked directly against
      * `fn_return_type`, not the declared type (there usually
      * isn't one; the unwrapped type is already fully determined
@@ -7280,6 +7496,11 @@ static Type check_initializer(Module *module, Env *env, Expr **init_slot, int ha
             }
         }
     }
+    /* An arm of an `if`/`switch` used as a value comes through here too, with the type the block as
+     * a whole was offered -- which came from outside the block, since a block always waits for one
+     * (expr_needs_expected_type) and gets none where it is checked on its own. */
+    lint_spelled_option(spelled, declared_type,
+                        name_for_msg != NULL ? "the declared type" : "the arm's expected type");
     return declared;
 }
 
@@ -7821,7 +8042,13 @@ static void check_stmt(Module *module, Env *env, Stmt *s, Type fn_return_type, i
              * and a bare `Some(x)`. Assignment was checking its value with no context at all, so
              * `found = Some(x)` was refused where `var found: Option<string> = None` beside it was
              * fine. check_expr_expecting subsumes the lambda case this used to handle by hand. */
+            SpelledOption spelled = spelled_option_of(s->as.assign.value);
             Type value_type = check_expr_expecting(module, env, &s->as.assign.value, b->type);
+            {
+                char owner[160];
+                snprintf(owner, sizeof owner, "the declared type of '%s'", s->as.assign.name);
+                lint_spelled_option(spelled, b->type, owner);
+            }
             require_not_void(s->as.assign.value, "in an assignment");
             if (!type_equals(value_type, b->type)) {
                 ziman_error("type", s->as.assign.value->line, s->as.assign.value->col,
@@ -8090,7 +8317,9 @@ static void check_stmt(Module *module, Env *env, Stmt *s, Type fn_return_type, i
                  * or Result<T, E> value against the function's own
                  * declared return type when the value is exactly one of
                  * those; falls back to plain check_expr otherwise. */
+                SpelledOption spelled = spelled_option_of(s->as.ret.value);
                 Type value_type = check_expr_expecting(module, env, &s->as.ret.value, fn_return_type);
+                lint_spelled_option(spelled, fn_return_type, "the return type");
                 if (fn_return_type.kind == TY_VOID) {
                     ziman_error("type", s->as.ret.value->line, s->as.ret.value->col, "cannot return a value from a function declared with no return type");
                 }
@@ -8319,6 +8548,35 @@ static void check_global_vals(Module *module) {
     }
 }
 
+/* A parameter default is checked before the body, and so before `g_lint_active` is worked out for
+ * it; this asks the same question check_function asks there. `= Option<T>.None` gets its own
+ * advice: the shortest spelling of it is no default at all, which is what an omitted `Option<T>`
+ * parameter already receives (docs/syntax/functions-and-types.md says not to write it). */
+static void lint_spelled_default(FunctionDecl *fn, Param *param, SpelledOption spelled) {
+    if (spelled.node == NULL || !g_lint_on || fn->derived_from != NULL) return;
+    int user = fn->source_file != NULL;
+    int bundled = g_lint_bundled && fn->source_file == NULL && fn->origin_file != NULL;
+    if (!user && !bundled) return;
+    int was_active = g_lint_active;
+    const char *was_file = g_lint_file;
+    g_lint_active = 1;
+    g_lint_file = user ? fn->source_file : fn->origin_file;
+    if (spelled.payload == NULL) {
+        if (param->default_expr == spelled.node && type_equals(spelled.node->resolved_type, param->type)) {
+            ziman_warning(g_lint_file, spelled.node->line, spelled.node->col,
+                          "'= %s.None' -- an omitted %s parameter is already None; drop the default",
+                          type_name(param->type), type_name(param->type));
+            g_lint_count++;
+        }
+    } else {
+        char owner[160];
+        snprintf(owner, sizeof owner, "parameter '%s'", param->name);
+        lint_spelled_option(spelled, param->type, owner);
+    }
+    g_lint_active = was_active;
+    g_lint_file = was_file;
+}
+
 static void check_function(Module *module, FunctionDecl *fn) {
     Env *env = env_new(g_global_env);
     for (int i = 0; i < fn->params.count; i++) {
@@ -8353,12 +8611,14 @@ static void check_function(Module *module, FunctionDecl *fn) {
                             param->name);
             }
             Type arg_type;
+            SpelledOption spelled = spelled_option_of(param->default_expr);
             if (!check_value_against_param_type(module, g_global_env, &param->default_expr, param->type, &arg_type,
                                                 "as a default value")) {
                 ziman_error("type", param->default_expr->line, param->default_expr->col,
                             "default value for parameter '%s' expects %s or %s, found %s",
                             param->name, type_name(param->type), type_name(option_elem_type(param->type)), type_name(arg_type));
             }
+            lint_spelled_default(fn, param, spelled);
         }
     }
     /* Lets type_supports_equality's TY_TYPEVAR case (above) know whether a
