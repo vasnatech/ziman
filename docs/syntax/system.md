@@ -298,7 +298,9 @@ the program loads -- under `--check` too -- and which is held to both checks.
 
 **`--allow-write DIR[,DIR...]` and `--allow-read DIR[,DIR...]`** hold the file-system natives
 (`fs`, `ndjson.records`, `sqlite.open`, and `net.listen_unix`, which creates a file) to
-directories, at each call:
+directories, at each call -- and every other native that opens a path the program names: a TLS
+listener's certificate, key and client-CA file, a TLS client's CA file and client certificate and
+key, and the path `os.disk_total`/`disk_free`/`disk_used` is asked about:
 
 - A path is resolved before it is compared: made absolute, `..` and every symlink followed. A path
   that does not exist yet is resolved through its nearest existing ancestor, and a `..` after a
@@ -312,6 +314,11 @@ directories, at each call:
 - Each root must exist when the run starts, and is resolved once then.
 - **An `--allow-*` flag replaces its class in `--deny`**: `--deny all --allow-write out` denies
   everything except writes under `out/`. Reads are only held by `--allow-read`.
+- Those other natives carry `fs-read` too where they always read a file -- `net.listen_tls` and
+  `os.disk_*` are refused before the run under `--deny fs-read`. `net.start_tls` reads one only
+  when given a CA file or a client certificate (the system's trust store is not the program's
+  choice), so a plain HTTPS client still runs under `--deny fs-read`, and a path it is given is
+  refused at the call.
 
 A refusal at run time is a runtime error, not an `Err` a program can catch and carry on from.
 

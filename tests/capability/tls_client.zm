@@ -1,0 +1,29 @@
+// `net.start_tls` with a CA file, or a client certificate and key: files it reads only when given
+// one, so it is not fs-read before the run (a plain HTTPS client must not be refused under
+// `--deny fs-read`), and the path is refused at the call instead. Driven by
+// tests/run_capability_test.sh. The handshake never starts: loading the file comes first.
+use net
+use net.TlsVerify
+use os
+
+fn main() {
+    val a = os.args()
+    val l = unwrap(net.listen("127.0.0.1", 0))
+    val s = unwrap(net.connect("127.0.0.1", net.listener_port(l)))
+    val options = if a[0] == "ca" {
+        with net.tls_client_options() {
+            verify: TlsVerify.Full,
+            ca_file: Option<string>.Some(a[1])
+        }
+    } else {
+        with net.tls_client_options() {
+            verify: TlsVerify.Off,
+            cert_file: Option<string>.Some(a[1]),
+            key_file: Option<string>.Some(a[2])
+        }
+    }
+    switch net.start_tls(s, "localhost", options) {
+        Ok(_) { print("ok tls") }
+        Err(e) { print(format("tls error: {}", net.net_error_message(e))) }
+    }
+}

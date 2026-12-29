@@ -1506,5 +1506,13 @@ the easy half. The other half: every value the program read or set is scrubbed t
 every string it controls -- error messages, paths, argv -- so a token passed to a child or used as
 a file name cannot arrive by another road, even under `--receipt-args`.
 
-**Found on the way.** `net.listen_tls` reads its certificate, key and client-CA files itself, with
-no `--allow-read` check: the receipt records them, the policy does not hold them.
+**Found on the way, and closed the same day.** `net.listen_tls` read its certificate, key and
+client-CA files itself, with no `--allow-read` check. An audit of every native for a path the
+program supplies found two more: `net.start_tls`'s CA file and client certificate and key, and
+`os.disk_*`'s path. All three now go through `capability_fs_path`, which also refuses a path of a
+class `--deny` names (so `--deny fs-read` holds a native of another class that reads a file);
+`listen_tls` and `disk_*` are `fs-read` before the run as well, `start_tls` only at the call, so
+a plain HTTPS client is not refused. Left as they are, each for a reason: `process.start`'s output
+files and `cwd` (a child is outside every check, and can open anything itself); `connect_unix`
+(connecting reads no file, and is `net`); the fixed paths the runtime reads for itself
+(`/proc/self`, `/dev/urandom`, the IBus address file).

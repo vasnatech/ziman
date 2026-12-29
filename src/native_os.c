@@ -34,6 +34,7 @@
 
 #include "interpreter.h"
 #include "native.h"
+#include "capability.h"
 #include "receipt.h"
 #include "value.h"
 #include "xalloc.h"
@@ -502,9 +503,10 @@ static Value native_os_thread_count(Value *args, int argc, int line, int col) {
 
 /* os.disk_total / disk_free / disk_used(path) -> Result<int, string>: the filesystem `path` is on, in bytes. `free` is what an
  * ordinary user can still use, `used` is total minus what is free to anyone. */
-static Value os_disk(Value *args, int which) {
+static Value os_disk(Value *args, int which, int line, int col) {
     struct statvfs st;
-    const char *path = value_cstr(args[0]);
+    /* A path the program names, held to --allow-read: the answer says whether it exists. */
+    const char *path = capability_fs_path("os.disk", value_cstr(args[0]), CAP_PATH_READ, line, col);
     if (statvfs(path, &st) != 0) {
         char msg[1024];
         snprintf(msg, sizeof msg, "cannot read the disk of '%s': %s", path, strerror(errno));
@@ -517,18 +519,18 @@ static Value os_disk(Value *args, int which) {
 }
 
 static Value native_os_disk_total(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
-    return os_disk(args, 0);
+    (void)argc;
+    return os_disk(args, 0, line, col);
 }
 
 static Value native_os_disk_free(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
-    return os_disk(args, 1);
+    (void)argc;
+    return os_disk(args, 1, line, col);
 }
 
 static Value native_os_disk_used(Value *args, int argc, int line, int col) {
-    (void)argc; (void)line; (void)col;
-    return os_disk(args, 2);
+    (void)argc;
+    return os_disk(args, 2, line, col);
 }
 
 /* os.cpu_times_raw() -> Result<[int], string>: `[busy, total]` CPU ticks of all CPUs since boot (from /proc/stat). */

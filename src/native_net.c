@@ -1020,10 +1020,12 @@ static Value native_net_listen_tls_raw(Value *args, int argc, int line, int col)
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
     const char *cert = value_cstr(args[2]);
     const char *key = value_cstr(args[3]);
-    /* Files this native reads itself. Recorded, though not held to --allow-read: see the journal. */
-    capability_fs_note("net.listen_tls (certificate)", cert, CAP_PATH_READ);
-    capability_fs_note("net.listen_tls (key)", key, CAP_PATH_READ);
-    if (client_ca[0] != '\0') capability_fs_note("net.listen_tls (client CA)", client_ca, CAP_PATH_READ);
+    /* **Files this native reads itself**, so held to --allow-read like any fs read, and opened by
+     * the path that was checked. OpenSSL opens each by name, after this: a symlink swapped in
+     * between is the same race the fs natives document. */
+    cert = capability_fs_path("net.listen_tls (certificate)", cert, CAP_PATH_READ, line, col);
+    key = capability_fs_path("net.listen_tls (key)", key, CAP_PATH_READ, line, col);
+    if (client_ca[0] != '\0') client_ca = capability_fs_path("net.listen_tls (client CA)", client_ca, CAP_PATH_READ, line, col);
     if (SSL_CTX_use_certificate_chain_file(ctx, cert) != 1 || SSL_CTX_use_PrivateKey_file(ctx, key, SSL_FILETYPE_PEM) != 1 ||
         SSL_CTX_check_private_key(ctx) != 1) {
         IoErr e;
@@ -1251,6 +1253,9 @@ static Value native_net_start_tls_raw(Value *args, int argc, int line, int col) 
     const char *host = value_cstr(args[1]);
     int64_t verify = args[2].as.i;
     const char *ca_file = value_cstr(args[3]);
+    /* The CA file, and the client certificate and key below, are files this native reads: held to
+     * --allow-read, and refused under --deny fs-read, at the call. */
+    if (verify > 0 && ca_file[0] != '\0') ca_file = capability_fs_path("net.start_tls (CA file)", ca_file, CAP_PATH_READ, line, col);
     /* The set-once flag, not the pointer: a connection that had TLS and has since been closed is
      * still not a plain socket, and reading the pointer here would be the same race again. */
     if (__atomic_load_n(&h->tls, __ATOMIC_ACQUIRE)) return err_result(int_type, "tls", "connection is already using TLS");
@@ -1281,6 +1286,10 @@ static Value native_net_start_tls_raw(Value *args, int argc, int line, int col) 
      * of letting the handshake fail later with the server's complaint about a missing certificate. */
     const char *cert_file = value_cstr(args[4]);
     const char *key_file = value_cstr(args[5]);
+    if (cert_file[0] != '\0') {
+        cert_file = capability_fs_path("net.start_tls (certificate)", cert_file, CAP_PATH_READ, line, col);
+        key_file = capability_fs_path("net.start_tls (key)", key_file, CAP_PATH_READ, line, col);
+    }
     if (cert_file[0] != '\0') {
         if (SSL_CTX_use_certificate_chain_file(ctx, cert_file) != 1 ||
             SSL_CTX_use_PrivateKey_file(ctx, key_file, SSL_FILETYPE_PEM) != 1 ||

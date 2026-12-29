@@ -428,7 +428,9 @@ static const struct {
     {"net::idle_put_raw", CAP_NET},
     {"net::idle_take_raw", CAP_NET},
     {"net::listen_raw", CAP_NET},
-    {"net::listen_tls_raw", CAP_NET},
+    /* A TLS listener always reads its certificate and key (and a client-CA file when given): files
+     * the program names, so fs-read as well, and each path held to --allow-read at the call. */
+    {"net::listen_tls_raw", CAP_NET | CAP_FS_READ},
     {"net::listen_unix_raw", CAP_NET},
     {"net::listener_port_raw", CAP_NET},
     {"net::negotiated_protocol_raw", CAP_NET},
@@ -438,6 +440,9 @@ static const struct {
     {"net::read_raw", CAP_NET},
     {"net::read_text_raw", CAP_NET},
     {"net::set_timeout_raw", CAP_NET},
+    /* Not fs-read: it reads a file only when given a CA, certificate or key path -- the system's
+     * own trust store is not the program's choice -- so under --deny fs-read the path is refused
+     * at the call (capability_fs_path), and a plain HTTPS client is not refused before it runs. */
     {"net::start_tls_raw", CAP_NET},
     {"net::wait_readable_raw", CAP_NET},
     {"net::write_raw", CAP_NET},
@@ -473,9 +478,10 @@ static const struct {
     {"os::cpu_count", CAP_SYSINFO},
     {"os::cpu_times_raw", CAP_SYSINFO},
     {"os::cwd_raw", CAP_SYSINFO},
-    {"os::disk_free", CAP_SYSINFO},
-    {"os::disk_total", CAP_SYSINFO},
-    {"os::disk_used", CAP_SYSINFO},
+    /* A path the program names, and whether it exists is in the answer -- as `fs.exists` is a read. */
+    {"os::disk_free", CAP_SYSINFO | CAP_FS_READ},
+    {"os::disk_total", CAP_SYSINFO | CAP_FS_READ},
+    {"os::disk_used", CAP_SYSINFO | CAP_FS_READ},
     {"os::exit", 0},
     {"os::getenv_raw", CAP_ENV},
     {"os::hostname", CAP_SYSINFO},
@@ -948,7 +954,8 @@ static FsOperation FS_OPERATIONS[] = {
     {"fs.is_symlink", "stat"}, {"fs.real_path", "stat"}, {"fs.read_link", "read-link"},
     {"sqlite.open", "open"}, {"net.listen_unix", "bind"}, {"process.start (stdout)", "write"},
     {"process.start (stderr)", "write"}, {"net.listen_tls (certificate)", "read"}, {"net.listen_tls (key)", "read"},
-    {"net.listen_tls (client CA)", "read"},
+    {"net.listen_tls (client CA)", "read"}, {"net.start_tls (CA file)", "read"},
+    {"net.start_tls (certificate)", "read"}, {"net.start_tls (key)", "read"}, {"os.disk", "stat"},
 };
 
 #define N_FS_OPERATIONS (sizeof FS_OPERATIONS / sizeof FS_OPERATIONS[0])
@@ -1080,8 +1087,24 @@ static const char *check_against(const char *op, const char *path, int write, in
                 flag, listed, write ? "written" : "read", flag);
 }
 
+/* **A path the class itself is refused for.** An fs native of a refused class never gets here --
+ * it is refused before the run, or at its first call -- but a native of another class that also
+ * opens a path the program names (`net.start_tls`'s CA file, `net.listen_unix`'s socket) does, and
+ * `--deny fs-read` must hold it too, roots or no roots. */
+static void refuse_class(const char *op, const char *path, int bit, int nofollow, int line, int col) {
+    if (receipt_active()) note_path(op, path, NULL, bit == CAP_FS_WRITE, nofollow, 1);
+    char flag[128], how[512];
+    ziman_error("runtime", line, col, "%s: '%s' is refused: this run denies '%s' (%s), and this %s it. Nothing was %s. %s",
+                op, path, capability_name_of_bit(bit), capability_denied_by(bit, flag, sizeof flag),
+                bit == CAP_FS_WRITE ? "would write" : "would read", bit == CAP_FS_WRITE ? "written" : "read",
+                capability_how_to_allow(bit, how, sizeof how));
+}
+
 const char *capability_fs_path(const char *op, const char *path, int access, int line, int col) {
     int nofollow = (access & CAP_PATH_NOFOLLOW) != 0;
+    int refused = capability_refused();
+    if ((access & CAP_PATH_WRITE) && (refused & CAP_FS_WRITE)) refuse_class(op, path, CAP_FS_WRITE, nofollow, line, col);
+    if ((access & CAP_PATH_READ) && (refused & CAP_FS_READ)) refuse_class(op, path, CAP_FS_READ, nofollow, line, col);
     const char *use = path;
     if ((access & CAP_PATH_WRITE) && g_n_write_roots > 0) use = check_against(op, path, 1, nofollow, line, col);
     if ((access & CAP_PATH_READ) && g_n_read_roots > 0) {

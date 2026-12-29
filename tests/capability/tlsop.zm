@@ -1,0 +1,28 @@
+// The natives outside `fs` that read a file the program names, one per run: a TLS listener's
+// certificate, key and client-CA file, and the path `os.disk_*` is asked about. Driven by
+// tests/run_capability_test.sh under --allow-read, like fsop.zm; apart from it so that `--deny`
+// cases can see these natives' own classes rather than fsop.zm's.
+use net
+use net.TlsVerify
+use os
+
+fn main() {
+    val a = os.args()
+    val op = a[0]
+    if op == "listen_tls" {
+        val options = with net.tls_server_options(a[1], a[2]) {
+            client_ca_file: if len(a) > 3 { Option<string>.Some(a[3]) } else { Option<string>.None }
+        }
+        switch net.listen_tls("127.0.0.1", 0, options) {
+            Ok(l) { print("ok listening") }
+            Err(e) { print(format("tls error: {}", net.net_error_message(e))) }
+        }
+    } else if op == "disk" {
+        switch os.disk_total(a[1]) {
+            Ok(n) { print("ok disk") }
+            Err(e) { print(format("os error: {}", e)) }
+        }
+    } else {
+        print(format("unknown op {}", op))
+    }
+}

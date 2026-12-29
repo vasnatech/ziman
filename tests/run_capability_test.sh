@@ -43,15 +43,16 @@ run() {
     local flags=()
     while [ "$1" != "--" ]; do flags+=("$1"); shift; done
     shift
-    (cd "$work/t" && "$BIN" "${flags[@]}" "$DRIVER" -- "$@" > "$work/out" 2> "$work/err")
+    (cd "$work/t" && "$BIN" "${flags[@]}" "${DRV:-$DRIVER}" -- "$@" > "$work/out" 2> "$work/err")
     local rc=$?
     local ok=0
     case "$expect" in
         ok) [ $rc -eq 0 ] && grep -qE '^(ok|read|exists)' "$work/out" && ok=1 ;;
-        refused) [ $rc -eq 1 ] && grep -q "is outside the directories this run may\|is refused: this run may\|is refused under --allow-write" "$work/err" && ok=1 ;;
+        refused) [ $rc -eq 1 ] && grep -q "is outside the directories this run may\|is refused: this run may\|is refused under --allow-write\|is refused: this run denies" "$work/err" && ok=1 ;;
         static) [ $rc -eq 1 ] && grep -q "capability error" "$work/err" && [ ! -s "$work/out" ] && ok=1 ;;
         usage) [ $rc -eq 2 ] && ok=1 ;;
         dberror) [ $rc -eq 0 ] && grep -q "db error" "$work/out" && ok=1 ;;
+        tlserror) [ $rc -eq 0 ] && grep -q "tls error" "$work/out" && ok=1 ;;
     esac
     if [ $ok -eq 1 ]; then
         pass=$((pass + 1))
@@ -183,6 +184,32 @@ run exists_outside refused "${R[@]}" -- exists outside/secret.txt
 run records_outside refused "${R[@]}" -- records outside/data.ndjson
 # --allow-read says nothing about writes.
 run write_under_read_roots ok "${R[@]}" -- write outside/w.txt; present write_under_read_roots outside/w.txt
+
+# --- Files a native outside `fs` reads: TLS certificates, keys and CAs, and os.disk_*'s path. ---
+# Each refused outside the read roots before it is opened; each control inside gets as far as the
+# library, which then fails on a file that is no certificate -- an Err, not a refusal.
+layout
+TLS=$(pwd)/tests/capability/tlsop.zm
+CLIENT=$(pwd)/tests/capability/tls_client.zm
+DRV=$TLS run tls_cert_outside refused "${R[@]}" -- listen_tls outside/secret.txt root/in.txt
+DRV=$TLS run tls_key_outside refused "${R[@]}" -- listen_tls root/in.txt outside/secret.txt
+DRV=$TLS run tls_key_through_link refused "${R[@]}" -- listen_tls root/in.txt root/link_file_out
+DRV=$TLS run tls_client_ca_outside refused "${R[@]}" -- listen_tls root/in.txt root/in.txt outside/secret.txt
+DRV=$TLS run tls_files_inside tlserror "${R[@]}" -- listen_tls root/in.txt root/in.txt root/in.txt
+DRV=$CLIENT run start_tls_ca_outside refused "${R[@]}" -- ca outside/secret.txt
+DRV=$CLIENT run start_tls_cert_outside refused "${R[@]}" -- cert outside/secret.txt root/in.txt
+DRV=$CLIENT run start_tls_key_outside refused "${R[@]}" -- cert root/in.txt root/link_file_out
+DRV=$CLIENT run start_tls_inside tlserror "${R[@]}" -- ca root/in.txt
+DRV=$TLS run disk_outside refused "${R[@]}" -- disk outside
+DRV=$TLS run disk_inside ok "${R[@]}" -- disk root
+# --deny fs-read: a TLS listener always reads files, so it is refused before the run...
+DRV=$TLS run deny_fs_read_listen_tls static --deny fs-read -- listen_tls root/in.txt root/in.txt
+if grep -q "net.listen_tls" "$work/err"; then pass=$((pass + 1)); else echo "FAIL deny_fs_read_listen_tls: the refusal does not name net.listen_tls"; fail=1; fi
+# ...while a TLS client reads one only when given a path, so the check before the run lets it
+# through (these reach the run) and the path is refused at the call.
+DRV=$CLIENT run deny_fs_read_start_tls_ca refused --deny fs-read -- ca root/in.txt
+DRV=$CLIENT run deny_fs_read_start_tls_cert refused --deny fs-read -- cert root/in.txt root/in.txt
+DRV=$TLS run deny_net_listen_tls static --deny net -- listen_tls root/in.txt root/in.txt
 
 # --- How the flags combine with --deny. ---
 layout
