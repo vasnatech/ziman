@@ -261,7 +261,7 @@ int main(void) {
     arr->ints = NULL;
     arr->floats = NULL;
     arr->count = 1;
-    arr->store = NULL;
+    arr->has_store = 0;
 
     volatile void *live_root = arr; /* the only reference to `arr` (and everything under it) */
 
@@ -328,7 +328,7 @@ int main(void) {
         ArrayObj *fresh = array_push(array_obj_new(NULL, 0), value_int(1));
         check("array_push onto a fresh buffer answers a GcHeap ArrayObj", is_heap_object(fresh, GC_ARRAY));
         check("array_push into the spare room answers a GcHeap ArrayObj",
-              fresh->store != NULL && is_heap_object(array_push(fresh, value_int(2)), GC_ARRAY));
+              fresh->has_store && is_heap_object(array_push(fresh, value_int(2)), GC_ARRAY));
         FunctionDecl fn;
         memset(&fn, 0, sizeof fn);
         fn.return_type = type_scalar(TY_INT);

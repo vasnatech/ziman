@@ -76,7 +76,7 @@ static Value gc_array_of_ints(Arena *a, const int64_t *items, int count) {
     arr->ints = NULL;
     arr->floats = NULL;
     arr->count = count;
-    arr->store = NULL;
+    arr->has_store = 0;
     Value v;
     v.type = type_ref(type_array(type_scalar(TY_INT)));
     v.as.arr = arr;
@@ -153,7 +153,7 @@ int main(void) {
     shared_arr->ints = NULL;
     shared_arr->floats = NULL;
     shared_arr->count = 2;
-    shared_arr->store = NULL;
+    shared_arr->has_store = 0;
     Value shared_val;
     shared_val.type = type_ref(type_array(*point.type));
     shared_val.as.arr = shared_arr;

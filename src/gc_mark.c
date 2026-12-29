@@ -430,8 +430,14 @@ static void mark_object_shallow(const Arena *a, const void *obj) {
         case GC_VALUES: {
             if (gc_is_marked(obj)) return;
             gc_set_marked((void *)obj, 1);
+            /* The object's size is its GcHeap *class*, not the count the caller asked for, so the
+             * slots past that count are the class's zero fill -- a Value with no type, which
+             * gc_mark_into would dereference. Trimmed from the end: a buffer is filled from the
+             * front, so its unused room is a suffix. */
+            const Value *slots = (const Value *)obj;
             size_t count = gc_size_of(obj) / sizeof(Value);
-            mark_push_slots(a, (const Value *)obj, (int)count);
+            while (count > 0 && slots[count - 1].type == NULL) count--;
+            mark_push_slots(a, slots, (int)count);
             return;
         }
         case GC_ARRAY:

@@ -183,7 +183,7 @@ static Value gc_copy_array(Arena *dest, GcDedup *dedup, ArrayObj *a, const Type 
     copy->ints = NULL;
     copy->floats = NULL;
     copy->count = a->count;
-    copy->store = NULL;
+    copy->has_store = 0;
     v.as.arr = copy;
     return v;
 }

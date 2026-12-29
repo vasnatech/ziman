@@ -10,9 +10,13 @@
  * as part of its public API for a single caller. */
 #define GC_ALIGN ((size_t)16)
 
+/* Sixteen bytes: the size first, so the two ints pack behind it. In the other order padding made
+ * it 24, which GC_ALIGN rounds to a 32-byte span -- and a GcHeap size class is a power of two that
+ * has to hold the span plus the payload, so 16 bytes here moved ArrayObj (48), EnumObj (48),
+ * ClosureObj (24) and every short string down a class. */
 typedef struct {
-    GcKind kind;
     size_t size;
+    GcKind kind;
     int marked;
 } GcHeader;
 

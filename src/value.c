@@ -227,15 +227,23 @@ ArrayObj *array_obj_view(const ArrayObj *a, int start, int end) {
     return v;
 }
 
+/* The ArrayStore in front of `a`'s buffer (see ArrayObj.has_store); only meaningful when has_store is set. */
+static ArrayStore *array_store_of(const ArrayObj *a, PackKind k) {
+    const void *start = k == PK_NONE ? (const void *)a->boxed_items : k == PK_BYTE ? (const void *)a->bytes : k == PK_BOOL ? (const void *)a->bools
+                        : k == PK_INT ? (const void *)a->ints : (const void *)a->floats;
+    return (ArrayStore *)((char *)start - sizeof(ArrayStore));
+}
+
 ArrayObj *array_push(const ArrayObj *old, Value x) {
     PackKind k = array_pack_kind(old);
     if (old->count == 0 && k == PK_NONE) k = pack_kind_of_type(x.type->kind); /* a `[]` that grows by push becomes packed on its first element */
     size_t esz = k == PK_NONE ? sizeof(Value) : pack_elem_size(k);
     int n = old->count;
     /* take the next slot of the buffer in place, when `old` is the tip and there is room */
-    if (old->store != NULL && n < old->store->capacity) {
+    ArrayStore *store = old->has_store ? array_store_of(old, k) : NULL;
+    if (store != NULL && n < store->capacity) {
         int expected = n;
-        if (__atomic_compare_exchange_n(&old->store->used, &expected, n + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        if (__atomic_compare_exchange_n(&store->used, &expected, n + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
             ArrayObj *grown = array_obj_alloc();
             *grown = *old;
             grown->count = n + 1;
@@ -246,7 +254,14 @@ ArrayObj *array_push(const ArrayObj *old, Value x) {
     }
     /* copy into a buffer with room for about as many again */
     int capacity = n < 4 ? 8 : (n <= 1073741823 ? n * 2 : n + 1);
-    unsigned char *buf = k == PK_NONE ? ziman_xcalloc((size_t)capacity, esz) : zalloc_atomic(esz * (size_t)capacity);
+    /* The store first, then the elements: sizeof(ArrayStore) is 8, so the elements keep the
+     * alignment the allocation has. */
+    size_t room = sizeof(ArrayStore) + esz * (size_t)capacity;
+    unsigned char *raw = k == PK_NONE ? ziman_xcalloc(1, room) : zalloc_atomic(room);
+    ArrayStore *fresh_store = (ArrayStore *)raw;
+    fresh_store->capacity = capacity;
+    fresh_store->used = n + 1;
+    unsigned char *buf = raw + sizeof(ArrayStore);
     if (n > 0) {
         const void *src = k == PK_NONE ? (const void *)old->boxed_items : k == PK_BYTE ? (const void *)old->bytes : k == PK_BOOL ? (const void *)old->bools
                           : k == PK_INT ? (const void *)old->ints : (const void *)old->floats;
@@ -261,9 +276,7 @@ ArrayObj *array_push(const ArrayObj *old, Value x) {
         case PK_FLOAT: grown->floats = (double *)buf; pack_store(k, buf, n, x); break;
     }
     grown->count = n + 1;
-    grown->store = ziman_xcalloc(1, sizeof(ArrayStore));
-    grown->store->capacity = capacity;
-    grown->store->used = n + 1;
+    grown->has_store = 1;
     return grown;
 }
 

@@ -104,7 +104,7 @@ static Value crossing_array_copy(ArrayObj *a, const Type *array_type) {
      * managed heaps racing a CAS over memory only one of them will end up owning. */
     ArrayObj *copy = ziman_xmalloc(sizeof(ArrayObj));
     copy->count = a->count;
-    copy->store = NULL;
+    copy->has_store = 0;
 
     /* A packed array crosses packed, by one memcpy of its raw buffer.
      *

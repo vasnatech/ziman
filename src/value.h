@@ -41,7 +41,11 @@ typedef struct Value Value;
  * never mutate their input; they always build a brand new ArrayObj. */
 /* Room to grow that arrays made by `push` share: the buffer is `capacity` elements long and `used` of them are taken. An array whose length equals `used` is the
  * *tip* of the buffer, and pushing to it takes the next slot in place (a compare-and-swap on `used`, so two threads pushing to the same array cannot both win); any
- * other array over the buffer -- an older one, or a second push to the same one -- copies instead. Nothing ever changes an element an array can see. */
+ * other array over the buffer -- an older one, or a second push to the same one -- copies instead. Nothing ever changes an element an array can see.
+ *
+ * It lives in the same allocation as the buffer, immediately before the first element, rather than behind a pointer in ArrayObj: that pointer was the field that
+ * kept an ArrayObj at 56 bytes, which with the GcHeap's 16-byte header is a 128-byte size class, and `push` allocates one ArrayObj per call. At 48 it is a
+ * 64-byte one -- the same footprint the ordinary allocator gave it before ArrayObj moved onto the GcHeap. */
 typedef struct ArrayStore {
     int capacity;
     int used; /* accessed with atomic operations */
@@ -57,7 +61,10 @@ typedef struct ArrayObj {
     int64_t *ints;     /* [int] */
     double *floats;    /* [float] */
     int count;
-    ArrayStore *store; /* spare room shared with the arrays pushed from this one, or NULL (a literal, a slice, a builder's result: no room, push copies) */
+    /* Nonzero when the buffer in use was made by `push` and an ArrayStore sits just before its first element: spare room shared with the arrays pushed from this
+     * one. Zero for a literal, a slice, a builder's result -- no room, push copies. Copying an ArrayObj copies this with the buffer pointer, which is right: the
+     * copy is over the same buffer. Anything that points it at a different buffer must clear it. */
+    int has_store;
 } ArrayObj;
 
 /* `Value.as.str.flags` -- the two facts a string view carries besides its bytes. Both live in one
