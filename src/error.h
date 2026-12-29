@@ -51,6 +51,11 @@ void ziman_thread_boundary_leave(void);
  * point: there are a dozen of those and one of these. NULL for either half disables it. */
 void ziman_recovery_set_unwind(void *(*save)(void), void (*restore)(void *saved));
 
+/* Called with the error a run is about to exit for -- the runtime error, or the first of the
+ * collected ones -- before the exit. `--receipt` (src/receipt.h) is the one user. */
+typedef void (*ZimanFatalHook)(const char *phase, const char *file, int line, int col, const char *message);
+void ziman_set_fatal_hook(ZimanFatalHook hook);
+
 void ziman_recovery_push(jmp_buf *jb);
 void ziman_recovery_pop(void);
 /* Jump to the innermost recovery point without printing anything (used to skip a

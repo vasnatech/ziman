@@ -32,6 +32,7 @@
 #include "mapobj.h"
 #include "native.h"
 #include "capability.h"
+#include "receipt.h"
 #include "native_locale.h"
 #include "value_copy.h"
 #include "value.h"
@@ -618,10 +619,16 @@ static Value call_function(Module *module, FunctionDecl *fn, Value *raw_args, in
              * never stored, so every call to it comes back through this branch and is refused
              * again, while an allowed one is stored as before and costs nothing more. With no
              * policy this is one load and one test, once per declaration. */
-            if (capability_policy_active()) {
+            if (capability_policy_active() || receipt_active()) {
                 const char *symbol = fn->name;
                 int caps = native_resolve_decl_caps(fn, &symbol);
                 if (caps & capability_refused()) capability_refuse_native(symbol, caps, call_line, call_col);
+                /* **And the receipt's**: a native whose class is only counted gets its entry now,
+                 * kept on the declaration, so each later call adds to it without the table. Stored
+                 * before `native_impl`; on a machine that reorders stores, a second thread making
+                 * the same native's first call in the same instant could still miss it, once. */
+                if (caps > 0 && (caps & receipt_counted_classes()))
+                    __atomic_store_n(&fn->receipt_slot, receipt_native_slot(symbol, caps), __ATOMIC_RELEASE);
             }
             __atomic_store_n(&fn->native_impl, (void (*)(void))native, __ATOMIC_RELAXED);
             /* And the one-element shortcut, if this native has one. Done here so the per-call
@@ -634,6 +641,8 @@ static Value call_function(Module *module, FunctionDecl *fn, Value *raw_args, in
             __atomic_store_n(&fn->native_frameless,
                              (is_frameless_native(native) && fixed) ? 1 : -1, __ATOMIC_RELAXED);
         }
+        void *receipt_slot = __atomic_load_n(&fn->receipt_slot, __ATOMIC_RELAXED);
+        if (receipt_slot != NULL) receipt_count(receipt_slot);
         Value result = native(args, argc, call_line, call_col);
         if (args != raw_args) free(args);
         ziman_pop_frame();

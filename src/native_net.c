@@ -29,6 +29,7 @@
 #include "handles.h"
 #include "native.h"
 #include "capability.h"
+#include "receipt.h"
 #include "native_os.h"
 #include "xalloc.h"
 
@@ -597,6 +598,45 @@ static void set_nodelay(int fd) {
     (void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * **The receipt's targets** (src/receipt.h). An outbound connection is the host and port as the
+ * program wrote them -- the name it chose, not the address it resolved to. A listener is the
+ * address it is bound to, read back from the socket, so `port 0` is the port it got and every
+ * connection it accepts is counted under the same target. */
+
+static void socket_target(int fd, char *out, size_t size) {
+    struct sockaddr_storage ss;
+    socklen_t len = sizeof ss;
+    char text[INET6_ADDRSTRLEN];
+    out[0] = '\0';
+    if (getsockname(fd, (struct sockaddr *)&ss, &len) != 0) return;
+    if (ss.ss_family == AF_INET) {
+        struct sockaddr_in *a = (struct sockaddr_in *)&ss;
+        inet_ntop(AF_INET, &a->sin_addr, text, sizeof text);
+        snprintf(out, size, "%s:%d", text, ntohs(a->sin_port));
+    } else if (ss.ss_family == AF_INET6) {
+        struct sockaddr_in6 *a = (struct sockaddr_in6 *)&ss;
+        inet_ntop(AF_INET6, &a->sin6_addr, text, sizeof text);
+        snprintf(out, size, "[%s]:%d", text, ntohs(a->sin6_port));
+    } else if (ss.ss_family == AF_UNIX) {
+        snprintf(out, size, "unix:%s", ((struct sockaddr_un *)&ss)->sun_path);
+    }
+}
+
+static void note_host_port(const char *operation, const char *host, int64_t port) {
+    char target[600];
+    if (strchr(host, ':') != NULL) snprintf(target, sizeof target, "[%s]:%lld", host, (long long)port);
+    else snprintf(target, sizeof target, "%s:%lld", host, (long long)port);
+    receipt_note(CAP_NET, operation, target, 0);
+}
+
+static void note_listener(int fd, const char *fallback_host, int64_t port) {
+    char target[600];
+    socket_target(fd, target, sizeof target);
+    if (target[0] != '\0') receipt_note(CAP_NET, "listen", target, 0);
+    else note_host_port("listen", fallback_host, port);
+}
+
 /* `timeout_ms` of 0 means "the OS default", which is what `net.connect` has always done and what
  * every existing caller gets. A positive value bounds the whole attempt across every address the
  * host resolves to. */
@@ -610,9 +650,14 @@ static Value open_socket_timeout(const char *host, int64_t port, int listener, i
     char port_str[16];
     snprintf(port_str, sizeof(port_str), "%lld", (long long)port);
 
+    /* An attempt is a crossing whether or not it connects, and a name lookup already is one. */
+    if (!listener && receipt_active()) note_host_port("connect", host, port);
     struct addrinfo *res = NULL;
     int rc = getaddrinfo(host[0] == '\0' ? NULL : host, port_str, &hints, &res);
-    if (rc != 0) return err_result(int_type, "notfound", gai_strerror(rc));
+    if (rc != 0) {
+        if (listener && receipt_active()) note_host_port("listen", host, port);
+        return err_result(int_type, "notfound", gai_strerror(rc));
+    }
 
     int last_errno = 0;
     int fd = -1;
@@ -648,6 +693,10 @@ static Value open_socket_timeout(const char *host, int64_t port, int listener, i
         fd = -1;
     }
     freeaddrinfo(res);
+    if (listener && receipt_active()) {
+        if (fd >= 0) note_listener(fd, host, port);
+        else note_host_port("listen", host, port);
+    }
     if (fd < 0) return errno_result(int_type, last_errno != 0 ? last_errno : EIO);
     /* Not on a listener: the option belongs to a connected socket, and an accepted one gets its
      * own below rather than inheriting this. */
@@ -685,6 +734,11 @@ static Value open_unix_socket(const char *path, int listener) {
     memset(&addr, 0, sizeof addr);
     addr.sun_family = AF_UNIX;
     memcpy(addr.sun_path, path, len + 1);
+    if (receipt_active()) {
+        char target[160];
+        snprintf(target, sizeof target, "unix:%s", path);
+        receipt_note(CAP_NET, listener ? "listen" : "connect", target, 0);
+    }
 
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0 && (errno == EMFILE || errno == ENFILE) && reclaim_descriptors()) {
@@ -889,6 +943,13 @@ static Value native_net_accept_raw(Value *args, int argc, int line, int col) {
     /* Set here rather than on the listener, because an accepted socket does not reliably inherit
      * it -- and set before either return below, so the plain and the TLS path both get it. */
     if (c >= 0) set_nodelay(c);
+    /* A connection accepted, counted under the listener's own address: never the peer's, which
+     * would make a server's receipt grow with its traffic. */
+    if (c >= 0 && receipt_active()) {
+        char target[600];
+        socket_target(fd, target, sizeof target);
+        receipt_note(CAP_NET, "accept", target, 0);
+    }
     if (c < 0) {
         /* `closed` rather than whatever errno the kernel chose, when the listener was closed by
          * this program while we were waiting: accept(2) on a shut-down socket answers EINVAL, which
@@ -959,6 +1020,10 @@ static Value native_net_listen_tls_raw(Value *args, int argc, int line, int col)
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
     const char *cert = value_cstr(args[2]);
     const char *key = value_cstr(args[3]);
+    /* Files this native reads itself. Recorded, though not held to --allow-read: see the journal. */
+    capability_fs_note("net.listen_tls (certificate)", cert, CAP_PATH_READ);
+    capability_fs_note("net.listen_tls (key)", key, CAP_PATH_READ);
+    if (client_ca[0] != '\0') capability_fs_note("net.listen_tls (client CA)", client_ca, CAP_PATH_READ);
     if (SSL_CTX_use_certificate_chain_file(ctx, cert) != 1 || SSL_CTX_use_PrivateKey_file(ctx, key, SSL_FILETYPE_PEM) != 1 ||
         SSL_CTX_check_private_key(ctx) != 1) {
         IoErr e;

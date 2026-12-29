@@ -10,6 +10,7 @@
 #include "format.h"
 #include "lsp.h"
 #include "native.h"
+#include "receipt.h"
 #include "native_compress.h"
 #include "native_csv.h"
 #include "native_encoding.h"
@@ -122,7 +123,17 @@ static void usage(FILE *out) {
           "                   fs-write in --deny, so `--deny all --allow-write out` is a run that\n"
           "                   can do nothing but compute and write under out/\n"
           "  --allow-read DIRS   the same for reads\n"
-          "  --capabilities   list the capability classes and the natives in each\n"
+          "  --capabilities   list the capability classes and the natives in each\n", out);
+    fputs("  --receipt FILE   when the run ends -- returning, os.exit, an error, SIGINT, SIGTERM\n"
+          "                   or SIGHUP -- write FILE: JSON evidence of what it touched. The binary's\n"
+          "                   and every source file's sha256, the policy, how it ended, and one\n"
+          "                   entry per file, host, child, variable name or counted native, with a\n"
+          "                   count and first/last time, and the attempts the policy refused.\n"
+          "                   Arguments are a count and a sha256; environment values never appear.\n"
+          "                   Written beside FILE and renamed, so it is whole or absent\n"
+          "  --receipt-args   record the program's arguments, and each child's argv, in full\n"
+          "  --receipt-max-entries=N  at most N distinct crossings (default 100000); past\n"
+          "                   that, each capability's and operation's are counted under target \"*\"\n"
           "  --version        print the version and exit\n"
           "  --help           print this help and exit\n", out);
     /* A second call rather than more of the one above: concatenated literals are one object, and
@@ -876,6 +887,9 @@ int main(int argc, char **argv) {
         }
         break;
     }
+    const char *receipt_path = NULL;
+    int receipt_args = 0;
+    long receipt_max = 0;
     int check_only = 0, json = 0, lint = 0, lint_bundled = 0, fmt = 0, fmt_write = 0, fmt_width = 120, fmt_canonical = 0, lsp = 0, coverage = 0, profile = 0, locals = 0;
     const char *coverage_lcov = NULL;
     long stack_main_mb = 0, stack_thread_mb = 0, stack_threads = 0, gc_floor_mb = 0;
@@ -970,6 +984,23 @@ int main(int argc, char **argv) {
                 }
             }
         }
+        else if (strcmp(a, "--receipt") == 0 || strncmp(a, "--receipt=", 10) == 0) {
+            const char *value = a[9] == '=' ? a + 10 : (i + 1 < argc ? argv[++i] : NULL);
+            if (value == NULL || value[0] == '\0') {
+                fprintf(stderr, "ziman: --receipt needs a value: the file to write the receipt to\n");
+                return 2;
+            }
+            receipt_path = value;
+        }
+        else if (strcmp(a, "--receipt-args") == 0) receipt_args = 1;
+        else if (strncmp(a, "--receipt-max-entries=", 22) == 0) {
+            char *end = NULL;
+            receipt_max = strtol(a + 22, &end, 10);
+            if (end == a + 22 || *end != '\0' || receipt_max < 1) {
+                fprintf(stderr, "ziman: --receipt-max-entries takes a positive number, not '%s'\n", a + 22);
+                return 2;
+            }
+        }
         else if (strcmp(a, "--capabilities") == 0) {
             register_all_natives();
             int n = native_count();
@@ -983,6 +1014,15 @@ int main(int argc, char **argv) {
         else if (strcmp(a, "--help") == 0 || strcmp(a, "-h") == 0) { usage(stdout); return 0; }
         else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, "ziman: unknown option '%s'\n", a); usage(stderr); return 2; }
         else { files[n_files++] = (char *)a; if (file == NULL) file = a; }
+    }
+    if ((receipt_args || receipt_max > 0) && receipt_path == NULL) {
+        fprintf(stderr, "ziman: %s says how to write a receipt, and there is none without --receipt FILE\n",
+                receipt_args ? "--receipt-args" : "--receipt-max-entries");
+        return 2;
+    }
+    if (receipt_path != NULL && (lsp || fmt)) {
+        fprintf(stderr, "ziman: --receipt is for running a program (or --check/--lint of one), not %s\n", lsp ? "--lsp" : "--fmt");
+        return 2;
     }
     if (lsp) {
         register_all_natives();
@@ -1008,7 +1048,21 @@ int main(int argc, char **argv) {
     ziman_gc_configure(gc_floor_mb);
     ziman_stack_configure(stack_main_mb, stack_thread_mb, stack_threads);
     if (lint_bundled) typecheck_enable_lint_bundled();
+    if (receipt_path != NULL) {
+        /* **Begun last, after every usage error**, so a mistyped command line writes no receipt;
+         * and before anything is loaded, because loading runs a project's generators and reads
+         * the sources the receipt hashes. See src/receipt.h. */
+        char err[4352];
+        if (receipt_begin(receipt_path, receipt_args, receipt_max, err, sizeof err) != 0) {
+            fprintf(stderr, "ziman: %s\n", err);
+            return 2;
+        }
+        receipt_set_mode(lint ? "lint" : check_only ? "check" : "run");
+        receipt_set_entry(file);
+        receipt_set_program_args(ziman_program_arg_count(), ziman_program_args());
+    }
     RunOptions options = {file, json, lint, check_only, coverage, profile, locals, coverage_lcov};
     ziman_run_on_big_stack(run_program, &options);
+    receipt_note_returned();
     return 0;
 }

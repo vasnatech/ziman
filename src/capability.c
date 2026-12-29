@@ -5,6 +5,8 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +14,7 @@
 #include <unistd.h>
 
 #include "error.h"
+#include "receipt.h"
 #include "xalloc.h"
 
 /* **The classes.** One name per kind of thing a program can reach beyond the values it holds and
@@ -702,6 +705,10 @@ int capability_add_roots(const char *list, int write, char *err, size_t err_size
     return 0;
 }
 
+int capability_denied_mask(void) { return g_denied; }
+int capability_root_count(int write) { return write ? g_n_write_roots : g_n_read_roots; }
+const char *capability_root_at(int write, int i) { return write ? g_write_roots[i] : g_read_roots[i]; }
+
 int capability_has_write_roots(void) { return g_n_write_roots > 0; }
 int capability_has_read_roots(void) { return g_n_read_roots > 0; }
 
@@ -778,6 +785,8 @@ _Noreturn void capability_refuse_native(const char *native_name, int caps, int l
         }
     }
     shown[j] = '\0';
+    /* In the receipt before the error, which on a spawned thread does not end the run. */
+    receipt_note(first, "call", shown, 1);
     ziman_error("runtime", line, col,
                 "capability %s refused at run time: the native '%s' %s, and this run was started with %s. "
                 "The check before the run refuses every call it can see that reaches a refused native; this "
@@ -917,6 +926,131 @@ static void roots_text(char **roots, int n, char *buf, size_t size) {
     }
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * **What a receipt records for a path** (src/receipt.h): the operation, as one word, from the name
+ * a native gives its own message -- so native_fs.c says what it is doing once, for both. */
+
+typedef struct {
+    const char *op;
+    const char *operation;
+} FsOperation;
+/* Sorted once, then searched: a linear scan of strcmps here was a tenth of a write loop's time. */
+static FsOperation FS_OPERATIONS[] = {
+    {"fs.write_text", "write"}, {"fs.write_bytes", "write"}, {"fs.write_text_atomic", "write"},
+    {"fs.write_text_private", "write"}, {"fs.copy_file (to)", "write"}, {"fs.append_text", "append"},
+    {"fs.append_bytes", "append"}, {"fs.remove", "delete"}, {"fs.remove_all", "delete-tree"},
+    {"fs.make_dir", "make-dir"}, {"fs.make_dirs", "make-dir"}, {"fs.rename (from)", "rename-from"},
+    {"fs.rename (to)", "rename-to"}, {"fs.make_symlink", "symlink"},
+    {"fs.make_symlink (its target)", "symlink-target"}, {"fs.read_text", "read"},
+    {"fs.read_bytes", "read"}, {"fs.lines", "read"}, {"fs.chunks", "read"}, {"fs.copy_file (from)", "read"},
+    {"ndjson.records", "read"}, {"fs.list_dir", "list"}, {"fs.walk", "walk"}, {"fs.exists", "stat"},
+    {"fs.is_dir", "stat"}, {"fs.is_file", "stat"}, {"fs.size", "stat"}, {"fs.modified_seconds", "stat"},
+    {"fs.is_symlink", "stat"}, {"fs.real_path", "stat"}, {"fs.read_link", "read-link"},
+    {"sqlite.open", "open"}, {"net.listen_unix", "bind"}, {"process.start (stdout)", "write"},
+    {"process.start (stderr)", "write"}, {"net.listen_tls (certificate)", "read"}, {"net.listen_tls (key)", "read"},
+    {"net.listen_tls (client CA)", "read"},
+};
+
+#define N_FS_OPERATIONS (sizeof FS_OPERATIONS / sizeof FS_OPERATIONS[0])
+static pthread_once_t g_fs_operations_sorted = PTHREAD_ONCE_INIT;
+
+static int compare_fs_operation(const void *a, const void *b) {
+    return strcmp(((const FsOperation *)a)->op, ((const FsOperation *)b)->op);
+}
+
+static void sort_fs_operations(void) { qsort(FS_OPERATIONS, N_FS_OPERATIONS, sizeof FS_OPERATIONS[0], compare_fs_operation); }
+
+static const char *fs_operation(const char *op) {
+    pthread_once(&g_fs_operations_sorted, sort_fs_operations);
+    FsOperation key = {op, NULL};
+    const FsOperation *found = bsearch(&key, FS_OPERATIONS, N_FS_OPERATIONS, sizeof FS_OPERATIONS[0], compare_fs_operation);
+    return found != NULL ? found->operation : op;
+}
+
+/* The receipt's spelling of a path: resolved as the check resolves it, or -- when it cannot be (a
+ * dangling link, `..` after a missing directory) -- made absolute and otherwise as written. */
+/* **A path resolved once, re-checked with two `stat`s.** Resolving through every component cost a
+ * `readlink` each -- nine for a file eight directories down -- and a loop of small writes ran 2.6x
+ * slower under --receipt for it. A path the program uses again is looked up here by the text it
+ * wrote, and the remembered answer is used only while it is still the answer: the directory part
+ * still names the same directory (`stat`, which follows every symlink on the way, so a link swapped
+ * anywhere above changes what it finds), and the last name is not a symlink (`lstat`), so the
+ * resolved path is that directory's and that name. What this cannot see is the directory's own
+ * name changing under it (an ancestor renamed mid-run): the receipt then shows the path it had
+ * when first used, which is where the program reached at that time. */
+typedef struct {
+    char *raw;
+    int nofollow;
+    dev_t dev;
+    ino_t ino;
+    char *resolved;
+} PathMemo;
+#define PATH_MEMO_SLOTS 1024
+static PathMemo g_memo[PATH_MEMO_SLOTS];
+static pthread_mutex_t g_memo_mu = PTHREAD_MUTEX_INITIALIZER;
+
+/* The directory part of `path` ("." for a bare name) and whether the last name is one a memo can
+ * stand for: not empty, `.` or `..`. */
+static int memo_split(const char *path, char *dir, size_t size) {
+    const char *slash = strrchr(path, '/');
+    const char *base = slash != NULL ? slash + 1 : path;
+    if (base[0] == '\0' || strcmp(base, ".") == 0 || strcmp(base, "..") == 0) return 0;
+    if (slash == NULL) snprintf(dir, size, ".");
+    else if (slash == path) snprintf(dir, size, "/");
+    else if (snprintf(dir, size, "%.*s", (int)(slash - path), path) >= (int)size) return 0;
+    return 1;
+}
+
+static size_t memo_slot(const char *path, int nofollow) {
+    uint64_t h = 1469598103934665603ULL ^ (uint64_t)nofollow;
+    for (const unsigned char *p = (const unsigned char *)path; *p != '\0'; p++) h = (h ^ *p) * 1099511628211ULL;
+    return (size_t)(h % PATH_MEMO_SLOTS);
+}
+
+static void receipt_path(const char *path, int nofollow, char *out) {
+    char why[PATH_MAX + 256];
+    char dir[PATH_MAX];
+    struct stat dst, lst;
+    int memoable = memo_split(path, dir, sizeof dir) && stat(dir, &dst) == 0 &&
+                   (nofollow || lstat(path, &lst) != 0 || !S_ISLNK(lst.st_mode));
+    size_t slot = memoable ? memo_slot(path, nofollow) : 0;
+    if (memoable) {
+        pthread_mutex_lock(&g_memo_mu);
+        PathMemo *m = &g_memo[slot];
+        int hit = m->raw != NULL && m->nofollow == nofollow && m->dev == dst.st_dev && m->ino == dst.st_ino &&
+                  strcmp(m->raw, path) == 0;
+        if (hit) snprintf(out, PATH_MAX, "%s", m->resolved);
+        pthread_mutex_unlock(&g_memo_mu);
+        if (hit) return;
+    }
+    if (resolve_path(path, nofollow, out, why, sizeof why) == 0) {
+        if (memoable) {
+            char *raw = ziman_xstrdup(path), *resolved = ziman_xstrdup(out);
+            pthread_mutex_lock(&g_memo_mu);
+            g_memo[slot] = (PathMemo){raw, nofollow, dst.st_dev, dst.st_ino, resolved};
+            pthread_mutex_unlock(&g_memo_mu);
+        }
+        return;
+    }
+    char cwd[PATH_MAX];
+    if (path[0] == '/' || getcwd(cwd, sizeof cwd) == NULL) snprintf(out, PATH_MAX, "%s", path);
+    else if (snprintf(out, PATH_MAX, "%s/%s", cwd, path) >= PATH_MAX) snprintf(out, PATH_MAX, "%s", path);
+}
+
+static void note_path(const char *op, const char *path, const char *resolved, int write, int nofollow, int refused) {
+    char buf[PATH_MAX];
+    if (resolved == NULL) {
+        receipt_path(path, nofollow, buf);
+        resolved = buf;
+    }
+    receipt_note(write ? CAP_FS_WRITE : CAP_FS_READ, fs_operation(op), resolved, refused);
+}
+
+void capability_fs_note(const char *op, const char *path, int access) {
+    if (!receipt_active() || path[0] == '\0') return;
+    note_path(op, path, NULL, (access & CAP_PATH_WRITE) != 0, (access & CAP_PATH_NOFOLLOW) != 0, 0);
+}
+
 /* Checks `path` against one kind of root; answers the resolved path (heap) or refuses. */
 static const char *check_against(const char *op, const char *path, int write, int nofollow, int line, int col) {
     char **roots = write ? g_write_roots : g_read_roots;
@@ -928,6 +1062,7 @@ static const char *check_against(const char *op, const char *path, int write, in
     char listed[4096];
     roots_text(roots, n, listed, sizeof listed);
     if (resolve_path(path, nofollow, resolved, why, sizeof why) != 0) {
+        if (receipt_active()) note_path(op, path, NULL, write, nofollow, 1);
         ziman_error("runtime", line, col,
                     "%s: '%s' is refused: this run may %s only under %s (%s), and the path cannot be "
                     "checked against them because %s. Nothing was %s",
@@ -937,6 +1072,7 @@ static const char *check_against(const char *op, const char *path, int write, in
         if (under_root(resolved, roots[i])) return ziman_xstrdup(resolved);
     }
     int moved = strcmp(resolved, path) != 0;
+    if (receipt_active()) note_path(op, path, resolved, write, nofollow, 1);
     ziman_error("runtime", line, col,
                 "%s: '%s'%s%s%s is outside the directories this run may %s (%s %s). Nothing was %s. "
                 "Use a path under one of them, or add the directory to %s",
@@ -952,6 +1088,9 @@ const char *capability_fs_path(const char *op, const char *path, int access, int
         const char *read_use = check_against(op, path, 0, nofollow, line, col);
         if (use == path) use = read_use;
     }
+    /* **The receipt's half**, after the checks so a refusal is recorded as one (check_against) and
+     * not also as the crossing it never became. A path the check resolved is not resolved twice. */
+    if (receipt_active()) note_path(op, path, use != path ? use : NULL, (access & CAP_PATH_WRITE) != 0, nofollow, 0);
     return use;
 }
 

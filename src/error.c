@@ -121,6 +121,11 @@ static void print_excerpt(const char *file, int line, int col) {
     fputs("^\n", stderr);
 }
 
+/* Told of the error a run ends with, just before the exit (src/receipt.h). A pointer rather than a
+ * call so this file links without the receipt, as the C unit tests link it. */
+static ZimanFatalHook g_fatal_hook = NULL;
+void ziman_set_fatal_hook(ZimanFatalHook hook) { g_fatal_hook = hook; }
+
 void ziman_recovery_set_unwind(void *(*save)(void), void (*restore)(void *saved)) {
     g_unwind_save = save;
     g_unwind_restore = restore;
@@ -561,6 +566,7 @@ _Noreturn void ziman_error(const char *phase, int line, int col, const char *fmt
             if (trace[0] != '\0') fprintf(stderr, "%s\n", trace);
             free(trace);
         }
+        if (g_fatal_hook != NULL) g_fatal_hook(phase, g_error_file, line, col, message);
         exit(1);
     }
     if (g_collected_count < MAX_ERRORS) {
@@ -609,6 +615,10 @@ static int compare_collected(const void *ap, const void *bp) {
 static void ziman_flush_errors(void) {
     if (g_collected_count == 0) return;
     qsort(g_collected, (size_t)g_collected_count, sizeof g_collected[0], compare_collected);
+    /* The first, as the receipt's ending (src/receipt.h): every caller exits right after this. */
+    if (g_fatal_hook != NULL) {
+        g_fatal_hook(g_collected[0].phase, g_collected[0].file, g_collected[0].line, g_collected[0].col, g_collected[0].message);
+    }
     for (int i = 0; i < g_collected_count; i++) {
         CollectedError *e = &g_collected[i];
         if (g_json_errors) {

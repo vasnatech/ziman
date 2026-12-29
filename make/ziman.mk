@@ -131,6 +131,13 @@ capability-check: $(BIN)
 	@./$(BIN) --capabilities >/dev/null
 	@./tests/run_capability_test.sh ./$(BIN)
 
+# **`--receipt` writes what the run touched, on every way out.** Each kind of crossing with its
+# count, 10,000 writes as one entry, a refusal recorded, an environment value nowhere in the file,
+# the error, exit and signal paths, the rename into place -- and every receipt it writes held to
+# docs/syntax/receipt.schema.json, which must still be what tests/receipt/receipt.zm generates.
+receipt-check: $(BIN)
+	@./tests/run_receipt_test.sh ./$(BIN)
+
 # Two compile-time blowups that `make check` would otherwise never notice, because every fixture it
 # runs is small: the loader was cubic in a dotted chain and the formatter quadratic in commas on one
 # line, and both were found by a fuzzer rather than by the suite. The bounds are 100x the healthy

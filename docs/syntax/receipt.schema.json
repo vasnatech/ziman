@@ -1,0 +1,313 @@
+{
+  "type": "object",
+  "properties": {
+    "receiptVersion": {
+      "type": "integer"
+    },
+    "ziman": {
+      "$ref": "#/$defs/ZimanBinary"
+    },
+    "mode": {
+      "type": "string"
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^([0-9]{4}|[+-][0-9]{4,})-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "endedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^([0-9]{4}|[+-][0-9]{4,})-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "durationMs": {
+      "type": "integer"
+    },
+    "workingDirectory": {
+      "type": "string"
+    },
+    "exitStatus": {
+      "type": "integer"
+    },
+    "ending": {
+      "$ref": "#/$defs/Ending"
+    },
+    "policy": {
+      "$ref": "#/$defs/Policy"
+    },
+    "program": {
+      "$ref": "#/$defs/Program"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      }
+    },
+    "crossings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Crossing"
+      }
+    },
+    "overflowed": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "childrenUnrecorded": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "receiptVersion",
+    "ziman",
+    "mode",
+    "startedAt",
+    "endedAt",
+    "durationMs",
+    "workingDirectory",
+    "exitStatus",
+    "ending",
+    "policy",
+    "program",
+    "sources",
+    "crossings"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "ZimanBinary": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "binary": {
+          "type": "string"
+        },
+        "binarySha256": {
+          "type": "string"
+        },
+        "library": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "binary",
+        "binarySha256",
+        "library"
+      ],
+      "additionalProperties": false
+    },
+    "Ending": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "phase": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "col": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "signal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "Policy": {
+      "type": "object",
+      "properties": {
+        "deny": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowWrite": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowRead": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "deny",
+        "allowWrite",
+        "allowRead"
+      ],
+      "additionalProperties": false
+    },
+    "Program": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "args": {
+          "$ref": "#/$defs/Args"
+        }
+      },
+      "required": [
+        "args"
+      ],
+      "additionalProperties": false
+    },
+    "Args": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "values": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "count",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "sha256": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "Crossing": {
+      "type": "object",
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "firstMs": {
+          "type": "integer"
+        },
+        "lastMs": {
+          "type": "integer"
+        },
+        "refused": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "overflow": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "argvCount": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "argvSha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "argv": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "capability",
+        "operation",
+        "target",
+        "count",
+        "firstMs",
+        "lastMs"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

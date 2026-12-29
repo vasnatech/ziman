@@ -34,6 +34,7 @@
 
 #include "interpreter.h"
 #include "native.h"
+#include "receipt.h"
 #include "value.h"
 #include "xalloc.h"
 
@@ -47,6 +48,7 @@ static Value native_os_getenv_raw(Value *args, int argc, int line, int col) {
     Type str = type_scalar(TY_STRING);
     Type result_type = type_result(str, str);
     const char *v = getenv(value_cstr(args[0]));
+    receipt_note_env("read", value_cstr(args[0]), v);
     if (v == NULL) return value_result(type_ref(result_type), result_obj_new(0, value_string(ziman_xstrdup(""))));
     return value_result(type_ref(result_type), result_obj_new(1, value_string(ziman_xstrdup(v))));
 }
@@ -58,6 +60,9 @@ void ziman_set_program_args(int count, char **args) {
     g_prog_argc = count;
     g_prog_argv = args;
 }
+
+int ziman_program_arg_count(void) { return g_prog_argc; }
+char **ziman_program_args(void) { return g_prog_argv; }
 
 /* os.args() -> [string]: the program's own arguments (those after `--`). */
 static Value native_os_args(Value *args, int argc, int line, int col) {
@@ -86,6 +91,7 @@ static Value native_os_pid(Value *args, int argc, int line, int col) {
 /* os.set_env(name, value) -> bool: sets a variable for this process and its children. */
 static Value native_os_set_env(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
+    receipt_note_env("set", value_cstr(args[0]), value_cstr(args[1]));
     return value_bool(setenv(value_cstr(args[0]), value_cstr(args[1]), 1) == 0);
 }
 
@@ -169,6 +175,7 @@ static Value native_os_exit(Value *args, int argc, int line, int col) {
     (void)argc; (void)line; (void)col;
     fflush(stdout);
     fflush(stderr);
+    receipt_note_exit_call((int)args[0].as.i);
     exit((int)args[0].as.i);
     return value_int(0);
 }

@@ -93,6 +93,16 @@ void capability_check_symlink_target(const char *target, const char *link, int l
 int capability_has_write_roots(void);
 int capability_has_read_roots(void);
 
+/* The policy as set, for a receipt (src/receipt.h): what --deny named, and each kind of root. */
+int capability_denied_mask(void);
+int capability_root_count(int write);
+const char *capability_root_at(int write, int i);
+
+/* **A path a native used, for the receipt**, with no check: for a native whose path is not held to
+ * the roots but is still a crossing (a TLS certificate, a child's output file). Resolved the way
+ * capability_fs_path resolves one. `op` names it as capability_fs_path's does. */
+void capability_fs_note(const char *op, const char *path, int access);
+
 /* `ziman --capabilities`: every registered native and its class; exit status 1 if one is
  * unclassified or the table names a native twice. */
 typedef struct {

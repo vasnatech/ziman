@@ -14,6 +14,7 @@
 #include "handles.h"
 #include "native.h"
 #include "capability.h"
+#include "receipt.h"
 #include "utf8.h"
 #include "xalloc.h"
 
@@ -216,6 +217,13 @@ static Value native_sqlite_open_raw(Value *args, int argc, int line, int col) {
                                               : "a 'file:' URI is not checked against the allowed directories");
         }
         path = capability_fs_path("sqlite.open", path, CAP_PATH_READ | CAP_PATH_WRITE, line, col);
+    } else if (receipt_active() && strcmp(path, ":memory:") != 0) {
+        /* No roots, so nothing to check, but the receipt records the file all the same. The two
+         * spellings SQLite gives its own meaning are recorded as written: a temporary database
+         * has no path to resolve, and a URI is not one. */
+        if (path[0] == '\0') receipt_note(CAP_FS_WRITE, "open", "(a temporary database)", 0);
+        else if (strncmp(path, "file:", 5) == 0) receipt_note(CAP_FS_WRITE, "open", path, 0);
+        else capability_fs_note("sqlite.open", path, CAP_PATH_READ | CAP_PATH_WRITE);
     }
     int rc = sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL);
     /* **ATTACH opens a second database file by a name in SQL**, which no path check above can see,

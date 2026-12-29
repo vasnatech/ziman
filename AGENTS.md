@@ -58,6 +58,12 @@ run denies something, check against that flag rather than finding out at run tim
 module is not a refusal -- `use fs` to read is fine under `--deny fs-write` -- only reaching
 the native is. `docs/syntax/system.md` has the rules for `--allow-write` and `--allow-read`.
 
+They may also ask for a receipt: `ziman --receipt r.json file.zm` writes, when the run ends, every
+file, host, child, variable name and clock read it made -- each once, with a count -- and every
+attempt the policy refused. It is the evidence of what your program did, so give it nothing to
+explain: touch only what the task needs, and expect a refused attempt to be read as the most
+important line in it. Values of environment variables never appear in it; their names do.
+
 ## Then ask what it costs
 
 ```sh

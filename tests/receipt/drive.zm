@@ -1,0 +1,141 @@
+// What a run touches, named by the first argument: driven by tests/run_receipt_test.sh, which runs
+// it under `--receipt` and reads the receipt back. Every case is one run.
+use clock
+use fs
+use net
+use os
+use process
+use random
+
+fn must(r: Result<int, fs.FsError>) {
+    if !is_ok(r) {
+        os.fatal("a write failed")
+    }
+}
+
+// `n` writes to one file: one entry with a count of n, however large n is.
+fn writes(n: int) {
+    for i in 0..n {
+        must(fs.write_text("out/w.txt", "x"))
+    }
+}
+
+// One file per write: n entries, unless --receipt-max-entries folds the rest.
+fn distinct(n: int) {
+    for i in 0..n {
+        must(fs.write_text(format("out/d{}.txt", i), "x"))
+    }
+}
+
+// Each kind of crossing, a known number of times.
+fn kinds() {
+    must(fs.write_text("out/a.txt", "a"))
+    must(fs.append_text("out/a.txt", "b"))
+    val _ = fs.read_text("out/a.txt")
+    val _ = fs.read_text("out/a.txt")
+    val _ = fs.list_names("out")
+    val _ = fs.exists("out/a.txt")
+    val _ = fs.rename("out/a.txt", "out/b.txt")
+    val _ = fs.remove("out/b.txt")
+    val _ = fs.make_dir("out/sub")
+    val _ = os.get_env("RECEIPT_NAME_ONLY")
+    val _ = os.get_env("RECEIPT_NAME_ONLY")
+    val _ = os.set_env("RECEIPT_SET", "value-set-here")
+    for i in 0..3 {
+        val _ = clock.now_raw()
+    }
+    val _ = random.bytes(4)
+    val _ = os.cpu_count()
+    val _ = process.run("/bin/true", ["one", "two"], None, None, None, None)
+    val _ = process.run("/bin/true", ["one", "two"], None, None, None, None)
+    val _ = process.run("/bin/true", ["three"], None, None, None, None)
+    val l = unwrap(net.listen("127.0.0.1", 0))
+    val port = net.listener_port(l)
+    for i in 0..3 {
+        val c = unwrap(net.connect("127.0.0.1", port))
+        val s = unwrap(net.accept(l))
+        net.close(c)
+        net.close(s)
+    }
+    print("done")
+}
+
+// An environment value, sent everywhere a program-controlled string can reach a receipt: a child's
+// argv, a file name, the program's own arguments (the script passes it there too), and the message
+// of the error the run ends with.
+fn secret() {
+    val value = unwrap(os.get_env("RECEIPT_SECRET"))
+    val _ = process.run("/bin/true", [value], None, None, None, None)
+    must(fs.write_text(format("out/{}.txt", value), "x"))
+    val parsed = unwrap(parse_int(value))
+    print(parsed)
+}
+
+// The same text, a different file: a directory link and a file link each repointed between two
+// writes. Each write must be recorded where it landed, however the path was resolved last time.
+fn swap() {
+    val _ = fs.make_dir("out/a")
+    val _ = fs.make_dir("out/b")
+    val _ = fs.make_symlink("a", "out/d")
+    must(fs.write_text("out/d/f.txt", "x"))
+    val _ = fs.remove("out/d")
+    val _ = fs.make_symlink("b", "out/d")
+    must(fs.write_text("out/d/f.txt", "x"))
+    val _ = fs.make_symlink("a/f.txt", "out/l")
+    must(fs.write_text("out/l", "x"))
+    val _ = fs.remove("out/l")
+    val _ = fs.make_symlink("b/f.txt", "out/l")
+    must(fs.write_text("out/l", "x"))
+    print("done")
+}
+
+// Four threads, each writing its own file and reading the clock: the counts must be exact.
+fn worker(id: int, n: int, done: Channel<int>) {
+    for i in 0..n {
+        must(fs.write_text(format("out/t{}.txt", id), "x"))
+        val _ = clock.monotonic_millis()
+    }
+    send(done, id)
+}
+
+fn threads(n: int) {
+    val done: Channel<int> = channel_new()
+    for id in 0..4 {
+        spawn worker(id, n, done)
+    }
+    for k in 0..4 {
+        val _ = receive(done)
+    }
+    print("done")
+}
+
+fn main() {
+    val args = os.args()
+    val op = args[0]
+    if op == "writes" {
+        writes(unwrap(parse_int(args[1])))
+    } else if op == "distinct" {
+        distinct(unwrap(parse_int(args[1])))
+    } else if op == "kinds" {
+        kinds()
+    } else if op == "secret" {
+        secret()
+    } else if op == "threads" {
+        threads(unwrap(parse_int(args[1])))
+    } else if op == "exit" {
+        must(fs.write_text("out/before-exit.txt", "x"))
+        os.exit(unwrap(parse_int(args[1])))
+    } else if op == "error" {
+        must(fs.write_text("out/before-error.txt", "x"))
+        val xs = [1, 2, 3]
+        print(xs[unwrap(parse_int(args[1]))])
+    } else if op == "swap" {
+        swap()
+    } else if op == "sleep" {
+        must(fs.write_text("out/before-signal.txt", "x"))
+        print("ready")
+        clock.sleep_millis(20000)
+    } else if op == "pure" {
+        print(1 + 1)
+    }
+}

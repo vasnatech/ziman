@@ -290,5 +290,6 @@ them against the code.
 - [2026-11-02 — the root source whose key was the bug](part-09.md#2026-11-02-the-root-source-whose-key-was-the-bug)
 - [2026-11-03 — the upload that is never held, and the copy that never happens](part-09.md#2026-11-03-the-upload-that-is-never-held-and-the-copy-that-never-happens)
 - [2026-12-28 — a program can be proved not to reach the network before it runs](part-09.md#2026-12-28-a-program-can-be-proved-not-to-reach-the-network-before-it-runs)
+- [2026-12-28 — a receipt is what the run did, not what it was allowed to do](part-09.md#2026-12-28-a-receipt-is-what-the-run-did-not-what-it-was-allowed-to-do)
 
 <!-- end index -->

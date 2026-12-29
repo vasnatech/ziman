@@ -1,0 +1,138 @@
+// **The receipt `ziman --receipt FILE` writes, as a type** (src/receipt.c writes it; docs/syntax/
+// system.md, "Receipts", says what each field means). Two uses, both by tests/run_receipt_test.sh:
+//
+//   ziman tests/receipt/receipt.zm -- schema         prints docs/syntax/receipt.schema.json
+//   ziman tests/receipt/receipt.zm -- read FILE...   decodes each receipt with the closed decoder
+//
+// The schema is generated from this declaration rather than written by hand, so the schema and a
+// Ziman program reading receipts cannot disagree; the script checks the committed file is current,
+// and validates real receipts against it with python's jsonschema as well as with the decoder.
+// Every type is closed: a field the writer adds and this does not name fails both.
+use fs
+use json
+use os
+use time.Instant
+
+#[derive(Json(closed: true, schema: true))]
+struct ZimanBinary {
+    version: string
+    // /proc/self/exe, resolved.
+    binary: string
+    // The sha256 of that file. The bundled library is compiled into it, so this covers every
+    // module of lib/ the program used.
+    binary_sha256: string
+    library: string
+}
+
+// How the run ended. `kind` is "returned", "exit" (os.exit, or any exit nothing annotated),
+// "error" (phase, position and message) or "signal" (SIGINT, SIGTERM or SIGHUP).
+#[derive(Json(closed: true, schema: true))]
+struct Ending {
+    kind: string
+    phase: Option<string>
+    file: Option<string>
+    line: Option<int>
+    col: Option<int>
+    message: Option<string>
+    signal: Option<string>
+}
+
+// The classes refused outright, and the roots the fs classes were held to.
+#[derive(Json(closed: true, schema: true))]
+struct Policy {
+    deny: [string]
+    allow_write: [string]
+    allow_read: [string]
+}
+
+// The program's own arguments: a count and a sha256 over each one followed by a NUL byte, and the
+// values themselves only under --receipt-args.
+#[derive(Json(closed: true, schema: true))]
+struct Args {
+    count: int
+    sha256: string
+    values: Option<[string]>
+}
+
+#[derive(Json(closed: true, schema: true))]
+struct Program {
+    entry: Option<string>
+    args: Args
+}
+
+#[derive(Json(closed: true, schema: true))]
+struct Source {
+    path: string
+    bytes: int
+    sha256: string
+}
+
+// One (capability, operation, target): how many times, and when first and last, in milliseconds
+// from the start of the run.
+#[derive(Json(closed: true, schema: true))]
+struct Crossing {
+    capability: string
+    operation: string
+    target: string
+    count: int
+    first_ms: int
+    last_ms: int
+    refused: Option<bool>
+    overflow: Option<bool>
+    argv_count: Option<int>
+    argv_sha256: Option<string>
+    argv: Option<[string]>
+}
+
+#[derive(Json(closed: true, schema: true))]
+struct Receipt {
+    receipt_version: int
+    ziman: ZimanBinary
+    mode: string
+    started_at: Instant
+    ended_at: Instant
+    duration_ms: int
+    working_directory: string
+    exit_status: int
+    ending: Ending
+    policy: Policy
+    program: Program
+    sources: [Source]
+    crossings: [Crossing]
+    overflowed: Option<int>
+    children_unrecorded: Option<bool>
+}
+
+fn main() {
+    val args = os.args()
+    if len(args) == 1 && args[0] == "schema" {
+        print(json.format(receipt_json_schema(), 2))
+        return
+    }
+    if len(args) >= 2 && args[0] == "read" {
+        var bad = 0
+        for i in 1..len(args) {
+            val text = unwrap(fs.read_text(args[i]))
+            switch json.parse(text) {
+                Ok(doc) {
+                    switch receipt_from_json(doc) {
+                        Ok(r) { print(format("ok {} {} crossings", args[i], len(r.crossings))) }
+                        Err(e) {
+                            print(format("refused {}: {}", args[i], e))
+                            bad = bad + 1
+                        }
+                    }
+                }
+                Err(e) {
+                    print(format("not JSON {}: {}", args[i], e))
+                    bad = bad + 1
+                }
+            }
+        }
+        if bad > 0 {
+            os.exit(1)
+        }
+        return
+    }
+    os.fatal("usage: receipt.zm -- schema | read FILE...")
+}

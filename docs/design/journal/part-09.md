@@ -1474,3 +1474,37 @@ the same statement writes outside when no root is set.
 **`--allow-write` replaces `fs-write` in `--deny` rather than contradicting it**, so
 `--deny all --allow-write out` says what it means. `all` exists because a run that means
 "nothing" should stay that when a class is added.
+
+## 2026-12-28 — a receipt is what the run did, not what it was allowed to do
+
+`--receipt FILE` records at the two choke points the capability work made: `capability_fs_path`,
+which every path a native uses passes through, and `call_function`'s native branch, which every
+capability-bearing call passes through. The natives whose target only they know -- `host:port`, an
+argv, a variable's name -- record themselves. The format is in `docs/syntax/system.md`
+("Receipts") and generated as a schema from `tests/receipt/receipt.zm`.
+
+**Aggregated, or useless for a server.** One entry per (capability, operation, target) with a count
+and first/last time; `accept` counts under the listener's address, never the peer's; past 100,000
+distinct targets the rest fold into one `"*"` entry per capability and operation.
+
+**Resolving every path cost more than the write.** Canonicalising through `realpath` is a
+`readlink` per component -- nine for a file eight directories down -- and a loop of small writes
+ran 2.6x slower. A path used again is now remembered by its text and re-checked with two `stat`s:
+the directory part must still be the same inode (which follows any symlink swapped above it) and
+the last name must not be a link. A test repoints both kinds of link between writes. A linear
+`strcmp` table for the operation names was the next tenth, now a sorted search. Left: +33% on a
+loop of 100,000 one-byte writes (0.7 µs each, plus ~20 ms to hash the binary once), +45% on a loop
+of 3,000,000 clock reads (~30 ns each), nothing measurable without the flag.
+
+**Every exit path, by the C library's own hook.** `on_exit` gives the status of every `exit`,
+annotated or not; `ziman_error`, `os.exit` and `main`'s return only say why. SIGINT/SIGTERM/SIGHUP
+go to a handler that writes one byte to a pipe; a thread of the receipt's own writes the file and
+re-raises, because taking the table's lock in a handler could interrupt the thread holding it.
+
+**Privacy is a rule about values, not about the env entry.** Names only in the env entries was
+the easy half. The other half: every value the program read or set is scrubbed to `$NAME` from
+every string it controls -- error messages, paths, argv -- so a token passed to a child or used as
+a file name cannot arrive by another road, even under `--receipt-args`.
+
+**Found on the way.** `net.listen_tls` reads its certificate, key and client-CA files itself, with
+no `--allow-read` check: the receipt records them, the policy does not hold them.

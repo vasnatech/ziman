@@ -11,5 +11,8 @@ int ziman_shutdown_requested(void);
 
 /* The arguments after `--` on the command line (`ziman prog.zm -- a b`), for os.args(). */
 void ziman_set_program_args(int count, char **args);
+/* The same, read back: for the receipt (src/receipt.h). */
+int ziman_program_arg_count(void);
+char **ziman_program_args(void);
 
 #endif

@@ -10,6 +10,7 @@
 #include "corelib.h"
 #include "derive.h"
 #include "error.h"
+#include "receipt.h"
 #include "lexer.h"
 #include "parser.h"
 #include "prelude.h"
@@ -2596,7 +2597,10 @@ static Module *load_module(Loader *ldr, const char *use_path, int ref_line, int 
         source = ziman_xstrdup(core_source);
     }
     ziman_set_error_file(from_disk ? file_path : NULL);
-    if (from_disk) ziman_register_source(file_path, source);
+    if (from_disk) {
+        ziman_register_source(file_path, source);
+        receipt_source(file_path, source);
+    }
     Module *mod = parts > 0 ? parse_bundled_parts(use_path, parts) : parse_file_contents(source);
     /* **A one-file bundled module names its own file too**, which only the prelude's parts did
      * before 2026-10-31: `origin_file` is for the diagnostic alone (ast.h), and without it the
@@ -2781,6 +2785,7 @@ Module *load_module_graph(const char *entry_path, const char *project_root_overr
     }
     ziman_set_error_file(entry_path);
     ziman_register_source(entry_path, entry_source);
+    receipt_source(entry_path, entry_source);
     Module *entry_mod = parse_file_contents(entry_source);
     /* An entry file is ordinarily a project's own program, never part of the bundled standard
      * library (same_package's whole point is distinguishing the two) -- but the language server

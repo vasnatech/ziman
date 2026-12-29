@@ -1,0 +1,10 @@
+// Writes inside out/, then to the path it is given: under `--deny all --allow-write out` the second
+// is refused, and tests/run_receipt_test.sh reads the refusal back from the receipt. Apart from
+// drive.zm because that one reaches every class, and the check before the run would refuse it whole.
+use fs
+use os
+
+fn main() {
+    val _ = fs.write_text("out/inside.txt", "x")
+    val _ = fs.write_text(os.args()[0], "x")
+}

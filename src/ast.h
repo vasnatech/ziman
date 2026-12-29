@@ -786,6 +786,10 @@ typedef struct {
      * chain of pointer comparisons on every call is what this kind of fast path costs when it is
      * written the obvious way. */
     int native_frameless;
+    /* `--receipt` (src/receipt.h): the entry this native's every call adds to, for a native whose
+     * class is only counted (clock, random, sysinfo, ui). Set beside `native_impl` at the first
+     * call; NULL without a receipt, so a run without one pays a load and a test. */
+    void *receipt_slot;
     int line, col;
     /* Non-NULL for a function a #[derive] generated, e.g. "derive(Json) for
      * 'Point'": every position inside it is stamped with the declaration's

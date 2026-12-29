@@ -23,6 +23,8 @@
 #include "error.h"
 #include "handles.h"
 #include "native.h"
+#include "capability.h"
+#include "receipt.h"
 #include "value.h"
 #include "xalloc.h"
 
@@ -163,6 +165,29 @@ static Value native_process_start(Value *args, int argc, int line, int col) {
 
     int env_count = 0;
     char **env = build_env(env_in, &env_count);
+    if (receipt_active()) {
+        /* What the program asked to start: argv[0] as given and the whole argv, hashed. The
+         * variables it sets for the child are its own env crossings, by name; the files the child's
+         * output goes to are writes the program named. What the child then does is not followed. */
+        receipt_note_process(program, argv, extra + 1);
+        for (int i = 0; env_in != NULL && i < env_in->count; i++) {
+            const char *entry = value_cstr(env_in->boxed_items[i]);
+            const char *eq = strchr(entry, '=');
+            char name[256];
+            snprintf(name, sizeof name, "%.*s", eq != NULL ? (int)(eq - entry) : (int)strlen(entry), entry);
+            receipt_note_env("set-for-child", name, eq != NULL ? eq + 1 : NULL);
+        }
+        /* Opened after the child's chdir, so a relative one is relative to `cwd` when given. */
+        const char *outs[2] = {out_path, err_path};
+        const char *ops[2] = {"process.start (stdout)", "process.start (stderr)"};
+        for (int k = 0; k < 2; k++) {
+            if (outs[k][0] == '\0') continue;
+            char joined[4096];
+            if (cwd[0] != '\0' && outs[k][0] != '/') snprintf(joined, sizeof joined, "%s/%s", cwd, outs[k]);
+            else snprintf(joined, sizeof joined, "%s", outs[k]);
+            capability_fs_note(ops[k], joined, CAP_PATH_WRITE);
+        }
+    }
 
     posix_spawn_file_actions_t fa;
     int rc = posix_spawn_file_actions_init(&fa);

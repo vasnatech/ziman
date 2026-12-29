@@ -320,3 +320,103 @@ process (`process`) is outside every check, so a run that denies anything should
 `process` too. The path check is made at the call, so a program racing its own renames from two
 threads against a symlink that already points out of a root could in principle change what a
 checked path names before it is opened. Nothing is applied to `ziman test` or `--lsp`.
+
+## Receipts (`--receipt`)
+
+A capability policy is a promise made before the run. A receipt is the evidence after it: what the
+run actually touched, written by the interpreter when the run ends.
+
+```sh
+ziman --receipt receipt.json agent.zm -- --verbose
+ziman --receipt receipt.json --deny net,process --allow-write out agent.zm
+ziman --check --receipt receipt.json agent.zm        # a receipt of loading: generators run here
+```
+
+A run that wrote 1,000 lines to its log, read `API_TOKEN`, and then tried to write outside `out/`:
+
+```json
+{
+  "receiptVersion": 1,
+  "ziman": {"version": "v0.1.1-166-g1afeb531", "binary": "/usr/local/bin/ziman", "binarySha256": "b5f153c7...", "library": "bundled in the binary, so binarySha256 covers it"},
+  "mode": "run",
+  "startedAt": "2026-12-28T23:51:53.262Z",
+  "endedAt": "2026-12-28T23:51:53.296Z",
+  "durationMs": 34,
+  "workingDirectory": "/home/me/work",
+  "exitStatus": 1,
+  "ending": {"kind": "error", "phase": "runtime", "line": 217, "col": 17, "message": "fs.write_text: '../notes.txt' resolves to '/home/me/notes.txt', which is outside the directories this run may write ..."},
+  "policy": {"deny": ["net", "process"], "allowWrite": ["/home/me/work/out"], "allowRead": []},
+  "program": {"entry": "/home/me/work/agent.zm", "args": {"count": 1, "sha256": "759ad0ee..."}},
+  "sources": [
+    {"path": "/home/me/work/agent.zm", "bytes": 202, "sha256": "2adc0c2c..."}
+  ],
+  "crossings": [
+    {"capability": "env", "operation": "read", "target": "API_TOKEN", "count": 1, "firstMs": 23, "lastMs": 23},
+    {"capability": "fs-write", "operation": "append", "target": "/home/me/work/out/log.txt", "count": 1000, "firstMs": 23, "lastMs": 34},
+    {"capability": "fs-write", "operation": "write", "target": "/home/me/notes.txt", "count": 1, "firstMs": 34, "lastMs": 34, "refused": true}
+  ]
+}
+```
+
+The format is [`receipt.schema.json`](receipt.schema.json) (JSON Schema 2020-12), generated from the
+Ziman type in `tests/receipt/receipt.zm` with `#[derive(Json(closed: true, schema: true))]`, so a
+Ziman program can read a receipt with `receipt_from_json` and refuse one with a key it does not
+know. Keys are camelCase, as every derived JSON type writes them. `receiptVersion` changes when a
+field changes meaning or goes away, not when one is added.
+
+**The header.** The binary's path and sha256: the standard library is compiled into the binary, so
+that one hash covers every bundled module the program used, and they are not hashed again. Every
+source file the program loaded from disk, with its sha256 as loaded. Start and end (UTC, ms), the
+duration, the working directory, `mode` (`run`, `check` or `lint`), the exit status, and how the
+run ended -- `returned`; `exit` (`os.exit`, or any exit nothing else explains); `error`, with its
+phase (`runtime`, `type`, `capability`, ...), position and message; or `signal` (SIGINT, SIGTERM,
+SIGHUP; the process still ends by that signal afterwards, so its exit status is unchanged). The
+policy: `deny` is the classes refused outright -- `--deny` less any class an `--allow-*` flag turned
+into roots -- and the roots, resolved.
+
+**Crossings, aggregated.** One entry per capability, operation and target, with a `count` and the
+first and last time (ms from the start). Never one per call: 10,000 writes to one file are one
+entry, and a server's receipt does not grow with its traffic.
+
+| capability | operation | target |
+|---|---|---|
+| `fs-read`, `fs-write` | `read`, `list`, `walk`, `stat`, `read-link`; `write`, `append`, `delete`, `delete-tree`, `make-dir`, `rename-from`, `rename-to`, `symlink`, `open` (sqlite), `bind` (a Unix socket) | the path, resolved through `..` and every symlink as `--allow-*` resolves it -- the file it reached, not the name it used |
+| `net` | `connect`, `listen`, `accept` | `host:port` as the program wrote it for `connect`; for a listener, the address it is bound to, read back from the socket -- so `port 0` is the port it got, and `accept` counts connections under the listener's own address, never the peer's. Reads and writes on an open socket are not crossings |
+| `process` | `start` | the program as given, with `argvCount` and `argvSha256`; one entry per distinct argv. A child's output files are `fs-write` entries; the variables set for it are `env` entries (`set-for-child`) |
+| `env` | `read`, `set`, `set-for-child` | the variable's **name** |
+| `clock`, `random`, `sysinfo`, `ui` | `call` | the native, as `--capabilities` names it (`clock.now_raw`): a count, nothing else |
+
+A count is of attempts: a call the operating system then failed still counts. **A refused
+attempt is its own entry with `"refused": true`**, beside any allowed ones -- "it tried to write
+outside `out/` and was refused" is the line a receipt exists to hold. A program the check refuses
+before it runs has no crossings and the `capability` error as its ending.
+
+**What is private by default.** The program's arguments are a `count` and a `sha256` over each one
+followed by a NUL byte (`printf '%s\0' "$@" | sha256sum` reproduces it); a child's argv the same.
+`--receipt-args` records both in full. An environment **value is never written, with or without
+`--receipt-args`**: the env entries hold names, and every value the program read or set (6
+characters or longer) is replaced by `$NAME` wherever else a string the program controls could
+carry it -- an error message, a path, an argv. A hash is not secrecy for a guessable argument.
+
+**Bounded.** At most 100,000 distinct crossings (`--receipt-max-entries=N`); past that, each new one
+is counted in its capability's and operation's entry with target `"*"` and `"overflow": true`, and
+`overflowed` says how many were folded.
+
+**Written on every way out**, through a temporary file beside it and a rename, so the file is the
+whole receipt or the one that was there before -- never half of one. Its directory must exist when
+the run starts (a usage error, exit 2, otherwise, before anything runs). The receipt's own write is
+the interpreter's, not the program's: it is not a crossing, and under `--deny fs-write` or
+`--allow-write out` the receipt is written wherever `--receipt` names. A crash -- a segfault, or
+SIGKILL -- leaves no receipt, and the absence is itself the evidence that the run ended in none of
+the ways above. A program that calls `os.install_shutdown_handler()` takes SIGINT and SIGTERM over;
+its receipt is written when it then exits.
+
+**What it is not.** A child process is not followed: when the program started one, the receipt
+says `"childrenUnrecorded": true`. Reads and writes on stdin and stdout are not crossings. The
+receipt is not signed -- it is evidence from the interpreter that ran, for whoever trusts that
+binary (whose hash is in it). Nothing is applied to `ziman test` or `--lsp`.
+
+**What it costs.** Without `--receipt`, nothing measurable: one load and one test per native call.
+With it, about 20 ms at the start to hash the binary; about 0.7 µs per file operation (a path used
+again is re-checked with two `stat`s rather than resolved again); about 30 ns per counted native
+call.
