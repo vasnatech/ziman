@@ -1,9 +1,16 @@
 # Distinct types: a change of meaning should be a change of shape
 
-Status: **proposed, 2026-12-28.** Nothing below is built. Every claim about what an implementation
-costs, breaks or gets for free was measured on a throwaway prototype (about 120 lines across
-`src/parser.c`, `src/typecheck.c`, `src/interpreter.c` and `src/ast.h`, not committed); §6 says what
-it found. Every claim about today's language was run against `1afeb531`.
+Status: **shelved, 2026-12-29. Not to be built.** The maintainer's decision, after an A/B run of a
+prototype with a fresh agent (twelve tasks, three sessions per arm): both arms answered every task
+correctly, the distinct-type arm never met one of its errors, and the plain arm never fell into a
+trap. It showed no value to an agent, and the `as` conversions it needs at every boundary make the
+code harder for a person to read. The note is kept as the record of what was asked and measured;
+reopen it only with evidence of agents actually making the mistakes it prevents.
+
+Proposed 2026-12-28. Nothing below is built. Every claim about what an implementation costs, breaks
+or gets for free was measured on a throwaway prototype (about 120 lines across `src/parser.c`,
+`src/typecheck.c`, `src/interpreter.c` and `src/ast.h`, not committed); §6 says what it found. Every
+claim about today's language was run against `1afeb531`.
 
 Asked for because of one incident. On 2026-12-12, `e1e86004` made `fs.extension("a.pdf")` answer
 `pdf` where it had answered `.pdf`. The change was right, and every caller in every repository still

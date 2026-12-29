@@ -467,8 +467,10 @@ Part of the [roadmap](README.md) -- see its preamble for what an entry's status 
   questions 2 (writing into another module), 4 (materialising generated declarations) and 5
   (checking the name contract) are all easier to answer once the generator is Ziman.
 
-- **Distinct types: `type Extension = distinct string`, so that a change of meaning is a change of
-  type. Designed first, in `docs/design/distinct-types.md`** -- not started.
+- **Distinct types: `type Extension = distinct string`. SHELVED 2026-12-29** -- not to be built.
+  An A/B run with a fresh agent showed no benefit (both arms perfect, no distinct-type error ever
+  met) and the casts cost human readability. The design and the measurement are kept in
+  `docs/design/distinct-types.md`.
   Raised 2026-12-28 by `e1e86004`: `fs.extension` stopped answering the dot, every caller still
   type-checked, and three of them in two other programs broke silently. The design is explicit `as`
   in both directions, no literal adoption, and `==`/`hash`/ordering/printing carried over with
