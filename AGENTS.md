@@ -85,6 +85,18 @@ items, and 1.3 against 0.08 for 5,000, because the cost is quadratic. A test
 suite will not catch it either, since fixtures are small and at five items a
 copy costs nothing.
 
+It also keeps the spelling short, because the next agent copies what you write.
+Where an `Option` type is already stated -- a `return`, an annotated `val`, a
+field, an argument -- write the value bare and it is wrapped for you:
+
+```
+warning: 'Option<Rect>.Some(whole)' -- the return type already says
+Option<Rect>; write 'whole'
+```
+
+`Option<Rect>.Some(whole)` is for where nothing says the type, such as an
+unannotated `val`.
+
 ## Three refusals you will meet
 
 **`push(arr, x)` as a statement.** Arrays, maps and sets are *values*. `push`

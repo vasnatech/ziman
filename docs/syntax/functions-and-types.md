@@ -315,7 +315,7 @@ fn main() {
 - **An omitted parameter with no declared default becomes `None`.**
 - **`= expr` after the type gives a default other than `None`** (`priority: Option<int> = 3`),
   legal only on an `Option<T>` parameter. Don't write `= Option<T>.None` explicitly -- that's
-  already the default.
+  already the default, and `--lint` says so.
 - **The default is evaluated once, before `main` runs** (same timing as a global val), not
   fresh per omitted call -- harmless since values are immutable, and cheaper. Like a global
   val's initializer, it can't reference this function's other parameters.
@@ -325,6 +325,23 @@ fn main() {
   exception to "no implicit coercion" (see docs/design/journal/'s "Rationale consolidated from
   docs/syntax/" entry). `Option<Option<T>>` is the one ambiguous case (would a bare `Option<T>`'s
   `None` become `Some(None)`?) -- a compile error there; write `Option<Option<T>>.Some(...)`.
+- **Where the type is expected, the bare value is the way to write it**: `return whole`, not
+  `return Option<Rect>.Some(whole)`; `background: None`, not `background: Option<Color>.None`. The
+  spelled-out constructor says the type a second time, and code is copied from the code around it.
+  `--lint` reports one written where a shorter spelling means the same, naming the spelling:
+  ```
+  warning: 'Option<Rect>.Some(whole)' -- the return type already says Option<Rect>; write 'whole'
+  ```
+  It covers a `return`, a `val`/`var` with a declared type and an assignment to one, a struct
+  field, a `with` override, a call argument, a default (where `= Option<T>.None` is advised away
+  altogether), and an arm of an `if`/`switch` whose type is known. It says `Some(x)` rather than
+  `x` where `x` itself takes its type from the `T` (`Some([])`, `Some(ok(v))`, an `if` used as a
+  value), and it is silent wherever the shorter form would not compile or could mean something
+  else: no expected type (`val x = Option<int>.Some(5)`), `Option<Option<T>>`, an `==` operand, a
+  variadic argument, an overloaded function's argument, and a parameter whose type mentions the
+  function's own type parameters -- where a bare value takes part in choosing the declaration or
+  inferring the type. Nor does it reach into a `Result<Option<T>, E>`, though `return None` works
+  there too.
 - **A generic function's `Option<T>` parameter can't default when `T` is its own unbound type
   parameter** -- a default is evaluated before any call instantiates `T`. An already-concrete
   `Option<...>` (like `Option<int>` above) works fine.
@@ -497,7 +514,11 @@ fn main() {
 }
 ```
 
-- **Construction spells out type arguments**: `Option<int>.Some(5)`, never bare `Option.Some(5)`.
+- **Construction spells out type arguments where nothing says the type**: `val a =
+  Option<int>.Some(5)`, never bare `Option.Some(5)`. Where the type is already expected -- an
+  annotated `val`, a field, an argument, a `return` -- write the value bare instead (`val a:
+  Option<int> = 5`, `return None`); see "a bare `T` works anywhere an `Option<T>` is expected"
+  above, and `--lint` reports the long form there.
 - **Consumption (`is_X`/`unwrap_X`) never takes type arguments**: `Option.is_Some(a)`, not
   `Option<int>.is_Some(a)` -- the concrete type is already known from `a`'s own value.
 - **`Option` has bare shorthands**: `is_Some(a)`/`is_None(a)`/`unwrap_Some(a)` for

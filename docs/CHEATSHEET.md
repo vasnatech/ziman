@@ -181,13 +181,18 @@ opt-in crash. A discarded `Result` is a compile error, so you cannot ignore one 
 ## 11. Absence is an `Option`, matched with `if Some(x) =`
 
 ```ziman fragment
-val found: Option<int> = Some(3)
+val found: Option<int> = 3
 if Some(n) = found {
     print(n)
 } else {
     print("nothing")
 }
 ```
+
+Where the type is already stated -- an annotated `val`, a field, an argument, a `return` -- write
+the value bare and it is wrapped for you: `return n`, `return None`, `label: None`. The spelled-out
+`Option<int>.Some(3)` is for where nothing says the type (`val found = Option<int>.Some(3)`), and
+`--lint` reports it anywhere else.
 
 ## 12. `defer` runs on the way out
 
