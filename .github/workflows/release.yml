@@ -81,20 +81,28 @@ jobs:
           file ziman
           ls -l ziman
 
-      # A binary that starts is not a binary that works. The six skips are the caveat above, and
+      # A binary that starts is not a binary that works. The seven skips are the caveat above, and
       # nothing else may fail.
+      #
+      # bash because run_tests.sh uses process substitution, curl for the http_serve shutdown test,
+      # and tzdata because an Alpine image carries no /usr/share/zoneinfo and the named zones of
+      # `time` read it -- a gap in this container, not in the binary.
+      #
+      # **No skip list any more.** This build's two gaps are a missing bcrypt salt generator and no
+      # locale data at all, and both are capabilities a fixture can ask for -- so the names once
+      # hand-written here are `.needs` markers beside the fixtures that want them, and this is the
+      # same command every other platform runs. Each skip is reported with the capability it lacked.
+      #
+      # **These notes are out here, not inside the quoted script, and that is load-bearing.** They
+      # used to be inside it, and "This build's" closed the single quote: from 2026-12-12 `sh -c`
+      # got only the `apk add`, the suite ran on the bare Ubuntu runner instead of in Alpine, and
+      # the step then died on the unmatched quote at its end -- exit 2 whatever the suite said, so
+      # this workflow was red for a fortnight in a way no fixture could fix. Keep the script free
+      # of comments; a `'` in one is a syntax error that only shows up here.
       - name: Run the language suite against it
         run: |
           docker run --rm -v "$PWD":/w -w /w alpine:3.21 sh -c '
-            # bash because run_tests.sh uses process substitution, curl for the http_serve
-            # shutdown test, and tzdata because an Alpine image carries no /usr/share/zoneinfo and
-            # `time`'"'"'s named zones read it -- a gap in this container, not in the binary.
             apk add --no-cache make python3 bash curl tzdata >/dev/null
-            # **No skip list any more.** This build's two gaps are a missing bcrypt salt
-            # generator and no locale data at all, and both are capabilities a fixture can ask
-            # for -- so the six names hand-written here are now `.needs` markers beside the
-            # fixtures that want them, and this is the same command every other platform runs.
-            # Each skip is reported with the capability it lacked.
             ./tests/run_tests.sh
           '
 
