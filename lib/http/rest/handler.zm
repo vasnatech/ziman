@@ -43,7 +43,7 @@ fn negotiate<O>(encoders: [codec.Encoder<O>], req: Request) -> Option<codec.Enco
         val q = quality(req.headers, w.media)
         if q > best_q {
             best_q = q
-            best = Option<codec.Encoder<O>>.Some(w)
+            best = w
         }
     }
     return best
@@ -54,11 +54,11 @@ fn select_decoder<I>(decoders: [codec.Decoder<I>], req: Request) -> Option<codec
     if Some(sent) = content_type(req.headers) {
         for r in decoders {
             if mime.matches(r.media, sent) {
-                return Option<codec.Decoder<I>>.Some(r)
+                return r
             }
         }
     }
-    return Option<codec.Decoder<I>>.None
+    return None
 }
 
 fn consumed_types<I>(decoders: [codec.Decoder<I>]) -> string {
@@ -271,7 +271,7 @@ fn endpoint_core<C, U, P, Q, I, O, E>(
         }
         var held = Option<I>.None
         if Blank(nothing) = input {
-            held = Option<I>.Some(nothing)
+            held = nothing
         }
         if Some(chosen) = decoder {
             // The body in memory, which is what a `codec.Decoder` takes: a spilled one is read back
@@ -289,14 +289,14 @@ fn endpoint_core<C, U, P, Q, I, O, E>(
                     Fields(problems) { bad_fields(problems) }
                 }
             }
-            held = Option<I>.Some(unwrap(decoded))
+            held = unwrap(decoded)
         }
         if Form(read) = input {
             val got = read(req)
             if Err(message) = got {
                 return fault(status_bad_request, message)
             }
-            held = Option<I>.Some(unwrap(got))
+            held = unwrap(got)
         }
         return answer<O, E>(
             run(ctx, unwrap(caller), unwrap(located), unwrap(queried), unwrap_Some(held)),

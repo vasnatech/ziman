@@ -474,8 +474,8 @@ pub fn serve_options() -> ServeOptions {
         max_body_bytes: 0,
         spill_body_bytes: 0,
         compress_responses: false,
-        fault: Option<fn(int, string) -> Response>.None,
-        on_request: Option<fn(RequestLog)>.None,
+        fault: None,
+        on_request: None,
         metrics: false,
         max_connections_per_client: 0
     }

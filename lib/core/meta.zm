@@ -124,8 +124,8 @@ pub fn func_type(params: [Type], returns: Type) -> Type {
 // `Target.label`'s two cases. These are **not** derive arguments -- a label is one optional string
 // a module attribute carries, which is exactly what an `Option` is -- so they stayed when
 // `Decl.arg` became a list (§5b).
-pub fn no_label() -> Option<string> { return Option<string>.None }
-pub fn some_label(value: string) -> Option<string> { return Option<string>.Some(value) }
+pub fn no_label() -> Option<string> { return None }
+pub fn some_label(value: string) -> Option<string> { return value }
 
 // No arguments, for a target written bare -- `meta.no_args()` rather than an empty literal, since
 // `[]` cannot say what it holds.
@@ -144,9 +144,9 @@ pub fn decl_arg(d: Decl) -> Option<string> {
 // `"method"`.
 pub fn decl_arg(d: Decl, name: string) -> Option<string> {
     if Some(one) = decl_attr_arg(d, name) {
-        return Option<string>.Some(one.value)
+        return one.value
     }
-    return Option<string>.None
+    return None
 }
 
 // The whole argument rather than its text, for a generator that cares **how it was written**: the
@@ -157,10 +157,10 @@ pub fn decl_arg(d: Decl, name: string) -> Option<string> {
 pub fn decl_attr_arg(d: Decl, name: string) -> Option<AttrArg> {
     for one in d.args {
         if one.name == name {
-            return Option<AttrArg>.Some(one)
+            return one
         }
     }
-    return Option<AttrArg>.None
+    return None
 }
 
 pub fn named_type(name: string, args: [Type]) -> Type {
@@ -327,11 +327,11 @@ pub fn attr_value(f: Field, attr: string, arg: string) -> Option<string> {
         }
         for one in a.args {
             if one.name == arg {
-                return Option<string>.Some(one.value)
+                return one.value
             }
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // One boolean argument of one attribute: `attr_flag(f, "xml", "skip")` is the `true` of
@@ -381,11 +381,11 @@ pub fn attr_text(a: Attr) -> string {
 }
 
 pub fn unit_variant(name: string) -> Variant {
-    return Variant { name: name, payload: Option<Type>.None }
+    return Variant { name: name, payload: None }
 }
 
 pub fn payload_variant(name: string, payload: Type) -> Variant {
-    return Variant { name: name, payload: Option<Type>.Some(payload) }
+    return Variant { name: name, payload: payload }
 }
 
 pub fn struct_decl(
@@ -640,11 +640,11 @@ pub fn param_attr_value(p: Param, attr: string, arg: string) -> Option<string> {
         }
         for one in a.args {
             if one.name == arg {
-                return Option<string>.Some(one.value)
+                return one.value
             }
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // Which attribute of `names` the parameter carries, or `None` -- so a reader that must pick exactly
@@ -652,10 +652,10 @@ pub fn param_attr_value(p: Param, attr: string, arg: string) -> Option<string> {
 pub fn param_role(p: Param, names: [string]) -> Option<string> {
     for a in p.attrs {
         if contains(names, a.name) {
-            return Option<string>.Some(a.name)
+            return a.name
         }
     }
-    return Option<string>.None
+    return None
 }
 
 pub fn function(name: string, params: [Param], returns: Type, attrs: [Attr]) -> Function {
@@ -682,11 +682,11 @@ pub fn fn_attr_arg(f: Function, attr: string, arg: string) -> Option<string> {
         }
         for one in a.args {
             if one.name == arg {
-                return Option<string>.Some(one.value)
+                return one.value
             }
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // One `#![derive(X(..))]` on a module, as a generator of a project's own sees it -- the shape
@@ -721,10 +721,10 @@ pub fn module_target(name: string, args: [AttrArg], functions: [Function], defin
 pub fn module_arg(m: ModuleTarget, name: string) -> Option<string> {
     for a in m.args {
         if a.name == name {
-            return Option<string>.Some(a.value)
+            return a.value
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // The module's functions carrying `#[<attr>]`, in declaration order -- which is what a generator

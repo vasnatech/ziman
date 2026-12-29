@@ -143,11 +143,11 @@ fn argon2_param(fields: [string], name: string) -> Option<int> {
         if Some(pair) = split_once(field, "=") {
             if pair[0] == name {
                 val n = parse_int(pair[1])
-                return if is_ok(n) { Option<int>.Some(unwrap(n)) } else { Option<int>.None }
+                return if is_ok(n) { unwrap(n) } else { None }
             }
         }
     }
-    return Option<int>.None
+    return None
 }
 
 // Whether `encoded` (a PHC-format Argon2id string) is the hash of `password`. False for anything malformed. The

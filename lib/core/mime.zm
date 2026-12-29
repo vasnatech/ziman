@@ -327,9 +327,9 @@ pub fn with_param(m: MediaType, name: string, value: string) -> MediaType {
 pub fn suffix(m: MediaType) -> Option<string> {
     val at = last_index_of(m.subtype, "+")
     if at < 0 {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(substring(m.subtype, at + 1, len(m.subtype)))
+    return substring(m.subtype, at + 1, len(m.subtype))
 }
 
 // True for `application/json` and any `+json` type.
@@ -370,9 +370,9 @@ pub fn of_extension(extension: string) -> Option<MediaType> {
         e = substring(e, 1, len(e))
     }
     if Some(k) = get(extension_types, e) {
-        return Option<MediaType>.Some(unwrap(parse(k)))
+        return unwrap(parse(k))
     }
-    return Option<MediaType>.None
+    return None
 }
 
 // The media type of the file at `path`, by its extension: `of_path("/srv/report.csv")` is `text/csv`.
@@ -381,7 +381,7 @@ pub fn of_path(path: string) -> Option<MediaType> {
     val name = substring(path, slash + 1, len(path))
     val dot = last_index_of(name, ".")
     if dot <= 0 {
-        return Option<MediaType>.None
+        return None
     }
     return of_extension(substring(name, dot + 1, len(name)))
 }

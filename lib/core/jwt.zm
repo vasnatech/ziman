@@ -101,30 +101,30 @@ enum Key {
 fn signature_holds(algorithm: string, key: Key, data: [byte], given: [byte]) -> Option<bool> {
     if Secret(secret) = key {
         if Some(expected) = mac(algorithm, secret, data) {
-            return Option<bool>.Some(crypto.bytes_equal(expected, given))
+            return crypto.bytes_equal(expected, given)
         }
-        return Option<bool>.None
+        return None
     }
     if PublicPem(pem) = key {
         if algorithm == "ES256" {
-            return Option<bool>.Some(crypto.ecdsa_p256_verify(pem, data, given))
+            return crypto.ecdsa_p256_verify(pem, data, given)
         }
-        return Option<bool>.None
+        return None
     }
-    return Option<bool>.None
+    return None
 }
 
 fn mac(algorithm: string, key: [byte], data: [byte]) -> Option<[byte]> {
     if algorithm == "HS256" {
-        return Option<[byte]>.Some(crypto.hmac_sha256(key, data))
+        return crypto.hmac_sha256(key, data)
     }
     if algorithm == "HS384" {
-        return Option<[byte]>.Some(crypto.hmac_sha384(key, data))
+        return crypto.hmac_sha384(key, data)
     }
     if algorithm == "HS512" {
-        return Option<[byte]>.Some(crypto.hmac_sha512(key, data))
+        return crypto.hmac_sha512(key, data)
     }
-    return Option<[byte]>.None
+    return None
 }
 
 fn now_seconds() -> int {
@@ -283,8 +283,8 @@ pub fn verify_at(token: string, key: [byte], now_seconds: int, leeway_seconds: i
         now_seconds,
         leeway_seconds,
         true,
-        Option<string>.None,
-        Option<string>.None,
+        None,
+        None,
         // **Not pinned to `algorithm_for_key(key)`, and that was measured rather than assumed.**
         // The 2026-12-14 language-design review's P2-10 asks for pinning by default, marked [O],
         // on the grounds that a deployment signing HS512 accepts a valid HS256 token on the same
@@ -300,7 +300,7 @@ pub fn verify_at(token: string, key: [byte], now_seconds: int, leeway_seconds: i
         //
         // Pinning is therefore still a caller's decision, through `verify_claims(algorithm:)`,
         // which is the parameter this one leaves `None` for.
-        Option<string>.None
+        None
     )
 }
 
@@ -312,8 +312,8 @@ pub fn verify(token: string, key: [byte]) -> Result<Json, JwtError> {
         now_seconds(),
         0,
         true,
-        Option<string>.None,
-        Option<string>.None,
+        None,
+        None,
         // **Not pinned to `algorithm_for_key(key)`, and that was measured rather than assumed.**
         // The 2026-12-14 language-design review's P2-10 asks for pinning by default, marked [O],
         // on the grounds that a deployment signing HS512 accepts a valid HS256 token on the same
@@ -329,7 +329,7 @@ pub fn verify(token: string, key: [byte]) -> Result<Json, JwtError> {
         //
         // Pinning is therefore still a caller's decision, through `verify_claims(algorithm:)`,
         // which is the parameter this one leaves `None` for.
-        Option<string>.None
+        None
     )
 }
 
@@ -345,9 +345,9 @@ pub fn verify(token: string, public_key_pem: string) -> Result<Json, JwtError> {
         now_seconds(),
         0,
         true,
-        Option<string>.None,
-        Option<string>.None,
-        Option<string>.None
+        None,
+        None,
+        None
     )
 }
 
@@ -364,9 +364,9 @@ pub fn verify_at(
         now_seconds,
         leeway_seconds,
         true,
-        Option<string>.None,
-        Option<string>.None,
-        Option<string>.None
+        None,
+        None,
+        None
     )
 }
 
@@ -537,9 +537,9 @@ fn check(
 
 fn issuer_of(value: Json) -> Option<string> {
     if JString(text) = value {
-        return Option<string>.Some(text)
+        return text
     }
-    return Option<string>.None
+    return None
 }
 
 // The audiences an `aud` claim names: the string itself, or the strings of an array (anything else in it is ignored).
@@ -562,10 +562,10 @@ fn audiences_of(value: Json) -> [string] {
 pub fn subject(claims: Json) -> Option<string> {
     if Some(value) = json.get(claims, "sub") {
         if JString(text) = value {
-            return Option<string>.Some(text)
+            return text
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // The `iss` claim, when it is a string.
@@ -573,7 +573,7 @@ pub fn issuer(claims: Json) -> Option<string> {
     if Some(value) = json.get(claims, "iss") {
         return issuer_of(value)
     }
-    return Option<string>.None
+    return None
 }
 
 // The audiences the `aud` claim names, in order: `["web"]` for `"aud": "web"`, the strings of an array, and `[]` when there is

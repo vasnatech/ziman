@@ -110,9 +110,9 @@ pub fn is_match(re: Regex, text: string) -> bool {
 pub fn find_from(re: Regex, text: string, from: int) -> Option<Match> {
     val caps = search_raw(re.handle, text, from)
     if len(caps) == 0 {
-        return Option<Match>.None
+        return None
     }
-    return Option<Match>.Some(match_of(re, text, caps, 0))
+    return match_of(re, text, caps, 0)
 }
 
 // The first match in `text`, or None.
@@ -138,10 +138,10 @@ pub fn find_all(re: Regex, text: string) -> [Match] {
 // `None` for a group that did not take part or one that does not exist.
 pub fn group(m: Match, n: int) -> Option<string> {
     if n == 0 {
-        return Option<string>.Some(m.text)
+        return m.text
     }
     if n < 0 || n > len(m.groups) {
-        return Option<string>.None
+        return None
     }
     return m.groups[n - 1]
 }
@@ -154,7 +154,7 @@ pub fn group_named(m: Match, name: string) -> Option<string> {
             return m.groups[i]
         }
     }
-    return Option<string>.None
+    return None
 }
 
 fn group_text(m: Match, n: int) -> string {

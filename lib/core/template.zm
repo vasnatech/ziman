@@ -498,20 +498,20 @@ fn kind_of(v: Json) -> string {
 // silent "" -- is the shape of bug that reaches a reader as a missing word in generated code.
 fn hole_text(v: Json) -> Option<string> {
     if JString(s) = v {
-        return Option<string>.Some(s)
+        return s
     }
     if JBool(b) = v {
-        return Option<string>.Some(if b { "true" } else { "false" })
+        return Some(if b { "true" } else { "false" })
     }
     if JNumber(n) = v {
         switch n {
-            Int(i) { return Option<string>.Some(str(i)) }
-            Bigint(b) { return Option<string>.Some(str(b)) }
-            Float(f) { return Option<string>.Some(str(f)) }
-            Decimal(d) { return Option<string>.Some(str(d)) }
+            Int(i) { return str(i) }
+            Bigint(b) { return str(b) }
+            Float(f) { return str(f) }
+            Decimal(d) { return str(d) }
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // A `@{hole}` or a `@yield`'s subject, as text.
@@ -636,10 +636,10 @@ fn emit(nodes: [Node], ctx: Json, out: MutableArray<string>) -> Result<unit, str
 fn named_in(sheet: Sheet, name: string) -> Option<Named> {
     for t in sheet.templates {
         if t.name == name {
-            return Option<Named>.Some(t)
+            return t
         }
     }
-    return Option<Named>.None
+    return None
 }
 
 fn sheet_names(sheet: Sheet) -> string {

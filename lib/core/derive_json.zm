@@ -342,24 +342,24 @@ json.any_of_schema([
 // expression rather than a function name.
 fn is_scalar_call(t: meta.Type) -> Option<string> {
     switch t {
-        Int { return Option<string>.Some("int_to_json") }
-        Float { return Option<string>.Some("float_to_json") }
-        Bigint { return Option<string>.Some("bigint_to_json") }
-        Decimal { return Option<string>.Some("decimal_to_json") }
-        Bool { return Option<string>.Some("Json.JBool") }
-        String { return Option<string>.Some("Json.JString") }
-        Byte { return Option<string>.None }
-        Unit { return Option<string>.None }
-        Void { return Option<string>.None }
-        Array(_) { return Option<string>.None }
-        SetOf(_) { return Option<string>.None }
-        ChannelOf(_) { return Option<string>.None }
-        MapOf(_) { return Option<string>.None }
-        ResultOf(_) { return Option<string>.None }
-        Func(_) { return Option<string>.None }
-        Optional(_) { return Option<string>.None }
-        Named(_) { return Option<string>.None }
-        Var(_) { return Option<string>.None }
+        Int { return "int_to_json" }
+        Float { return "float_to_json" }
+        Bigint { return "bigint_to_json" }
+        Decimal { return "decimal_to_json" }
+        Bool { return "Json.JBool" }
+        String { return "Json.JString" }
+        Byte { return None }
+        Unit { return None }
+        Void { return None }
+        Array(_) { return None }
+        SetOf(_) { return None }
+        ChannelOf(_) { return None }
+        MapOf(_) { return None }
+        ResultOf(_) { return None }
+        Func(_) { return None }
+        Optional(_) { return None }
+        Named(_) { return None }
+        Var(_) { return None }
     }
 }
 
@@ -464,10 +464,10 @@ fn emit_to_json(t: meta.Type, src: string, dst: string, n: Mutable<int>) -> Resu
     // built differently.
     var seq_elem = Option<meta.Type>.None
     if Array(e) = t {
-        seq_elem = Option<meta.Type>.Some(e)
+        seq_elem = e
     }
     if SetOf(e) = t {
-        seq_elem = Option<meta.Type>.Some(e)
+        seq_elem = e
     }
     if Some(elem) = seq_elem {
         val item = meta.fresh(n, "item")
@@ -583,24 +583,24 @@ fn self_text(d: meta.Decl) -> string {
 // tested and unwrapped instead, so they are not here.
 fn from_reader(t: meta.Type) -> Option<string> {
     switch t {
-        Int { return Option<string>.Some("int_from_json") }
-        Float { return Option<string>.Some("float_from_json") }
-        Bigint { return Option<string>.Some("bigint_from_json") }
-        Decimal { return Option<string>.Some("decimal_from_json") }
-        Bool { return Option<string>.None }
-        String { return Option<string>.None }
-        Byte { return Option<string>.None }
-        Unit { return Option<string>.None }
-        Void { return Option<string>.None }
-        Array(_) { return Option<string>.None }
-        SetOf(_) { return Option<string>.None }
-        ChannelOf(_) { return Option<string>.None }
-        MapOf(_) { return Option<string>.None }
-        ResultOf(_) { return Option<string>.None }
-        Func(_) { return Option<string>.None }
-        Optional(_) { return Option<string>.None }
-        Named(_) { return Option<string>.None }
-        Var(_) { return Option<string>.None }
+        Int { return "int_from_json" }
+        Float { return "float_from_json" }
+        Bigint { return "bigint_from_json" }
+        Decimal { return "decimal_from_json" }
+        Bool { return None }
+        String { return None }
+        Byte { return None }
+        Unit { return None }
+        Void { return None }
+        Array(_) { return None }
+        SetOf(_) { return None }
+        ChannelOf(_) { return None }
+        MapOf(_) { return None }
+        ResultOf(_) { return None }
+        Func(_) { return None }
+        Optional(_) { return None }
+        Named(_) { return None }
+        Var(_) { return None }
     }
 }
 
@@ -659,10 +659,10 @@ fn emit_from_json(
     }
     var unwrapped = Option<string>.None
     if Bool = t {
-        unwrapped = Option<string>.Some("JBool")
+        unwrapped = "JBool"
     }
     if String = t {
-        unwrapped = Option<string>.Some("JString")
+        unwrapped = "JString"
     }
     if Some(variant) = unwrapped {
         val msg = if variant == "JBool" { "expected a boolean" } else { "expected a string" }
@@ -694,7 +694,7 @@ fn emit_from_json(
             template.text("item", item),
             template.text("src", src),
             template.text("inner", without_newline(
-                try emit_from_json(elem, item, item_val, Option<string>.None, n)
+                try emit_from_json(elem, item, item_val, None, n)
             )),
             template.text("item_val", item_val),
             template.text("dst", dst)
@@ -713,7 +713,7 @@ fn emit_from_json(
             template.text("item", item),
             template.text("src", src),
             template.text("inner", without_newline(
-                try emit_from_json(elem, item, item_val, Option<string>.None, n)
+                try emit_from_json(elem, item, item_val, None, n)
             )),
             template.text("item_val", item_val),
             template.text("dst", dst)
@@ -741,7 +741,7 @@ fn emit_from_json(
             template.text("raw", raw),
             template.text("src", src),
             template.text("inner", without_newline(
-                try emit_from_json(m.value, raw, entry, Option<string>.None, n)
+                try emit_from_json(m.value, raw, entry, None, n)
             )),
             template.text("key_kind", key_kind),
             template.text("key_n", key_n),
@@ -756,7 +756,7 @@ fn emit_from_json(
             template.text("elem", meta.type_text(elem)),
             template.text("src", src),
             template.text("inner", without_newline(
-                try emit_from_json(elem, src, inner_var, Option<string>.None, n)
+                try emit_from_json(elem, src, inner_var, None, n)
             )),
             template.text("inner_var", inner_var)
         ])
@@ -950,7 +950,7 @@ pub fn enum_from_json(d: meta.Decl, variants: [meta.Variant]) -> Result<string, 
         if Some(payload) = m.payload {
             carries = true
             conv = without_newline(
-                try emit_from_json(payload, "__derive_payload_raw", dst, Option<string>.None, n)
+                try emit_from_json(payload, "__derive_payload_raw", dst, None, n)
             )
         }
         push(rows, template.row([

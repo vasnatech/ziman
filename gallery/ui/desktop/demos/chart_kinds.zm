@@ -100,9 +100,9 @@ fn ranges_data() -> chart.Chart {
     ) {
         ticks: chart.Ticks.Nice,
         bands: [chart.Band { from: 18.0, to: 24.0, ink: band() }],
-        reading_words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+        reading_words: fn(v: float) -> string {
             return concat(chart.number_words(v), " °C")
-        })
+        }
     }
 }
 
@@ -149,7 +149,7 @@ fn lines_data() -> chart.Chart {
     ) {
         scale: chart.Scale.Point,
         ticks: chart.Ticks.At([1.0, 2.0, 3.0, 4.0]),
-        tick_words: Option<fn(float) -> string>.Some(quality),
+        tick_words: quality,
         long_labels: ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", "Week 6", "Week 7", "Week 8"]
     }
 }
@@ -173,9 +173,9 @@ fn dots_data() -> chart.Chart {
         scale: chart.Scale.Point,
         ticks: chart.Ticks.Nice,
         domain: chart.domain_from(0.0),
-        reading_words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+        reading_words: fn(v: float) -> string {
             return concat(chart.number_words(v), " mmol/L")
-        }),
+        },
         bands: [chart.Band { from: 3.9, to: 5.5, ink: band() }],
         sublabels: ["2025", "", "", "2026", "", "", ""]
     }
@@ -211,19 +211,19 @@ fn grey(level: int) -> paint.Color {
 fn styled_look(f: controls.Frame) -> chart.ChartStyle {
     return with controls.chart_style_of(f) {
         grid: grey(236),
-        number_ink: Option<paint.Color>.Some(grey(150)),
+        number_ink: grey(150),
         grid_dash: [3.0, 3.0],
         grid_width: 1.0,
         slot_rules: true,
-        cursor_rule: Option<paint.Color>.Some(grey(200)),
-        dot_face: Option<paint.Color>.Some(paint.white()),
+        cursor_rule: grey(200),
+        dot_face: paint.white(),
         active_grow: 2.0,
-        active_edge: Option<paint.Color>.Some(paint.white()),
+        active_edge: paint.white(),
         active_edge_width: 2.0,
-        sublabel_font: Option<int>.Some(f.style.text.label.face),
-        sublabel_ink: Option<paint.Color>.Some(grey(100)),
-        card_face: Option<paint.Color>.Some(paint.white()),
-        card_edge: Option<paint.Color>.Some(paint.rgb8(229, 238, 228))
+        sublabel_font: f.style.text.label.face,
+        sublabel_ink: grey(100),
+        card_face: paint.white(),
+        card_edge: paint.rgb8(229, 238, 228)
     }
 }
 
@@ -238,19 +238,19 @@ fn pressure_data() -> chart.Chart {
             size: 9.0
         }],
         // **High over low**, as a pressure is read: `128/84 mmHg`, not `84–128`.
-        range_words: Option<fn(string, string) -> string>.Some(fn(low: string, high: string) -> string {
+        range_words: fn(low: string, high: string) -> string {
             return concat(high, "/", low, " mmHg")
-        })
+        }
     }
 }
 
 fn meal(name: string, values: [Option<float>], ink: paint.Color) -> chart.Series {
-    return with chart.series_of(name, chart.Mark.Bars, values, ink) { stack: Option<string>.Some("kcal") }
+    return with chart.series_of(name, chart.Mark.Bars, values, ink) { stack: "kcal" }
 }
 
 fn stacked_data() -> chart.Chart {
     val none = Option<float>.None
-    val k = fn(v: float) -> Option<float> { return Option<float>.Some(v) }
+    val k = fn(v: float) -> Option<float> { return v }
     return with chart.chart_of(
         ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
         [
@@ -269,9 +269,9 @@ fn stacked_data() -> chart.Chart {
         ]
     ) {
         ticks: chart.Ticks.Nice,
-        reading_words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+        reading_words: fn(v: float) -> string {
             return concat(chart.number_words(v), " kcal")
-        })
+        }
     }
 }
 
@@ -282,7 +282,7 @@ fn years(v: float) -> string {
 
 fn growth_data() -> chart.Chart {
     val none = Option<float>.None
-    val k = fn(v: float) -> Option<float> { return Option<float>.Some(v) }
+    val k = fn(v: float) -> Option<float> { return v }
     // A row per age: the curves' every quarter year, and the child's own ages between them.
     val ages = [0.0, 0.1, 0.25, 0.5, 0.6, 0.75, 1.0, 1.1, 1.25, 1.5, 1.6, 1.75, 2.0]
     val labels = mutable_array_new<string>()
@@ -338,14 +338,14 @@ fn growth_data() -> chart.Chart {
     ) {
         long_labels: snapshot(long),
         ticks: chart.Ticks.Nice,
-        reading_words: Option<fn(float) -> string>.Some(fn(v: float) -> string {
+        reading_words: fn(v: float) -> string {
             return concat(chart.number_words(v), " cm")
-        }),
-        number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at(ages) {
+        },
+        number_axis: with chart.numbers_at(ages) {
             domain: chart.domain_of(0.0, 2.0),
             count: 9,
-            words: Option<fn(float) -> string>.Some(years)
-        })
+            words: years
+        }
     }
 }
 
@@ -355,10 +355,10 @@ fn growth_look(f: controls.Frame) -> chart.ChartStyle {
     return with controls.chart_style_of(f) {
         slot_rules: true,
         grid_dash: [3.0, 3.0],
-        dot_edge: Option<paint.Color>.Some(paint.white()),
+        dot_edge: paint.white(),
         dot_edge_width: 1.5,
         active_grow: 1.0,
-        active_edge: Option<paint.Color>.Some(paint.white()),
+        active_edge: paint.white(),
         active_edge_width: 2.0,
         active_fill: chart.ActiveFill.Series
     }
@@ -387,9 +387,9 @@ pub fn demo() -> Demo {
 // drawing, the parts, the pointer and the card all use it.
 fn looked(d: Demo, f: controls.Frame) -> Demo {
     return with d {
-        styled: with d.styled { style: Option<chart.ChartStyle>.Some(styled_look(f)) },
-        pressure: with d.pressure { style: Option<chart.ChartStyle>.Some(pressure_look(f)) },
-        growth: with d.growth { style: Option<chart.ChartStyle>.Some(growth_look(f)) }
+        styled: with d.styled { style: styled_look(f) },
+        pressure: with d.pressure { style: pressure_look(f) },
+        growth: with d.growth { style: growth_look(f) }
     }
 }
 
@@ -440,7 +440,7 @@ pub fn layer(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> Op
             return controls.chart_card_layer(v, at, within, f)
         }
     }
-    return Option<widget.Layer>.None
+    return None
 }
 
 pub fn input(

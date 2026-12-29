@@ -85,7 +85,7 @@ fn run(
         current = next_url
         if s == status_see_other || ((s == status_moved_permanently || s == status_found) && m == HttpMethod.Post) {
             m = HttpMethod.Get
-            b = Option<[byte]>.None
+            b = None
         }
         hops = hops + 1
     }
@@ -244,8 +244,8 @@ pub struct FormPart {
 pub fn form_field(name: string, value: string) -> FormPart {
     return FormPart {
         name: name,
-        filename: Option<string>.None,
-        content_type: Option<string>.None,
+        filename: None,
+        content_type: None,
         body: to_bytes(value)
     }
 }
@@ -258,8 +258,8 @@ pub fn form_field(name: string, value: string) -> FormPart {
 pub fn form_file(name: string, filename: string, content_type: string, body: [byte]) -> FormPart {
     return FormPart {
         name: name,
-        filename: Option<string>.Some(filename),
-        content_type: Option<string>.Some(content_type),
+        filename: filename,
+        content_type: content_type,
         body: body
     }
 }

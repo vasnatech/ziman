@@ -180,10 +180,10 @@ fn list_shape(elem: meta.Type) -> string {
 fn arg_of(a: meta.Attr, name: string) -> Option<string> {
     for one in a.args {
         if one.name == name {
-            return Option<string>.Some(one.value)
+            return one.value
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // Text as the generated source spells it. The lexer has already taken the escapes out of a
@@ -321,70 +321,70 @@ struct Cascade {
 
 fn cascade_shape(t: meta.Type) -> Option<Cascade> {
     switch t {
-        Named(n) { return Option<Cascade>.Some(Cascade { kind: "one", type: n.name }) }
+        Named(n) { return Cascade { kind: "one", type: n.name } }
         Array(elem) { return list_cascade(elem, "list") }
         Optional(inner) { return optional_cascade(inner) }
-        String { return Option<Cascade>.None }
-        Int { return Option<Cascade>.None }
-        Float { return Option<Cascade>.None }
-        Bool { return Option<Cascade>.None }
-        Bigint { return Option<Cascade>.None }
-        Decimal { return Option<Cascade>.None }
-        Byte { return Option<Cascade>.None }
-        Unit { return Option<Cascade>.None }
-        Void { return Option<Cascade>.None }
-        SetOf(_) { return Option<Cascade>.None }
-        ChannelOf(_) { return Option<Cascade>.None }
-        MapOf(_) { return Option<Cascade>.None }
-        ResultOf(_) { return Option<Cascade>.None }
-        Func(_) { return Option<Cascade>.None }
-        Var(_) { return Option<Cascade>.None }
+        String { return None }
+        Int { return None }
+        Float { return None }
+        Bool { return None }
+        Bigint { return None }
+        Decimal { return None }
+        Byte { return None }
+        Unit { return None }
+        Void { return None }
+        SetOf(_) { return None }
+        ChannelOf(_) { return None }
+        MapOf(_) { return None }
+        ResultOf(_) { return None }
+        Func(_) { return None }
+        Var(_) { return None }
     }
 }
 
 fn list_cascade(elem: meta.Type, kind: string) -> Option<Cascade> {
     switch elem {
-        Named(n) { return Option<Cascade>.Some(Cascade { kind: kind, type: n.name }) }
-        Int { return Option<Cascade>.None }
-        Float { return Option<Cascade>.None }
-        Bool { return Option<Cascade>.None }
-        String { return Option<Cascade>.None }
-        Bigint { return Option<Cascade>.None }
-        Decimal { return Option<Cascade>.None }
-        Byte { return Option<Cascade>.None }
-        Unit { return Option<Cascade>.None }
-        Void { return Option<Cascade>.None }
-        Array(_) { return Option<Cascade>.None }
-        SetOf(_) { return Option<Cascade>.None }
-        ChannelOf(_) { return Option<Cascade>.None }
-        MapOf(_) { return Option<Cascade>.None }
-        ResultOf(_) { return Option<Cascade>.None }
-        Func(_) { return Option<Cascade>.None }
-        Optional(_) { return Option<Cascade>.None }
-        Var(_) { return Option<Cascade>.None }
+        Named(n) { return Cascade { kind: kind, type: n.name } }
+        Int { return None }
+        Float { return None }
+        Bool { return None }
+        String { return None }
+        Bigint { return None }
+        Decimal { return None }
+        Byte { return None }
+        Unit { return None }
+        Void { return None }
+        Array(_) { return None }
+        SetOf(_) { return None }
+        ChannelOf(_) { return None }
+        MapOf(_) { return None }
+        ResultOf(_) { return None }
+        Func(_) { return None }
+        Optional(_) { return None }
+        Var(_) { return None }
     }
 }
 
 fn optional_cascade(inner: meta.Type) -> Option<Cascade> {
     switch inner {
-        Named(n) { return Option<Cascade>.Some(Cascade { kind: "optional", type: n.name }) }
+        Named(n) { return Cascade { kind: "optional", type: n.name } }
         Array(elem) { return list_cascade(elem, "optional_list") }
-        Int { return Option<Cascade>.None }
-        Float { return Option<Cascade>.None }
-        Bool { return Option<Cascade>.None }
-        String { return Option<Cascade>.None }
-        Bigint { return Option<Cascade>.None }
-        Decimal { return Option<Cascade>.None }
-        Byte { return Option<Cascade>.None }
-        Unit { return Option<Cascade>.None }
-        Void { return Option<Cascade>.None }
-        SetOf(_) { return Option<Cascade>.None }
-        ChannelOf(_) { return Option<Cascade>.None }
-        MapOf(_) { return Option<Cascade>.None }
-        ResultOf(_) { return Option<Cascade>.None }
-        Func(_) { return Option<Cascade>.None }
-        Optional(_) { return Option<Cascade>.None }
-        Var(_) { return Option<Cascade>.None }
+        Int { return None }
+        Float { return None }
+        Bool { return None }
+        String { return None }
+        Bigint { return None }
+        Decimal { return None }
+        Byte { return None }
+        Unit { return None }
+        Void { return None }
+        SetOf(_) { return None }
+        ChannelOf(_) { return None }
+        MapOf(_) { return None }
+        ResultOf(_) { return None }
+        Func(_) { return None }
+        Optional(_) { return None }
+        Var(_) { return None }
     }
 }
 

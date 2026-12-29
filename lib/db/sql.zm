@@ -1149,7 +1149,7 @@ fn parse_predicates(c: Cursor, positional: Mutable<int>, subject: Expr) -> Resul
             var escape = Option<Expr>.None
             if sees(c, "ESCAPE") {
                 set(c.at, get(c.at) + 1)
-                escape = Option<Expr>.Some(try parse_at(c, positional, precedence_sum))
+                escape = try parse_at(c, positional, precedence_sum)
             }
             left = Expr.Like(LikeNode {
                 subject: left,
@@ -1302,7 +1302,7 @@ fn parse_column_tail(c: Cursor, name: string, type_name: string) -> Result<Colum
             // dropped, because applying it would mean evaluating it per insert with no row to
             // read and no clock this module owns.
             if Lit(v) = e {
-                default_value = Option<SqlValue>.Some(v)
+                default_value = v
             }
             continue
         }
@@ -1581,7 +1581,7 @@ fn parse_create(c: Cursor) -> Result<Statement, DbError> {
         // A partial index. Read after the column list, where SQL puts it.
         var predicate = Option<Expr>.None
         if accept(c, "WHERE") {
-            predicate = Option<Expr>.Some(try parse_expr(c, mutable_new(0)))
+            predicate = try parse_expr(c, mutable_new(0))
         }
         return ok(Statement.CreateIndex(CreateIndexStmt {
             name: name,
@@ -1803,7 +1803,7 @@ fn parse_joins(c: Cursor, positional: Mutable<int>) -> Result<[Join], DbError> {
             var on = Option<Expr>.None
             val using = mutable_array_new<string>()
             if accept(c, "ON") {
-                on = Option<Expr>.Some(try parse_expr(c, positional))
+                on = try parse_expr(c, positional)
             } else if accept(c, "USING") {
                 try expect_punct(c, "(")
                 var first = true
@@ -1877,7 +1877,7 @@ fn parse_select_core(c: Cursor, positional: Mutable<int>) -> Result<SelectStmt, 
     }
     var filter = Option<Expr>.None
     if accept(c, "WHERE") {
-        filter = Option<Expr>.Some(try parse_expr(c, positional))
+        filter = try parse_expr(c, positional)
     }
     val groups = mutable_array_new<Expr>()
     if accept(c, "GROUP") {
@@ -1890,7 +1890,7 @@ fn parse_select_core(c: Cursor, positional: Mutable<int>) -> Result<SelectStmt, 
     }
     var having = Option<Expr>.None
     if accept(c, "HAVING") {
-        having = Option<Expr>.Some(try parse_expr(c, positional))
+        having = try parse_expr(c, positional)
     }
     val no_ops: [SetOp] = []
     val no_order: [OrderTerm] = []
@@ -1903,8 +1903,8 @@ fn parse_select_core(c: Cursor, positional: Mutable<int>) -> Result<SelectStmt, 
         groups: snapshot(groups),
         having: having,
         order: no_order,
-        limit: Option<Expr>.None,
-        offset: Option<Expr>.None,
+        limit: None,
+        offset: None,
         set_ops: no_ops
     })
 }
@@ -1971,10 +1971,10 @@ fn parse_query(c: Cursor, positional: Mutable<int>) -> Result<SelectStmt, DbErro
     var limit = Option<Expr>.None
     var offset = Option<Expr>.None
     if accept(c, "LIMIT") {
-        limit = Option<Expr>.Some(try parse_expr(c, positional))
+        limit = try parse_expr(c, positional)
     }
     if accept(c, "OFFSET") {
-        offset = Option<Expr>.Some(try parse_expr(c, positional))
+        offset = try parse_expr(c, positional)
     }
     // `SELECT .. ORDER BY .. UNION SELECT ..` is not SQL: an arm of a compound query carries no
     // `ORDER BY` of its own, because the ordering is of the whole result. Both real engines refuse
@@ -2018,7 +2018,7 @@ fn parse_update(c: Cursor, positional: Mutable<int>) -> Result<Statement, DbErro
     }
     var filter = Option<Expr>.None
     if accept(c, "WHERE") {
-        filter = Option<Expr>.Some(try parse_expr(c, positional))
+        filter = try parse_expr(c, positional)
     }
     return ok(Statement.Update(UpdateStmt {
         table: table,
@@ -2033,7 +2033,7 @@ fn parse_delete(c: Cursor, positional: Mutable<int>) -> Result<Statement, DbErro
     val table = try expect_name(c)
     var filter = Option<Expr>.None
     if accept(c, "WHERE") {
-        filter = Option<Expr>.Some(try parse_expr(c, positional))
+        filter = try parse_expr(c, positional)
     }
     return ok(Statement.Delete(DeleteStmt {
         table: table,

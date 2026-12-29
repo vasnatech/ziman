@@ -90,7 +90,7 @@ fn demo() -> Result<unit, string> {
     val look = with style {
         grid_dash: [3.0, 3.0],
         slot_rules: true,
-        dot_face: Option<paint.Color>.Some(paint.white())
+        dot_face: paint.white()
     }
     print(scene.op_count(chart.chart_scene(c, geom.rect_of(0.0, 0.0, 320.0, 160.0), look)))
 
@@ -117,9 +117,9 @@ fn demo() -> Result<unit, string> {
     // Read out low to high, unless the chart words its ranges: a pressure is its high over its low.
     print(chart.range_said(ranges, "76", "131"))
     val worded = with ranges {
-        range_words: Option<fn(string, string) -> string>.Some(fn(low: string, high: string) -> string {
+        range_words: fn(low: string, high: string) -> string {
             return concat(high, "/", low)
-        })
+        }
     }
     print(chart.range_said(worded, "76", "131"))
 
@@ -142,10 +142,10 @@ fn demo() -> Result<unit, string> {
     val ages = with chart.chart_of(["0.3y", "1.2y", "2y"], [
         chart.line_series("Length", [61.0, 77.9, 87.8], paint.black())
     ]) {
-        number_axis: Option<chart.NumberAxis>.Some(with chart.numbers_at([0.3, 1.2, 2.0]) {
+        number_axis: with chart.numbers_at([0.3, 1.2, 2.0]) {
             domain: chart.domain_of(0.0, 2.0),
             count: 9
-        })
+        }
     }
     print(chart.x_ticks(ages))
     return unit

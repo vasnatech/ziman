@@ -63,12 +63,12 @@ pub fn multipart_boundary(req: Request) -> Option<string> {
         if media.type == "multipart" && media.subtype == "form-data" {
             if Some(b) = mime.param(media, "boundary") {
                 if byte_len(b) > 0 {
-                    return Option<string>.Some(b)
+                    return b
                 }
             }
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // The value of parameter `key` in a `Content-Disposition` line (`form-data; name="f"; filename="a;b.txt"`).
@@ -113,7 +113,7 @@ fn disposition_param(line: string, key: string) -> Option<string> {
             at = at + 1
         }
         if eq < 0 {
-            return Option<string>.None
+            return None
         }
         val name = trim(join(separator: "", pieces: slice(cs, i, eq)))
         i = eq + 1
@@ -139,10 +139,10 @@ fn disposition_param(line: string, key: string) -> Option<string> {
             i = end
         }
         if equals_ignore_case(name, key, invariant) {
-            return Option<string>.Some(value)
+            return value
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // ----------------------------------------------------- scanning a body it does not hold
@@ -328,7 +328,7 @@ fn part_of(header_block: [byte], body: Body) -> Result<Part, HttpError> {
     return ok(Part {
         name: name,
         filename: disposition_param(disposition, "filename"),
-        content_type: if byte_len(declared) > 0 { Option<string>.Some(declared) } else { Option<string>.None },
+        content_type: if byte_len(declared) > 0 { declared } else { None },
         body: body
     })
 }
@@ -409,10 +409,10 @@ pub fn multipart_with(req: Request, max_parts: int) -> Result<[Part], HttpError>
 pub fn part(parts: [Part], name: string) -> Option<Part> {
     for p in parts {
         if p.name == name {
-            return Option<Part>.Some(p)
+            return p
         }
     }
-    return Option<Part>.None
+    return None
 }
 
 // The first part named `name` as text: `Ok(None)` when no part has that name, and `Err` when the part is

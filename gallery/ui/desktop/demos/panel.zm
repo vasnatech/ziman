@@ -42,11 +42,11 @@ pub fn demo() -> Demo {
 // ever would repaint the gallery sixty times a second to animate nothing.
 pub fn tick(d: Demo, f: controls.Frame) -> Option<Demo> {
     if !controls.Waiting.is_Loading(d.panel.state) {
-        return Option<Demo>.None
+        return None
     }
-    return Option<Demo>.Some(with d {
+    return with d {
         panel: with d.panel { phase: wrapped_phase(d.panel.phase + 0.02) }
-    })
+    }
 }
 
 fn wrapped_phase(v: float) -> float {

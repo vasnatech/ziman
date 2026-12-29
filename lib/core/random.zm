@@ -64,9 +64,9 @@ fn bounded_at(buf: [byte], at: int, span: int) -> Option<int> {
     val limit = (draw_range / span) * span
     val value = value_at(buf, at, draw_width)
     if value >= limit {
-        return Option<int>.None
+        return None
     }
-    return Option<int>.Some(value % span)
+    return value % span
 }
 
 // A uniform value in `0..span`, drawing until a draw is accepted.
@@ -147,9 +147,9 @@ pub fn boolean() -> bool {
 // mistake -- the same reading `get` and `lookup` take.
 pub fn choice<T>(items: [T]) -> Option<T> {
     if len(items) == 0 {
-        return Option<T>.None
+        return None
     }
-    return Option<T>.Some(items[draw_below(len(items))])
+    return items[draw_below(len(items))]
 }
 
 // **`items` in a uniformly random order**, as a new array: a value in, a value out, like every

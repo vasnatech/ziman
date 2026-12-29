@@ -113,14 +113,14 @@ pub fn holds(l: Laid, name: string) -> bool {
 // The laid node of the focused control, or `None`.
 pub fn node_of(l: Laid, name: string) -> Option<Laid> {
     if name == "" {
-        return Option<Laid>.None
+        return None
     }
     for one in controls(l) {
         if one.name == name {
-            return Option<Laid>.Some(one)
+            return one
         }
     }
-    return Option<Laid>.None
+    return None
 }
 
 // The control a point lands on: the **innermost** one containing it, or `None` for a point that is
@@ -131,7 +131,7 @@ pub fn node_of(l: Laid, name: string) -> Option<Laid> {
 // of any kind; this walks back up from there to the nearest control, which is what makes clicking
 // a button's *label* report the button.
 pub fn control_at(l: Laid, p: Point) -> Option<Laid> {
-    return deepest_control(l, p, Option<Laid>.None)
+    return deepest_control(l, p, None)
 }
 
 fn deepest_control(l: Laid, p: Point, best: Option<Laid>) -> Option<Laid> {
@@ -140,7 +140,7 @@ fn deepest_control(l: Laid, p: Point, best: Option<Laid>) -> Option<Laid> {
     }
     var found = best
     if widget.is_control(l) {
-        found = Option<Laid>.Some(l)
+        found = l
     }
     // Later siblings are painted on top, so the last one that contains the point wins -- the same
     // rule `widget.at` follows, and for the same reason.
@@ -174,7 +174,7 @@ pub fn clicked(l: Laid, p: Point, current: string) -> string {
 // could never return to, and the next Tab would have to guess where it had been. `control_at` still
 // answers the row, which is what tells a list which row was clicked.
 pub fn tab_stop_at(l: Laid, p: Point) -> Option<Laid> {
-    return deepest_stop(l, p, Option<Laid>.None)
+    return deepest_stop(l, p, None)
 }
 
 fn deepest_stop(l: Laid, p: Point, best: Option<Laid>) -> Option<Laid> {
@@ -183,7 +183,7 @@ fn deepest_stop(l: Laid, p: Point, best: Option<Laid>) -> Option<Laid> {
     }
     var found = best
     if widget.is_tab_stop(l) {
-        found = Option<Laid>.Some(l)
+        found = l
     }
     var i = len(l.children) - 1
     while i >= 0 {

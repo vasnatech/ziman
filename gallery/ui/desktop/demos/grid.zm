@@ -65,13 +65,13 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
 
 pub fn layer_at(d: Demo, at: geom.Rect, within: geom.Rect, f: controls.Frame) -> Option<widget.Layer> {
     if !d.method.open {
-        return Option<widget.Layer>.None
+        return None
     }
-    return Option<widget.Layer>.Some(controls.combo_box_popup_layer(
+    return controls.combo_box_popup_layer(
         d.method,
         controls.combo_box_popup_box(d.method, at, within, f),
         f
-    ))
+    )
 }
 
 pub fn input(

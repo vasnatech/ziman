@@ -1203,7 +1203,7 @@ struct CursorStep {
 fn failed_step(e: DbError) -> CursorStep {
     val page: Result<Page, DbError> = e
     val none: [Column] = []
-    return CursorStep { page: page, open: false, statement: 0, columns: none, deferred: Option<DbError>.None }
+    return CursorStep { page: page, open: false, statement: 0, columns: none, deferred: None }
 }
 
 fn column_names(columns: [Column]) -> [string] {
@@ -1232,7 +1232,7 @@ fn fetch_page(sock: Socket, id: int, statement: int, columns: [Column]) -> Curso
         }
         val body = unwrap(p).body
         if is_err_packet(body) {
-            failure = Option<DbError>.Some(parse_error(body))
+            failure = parse_error(body)
             done = true
         } else if is_eof_packet(body) {
             last = bit_set(read_le(body, 3, 2), status_last_row_sent)
@@ -1248,7 +1248,7 @@ fn fetch_page(sock: Socket, id: int, statement: int, columns: [Column]) -> Curso
             Ok(v) { push(rows, Row { columns: names, values: v }) }
             Err(e) {
                 if !Option.is_Some(failure) {
-                    failure = Option<DbError>.Some(e)
+                    failure = e
                 }
             }
         }
@@ -1271,7 +1271,7 @@ fn fetch_page(sock: Socket, id: int, statement: int, columns: [Column]) -> Curso
         open: !last,
         statement: statement,
         columns: columns,
-        deferred: Option<DbError>.None
+        deferred: None
     }
 }
 
@@ -1334,7 +1334,7 @@ fn start_cursor(sock: Socket, id: int, sql: string, params: [SqlValue]) -> Curso
         close_statement(sock, statement)
         val none: Result<Page, DbError> = Page { rows: [], finished: true, cursor: id }
         val no_columns: [Column] = []
-        return CursorStep { page: none, open: false, statement: 0, columns: no_columns, deferred: Option<DbError>.None }
+        return CursorStep { page: none, open: false, statement: 0, columns: no_columns, deferred: None }
     }
     val columns = read_columns(sock, read_lenenc(b, 0).value)
     if Err(e) = columns {
@@ -1388,7 +1388,7 @@ fn serve(sock: Socket, requests: Channel<Request>) {
             FetchCursor(r) {
                 if r.cursor == cursor_id && Some(e) = deferred {
                     val failed: Result<Page, DbError> = e
-                    deferred = Option<DbError>.None
+                    deferred = None
                     send(r.reply_to, failed)
                 } else if !cursor_open || r.cursor != cursor_id {
                     val over: Result<Page, DbError> = Page { rows: [], finished: true, cursor: r.cursor }

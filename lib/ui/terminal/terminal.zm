@@ -415,7 +415,7 @@ fn decode_escape(bytes: [byte]) -> Key {
 fn ss3_key(final_byte: byte) -> Option<Key> {
     if final_byte >= 80b && final_byte <= 83b {
         // P Q R S -> F1 F2 F3 F4
-        return Option<Key>.Some(Key.Function((final_byte as int) - 79))
+        return Key.Function((final_byte as int) - 79)
     }
     return csi_letter_key(final_byte)
 }
@@ -423,13 +423,13 @@ fn ss3_key(final_byte: byte) -> Option<Key> {
 // The sequences whose last byte is a letter: the arrows, and the Home/End that xterm sends without
 // a number.
 fn csi_letter_key(final_byte: byte) -> Option<Key> {
-    if final_byte == 65b { return Option<Key>.Some(Key.Up) }
-    if final_byte == 66b { return Option<Key>.Some(Key.Down) }
-    if final_byte == 67b { return Option<Key>.Some(Key.Right) }
-    if final_byte == 68b { return Option<Key>.Some(Key.Left) }
-    if final_byte == 70b { return Option<Key>.Some(Key.End) }
-    if final_byte == 72b { return Option<Key>.Some(Key.Home) }
-    return Option<Key>.None
+    if final_byte == 65b { return Key.Up }
+    if final_byte == 66b { return Key.Down }
+    if final_byte == 67b { return Key.Right }
+    if final_byte == 68b { return Key.Left }
+    if final_byte == 70b { return Key.End }
+    if final_byte == 72b { return Key.Home }
+    return None
 }
 
 // The `ESC [ <n> ~` family. **Two numbers mean Home and two mean End**, and both pairs are real:
@@ -438,20 +438,20 @@ fn csi_letter_key(final_byte: byte) -> Option<Key> {
 fn csi_tilde_key(parameters: string) -> Option<Key> {
     val n = switch parse_int(parameters) {
         Ok(value) { value }
-        Err(_) { return Option<Key>.None }
+        Err(_) { return None }
     }
-    if n == 1 || n == 7 { return Option<Key>.Some(Key.Home) }
-    if n == 2 { return Option<Key>.Some(Key.Insert) }
-    if n == 3 { return Option<Key>.Some(Key.Delete) }
-    if n == 4 || n == 8 { return Option<Key>.Some(Key.End) }
-    if n == 5 { return Option<Key>.Some(Key.PageUp) }
-    if n == 6 { return Option<Key>.Some(Key.PageDown) }
+    if n == 1 || n == 7 { return Key.Home }
+    if n == 2 { return Key.Insert }
+    if n == 3 { return Key.Delete }
+    if n == 4 || n == 8 { return Key.End }
+    if n == 5 { return Key.PageUp }
+    if n == 6 { return Key.PageDown }
     // 11-15 are F1-F5, 17-21 are F6-F10, 23-24 are F11-F12. The gaps at 16 and 22 are historical
     // and are not ours to fill: a terminal that sends one is sending something else.
-    if n >= 11 && n <= 15 { return Option<Key>.Some(Key.Function(n - 10)) }
-    if n >= 17 && n <= 21 { return Option<Key>.Some(Key.Function(n - 11)) }
-    if n >= 23 && n <= 24 { return Option<Key>.Some(Key.Function(n - 12)) }
-    return Option<Key>.None
+    if n >= 11 && n <= 15 { return Key.Function(n - 10) }
+    if n >= 17 && n <= 21 { return Key.Function(n - 11) }
+    if n >= 23 && n <= 24 { return Key.Function(n - 12) }
+    return None
 }
 
 // ------------------------------------------------------------------ naming a key

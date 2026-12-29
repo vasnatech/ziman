@@ -214,18 +214,18 @@ pub fn decode(kinds: [int], texts: [string], numbers: [int]) -> [Change] {
 
 fn decode_one(kind: int, text: string, caret: int, from: int, to: int) -> Option<Change> {
     if kind == kind_composing {
-        return Option<Change>.Some(Change.Composing(Composition {
+        return Change.Composing(Composition {
             text: text,
             caret: caret,
             marked_start: from,
             marked_end: to
-        }))
+        })
     }
     if kind == kind_committed {
-        return Option<Change>.Some(Change.Committed(text))
+        return Change.Committed(text)
     }
     if kind == kind_closed {
-        return Option<Change>.Some(Change.Closed)
+        return Change.Closed
     }
-    return Option<Change>.None
+    return None
 }

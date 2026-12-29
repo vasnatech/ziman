@@ -22,10 +22,10 @@ fn text_of(b: [byte]) -> Result<string, ClientError> {
 fn header_value(headers: [Header], name: string) -> Option<string> {
     for h in headers {
         if equals_ignore_case(h.name, name, invariant) {
-            return Option<string>.Some(h.value)
+            return h.value
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // The first header called `name` (any case) of a response, or None.

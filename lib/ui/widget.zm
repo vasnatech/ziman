@@ -665,11 +665,11 @@ pub fn radius_in(r: Radius, box: geom.Rect) -> float {
 pub fn no_surface() -> Surface {
     return Surface {
         inset: 0.0,
-        fill: Option<Paint>.None,
-        border: Option<Border>.None,
+        fill: None,
+        border: None,
         corner: Radius.Square,
         corners: Corners.All,
-        shadow: Option<Shadow>.None
+        shadow: None
     }
 }
 
@@ -678,11 +678,11 @@ pub fn no_surface() -> Surface {
 pub fn filled(colour: Color) -> Surface {
     return Surface {
         inset: 0.0,
-        fill: Option<Paint>.Some(Paint.Solid(colour)),
-        border: Option<Border>.None,
+        fill: Paint.Solid(colour),
+        border: None,
         corner: Radius.Square,
         corners: Corners.All,
-        shadow: Option<Shadow>.None
+        shadow: None
     }
 }
 
@@ -711,11 +711,11 @@ pub fn rounded(fill: Color, corner_radius: float) -> Surface {
 pub fn rounded(fill: Color, corner: Radius) -> Surface {
     return Surface {
         inset: 0.0,
-        fill: Option<Paint>.Some(Paint.Solid(fill)),
-        border: Option<Border>.None,
+        fill: Paint.Solid(fill),
+        border: None,
         corner: corner,
         corners: Corners.All,
-        shadow: Option<Shadow>.None
+        shadow: None
     }
 }
 
@@ -727,11 +727,11 @@ pub fn outlined(border: Color, width: float, corner_radius: float) -> Surface {
 pub fn outlined(border: Color, width: float, corner: Radius) -> Surface {
     return Surface {
         inset: 0.0,
-        fill: Option<Paint>.None,
-        border: Option<Border>.Some(border_of(border, width)),
+        fill: None,
+        border: border_of(border, width),
         corner: corner,
         corners: Corners.All,
-        shadow: Option<Shadow>.None
+        shadow: None
     }
 }
 
@@ -742,11 +742,11 @@ pub fn edged(fill: Color, border: Color, width: float, corner_radius: float) -> 
 pub fn edged(fill: Color, border: Color, width: float, corner: Radius) -> Surface {
     return Surface {
         inset: 0.0,
-        fill: Option<Paint>.Some(Paint.Solid(fill)),
-        border: Option<Border>.Some(border_of(border, width)),
+        fill: Paint.Solid(fill),
+        border: border_of(border, width),
         corner: corner,
         corners: Corners.All,
-        shadow: Option<Shadow>.None
+        shadow: None
     }
 }
 
@@ -1006,7 +1006,7 @@ fn usable_density(r: float) -> bool {
 }
 
 pub fn density_of(px_per_pt: float) -> Density {
-    return resolve_density(Option<float>.Some(px_per_pt), Option<float>.None).density
+    return resolve_density(px_per_pt, None).density
 }
 
 // Points to pixels, for handing a size to something that counts pixels.
@@ -1057,13 +1057,13 @@ pub struct Stacked {
 // above it out of the tab order -- which is what the first version of this did, and the test for a
 // tooltip is what found it.
 pub fn base_layer(content: Widget) -> Layer {
-    return Layer { at: Option<Rect>.None, takes_keys: false, content: content }
+    return Layer { at: None, takes_keys: false, content: content }
 }
 
 // A layer over the parent's whole box that **takes the keyboard**: a dialog. The pointer is shut out
 // by the geometry -- it covers everything -- and the keyboard by this.
 pub fn modal_layer(content: Widget) -> Layer {
-    return Layer { at: Option<Rect>.None, takes_keys: true, content: content }
+    return Layer { at: None, takes_keys: true, content: content }
 }
 
 // A layer at an explicit rect: a menu's popup, a tooltip. Clicks outside the rect fall through to
@@ -1075,7 +1075,7 @@ pub fn modal_layer(content: Widget) -> Layer {
 // positioned from its anchor's laid bounds -- which is where every toolkit puts popups, for this
 // reason rather than by convention.
 pub fn layer_at(where_: Rect, takes_keys: bool, content: Widget) -> Layer {
-    return Layer { at: Option<Rect>.Some(where_), takes_keys: takes_keys, content: content }
+    return Layer { at: where_, takes_keys: takes_keys, content: content }
 }
 
 pub fn layered_of(layers: [Layer]) -> Widget {
@@ -1607,8 +1607,8 @@ pub fn no_state() -> State {
     return State {
         disabled: false,
         selected: false,
-        checked: Option<Toggle>.None,
-        expanded: Option<bool>.None,
+        checked: None,
+        expanded: None,
         readonly: false,
         required: false,
         invalid: false,
@@ -2013,7 +2013,7 @@ pub struct Measured {
 }
 
 fn just(size: Size) -> Measured {
-    return Measured { size: size, baseline: Option<float>.None }
+    return Measured { size: size, baseline: None }
 }
 
 // The size a widget wants, given nothing: its *natural* size, before any space is shared out.
@@ -2177,7 +2177,7 @@ fn measured_stack(s: Stack, m: Metrics, within: float) -> Measured {
                 Column { Option.is_None(best) }
             }
             if take {
-                best = Option<float>.Some(here)
+                best = here
             }
         }
         running = running + along_of(child_size.size, s.direction) + s.spacing
@@ -2205,8 +2205,8 @@ fn measured_stack(s: Stack, m: Metrics, within: float) -> Measured {
             Column { size_of(across + h_pad, along + v_pad) }
         },
         baseline: switch best {
-            Some(line) { Option<float>.Some(line + s.padding.top) }
-            None { Option<float>.None }
+            Some(line) { line + s.padding.top }
+            None { None }
         }
     }
 }
@@ -2676,9 +2676,9 @@ fn measured_grid(g: Grid, m: Metrics) -> Measured {
         size: size_of(total_of(widths, g.column_gap), total_of(heights, g.row_gap)),
         // The first row's, which is the first-baseline convention a column follows too.
         baseline: if rows > 0 && lines[0] >= 0.0 {
-            Option<float>.Some(lines[0])
+            lines[0]
         } else {
-            Option<float>.None
+            None
         }
     }
 }
@@ -2959,7 +2959,7 @@ fn measured_flow_line(f: Flowed, m: Metrics) -> Measured {
         }
         if Some(at) = one.baseline {
             if Option.is_None(line) || at > unwrapped(line, 0.0) {
-                line = Option<float>.Some(at)
+                line = at
             }
         }
         count = count + 1
@@ -3017,7 +3017,7 @@ fn line_baseline(f: Flowed, from: int, count: int, m: Metrics) -> Option<float> 
     while i < count {
         if Some(at) = measured(f.children[from + i], m).baseline {
             if Option.is_None(best) || at > unwrapped(best, 0.0) {
-                best = Option<float>.Some(at)
+                best = at
             }
         }
         i = i + 1
@@ -3430,25 +3430,25 @@ fn place_stack(s: Stack, w: Widget, within: Rect, m: Metrics, index: int, name: 
 // `Flex(0.0)` has to stay distinguishable from "not flexible", which a bare 0.0 would not be.
 fn flex_weight(w: Widget) -> Option<float> {
     return switch w {
-        Drawing(_) { Option<float>.None }
-        Canvas(_) { Option<float>.None }
+        Drawing(_) { None }
+        Canvas(_) { None }
         // **A grid is not flexible.** It has a natural size -- the sum of its tracks -- and a
         // `Share` track is how room is given *inside* it, which is a different question from
         // how much room the grid itself asks a parent for.
-        Grid(_) { Option<float>.None }
+        Grid(_) { None }
         // A flow is not flexible either, though it *wants* width -- see `measured_flow`,
         // which explains why a wrapping container reports one line and then needs more.
-        Flow(_) { Option<float>.None }
-        Picture(_) { Option<float>.None }
-        Flex(weight) { Option<float>.Some(weight) }
-        Expand(it) { Option<float>.Some(it.weight) }
-        Control(_) { Option<float>.None }
-        Scroll(_) { Option<float>.None }
-        Layered(_) { Option<float>.None }
-        Nothing { Option<float>.None }
-        Text(_) { Option<float>.None }
-        Group(_) { Option<float>.None }
-        Sized(_) { Option<float>.None }
+        Flow(_) { None }
+        Picture(_) { None }
+        Flex(weight) { weight }
+        Expand(it) { it.weight }
+        Control(_) { None }
+        Scroll(_) { None }
+        Layered(_) { None }
+        Nothing { None }
+        Text(_) { None }
+        Group(_) { None }
+        Sized(_) { None }
     }
 }
 
@@ -3494,24 +3494,24 @@ fn name_of(w: Widget) -> string {
 // bug that makes a dialog's buttons unclickable while looking perfectly correct in a screenshot.
 pub fn at(l: Laid, p: Point) -> Option<Laid> {
     if !contains(l.bounds, p) {
-        return Option<Laid>.None
+        return None
     }
     // **A point on a viewport's bottom bar is on the viewport, not on what is scrolled under it.**
     // The rows run on below the view, clipped, and a hit that reached one through the bar would
     // light up a row the pointer is not over.
     if Scroll(_) = l.widget {
         if !contains(view_box(l), p) {
-            return Option<Laid>.Some(l)
+            return l
         }
     }
     var i = len(l.children) - 1
     while i >= 0 {
         if Some(found) = at(l.children[i], p) {
-            return Option<Laid>.Some(found)
+            return found
         }
         i = i - 1
     }
-    return Option<Laid>.Some(l)
+    return l
 }
 
 // Whether anything in this subtree is drawn outside `box`.
@@ -3556,19 +3556,19 @@ fn escapes(l: Laid, box: Rect) -> bool {
 // outermost one carrying it, which is the first a pre-order walk meets.
 pub fn node_named(l: Laid, name: string) -> Option<Laid> {
     if name == "" {
-        return Option<Laid>.None
+        return None
     }
     if l.name == name {
-        return Option<Laid>.Some(l)
+        return l
     }
     var i = 0
     while i < len(l.children) {
         if Some(found) = node_named(l.children[i], name) {
-            return Option<Laid>.Some(found)
+            return found
         }
         i = i + 1
     }
-    return Option<Laid>.None
+    return None
 }
 
 // Every node `at` passed through on its way down, outermost first, ending at the one it would
@@ -3827,7 +3827,7 @@ pub val caret_name = "caret"
 // one frame with the focus on a tree.
 pub fn paint(l: Laid, m: Metrics) -> scene.Scene {
     val ops = mutable_array_new<Op>()
-    collect(l, m, ops, "", false, no_ring(), no_ornament, Option<Rect>.None)
+    collect(l, m, ops, "", false, no_ring(), no_ornament, None)
     return scene.with_ops(
         scene.scene_of(l.bounds.x + l.bounds.width, l.bounds.y + l.bounds.height),
         snapshot(ops)
@@ -3869,7 +3869,7 @@ pub fn paint_adorned(
         name: ringed_name(l, focused),
         colour: ring,
         width: width
-    }, over, Option<Rect>.None)
+    }, over, None)
     return scene.with_ops(
         scene.scene_of(l.bounds.x + l.bounds.width, l.bounds.y + l.bounds.height),
         snapshot(ops)
@@ -3971,21 +3971,21 @@ fn control_inside(l: Laid) -> bool {
 fn focus_node(l: Laid, name: string) -> Option<Laid> {
     if Control(it) = l.widget {
         if it.name == name {
-            return Option<Laid>.Some(l)
+            return l
         }
     }
     for child in l.children {
         if Some(found) = focus_node(child, name) {
-            return Option<Laid>.Some(found)
+            return found
         }
     }
-    return Option<Laid>.None
+    return None
 }
 
 // The ops alone, for a caller composing a scene of its own. **No focus, so no caret**, as `paint`.
 pub fn paint_ops(l: Laid, m: Metrics) -> [Op] {
     val ops = mutable_array_new<Op>()
-    collect(l, m, ops, "", false, no_ring(), no_ornament, Option<Rect>.None)
+    collect(l, m, ops, "", false, no_ring(), no_ornament, None)
     return snapshot(ops)
 }
 
@@ -4281,7 +4281,7 @@ fn collect(
             // The viewport, which is what makes the cull above possible. Not intersected with an
             // outer clip: a missed cull costs time and a wrong one costs a missing control, so
             // this errs the safe way and lets the outer level reject what it already rejected.
-            collect(child, m, inner, caret_for, inside, ring, over, Option<Rect>.Some(seen))
+            collect(child, m, inner, caret_for, inside, ring, over, seen)
         }
         push(ops, scene.clipped(shape.rect_path(seen), snapshot(inner)))
         // **Outside the clip**, because a bar is drawn over its viewport rather than scrolled with

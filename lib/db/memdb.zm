@@ -3028,8 +3028,8 @@ fn run_compound(
     val no_order: [OrderTerm] = []
     val head = with stmt {
         order: no_order,
-        limit: Option<Expr>.None,
-        offset: Option<Expr>.None,
+        limit: None,
+        offset: None,
         set_ops: no_ops
     }
     val columns = try query_columns(database, head, params, strict, outer)
@@ -3184,7 +3184,7 @@ fn run_select(
     var filter = stmt.filter
     if Some(e) = stmt.filter {
         if has_subquery(e) {
-            filter = Option<Expr>.Some(try fold_subqueries(e, database, params, strict, outer))
+            filter = try fold_subqueries(e, database, params, strict, outer)
         }
     }
     var items = stmt.items
@@ -3487,7 +3487,7 @@ fn fold_subqueries(
             // an expression may not `try`, and folding a subquery can fail.
             var folded_escape = Option<Expr>.None
             if Some(e) = node.escape {
-                folded_escape = Option<Expr>.Some(try fold_subqueries(e, database, params, strict, outer))
+                folded_escape = try fold_subqueries(e, database, params, strict, outer)
             }
             ok(Expr.Like(LikeNode {
                 subject: try fold_subqueries(node.subject, database, params, strict, outer),
@@ -3783,7 +3783,7 @@ fn nulls_like(columns: [string]) -> [SqlValue] {
 // named column of the right side, for each.
 fn using_condition(using: [string], left: sql.TableRef, right: sql.TableRef) -> Option<Expr> {
     if len(using) == 0 {
-        return Option<Expr>.None
+        return None
     }
     val left_name = ref_qualifier(left)
     val right_name = ref_qualifier(right)
@@ -3795,8 +3795,8 @@ fn using_condition(using: [string], left: sql.TableRef, right: sql.TableRef) -> 
             right: Expr.Col(sql.col_ref(right_name, name))
         })
         built = switch built {
-            Some(previous) { Option<Expr>.Some(Expr.Bin(BinNode { op: "AND", left: previous, right: one })) }
-            None { Option<Expr>.Some(one) }
+            Some(previous) { Expr.Bin(BinNode { op: "AND", left: previous, right: one }) }
+            None { one }
         }
     }
     return built
@@ -4452,10 +4452,10 @@ fn engine_from(prefix: string, strict: bool, initial: Database) -> Driver {
                         fn() -> Option<Result<Row, DbError>> {
                             val i = get(at)
                             if i >= len(all) {
-                                return Option<Result<Row, DbError>>.None
+                                return None
                             }
                             set(at, i + 1)
-                            return Option<Result<Row, DbError>>.Some(ok(all[i]))
+                            return Some(ok(all[i]))
                         },
                         fn() {}
                     ))

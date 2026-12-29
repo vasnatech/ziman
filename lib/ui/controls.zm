@@ -435,8 +435,8 @@ pub fn button_of(name: string, label: string) -> Button {
     return Button {
         name: name,
         label: label,
-        icon: Option<widget.Icon>.None,
-        badge: Option<Badge>.None,
+        icon: None,
+        badge: None,
         disabled: false,
         held: false,
         prominent: false,
@@ -447,7 +447,7 @@ pub fn button_of(name: string, label: string) -> Button {
 // A button with an icon before its label: `with button_of(..) { icon: .. }` says the same thing,
 // and this is here because an icon button is common enough to deserve one call.
 pub fn icon_button_of(name: string, label: string, icon: widget.Icon) -> Button {
-    return with button_of(name, label) { icon: Option<widget.Icon>.Some(icon) }
+    return with button_of(name, label) { icon: icon }
 }
 
 pub struct ButtonStep {
@@ -742,7 +742,7 @@ pub fn check_box_widget(c: CheckBox, f: Frame) -> widget.Widget {
         value: "",
         state: with widget.no_state() {
             disabled: c.disabled,
-            checked: Option<Toggle>.Some(c.checked)
+            checked: c.checked
         },
         focus_part: "",
         tab_stop: true,
@@ -829,11 +829,11 @@ pub fn switch_widget(s: Switch, f: Frame) -> widget.Widget {
         padding: widget.insets_of(style.space.xs, style.space.xs, style.space.xs, style.space.xs),
         surface: widget.Surface {
             inset: 0.0,
-            fill: Option<Paint>.Some(Paint.Solid(track_ink)),
+            fill: Paint.Solid(track_ink),
             border: parts.border,
             corner: widget.Radius.Fraction(0.5),
             corners: widget.Corners.All,
-            shadow: Option<widget.Shadow>.None
+            shadow: None
         },
         // **The thumb is placed by a flexible gap, not by arithmetic.** `Along.Start` with the gap
         // after it puts the knob left, `Along.End` puts it right; either way the track decides
@@ -848,11 +848,11 @@ pub fn switch_widget(s: Switch, f: Frame) -> widget.Widget {
             padding: widget.no_insets(),
             surface: widget.Surface {
                 inset: 0.0,
-                fill: Option<Paint>.Some(Paint.Solid(knob_ink)),
-                border: Option<widget.Border>.None,
+                fill: Paint.Solid(knob_ink),
+                border: None,
                 corner: widget.Radius.Fraction(0.5),
                 corners: widget.Corners.All,
-                shadow: Option<widget.Shadow>.None
+                shadow: None
             },
             align: widget.stretched(),
             children: [],
@@ -884,7 +884,7 @@ pub fn switch_widget(s: Switch, f: Frame) -> widget.Widget {
         value: "",
         state: with widget.no_state() {
             disabled: s.disabled,
-            checked: Option<Toggle>.Some(s.on)
+            checked: s.on
         },
         focus_part: "",
         tab_stop: true,
@@ -920,9 +920,9 @@ fn mark_widget(t: Toggle, ink: Color, side: float) -> widget.Widget {
 
 fn mark_path(t: Toggle) -> Option<shape.Path> {
     return switch t {
-        Off { Option<shape.Path>.None }
-        On { Option<shape.Path>.Some(tick()) }
-        Mixed { Option<shape.Path>.Some(dash()) }
+        Off { None }
+        On { tick() }
+        Mixed { dash() }
     }
 }
 
@@ -1191,8 +1191,8 @@ pub fn coloured(style: Style, t: Tint) -> Style {
 // The look's edge in a colour, or no edge where the look draws none.
 fn edge_in(edge: Option<widget.Border>, colour: Color) -> Option<widget.Border> {
     return switch edge {
-        Some(b) { Option<widget.Border>.Some(with b { colour: colour }) }
-        None { Option<widget.Border>.None }
+        Some(b) { with b { colour: colour } }
+        None { None }
     }
 }
 
@@ -1205,11 +1205,11 @@ pub fn toggle_button_of(name: string, label: string, on: Toggle) -> ToggleButton
     return ToggleButton {
         name: name,
         label: label,
-        icon: Option<widget.Icon>.None,
+        icon: None,
         disabled: false,
         held: false,
         on: on,
-        tint: Option<Tint>.None
+        tint: None
     }
 }
 
@@ -1219,7 +1219,7 @@ pub fn icon_toggle_button_of(
     icon: widget.Icon,
     on: Toggle
 ) -> ToggleButton {
-    return with toggle_button_of(name, label, on) { icon: Option<widget.Icon>.Some(icon) }
+    return with toggle_button_of(name, label, on) { icon: icon }
 }
 
 // **Through `button_input`, like the check box**, so that press, drag-off, Space and Enter are the
@@ -1262,7 +1262,7 @@ pub fn toggle_button_widget(b: ToggleButton, f: Frame) -> widget.Widget {
         // which is the answer `Toggle` exists to be able to give.
         state: with widget.no_state() {
             disabled: b.disabled,
-            checked: Option<Toggle>.Some(b.on)
+            checked: b.on
         },
         focus_part: "",
         tab_stop: true,
@@ -1380,11 +1380,11 @@ pub fn chosen_in(g: ToggleGroup) -> Option<int> {
     var i = 0
     for item in g.items {
         if Toggle.is_On(item.on) {
-            return Option<int>.Some(i)
+            return i
         }
         i = i + 1
     }
-    return Option<int>.None
+    return None
 }
 
 // The same group with `at` chosen and the rest off.
@@ -1501,7 +1501,7 @@ pub fn toggle_group_widget(g: ToggleGroup, f: Frame) -> widget.Widget {
             announced_name(as_press_button(shown)),
             with widget.no_state() {
                 disabled: shown.disabled,
-                checked: Option<Toggle>.Some(shown.on)
+                checked: shown.on
             },
             segment_inside(shown, f)
         )
@@ -1542,11 +1542,11 @@ pub fn toggle_group_widget(g: ToggleGroup, f: Frame) -> widget.Widget {
                 // measured against uses, and naming its colour here would be that application's
                 // palette in a toolkit: a look that wants an accent-tinted well says so in its
                 // `states.rest.face` and gets one.
-                fill: Option<Paint>.Some(style.states.rest.face),
+                fill: style.states.rest.face,
                 border: style.states.rest.border,
                 corner: style.shape.medium,
                 corners: widget.Corners.All,
-                shadow: Option<widget.Shadow>.None
+                shadow: None
             },
             align: widget.stretched(),
             children: snapshot(cells),
@@ -1629,13 +1629,13 @@ fn segment_inside(b: ToggleButton, f: Frame) -> widget.Widget {
                 Some(t) { t.on }
                 None { style.accent }
             },
-            border: Option<widget.Border>.None,
+            border: None,
             // Rounded a step tighter than the track, or the chip's corners fight the well's.
-            corner: Option<widget.Radius>.Some(style.shape.small)
+            corner: style.shape.small
         }
     } else {
         if b.held {
-            with parts { border: Option<widget.Border>.None, corner: Option<widget.Radius>.Some(style.shape.small) }
+            with parts { border: None, corner: style.shape.small }
         } else {
             // **Transparent, and quieter, not disabled.** An unchosen segment is still a thing you
             // may press; `quieter` is the fade F343 added for a mark that must not shout, and the
@@ -1649,7 +1649,7 @@ fn segment_inside(b: ToggleButton, f: Frame) -> widget.Widget {
                     Some(t) { t.colour }
                     None { quieter(parts.ink) }
                 },
-                border: Option<widget.Border>.None
+                border: None
             }
         }
     }
@@ -1743,7 +1743,7 @@ pub fn expander_widget(e: Expander, content: widget.Widget, f: Frame) -> widget.
         value: "",
         state: with widget.no_state() {
             disabled: e.disabled,
-            expanded: Option<bool>.Some(e.open)
+            expanded: e.open
         },
         focus_part: "",
         tab_stop: true,
@@ -1872,17 +1872,17 @@ pub fn progress_bar_widget(b: ProgressBar, f: Frame) -> widget.Widget {
         surface: widget.Surface {
             inset: 0.0,
             // Left to right across the middle, in the box's own fractions.
-            fill: Option<Paint>.Some(Paint.LinearGradient(paint.Linear {
+            fill: Paint.LinearGradient(paint.Linear {
                 from: geom.point_of(0.0, 0.5),
                 to: geom.point_of(1.0, 0.5),
                 stops: stops
-            })),
-            border: Option<widget.Border>.None,
+            }),
+            border: None,
             // A capsule, so the fill's own end is rounded by the bar it is clipped to -- which is
             // the other thing a nested box would have had to round for itself.
             corner: widget.Radius.Fraction(0.5),
             corners: widget.Corners.All,
-            shadow: Option<widget.Shadow>.None
+            shadow: None
         },
         align: widget.stretched(),
         children: [],
@@ -1979,8 +1979,8 @@ fn number_text(v: float) -> string {
 // has no value, and a caller handed `0.0` for it would write a port of zero into a config.
 pub fn number_in(n: NumberField) -> Option<float> {
     return switch parse_float(n.entry.editor.text) {
-        Ok(v) { Option<float>.Some(v) }
-        Err(_) { Option<float>.None }
+        Ok(v) { v }
+        Err(_) { None }
     }
 }
 
@@ -2156,29 +2156,29 @@ pub fn number_field_input(n: NumberField, input: Input, bounds: Rect, f: Frame) 
 
 fn press_at(input: Input) -> Option<Point> {
     return switch input {
-        Press(p) { Option<Point>.Some(p) }
-        KeyDown(_) { Option<Point>.None }
-        KeyUp(_) { Option<Point>.None }
-        Text(_) { Option<Point>.None }
-        Paste(_) { Option<Point>.None }
-        Release(_) { Option<Point>.None }
-        Move(_) { Option<Point>.None }
-        Wheel(_) { Option<Point>.None }
-        SecondaryPress(_) { Option<Point>.None }
+        Press(p) { p }
+        KeyDown(_) { None }
+        KeyUp(_) { None }
+        Text(_) { None }
+        Paste(_) { None }
+        Release(_) { None }
+        Move(_) { None }
+        Wheel(_) { None }
+        SecondaryPress(_) { None }
     }
 }
 
 fn key_down(input: Input) -> Option<Keystroke> {
     return switch input {
-        KeyDown(k) { Option<Keystroke>.Some(k) }
-        Press(_) { Option<Keystroke>.None }
-        KeyUp(_) { Option<Keystroke>.None }
-        Text(_) { Option<Keystroke>.None }
-        Paste(_) { Option<Keystroke>.None }
-        Release(_) { Option<Keystroke>.None }
-        Move(_) { Option<Keystroke>.None }
-        Wheel(_) { Option<Keystroke>.None }
-        SecondaryPress(_) { Option<Keystroke>.None }
+        KeyDown(k) { k }
+        Press(_) { None }
+        KeyUp(_) { None }
+        Text(_) { None }
+        Paste(_) { None }
+        Release(_) { None }
+        Move(_) { None }
+        Wheel(_) { None }
+        SecondaryPress(_) { None }
     }
 }
 
@@ -2189,19 +2189,19 @@ fn wheel_on(input: Input, bounds: Rect) -> Option<int> {
     return switch input {
         Wheel(w) {
             if widget.contains(bounds, w.at) {
-                Option<int>.Some(w.vertical)
+                w.vertical
             } else {
-                Option<int>.None
+                None
             }
         }
-        Press(_) { Option<int>.None }
-        KeyDown(_) { Option<int>.None }
-        KeyUp(_) { Option<int>.None }
-        Text(_) { Option<int>.None }
-        Paste(_) { Option<int>.None }
-        Release(_) { Option<int>.None }
-        Move(_) { Option<int>.None }
-        SecondaryPress(_) { Option<int>.None }
+        Press(_) { None }
+        KeyDown(_) { None }
+        KeyUp(_) { None }
+        Text(_) { None }
+        Paste(_) { None }
+        Release(_) { None }
+        Move(_) { None }
+        SecondaryPress(_) { None }
     }
 }
 
@@ -2650,7 +2650,7 @@ pub fn entry_of(name: string, label: string, text: string) -> Entry {
         // moves -- the wheel's three-line notch is the wheel's own business.
         bar: scroll_bar_of(concat(name, "-bar"), 1.0),
         masked: false,
-        preedit: Option<edit.Preedit>.None,
+        preedit: None,
         inks: [],
         placeholder: "",
         align: widget.Along.Start,
@@ -2716,7 +2716,7 @@ pub fn entry_composing_marked(e: Entry, text: string, caret: int, from: int, to:
 
 fn composing_step(e: Entry, c: edit.Composing) -> EntryStep {
     return EntryStep {
-        entry: with e { editor: c.editor, preedit: Option<edit.Preedit>.Some(c.preedit), typing: false },
+        entry: with e { editor: c.editor, preedit: c.preedit, typing: false },
         copied: "",
         // **Composing is not a change and committing is.** `changed` is what a form watches to
         // know it is dirty, and a half-typed composition has changed nothing a save would write.
@@ -2734,7 +2734,7 @@ pub fn entry_commit(e: Entry, text: string) -> EntryStep {
             return EntryStep {
                 entry: with e {
                     editor: done,
-                    preedit: Option<edit.Preedit>.None,
+                    preedit: None,
                     history: edit.record(e.history, e.editor),
                     typing: false
                 },
@@ -2840,7 +2840,7 @@ fn bar_dragged(
     m: widget.Metrics
 ) -> Option<EntryStep> {
     if e.rows <= 1 {
-        return Option<EntryStep>.None
+        return None
     }
     val line = line_for(m, style.text.body)
     val view = bounds.height - style.padding.top - style.padding.bottom
@@ -2849,18 +2849,18 @@ fn bar_dragged(
     if !holding {
         if Press(p) = input {
             if !on_the_bar(style, bounds, p, content, view) {
-                return Option<EntryStep>.None
+                return None
             }
         } else {
-            return Option<EntryStep>.None
+            return None
         }
     }
     val taken = scroll_bar_input(e.bar, input, bar_box(style, bounds), content, view, e.scroll, f_of(style, m))
-    return Option<EntryStep>.Some(EntryStep {
+    return EntryStep {
         entry: with e { bar: taken.bar, scroll: taken.offset },
         copied: "",
         changed: false
-    })
+    }
 }
 
 // A resting frame from the two things this function was given. **`scroll_bar_input` wants a frame
@@ -4044,8 +4044,8 @@ pub fn list_of(name: string, label: string, items: [Value], l: Locale) -> List {
         role: widget.Role.List,
         item_role: widget.Role.ListItem,
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
-        air: Option<float>.None,
-        selection: Option<Selection>.None,
+        air: None,
+        selection: None,
         movable_rows: false,
         text: TypeRole.Body,
         headings: []
@@ -4285,7 +4285,7 @@ fn list_bar_step(l: List, input: Input, bounds: Rect, tall: float, f: Frame) -> 
         moved: false,
         activated: false,
         reached_end: end_reached(l, dragged, bounds, tall),
-        carried: Option<Carry>.None,
+        carried: None,
         reordered: -1
     }
 }
@@ -4321,7 +4321,7 @@ fn list_key(l: List, k: Keystroke, bounds: Rect, tall: float) -> ListStep {
                 moved: false,
                 activated: true,
                 reached_end: false,
-                carried: Option<Carry>.None,
+                carried: None,
                 reordered: -1
             }
         }
@@ -4355,7 +4355,7 @@ fn reordered_to(l: List, want: int) -> ListStep {
         moved: false,
         activated: false,
         reached_end: false,
-        carried: Option<Carry>.None,
+        carried: None,
         reordered: want
     }
 }
@@ -4386,7 +4386,7 @@ fn selected_to(l: List, want: int, bounds: Rect, tall: float) -> ListStep {
         // watched the wheel would miss -- and a keyboard user would be the one who could not load
         // the rest of the list.
         reached_end: end_reached(l, shown, bounds, tall),
-        carried: Option<Carry>.None,
+        carried: None,
         reordered: -1
     }
 }
@@ -4398,7 +4398,7 @@ fn scrolled(l: List, offset: float, bounds: Rect, tall: float) -> ListStep {
         moved: false,
         reached_end: end_reached(l, moved_to, bounds, tall),
         activated: false,
-        carried: Option<Carry>.None,
+        carried: None,
         reordered: -1
     }
 }
@@ -4414,7 +4414,7 @@ fn held_still(l: List) -> ListStep {
         moved: false,
         activated: false,
         reached_end: false,
-        carried: Option<Carry>.None,
+        carried: None,
         reordered: -1
     }
 }
@@ -4434,9 +4434,9 @@ fn taken_up(
     style: Style
 ) -> Option<Carry> {
     if !l.movable_rows {
-        return Option<Carry>.None
+        return None
     }
-    return Option<Carry>.Some(Carry {
+    return Carry {
         from: l.name,
         index: row,
         value: l.items[row],
@@ -4451,7 +4451,7 @@ fn taken_up(
         wide: bounds.width - bar_gutter(style),
         tall: tall,
         begun: false
-    })
+    }
 }
 
 // The list as a widget: a control holding a viewport of rows, each row a part of the list.
@@ -5331,7 +5331,7 @@ pub fn tree_of(name: string, label: string, rows: [TreeRow]) -> Tree {
         offset: 0.0,
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
         disabled: false,
-        selection: Option<Selection>.None
+        selection: None
     }
 }
 
@@ -5677,9 +5677,9 @@ fn tree_level(t: Tree, shown: [int], from: int, depth: int, f: Frame) -> TreeLev
                 // **Declared only for a branch.** `Some(false)` on a leaf publishes EXPANDABLE,
                 // and a reader would offer to open a thing that cannot be opened.
                 expanded: if row.expandable {
-                    Option<bool>.Some(row.expanded)
+                    row.expanded
                 } else {
-                    Option<bool>.None
+                    None
                 }
             },
             inside
@@ -5775,7 +5775,7 @@ pub struct ScrollBar {
 }
 
 pub fn scroll_bar_of(name: string, step: float) -> ScrollBar {
-    return ScrollBar { name: name, grabbed: Option<float>.None, step: step, disabled: false, horizontal: false }
+    return ScrollBar { name: name, grabbed: None, step: step, disabled: false, horizontal: false }
 }
 
 // A bar along the bottom of a view that scrolls sideways. See `ScrollBar.horizontal`.
@@ -5889,7 +5889,7 @@ pub fn scroll_bar_input(
                         bar_to(b, offset + view, view, content, offset)
                     } else {
                         ScrollBarStep {
-                            bar: with b { grabbed: Option<float>.Some(from - thumb.start) },
+                            bar: with b { grabbed: from - thumb.start },
                             offset: offset,
                             moved: false
                         }
@@ -5914,7 +5914,7 @@ pub fn scroll_bar_input(
         // **A release lets go wherever it happens**, as a button's does: a drag that ended off the
         // bar is still a drag that ended, and a thumb left holding on would follow the pointer
         // around the window.
-        Release(_) { ScrollBarStep { bar: with b { grabbed: Option<float>.None }, offset: offset, moved: false } }
+        Release(_) { ScrollBarStep { bar: with b { grabbed: None }, offset: offset, moved: false } }
         // **A sideways bar takes a sideways wheel, and a plain one when that is all there is**: a
         // wheel over a bar that only moves sideways has one thing it can mean. Its signs are the
         // table's -- sideways positive moves right, vertical positive is away from the user and so
@@ -6377,7 +6377,7 @@ pub fn combo_box_widget(c: ComboBox, f: Frame) -> widget.Widget {
         value: combo_box_value(c),
         state: with widget.no_state() {
             disabled: c.disabled,
-            expanded: Option<bool>.Some(c.open)
+            expanded: c.open
         },
         focus_part: "",
         tab_stop: true,
@@ -6789,7 +6789,7 @@ pub fn menu_title_widget(menu: Menu, f: Frame) -> widget.Widget {
         value: "",
         state: with widget.no_state() {
             disabled: menu.disabled,
-            expanded: Option<bool>.Some(menu.open)
+            expanded: menu.open
         },
         focus_part: "",
         tab_stop: true,
@@ -6925,9 +6925,9 @@ pub fn date_field_empty(name: string, label: string, around: time.LocalDate, l: 
 // reads**; `date_in` answers the date the calendar opens on for a blank field.
 pub fn date_or_none(d: DateField) -> Option<time.LocalDate> {
     if d.blank {
-        return Option<time.LocalDate>.None
+        return None
     }
-    return Option<time.LocalDate>.Some(d.on)
+    return d.on
 }
 
 // The field holding `v`, or none -- which makes it optional, since a field that holds none has to
@@ -7743,7 +7743,7 @@ pub fn date_field_widget(d: DateField, f: Frame) -> widget.Widget {
         value: date_text(d),
         state: with widget.no_state() {
             disabled: d.disabled,
-            expanded: Option<bool>.Some(d.open)
+            expanded: d.open
         },
         focus_part: "",
         tab_stop: true,
@@ -7754,10 +7754,10 @@ pub fn date_field_widget(d: DateField, f: Frame) -> widget.Widget {
 // The month grid, or nothing while it is shut.
 pub fn calendar_layer(d: DateField, laid: Laid, within: Rect, f: Frame) -> Option<widget.Layer> {
     if !d.open {
-        return Option<widget.Layer>.None
+        return None
     }
     val at = calendar_box(d, laid, within, f)
-    return Option<widget.Layer>.Some(widget.layer_at(at, true, calendar_over(d, at, f)))
+    return widget.layer_at(at, true, calendar_over(d, at, f))
 }
 
 // The popup: the grid, and **the open list floating over it** when a mark has been pressed.
@@ -7991,7 +7991,7 @@ fn zoom_part(d: DateField, which: CalendarView, f: Frame) -> widget.Widget {
         name,
         widget.Role.Button,
         concat(if showing { "Hide " } else { "Choose " }, if CalendarView.is_Months(which) { "month" } else { "year" }),
-        with widget.no_state() { expanded: Option<bool>.Some(showing) },
+        with widget.no_state() { expanded: showing },
         widget.Widget.Group(widget.Stack {
             direction: widget.Direction.Row,
             spacing: 0.0,
@@ -8186,13 +8186,13 @@ fn day_mark(says: string, chosen: bool, ink: Color, f: Frame) -> widget.Widget {
         padding: widget.no_insets(),
         surface: widget.Surface {
             inset: 0.0,
-            fill: Option<Paint>.Some(Paint.Solid(style.accent)),
-            border: Option<widget.Border>.None,
+            fill: Paint.Solid(style.accent),
+            border: None,
             // **A fraction and not a number**, so the disc is a disc at any type scale: a radius
             // in points is a circle at one size and a rounded square at another.
             corner: widget.Radius.Fraction(0.5),
             corners: widget.Corners.All,
-            shadow: Option<widget.Shadow>.None
+            shadow: None
         },
         align: widget.centred(),
         children: [widget.label_in_face(says, style.text.body.size, style.on_accent, style.text.body.face)],
@@ -8310,9 +8310,9 @@ pub fn time_in(t: TimeField) -> time.LocalTime {
 
 pub fn time_or_none(t: TimeField) -> Option<time.LocalTime> {
     if t.blank {
-        return Option<time.LocalTime>.None
+        return None
     }
-    return Option<time.LocalTime>.Some(t.on)
+    return t.on
 }
 
 // The field holding `v`, or none -- which makes it optional, as `date_field_holding` does.
@@ -8736,13 +8736,13 @@ fn open_times_input(t: TimeField, input: Input, laid: Laid, within: Rect, f: Fra
 // The list, or nothing while the field is shut.
 pub fn time_popup_layer(t: TimeField, laid: Laid, within: Rect, f: Frame) -> Option<widget.Layer> {
     if !t.open {
-        return Option<widget.Layer>.None
+        return None
     }
-    return Option<widget.Layer>.Some(widget.layer_at(
+    return widget.layer_at(
         time_popup_box(t, laid, within, f),
         true,
         popped(list_widget(time_list(t), f), f.style)
-    ))
+    )
 }
 
 // The box: the parts, the room, the clear mark when there is a time to clear, and the chevron --
@@ -8793,7 +8793,7 @@ pub fn time_field_widget(t: TimeField, f: Frame) -> widget.Widget {
         label: t.label,
         description: "",
         value: time_text(t),
-        state: with widget.no_state() { disabled: t.disabled, expanded: Option<bool>.Some(t.open) },
+        state: with widget.no_state() { disabled: t.disabled, expanded: t.open },
         focus_part: "",
         tab_stop: true,
         child: widget.Widget.Group(widget.Stack {
@@ -8944,12 +8944,12 @@ pub fn toolbar_more_name(t: Toolbar) -> string {
 
 fn command_at(t: Toolbar, index: int) -> Option<Button> {
     if index < 0 || index >= len(t.items) {
-        return Option<Button>.None
+        return None
     }
     if Command(b) = t.items[index] {
-        return Option<Button>.Some(b)
+        return b
     }
-    return Option<Button>.None
+    return None
 }
 
 fn tool_height(f: Frame) -> float {
@@ -9026,7 +9026,7 @@ fn more_part(t: Toolbar, f: Frame) -> widget.Widget {
         name,
         widget.Role.Button,
         "More commands",
-        with widget.no_state() { disabled: t.disabled, expanded: Option<bool>.Some(t.more.menu.open) },
+        with widget.no_state() { disabled: t.disabled, expanded: t.more.menu.open },
         // **A drawn chevron and not a character.** The obvious mark is a guillemet or an ellipsis,
         // and F302 is the whole argument against it: a face that lacks the code point draws a
         // hollow box, and the first font found on this machine lacks plenty. A path needs no font.
@@ -9307,7 +9307,7 @@ pub fn chart_view_of(name: string, label: string, data: chart.Chart) -> ChartVie
         at: 0 - 1,
         hover: 0 - 1,
         armed: 0 - 1,
-        style: Option<chart.ChartStyle>.None
+        style: None
     }
 }
 
@@ -9564,7 +9564,7 @@ pub fn chart_widget(v: ChartView, f: Frame) -> widget.Widget {
 }
 
 fn chart_filling(content: widget.Widget) -> widget.Layer {
-    return widget.Layer { at: Option<Rect>.None, takes_keys: false, content: content }
+    return widget.Layer { at: None, takes_keys: false, content: content }
 }
 
 // The parts over the readings, laid out by `left_room` and `bottom_room` as the plot is. Across,
@@ -9658,7 +9658,7 @@ pub fn chart_card_lines(v: ChartView, i: int, l: Locale) -> [ChartCardLine] {
 pub fn chart_card_layer(v: ChartView, bounds: Rect, within: Rect, f: Frame) -> Option<widget.Layer> {
     val i = chart_shown(v, f)
     if i < 0 {
-        return Option<widget.Layer>.None
+        return None
     }
     val look = chart_style_for(v, f)
     val style = f.style
@@ -9679,9 +9679,7 @@ pub fn chart_card_layer(v: ChartView, bounds: Rect, within: Rect, f: Frame) -> O
         name: concat(v.name, "/card")
     })
     val wanted = widget.measure(card, f.metrics)
-    return Option<widget.Layer>.Some(
-        widget.layer_at(chart_card_box(v, i, bounds, wanted.width, wanted.height, within, f), false, card)
-    )
+    return widget.layer_at(chart_card_box(v, i, bounds, wanted.width, wanted.height, within, f), false, card)
 }
 
 // A card's surface in a chart's look: the panel's, with the look's face and edge where it has them.
@@ -9689,14 +9687,14 @@ pub fn chart_card_layer(v: ChartView, bounds: Rect, within: Rect, f: Frame) -> O
 fn chart_card_surface(raised: widget.Surface, look: chart.ChartStyle, style: Style) -> widget.Surface {
     var out = raised
     if Some(face) = look.card_face {
-        out = with out { fill: Option<Paint>.Some(Paint.Solid(face)) }
+        out = with out { fill: Paint.Solid(face) }
     }
     if Some(edge) = look.card_edge {
         val width = switch raised.border {
             Some(b) { b.width }
             None { style.stroke.line }
         }
-        out = with out { border: Option<widget.Border>.Some(widget.border_of(edge, width)) }
+        out = with out { border: widget.border_of(edge, width) }
     }
     return out
 }
@@ -9738,7 +9736,7 @@ pub struct Card {
 }
 
 pub fn card_of(name: string, title: string, empty: string) -> Card {
-    return Card { panel: panel_of(name, title, empty), icon: Option<widget.Icon>.None }
+    return Card { panel: panel_of(name, title, empty), icon: None }
 }
 
 pub fn card_loading(c: Card) -> Card {
@@ -9821,7 +9819,7 @@ fn card_surface(style: Style) -> widget.Surface {
     // only by its shadow. `style.grid` is the line a table already draws with, rather than a new
     // opinion about what a line is.
     return with raised_of(style, style.panel) {
-        border: Option<widget.Border>.Some(widget.Border { colour: style.grid, width: style.stroke.hair })
+        border: widget.Border { colour: style.grid, width: style.stroke.hair }
     }
 }
 
@@ -9853,12 +9851,12 @@ pub fn badge_of(text: string) -> Badge {
 // user has learnt means "news".
 pub fn count_badge_of(n: int) -> Option<Badge> {
     if n <= 0 {
-        return Option<Badge>.None
+        return None
     }
-    return Option<Badge>.Some(Badge {
+    return Badge {
         text: if n > badge_cap { concat(str(badge_cap), "+") } else { str(n) },
         loud: true
-    })
+    }
 }
 
 val badge_cap = 99
@@ -9891,15 +9889,15 @@ fn badge_inside(b: Badge, style: Style) -> widget.Widget {
         // borrowed it rather than inventing a second opinion about what a line is.
         surface: widget.Surface {
             inset: 0.0,
-            fill: Option<Paint>.Some(Paint.Solid(face)),
+            fill: Paint.Solid(face),
             border: if b.loud {
-                Option<widget.Border>.None
+                None
             } else {
-                Option<widget.Border>.Some(widget.Border { colour: style.grid, width: style.stroke.hair })
+                widget.Border { colour: style.grid, width: style.stroke.hair }
             },
             corner: widget.Radius.Fraction(0.5),
             corners: widget.Corners.All,
-            shadow: Option<widget.Shadow>.None
+            shadow: None
         },
         align: widget.centred(),
         children: [widget.label_in_face(b.text, style.text.caption.size, ink, style.text.caption.face)],
@@ -10794,7 +10792,7 @@ fn suggestion_list(a: Autocomplete, f: Frame) -> List {
         Some(it) { it }
         None { f.style.row_air }
     }
-    return with l { air: Option<float>.Some(air + line_for(f.metrics, f.style.text.caption)) }
+    return with l { air: air + line_for(f.metrics, f.style.text.caption) }
 }
 
 fn any_detail(rows: [Suggestion]) -> bool {
@@ -10811,7 +10809,7 @@ fn autocomplete_still(a: Autocomplete) -> AutocompleteStep {
         field: a,
         chosen: "",
         changed: false,
-        row: Option<Suggestion>.None,
+        row: None,
         query_changed: false
     }
 }
@@ -10827,14 +10825,14 @@ fn committed_to(a: Autocomplete, value: string) -> AutocompleteStep {
         },
         chosen: value,
         changed: value != a.chosen,
-        row: Option<Suggestion>.None,
+        row: None,
         query_changed: false
     }
 }
 
 // A row committed: its value, and the row itself for the caller who wants its code.
 fn committed_row(a: Autocomplete, one: Suggestion) -> AutocompleteStep {
-    return with committed_to(a, one.value) { row: Option<Suggestion>.Some(one) }
+    return with committed_to(a, one.value) { row: one }
 }
 
 // Abandoned: the text goes back to the last committed value and the popup shuts.
@@ -10855,9 +10853,9 @@ pub fn autocomplete_highlighted_row(a: Autocomplete) -> Option<Suggestion> {
     val rows = autocomplete_rows(a)
     val at = a.suggestions.selected
     if at < 0 || at >= len(rows) {
-        return Option<Suggestion>.None
+        return None
     }
-    return Option<Suggestion>.Some(rows[at])
+    return rows[at]
 }
 
 // The highlighted suggestion, or "" when none is.
@@ -11024,7 +11022,7 @@ pub fn autocomplete_widget(a: Autocomplete, f: Frame) -> widget.Widget {
         state: with widget.no_state() {
             disabled: a.entry.disabled,
             readonly: a.entry.readonly,
-            expanded: Option<bool>.Some(a.open)
+            expanded: a.open
         },
         focus_part: "",
         tab_stop: true,
@@ -11038,16 +11036,16 @@ pub fn autocomplete_widget(a: Autocomplete, f: Frame) -> widget.Widget {
 // an empty layer to, and the menu demo's zero-sized layer holding `Nothing` is what that costs.
 pub fn autocomplete_popup_layer(a: Autocomplete, at: Rect, f: Frame) -> Option<widget.Layer> {
     if !a.open {
-        return Option<widget.Layer>.None
+        return None
     }
     if !plain_suggestions(a) {
-        return Option<widget.Layer>.Some(widget.layer_at(at, true, popped(suggestions_widget(a, f), f.style)))
+        return widget.layer_at(at, true, popped(suggestions_widget(a, f), f.style))
     }
-    return Option<widget.Layer>.Some(widget.layer_at(
+    return widget.layer_at(
         at,
         true,
         popped(list_widget(refreshed_suggestions(a), f), f.style)
-    ))
+    )
 }
 
 fn hint_and(hint: string, said: string) -> string {
@@ -11362,13 +11360,13 @@ fn opened_at(m: Menu) -> Menu {
 // with a zero-sized layer holding `Nothing`.
 pub fn context_menu_layer(c: ContextMenu, within: Rect, f: Frame) -> Option<widget.Layer> {
     if !c.menu.open {
-        return Option<widget.Layer>.None
+        return None
     }
-    return Option<widget.Layer>.Some(widget.layer_at(
+    return widget.layer_at(
         context_menu_box(c, within, f),
         true,
         popped(list_widget(c.menu.items, f), f.style)
-    ))
+    )
 }
 
 // ------------------------------------------------------------------ dialogs
@@ -11419,11 +11417,11 @@ fn dialog_header(title: string, style: Style) -> widget.Widget {
         padding: padded_for(style),
         surface: widget.Surface {
             inset: 0.0,
-            fill: Option<Paint>.Some(style.states.selected.face),
-            border: Option<widget.Border>.None,
+            fill: style.states.selected.face,
+            border: None,
             corner: style.shape.large,
             corners: widget.Corners.Top,
-            shadow: Option<widget.Shadow>.None
+            shadow: None
         },
         align: widget.stretched(),
         children: [widget.label_in_face(
@@ -11626,7 +11624,7 @@ pub fn split_pane_of(name: string, label: string, direction: widget.Direction, p
         position: position,
         first_min: 0.0,
         second_min: 0.0,
-        grabbed: Option<float>.None,
+        grabbed: None,
         disabled: false
     }
 }
@@ -11748,7 +11746,7 @@ pub fn split_pane_input(s: SplitPane, input: Input, bounds: Rect, f: Frame) -> S
             } else {
                 SplitStep {
                     split: with s {
-                        grabbed: Option<float>.Some(split_along(s, bounds, p) - split_at(s, style, extent))
+                        grabbed: split_along(s, bounds, p) - split_at(s, style, extent)
                     },
                     moved: false
                 }
@@ -11762,7 +11760,7 @@ pub fn split_pane_input(s: SplitPane, input: Input, bounds: Rect, f: Frame) -> S
         }
         // A release lets go wherever it happens, for the reason `scroll_bar_input` gives: a drag
         // that ended off the divider is still a drag that ended.
-        Release(_) { SplitStep { split: with s { grabbed: Option<float>.None }, moved: false } }
+        Release(_) { SplitStep { split: with s { grabbed: None }, moved: false } }
         KeyDown(k) { split_key(s, k, style, extent) }
         KeyUp(_) { split_still(s) }
         Text(_) { split_still(s) }
@@ -11987,7 +11985,7 @@ pub fn marked(mark: widget.Icon, words: string) -> Value {
 // **A constructor rather than the literal**, because the literal names every field and so breaks
 // on every addition to the struct -- which is what `tint` and `suffix` were.
 pub fn marked_value_of(mark: widget.Icon, words: string) -> MarkedValue {
-    return MarkedValue { mark: mark, words: words, tint: Option<Color>.None, suffix: "" }
+    return MarkedValue { mark: mark, words: words, tint: None, suffix: "" }
 }
 
 pub enum Value {
@@ -12336,11 +12334,11 @@ pub fn table_of(
         offset: 0.0,
         offset_x: 0.0,
         resizing: 0 - 1,
-        grabbed: Option<float>.None,
+        grabbed: None,
         bar: scroll_bar_of(concat(name, "/bar"), 20.0),
         bar_x: horizontal_scroll_bar_of(concat(name, "/bar-x"), 20.0),
         disabled: false,
-        selection: Option<Selection>.None,
+        selection: None,
         inks: []
     }
 }
@@ -12699,9 +12697,9 @@ pub fn table_bar_x_box(t: Table, style: Style, bounds: Rect, m: widget.Metrics) 
     val body = table_body(t, style, bounds, m)
     val room = table_room(t, style, body, row_height(m, style))
     if !room.across {
-        return Option<Rect>.None
+        return None
     }
-    return Option<Rect>.Some(geom.rect_of(body.x, body.y + room.height, room.width, body.height - room.height))
+    return geom.rect_of(body.x, body.y + room.height, room.width, body.height - room.height)
 }
 
 // How much of the body the rows and columns are seen through, and which bars take the rest.
@@ -12836,7 +12834,7 @@ pub fn table_input(t: Table, input: Input, bounds: Rect, f: Frame) -> TableStep 
             if edge >= 0 {
                 val at = bounds.x + column_x(t, edge + 1) - t.offset_x
                 TableStep {
-                    table: with t { resizing: edge, grabbed: Option<float>.Some(p.x - at) },
+                    table: with t { resizing: edge, grabbed: p.x - at },
                     moved: false,
                     activated: false,
                     resized: false
@@ -12987,7 +12985,7 @@ fn table_resized(t: Table, input: Input, style: Style, bounds: Rect) -> TableSte
         // A release lets go wherever it happens, as a bar's and a divider's do.
         Release(_) {
             TableStep {
-                table: with t { grabbed: Option<float>.None, resizing: 0 - 1 },
+                table: with t { grabbed: None, resizing: 0 - 1 },
                 moved: false,
                 activated: false,
                 resized: false
@@ -13648,11 +13646,11 @@ pub fn radios_widget(r: Radios, f: Frame) -> widget.Widget {
                 // **Zero, because a circle is an ornament and not the control's frame.** The row a
                 // radio is in expands if a look says so; the dot inside it does not.
                 inset: 0.0,
-                fill: Option<Paint>.Some(chosen_parts.face),
+                fill: chosen_parts.face,
                 border: chosen_parts.border,
                 corner: style.shape.full,
                 corners: widget.Corners.All,
-                shadow: Option<widget.Shadow>.None
+                shadow: None
             },
             align: widget.centred(),
             // A path, for the check box's reasons: centred by geometry rather than by a
@@ -13686,7 +13684,7 @@ pub fn radios_widget(r: Radios, f: Frame) -> widget.Widget {
             r.items[i],
             with widget.no_state() {
                 disabled: r.disabled,
-                checked: Option<Toggle>.Some(if chosen { Toggle.On } else { Toggle.Off })
+                checked: Some(if chosen { Toggle.On } else { Toggle.Off })
             },
             row
         )))
@@ -13757,7 +13755,7 @@ pub fn slider_of(name: string, label: string, least: float, most: float, value: 
         least: least,
         most: if most < least { least } else { most },
         step: 1.0,
-        grabbed: Option<float>.None,
+        grabbed: None,
         disabled: false
     } {
         value: snapped_value(least, if most < least { least } else { most }, 1.0, value)
@@ -13842,13 +13840,13 @@ pub fn slider_input(s: Slider, input: Input, bounds: Rect) -> SliderStep {
             } else {
                 val at = bounds.x + slider_at(s, bounds.width)
                 if p.x >= at && p.x < at + thumb_width {
-                    SliderStep { slider: with s { grabbed: Option<float>.Some(p.x - at) }, moved: false }
+                    SliderStep { slider: with s { grabbed: p.x - at }, moved: false }
                 } else {
                     // Taken by its middle, so the thumb lands centred under the pointer and the
                     // drag that follows is relative from there like any other.
                     val taken = slider_to(s, value_for_thumb(s, bounds, p.x - thumb_width / 2.0))
                     SliderStep {
-                        slider: with taken.slider { grabbed: Option<float>.Some(thumb_width / 2.0) },
+                        slider: with taken.slider { grabbed: thumb_width / 2.0 },
                         moved: taken.moved
                     }
                 }
@@ -13860,7 +13858,7 @@ pub fn slider_input(s: Slider, input: Input, bounds: Rect) -> SliderStep {
                 None { slider_still(s) }
             }
         }
-        Release(_) { SliderStep { slider: with s { grabbed: Option<float>.None }, moved: false } }
+        Release(_) { SliderStep { slider: with s { grabbed: None }, moved: false } }
         KeyDown(k) { slider_key(s, k) }
         KeyUp(_) { slider_still(s) }
         Text(_) { slider_still(s) }
@@ -14544,7 +14542,7 @@ pub fn rounded(style: Style) -> Style {
 }
 
 fn full_corner(p: Parts, style: Style) -> Parts {
-    return with p { corner: Option<widget.Radius>.Some(style.shape.full) }
+    return with p { corner: style.shape.full }
 }
 
 // A frame with nothing hovered, pressed or focused: what a control looks like at rest.
@@ -14850,7 +14848,7 @@ fn surface_of(style: Style, p: Parts) -> widget.Surface {
         // The resting frame sits inside the reserved ring; a state that expands spends it,
         // and `reserve_of` is the largest any row asks for, so this is never negative.
         inset: reserve_of(style) - p.expansion,
-        fill: Option<Paint>.Some(p.face),
+        fill: p.face,
         border: p.border,
         // **The state's own radius where it has one, the scale's where it has not.** A state that
         // wanted to round a corner had no way to say so, and a scale that every state had to share
@@ -14860,7 +14858,7 @@ fn surface_of(style: Style, p: Parts) -> widget.Surface {
             None { style.shape.medium }
         },
         corners: widget.Corners.All,
-        shadow: Option<widget.Shadow>.None
+        shadow: None
     }
 }
 
@@ -14875,14 +14873,14 @@ fn band_of(style: Style, p: Parts) -> widget.Surface {
         // The resting frame sits inside the reserved ring; a state that expands spends it,
         // and `reserve_of` is the largest any row asks for, so this is never negative.
         inset: reserve_of(style) - p.expansion,
-        fill: Option<Paint>.Some(p.face),
-        border: Option<widget.Border>.None,
+        fill: p.face,
+        border: None,
         corner: switch p.corner {
             Some(r) { r }
             None { style.shape.small }
         },
         corners: widget.Corners.All,
-        shadow: Option<widget.Shadow>.None
+        shadow: None
     }
 }
 
@@ -14923,17 +14921,17 @@ fn tab_face_of(style: Style, p: Parts, chosen: bool) -> widget.Surface {
         // the `selected` row is deliberately overruled: a tab strip says which pane you are
         // looking at by being continuous with it, so the chosen tab has to be the colour of the
         // thing below it. The row still governs its ink, its hover and its disabled state.
-        fill: Option<Paint>.Some(if chosen { Paint.Solid(style.panel) } else { p.face }),
+        fill: Some(if chosen { Paint.Solid(style.panel) } else { p.face }),
         // **No border on a chosen tab.** An edge all the way round it would draw a line between
         // the tab and the body it is supposed to be continuous with, which is the one line that
         // has to not be there.
-        border: if chosen { Option<widget.Border>.None } else { p.border },
+        border: if chosen { None } else { p.border },
         corner: switch p.corner {
             Some(r) { r }
             None { style.shape.medium }
         },
         corners: widget.Corners.Top,
-        shadow: Option<widget.Shadow>.None
+        shadow: None
     }
 }
 
@@ -14949,11 +14947,11 @@ fn tab_face_of(style: Style, p: Parts, chosen: bool) -> widget.Surface {
 fn highlight_of(style: Style, colour: Color) -> widget.Surface {
     return widget.Surface {
         inset: 0.0,
-        fill: Option<Paint>.Some(Paint.Solid(colour)),
-        border: Option<widget.Border>.None,
+        fill: Paint.Solid(colour),
+        border: None,
         corner: style.shape.small,
         corners: widget.Corners.All,
-        shadow: Option<widget.Shadow>.None
+        shadow: None
     }
 }
 

@@ -22,7 +22,7 @@ struct BodyState {
 
 fn body_block(bytes: [byte]) -> Option<Result<[byte], io.IoError>> {
     val block: Result<[byte], io.IoError> = bytes
-    return Option<Result<[byte], io.IoError>>.Some(block)
+    return block
 }
 
 // A chunk's failure. **`io.IoError`, not `ClientError`, since 2026-11-02**: a body that stops
@@ -32,11 +32,11 @@ fn body_block(bytes: [byte]) -> Option<Result<[byte], io.IoError>> {
 // say more about it than any of `io`'s five could.
 fn body_failure(e: ClientError) -> Option<Result<[byte], io.IoError>> {
     val failure: Result<[byte], io.IoError> = io_error(e)
-    return Option<Result<[byte], io.IoError>>.Some(failure)
+    return failure
 }
 
 fn body_end() -> Option<Result<[byte], io.IoError>> {
-    return Option<Result<[byte], io.IoError>>.None
+    return None
 }
 
 // The next piece of the body: up to `read_chunk_bytes` of what remains, from the buffer or the socket.

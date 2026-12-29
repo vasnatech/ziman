@@ -53,8 +53,8 @@ pub val star = star_path()
 
 fn star_path() -> Option<shape.Path> {
     switch svg.icon_path(star_d, geom_box()) {
-        Ok(p) { return Option<shape.Path>.Some(p) }
-        Err(_) { return Option<shape.Path>.None }
+        Ok(p) { return p }
+        Err(_) { return None }
     }
 }
 

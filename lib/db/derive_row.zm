@@ -126,48 +126,48 @@ fn column_of(f: meta.Field) -> string {
 // The `sql_as_*` a scalar reads through, or None for a type that is not one.
 fn reader_for(t: meta.Type) -> Option<string> {
     switch t {
-        Int { return Option<string>.Some("sql_as_int") }
-        Float { return Option<string>.Some("sql_as_float") }
-        Decimal { return Option<string>.Some("sql_as_decimal") }
-        Bool { return Option<string>.Some("sql_as_bool") }
-        String { return Option<string>.Some("sql_as_text") }
-        Bigint { return Option<string>.None }
-        Byte { return Option<string>.None }
-        Unit { return Option<string>.None }
-        Void { return Option<string>.None }
-        Array(_) { return Option<string>.None }
-        SetOf(_) { return Option<string>.None }
-        ChannelOf(_) { return Option<string>.None }
-        MapOf(_) { return Option<string>.None }
-        ResultOf(_) { return Option<string>.None }
-        Func(_) { return Option<string>.None }
-        Optional(_) { return Option<string>.None }
-        Named(_) { return Option<string>.None }
-        Var(_) { return Option<string>.None }
+        Int { return "sql_as_int" }
+        Float { return "sql_as_float" }
+        Decimal { return "sql_as_decimal" }
+        Bool { return "sql_as_bool" }
+        String { return "sql_as_text" }
+        Bigint { return None }
+        Byte { return None }
+        Unit { return None }
+        Void { return None }
+        Array(_) { return None }
+        SetOf(_) { return None }
+        ChannelOf(_) { return None }
+        MapOf(_) { return None }
+        ResultOf(_) { return None }
+        Func(_) { return None }
+        Optional(_) { return None }
+        Named(_) { return None }
+        Var(_) { return None }
     }
 }
 
 // The `SqlValue` variant a scalar goes out as, or None for a type that needs a converter.
 fn writer_for(t: meta.Type) -> Option<string> {
     switch t {
-        Int { return Option<string>.Some("Int") }
-        Float { return Option<string>.Some("Float") }
-        Bool { return Option<string>.Some("Bool") }
-        String { return Option<string>.Some("Text") }
-        Decimal { return Option<string>.Some("Text") }
-        Bigint { return Option<string>.None }
-        Byte { return Option<string>.None }
-        Unit { return Option<string>.None }
-        Void { return Option<string>.None }
-        Array(_) { return Option<string>.None }
-        SetOf(_) { return Option<string>.None }
-        ChannelOf(_) { return Option<string>.None }
-        MapOf(_) { return Option<string>.None }
-        ResultOf(_) { return Option<string>.None }
-        Func(_) { return Option<string>.None }
-        Optional(_) { return Option<string>.None }
-        Named(_) { return Option<string>.None }
-        Var(_) { return Option<string>.None }
+        Int { return "Int" }
+        Float { return "Float" }
+        Bool { return "Bool" }
+        String { return "Text" }
+        Decimal { return "Text" }
+        Bigint { return None }
+        Byte { return None }
+        Unit { return None }
+        Void { return None }
+        Array(_) { return None }
+        SetOf(_) { return None }
+        ChannelOf(_) { return None }
+        MapOf(_) { return None }
+        ResultOf(_) { return None }
+        Func(_) { return None }
+        Optional(_) { return None }
+        Named(_) { return None }
+        Var(_) { return None }
     }
 }
 

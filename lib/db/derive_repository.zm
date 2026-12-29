@@ -410,9 +410,9 @@ fn split_verb(name: string) -> Option<Split> {
         if rest != "" && !starts_with(rest, "_") {
             continue
         }
-        return Option<Split>.Some(Split { verb: v, rest: rest })
+        return Split { verb: v, rest: rest }
     }
-    return Option<Split>.None
+    return None
 }
 
 // **Every reading of an ordering, not the first.** Accumulating into immutable arrays is what
@@ -496,9 +496,9 @@ fn longest_column(fields: [meta.Field], text: string) -> Option<string> {
         }
     }
     if best == "" {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(best)
+    return best
 }
 
 // **Why a name could not be read at all.** The search answers "no parse" and nothing more, so
@@ -633,10 +633,10 @@ fn column_param_type(f: meta.Field) -> meta.Type {
 fn entity_field(fields: [meta.Field], name: string) -> Option<meta.Field> {
     for f in fields {
         if f.name == name {
-            return Option<meta.Field>.Some(f)
+            return f
         }
     }
-    return Option<meta.Field>.None
+    return None
 }
 
 fn expected_params(fields: [meta.Field], shape: Shape) -> [Expected] {
@@ -928,27 +928,27 @@ fn build_sql(entity: string, verb: Verb, shape: Shape) -> string {
 // be worse than saying nothing.
 fn key_text_expr(t: meta.Type, expr: string) -> Option<string> {
     if String = t {
-        return Option<string>.Some(expr)
+        return expr
     }
     if Int = t {
-        return Option<string>.Some(concat("str(", expr, ")"))
+        return concat("str(", expr, ")")
     }
     if Float = t {
-        return Option<string>.Some(concat("str(", expr, ")"))
+        return concat("str(", expr, ")")
     }
     if Bool = t {
-        return Option<string>.Some(concat("str(", expr, ")"))
+        return concat("str(", expr, ")")
     }
     if Bigint = t {
-        return Option<string>.Some(concat("str(", expr, ")"))
+        return concat("str(", expr, ")")
     }
     if Decimal = t {
-        return Option<string>.Some(concat("str(", expr, ")"))
+        return concat("str(", expr, ")")
     }
     if is_named(t, "Uuid") {
-        return Option<string>.Some(concat("uuid.format(", expr, ")"))
+        return concat("uuid.format(", expr, ")")
     }
-    return Option<string>.None
+    return None
 }
 
 // The message a derived query's `NotFound` carries: `"Medication not found: <id>"` when the

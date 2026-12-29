@@ -164,7 +164,7 @@ fn one_entry(line: string, equals: int, line_number: int) -> Result<Entry, strin
     }
     val open = index_of(written, "[", 0)
     if open < 0 {
-        return ok(Entry { key: written, locale: Option<string>.None, value: value })
+        return ok(Entry { key: written, locale: None, value: value })
     }
     if !ends_with(written, "]") {
         return err(concat(
@@ -187,7 +187,7 @@ fn one_entry(line: string, equals: int, line_number: int) -> Result<Entry, strin
     }
     return ok(Entry {
         key: substring(written, 0, open),
-        locale: Option<string>.Some(tag),
+        locale: tag,
         value: value
     })
 }
@@ -232,10 +232,10 @@ fn same_locale(a: Option<string>, b: Option<string>) -> bool {
 pub fn group(f: Ini, name: string) -> Option<Group> {
     for g in f.groups {
         if g.name == name {
-            return Option<Group>.Some(g)
+            return g
         }
     }
-    return Option<Group>.None
+    return None
 }
 
 // The unlocalised value, unescaped. **`None` and an empty string are different answers**: a key
@@ -243,10 +243,10 @@ pub fn group(f: Ini, name: string) -> Option<Group> {
 pub fn value(g: Group, key: string) -> Option<string> {
     for e in g.entries {
         if e.key == key && Option<string>.None == e.locale {
-            return Option<string>.Some(unescaped(e.value))
+            return unescaped(e.value)
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // **The value for a locale, by the specification's own fallback order**: `lang_COUNTRY@MODIFIER`,
@@ -274,7 +274,7 @@ pub fn value_for(g: Group, key: string, tag: string) -> Option<string> {
             if e.key == key {
                 if Some(have) = e.locale {
                     if have == tag {
-                        return Option<string>.Some(unescaped(e.value))
+                        return unescaped(e.value)
                     }
                 }
             }
@@ -607,21 +607,21 @@ fn escaped_item(text: string, separator: string) -> string {
 
 // A group built in code, for a caller writing a file rather than reading one.
 pub fn entry_of(key: string, value: string) -> Entry {
-    return Entry { key: key, locale: Option<string>.None, value: escaped(value) }
+    return Entry { key: key, locale: None, value: escaped(value) }
 }
 
 pub fn entry_in(key: string, l: string, value: string) -> Entry {
-    return Entry { key: key, locale: Option<string>.Some(l), value: escaped(value) }
+    return Entry { key: key, locale: l, value: escaped(value) }
 }
 
 // A list-valued entry, which is `entry_of` plus `list_text`: `Inherits`, `MimeType`, `Categories`
 // and `OnlyShowIn` are all this shape, and writing one by hand is how a `;` ends up unescaped.
 pub fn entry_list(key: string, items: [string]) -> Entry {
-    return Entry { key: key, locale: Option<string>.None, value: list_text(items) }
+    return Entry { key: key, locale: None, value: list_text(items) }
 }
 
 pub fn entry_list(key: string, items: [string], separator: string) -> Entry {
-    return Entry { key: key, locale: Option<string>.None, value: list_text(items, separator) }
+    return Entry { key: key, locale: None, value: list_text(items, separator) }
 }
 
 pub fn group_of(name: string, entries: [Entry]) -> Group {

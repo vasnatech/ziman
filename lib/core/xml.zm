@@ -132,14 +132,14 @@ pub fn xml_limits() -> XmlLimits {
 
 // A name in no namespace: what you want for an ordinary document.
 pub fn name(local: string) -> Name {
-    return Name { namespace: Option<string>.None, local: local, prefix: Option<string>.None }
+    return Name { namespace: None, local: local, prefix: None }
 }
 
 // A name in namespace `uri` written with `prefix`. Pass "" for `prefix` to write it unprefixed,
 // which is right when the element is covered by a default `xmlns`.
 pub fn ns_name(uri: string, prefix: string, local: string) -> Name {
     val p = if prefix == "" { Option<string>.None } else { Option<string>.Some(prefix) }
-    return Name { namespace: Option<string>.Some(uri), local: local, prefix: p }
+    return Name { namespace: uri, local: local, prefix: p }
 }
 
 // An element with attributes and children.
@@ -173,8 +173,8 @@ pub fn text_element(local: string, content: string) -> Element {
 //     ))
 pub fn opt_element(local: string, value: Option<string>) -> Option<Node> {
     return switch value {
-        Some(v) { Option<Node>.Some(Node.Element(text_element(local, v))) }
-        None { Option<Node>.None }
+        Some(v) { Node.Element(text_element(local, v)) }
+        None { None }
     }
 }
 
@@ -182,7 +182,7 @@ pub fn opt_element(local: string, value: Option<string>) -> Option<Node> {
 // stand side by side in one `filter_present` list instead of the required one being lifted into
 // an `Option` by hand at the call site.
 pub fn req_element(local: string, value: string) -> Option<Node> {
-    return Option<Node>.Some(Node.Element(text_element(local, value)))
+    return Node.Element(text_element(local, value))
 }
 
 pub fn attribute(local: string, value: string) -> Attribute {
@@ -194,7 +194,7 @@ pub fn attribute(local: string, value: string) -> Attribute {
 // the output is still a well-formed file.
 pub fn document(root: Element) -> Document {
     return Document {
-        declaration: Option<Declaration>.None,
+        declaration: None,
         prolog: [],
         root: root,
         epilog: []
@@ -229,11 +229,11 @@ pub fn attr(e: Element, local: string) -> Option<string> {
     for a in e.attributes {
         if a.name.local == local {
             if None = a.name.namespace {
-                return Option<string>.Some(a.value)
+                return a.value
             }
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // The value of the attribute named `local` in namespace `uri`, or None.
@@ -242,12 +242,12 @@ pub fn attr_ns(e: Element, uri: string, local: string) -> Option<string> {
         if a.name.local == local {
             if Some(u) = a.name.namespace {
                 if u == uri {
-                    return Option<string>.Some(a.value)
+                    return a.value
                 }
             }
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // `attr`, or `fallback` when the attribute is absent.
@@ -287,11 +287,11 @@ pub fn child(e: Element, local: string) -> Option<Element> {
     for c in e.children {
         if Element(sub) = c {
             if sub.name.local == local {
-                return Option<Element>.Some(sub)
+                return sub
             }
         }
     }
-    return Option<Element>.None
+    return None
 }
 
 // All the text under `e`, with its elements flattened away and comments and processing
@@ -386,9 +386,9 @@ pub fn find_ns(e: Element, uri: string, path: string) -> [Element] {
 pub fn find_first(e: Element, path: string) -> Option<Element> {
     val all = find(e, path)
     if len(all) == 0 {
-        return Option<Element>.None
+        return None
     }
-    return Option<Element>.Some(all[0])
+    return all[0]
 }
 
 // ------------------------------------------------------------------ reading
@@ -786,17 +786,17 @@ fn resolve(cs: io.Cursor, at: int, qname: string, scope: Map<string, string>, is
     val colon = index_of(qname, ":", 0)
     if colon < 0 {
         if is_attr {
-            return ok(Name { namespace: Option<string>.None, local: qname, prefix: Option<string>.None })
+            return ok(Name { namespace: None, local: qname, prefix: None })
         }
         return switch get(scope, "") {
             Some(uri) {
                 if uri == "" {
-                    ok(Name { namespace: Option<string>.None, local: qname, prefix: Option<string>.None })
+                    ok(Name { namespace: None, local: qname, prefix: None })
                 } else {
-                    ok(Name { namespace: Option<string>.Some(uri), local: qname, prefix: Option<string>.None })
+                    ok(Name { namespace: uri, local: qname, prefix: None })
                 }
             }
-            None { ok(Name { namespace: Option<string>.None, local: qname, prefix: Option<string>.None }) }
+            None { ok(Name { namespace: None, local: qname, prefix: None }) }
         }
     }
     val prefix = substring(qname, 0, colon)
@@ -823,9 +823,9 @@ fn resolve(cs: io.Cursor, at: int, qname: string, scope: Map<string, string>, is
 
 fn named(uri: string, prefix: string, local: string) -> Name {
     return Name {
-        namespace: Option<string>.Some(uri),
+        namespace: uri,
         local: local,
-        prefix: Option<string>.Some(prefix)
+        prefix: prefix
     }
 }
 
@@ -1367,7 +1367,7 @@ fn finished_if_closed(r: Reader, e: Event) -> Option<Result<Event, string>> {
 fn stop(r: Reader, message: string) -> Option<Result<Event, string>> {
     set(r.done, true)
     val failure: Result<Event, string> = err(message)
-    return Option<Result<Event, string>>.Some(failure)
+    return failure
 }
 
 // ---------------------------------------------------------------- the two stream-shaped transforms
@@ -1531,12 +1531,12 @@ fn read_declaration(cs: io.Cursor, set: charset.Charset) -> Result<Option<Declar
         if a.qname == "version" {
             version = a.value
         } else if a.qname == "encoding" {
-            encoding = Option<string>.Some(a.value)
+            encoding = a.value
         } else if a.qname == "standalone" {
             if a.value == "yes" {
-                standalone = Option<bool>.Some(true)
+                standalone = true
             } else if a.value == "no" {
-                standalone = Option<bool>.Some(false)
+                standalone = false
             } else {
                 return err(fail(cs, 0, "standalone must be 'yes' or 'no'"))
             }
@@ -1755,7 +1755,7 @@ fn folded(stream: Iter<Result<Event, string>>) -> Result<Document, string> {
         val e = try item
         switch e {
             Declaration(d) {
-                decl = Option<Declaration>.Some(d)
+                decl = d
             }
             Start(tag) {
                 open = push(open, Building {
@@ -1774,7 +1774,7 @@ fn folded(stream: Iter<Result<Event, string>>) -> Result<Document, string> {
                     children: top.children
                 }
                 if len(open) == 0 {
-                    root = Option<Element>.Some(built)
+                    root = built
                 } else {
                     open = with_child(open, Node.Element(built))
                 }
@@ -2055,8 +2055,8 @@ fn write_declaration(d: Option<Declaration>, out: MutableString) {
         None {
             Declaration {
                 version: "1.0",
-                encoding: Option<string>.Some("UTF-8"),
-                standalone: Option<bool>.None
+                encoding: "UTF-8",
+                standalone: None
             }
         }
     }

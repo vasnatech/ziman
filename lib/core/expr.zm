@@ -653,13 +653,13 @@ fn index(target: Json, key: Json) -> Result<Json, string> {
 fn number_of(v: Json) -> Option<float> {
     if JNumber(n) = v {
         switch n {
-            Int(i) { return Option<float>.Some(i as float) }
-            Float(f) { return Option<float>.Some(f) }
-            Bigint(b) { return Option<float>.Some(b as float) }
-            Decimal(d) { return Option<float>.Some(d as float) }
+            Int(i) { return i as float }
+            Float(f) { return f }
+            Bigint(b) { return b as float }
+            Decimal(d) { return d as float }
         }
     }
-    return Option<float>.None
+    return None
 }
 
 fn is_whole_number(v: Json) -> bool {

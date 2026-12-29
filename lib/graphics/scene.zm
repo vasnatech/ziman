@@ -109,11 +109,11 @@ pub fn image(handle: int, into: Rect) -> Op {
 }
 
 pub fn group(transform: Matrix, ops: [Op]) -> Op {
-    return Op.Nested(Group { transform: transform, clip: Option<Path>.None, ops: ops })
+    return Op.Nested(Group { transform: transform, clip: None, ops: ops })
 }
 
 pub fn clipped(clip: Path, ops: [Op]) -> Op {
-    return Op.Nested(Group { transform: identity(), clip: Option<Path>.Some(clip), ops: ops })
+    return Op.Nested(Group { transform: identity(), clip: clip, ops: ops })
 }
 
 pub fn group_of(transform: Matrix, clip: Option<Path>, ops: [Op]) -> Op {
@@ -133,7 +133,7 @@ pub fn scene_of(width: float, height: float) -> Scene {
     return Scene {
         width: width,
         height: height,
-        background: Option<Paint>.None,
+        background: None,
         ops: []
     }
 }
@@ -146,7 +146,7 @@ pub fn with_ops(s: Scene, ops: [Op]) -> Scene {
 
 pub fn with_background(s: Scene, p: Paint) -> Scene {
     return with s {
-        background: Option<Paint>.Some(p)
+        background: p
     }
 }
 

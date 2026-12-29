@@ -275,13 +275,13 @@ fn theme_list(top: ini.Group, key: string) -> [string] {
 fn size_dir(path: string, section: ini.Group) -> Option<SizeDir> {
     val size = switch ini.get_int(section, "Size") {
         Ok(n) { n }
-        Err(_) { return Option<SizeDir>.None }
+        Err(_) { return None }
     }
     val kind = switch ini.value(section, "Type") {
         Some(text) { kind_of(text) }
         None { Kind.Threshold }
     }
-    return Option<SizeDir>.Some(SizeDir {
+    return SizeDir {
         path: path,
         size: size,
         scale: int_or(section, "Scale", 1),
@@ -289,7 +289,7 @@ fn size_dir(path: string, section: ini.Group) -> Option<SizeDir> {
         min: int_or(section, "MinSize", size),
         max: int_or(section, "MaxSize", size),
         threshold: int_or(section, "Threshold", 2)
-    })
+    }
 }
 
 // The specification's three words, and **`Threshold` for anything else**: it is the documented
@@ -352,7 +352,7 @@ fn lookup(t: Theme, name: string, size: int, scale: int, exts: [string]) -> Opti
         for dir in indexed.dirs {
             if matches_size(dir, size, scale) {
                 if Some(found) = file_in(indexed, dir, name, exts) {
-                    return Option<Found>.Some(found)
+                    return found
                 }
             }
         }
@@ -369,13 +369,13 @@ fn lookup(t: Theme, name: string, size: int, scale: int, exts: [string]) -> Opti
                 }
             }
             if Some(found) = file_in(indexed, dir, name, exts) {
-                best = Option<Found>.Some(found)
+                best = found
                 best_distance = distance
             }
         }
     }
     if Some(found) = best {
-        return Option<Found>.Some(found)
+        return found
     }
     // `LookupFallbackIcon`: a file sitting directly in a base directory, which is what
     // /usr/share/pixmaps is and what an application that installed one icon with no theme did.
@@ -383,11 +383,11 @@ fn lookup(t: Theme, name: string, size: int, scale: int, exts: [string]) -> Opti
         for ext in exts {
             val path = concat(base, "/", name, ".", ext)
             if fs.is_file(path) {
-                return Option<Found>.Some(Found { path: path, size: 0, scalable: ext == "svg" })
+                return Found { path: path, size: 0, scalable: ext == "svg" }
             }
         }
     }
-    return Option<Found>.None
+    return None
 }
 
 fn file_in(indexed: Indexed, dir: SizeDir, name: string, exts: [string]) -> Option<Found> {
@@ -395,15 +395,15 @@ fn file_in(indexed: Indexed, dir: SizeDir, name: string, exts: [string]) -> Opti
         for ext in exts {
             val path = concat(root, "/", dir.path, "/", name, ".", ext)
             if fs.is_file(path) {
-                return Option<Found>.Some(Found {
+                return Found {
                     path: path,
                     size: dir.size,
                     scalable: ext == "svg"
-                })
+                }
             }
         }
     }
-    return Option<Found>.None
+    return None
 }
 
 // `DirectoryMatchesSize`, as specified.

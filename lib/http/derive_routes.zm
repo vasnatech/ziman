@@ -492,23 +492,23 @@ fn check_part(f: meta.Function, b: Binding) -> Result<unit, string> {
 // reads, which is what `check_bindable` asks.
 fn reader_of(t: meta.Type, text: string, name: string) -> Option<string> {
     if String = t {
-        return Option<string>.Some(text)
+        return text
     }
     if Int = t {
-        return Option<string>.Some(concat("try rest.as_int(", text, ", \"", name, "\")"))
+        return concat("try rest.as_int(", text, ", \"", name, "\")")
     }
     if Float = t {
-        return Option<string>.Some(concat("try rest.as_float(", text, ", \"", name, "\")"))
+        return concat("try rest.as_float(", text, ", \"", name, "\")")
     }
     if Bool = t {
-        return Option<string>.Some(concat("try rest.as_bool(", text, ", \"", name, "\")"))
+        return concat("try rest.as_bool(", text, ", \"", name, "\")")
     }
     if Some(named) = named_of(t) {
         if meta.bare_name(named) == "Uuid" {
-            return Option<string>.Some(concat("try rest.as_uuid(", text, ", \"", name, "\")"))
+            return concat("try rest.as_uuid(", text, ", \"", name, "\")")
         }
     }
-    return Option<string>.None
+    return None
 }
 
 fn of_role(bs: [Binding], role: string) -> [Binding] {
@@ -645,7 +645,7 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
     var validated = Option<Binding>.None
     for b in bodies {
         if b.validated {
-            validated = Option<Binding>.Some(b)
+            validated = b
             adapter_needed = true
         }
     }
@@ -760,16 +760,16 @@ fn wiring_for(f: meta.Function, module_name: string) -> Result<Wiring, string> {
 // and is what the `{id}` inference already used.
 fn segment_label(b: Binding, only: bool) -> Option<string> {
     if Some(given) = b.label {
-        return Option<string>.Some(given)
+        return given
     }
     if only {
-        return Option<string>.None
+        return None
     }
     var name = b.param
     if ends_with(name, "_id") {
         name = substring(name, 0, len(name) - 3)
     }
-    return Option<string>.Some(replace(name, "_", " "))
+    return replace(name, "_", " ")
 }
 
 // The struct a multi-segment path, a multi-parameter query or a multi-binding form is held in.
@@ -1365,48 +1365,48 @@ fn encoders_for(f: meta.Function) -> Result<string, string> {
 fn single_type_arg(t: meta.Type) -> Option<meta.Type> {
     if Named(n) = t {
         if len(n.args) == 1 {
-            return Option<meta.Type>.Some(n.args[0])
+            return n.args[0]
         }
     }
-    return Option<meta.Type>.None
+    return None
 }
 
 // The `<stem>_to_json` name a scalar's converter has, which `#[derive(Json)]` imports for every
 // field of that type. `None` for anything that is not one.
 fn scalar_stem(t: meta.Type) -> Option<string> {
     if String = t {
-        return Option<string>.Some("string")
+        return "string"
     }
     if Int = t {
-        return Option<string>.Some("int")
+        return "int"
     }
     if Float = t {
-        return Option<string>.Some("float")
+        return "float"
     }
     if Bool = t {
-        return Option<string>.Some("bool")
+        return "bool"
     }
     if Bigint = t {
-        return Option<string>.Some("bigint")
+        return "bigint"
     }
     if Decimal = t {
-        return Option<string>.Some("decimal")
+        return "decimal"
     }
-    return Option<string>.None
+    return None
 }
 
 // The answers `codec` encodes without a derived converter, because there is nothing to derive one
 // from: a `Json` is already the tree, and an `int` is one number.
 fn fixed_encoder(ok_type: meta.Type) -> Option<string> {
     if Int = ok_type {
-        return Option<string>.Some("count_encoder()")
+        return "count_encoder()"
     }
     if Some(name) = named_of(ok_type) {
         if meta.bare_name(name) == "Json" {
-            return Option<string>.Some("json_value_encoder()")
+            return "json_value_encoder()"
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // Neither builder has a format to choose, so `produces:` on one is asking for something it cannot
@@ -1509,9 +1509,9 @@ fn element_name(qualified: string) -> string {
 // stays qualified, because the generated code sits in the module that wrote that `use`.
 fn named_of(t: meta.Type) -> Option<string> {
     if Named(n) = t {
-        return Option<string>.Some(n.name)
+        return n.name
     }
-    return Option<string>.None
+    return None
 }
 
 // `model.OrderResponse` -> `model.order_response`, the stem both derived JSON functions are named

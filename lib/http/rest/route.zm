@@ -63,7 +63,7 @@ fn shape_matches(p: Pattern, got: [string]) -> bool {
 // captured segment that is not valid percent-encoding is no match).
 fn capture(p: Pattern, got: [string]) -> Option<Params> {
     if !shape_matches(p, got) {
-        return Option<Params>.None
+        return None
     }
     val names = mutable_array_new<string>()
     val values = mutable_array_new<string>()
@@ -74,12 +74,12 @@ fn capture(p: Pattern, got: [string]) -> Option<Params> {
                 push(names, p.parts[i])
                 push(values, decoded)
             } else {
-                return Option<Params>.None
+                return None
             }
         }
         i = i + 1
     }
-    return Option<Params>.Some(Params { names: snapshot(names), values: snapshot(values) })
+    return Params { names: snapshot(names), values: snapshot(values) }
 }
 
 // `Some(params)` if the request's method is `method` and its path matches
@@ -87,7 +87,7 @@ fn capture(p: Pattern, got: [string]) -> Option<Params> {
 // from: `val m = server.route(req, HttpMethod.Get, "/patients/{id}")`.
 pub fn route(req: Request, method: HttpMethod, pattern: string) -> Option<Params> {
     if req.method != method {
-        return Option<Params>.None
+        return None
     }
     return path_params(pattern, req.path)
 }
@@ -131,15 +131,15 @@ pub fn query_param(req: Request, name: string) -> Option<string> {
             if Ok(key) = percent_decode(parts[0], true) {
                 if key == name {
                     if Ok(value) = percent_decode(parts[1], true) {
-                        return Option<string>.Some(value)
+                        return value
                     }
                 }
             }
         } else if pair == name {
-            return Option<string>.Some("")
+            return ""
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // ---- binding one request value at a time ----

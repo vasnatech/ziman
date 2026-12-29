@@ -1066,359 +1066,359 @@ pub fn mac_roman() -> Charset {
 fn table_named(key: string) -> Option<Charset> {
     if starts_with(key, "1") {
         if key == "1250" {
-            return Option<Charset>.Some(cp1250())
+            return cp1250()
         }
         if key == "1251" {
-            return Option<Charset>.Some(cp1251())
+            return cp1251()
         }
         if key == "1253" {
-            return Option<Charset>.Some(cp1253())
+            return cp1253()
         }
         if key == "1254" {
-            return Option<Charset>.Some(cp1254())
+            return cp1254()
         }
         if key == "1255" {
-            return Option<Charset>.Some(cp1255())
+            return cp1255()
         }
         if key == "1256" {
-            return Option<Charset>.Some(cp1256())
+            return cp1256()
         }
         if key == "1257" {
-            return Option<Charset>.Some(cp1257())
+            return cp1257()
         }
         if key == "1258" {
-            return Option<Charset>.Some(cp1258())
+            return cp1258()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "a") {
         if key == "arabic" {
-            return Option<Charset>.Some(iso_8859_6())
+            return iso_8859_6()
         }
         if key == "asmo708" {
-            return Option<Charset>.Some(iso_8859_6())
+            return iso_8859_6()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "c") {
         if key == "cp1250" {
-            return Option<Charset>.Some(cp1250())
+            return cp1250()
         }
         if key == "cp1251" {
-            return Option<Charset>.Some(cp1251())
+            return cp1251()
         }
         if key == "cp1253" {
-            return Option<Charset>.Some(cp1253())
+            return cp1253()
         }
         if key == "cp1254" {
-            return Option<Charset>.Some(cp1254())
+            return cp1254()
         }
         if key == "cp1255" {
-            return Option<Charset>.Some(cp1255())
+            return cp1255()
         }
         if key == "cp1256" {
-            return Option<Charset>.Some(cp1256())
+            return cp1256()
         }
         if key == "cp1257" {
-            return Option<Charset>.Some(cp1257())
+            return cp1257()
         }
         if key == "cp1258" {
-            return Option<Charset>.Some(cp1258())
+            return cp1258()
         }
         if key == "csisolatin2" {
-            return Option<Charset>.Some(iso_8859_2())
+            return iso_8859_2()
         }
         if key == "csisolatin3" {
-            return Option<Charset>.Some(iso_8859_3())
+            return iso_8859_3()
         }
         if key == "csisolatin4" {
-            return Option<Charset>.Some(iso_8859_4())
+            return iso_8859_4()
         }
         if key == "csisolatin5" {
-            return Option<Charset>.Some(iso_8859_9())
+            return iso_8859_9()
         }
         if key == "csisolatin6" {
-            return Option<Charset>.Some(iso_8859_10())
+            return iso_8859_10()
         }
         if key == "csisolatinarabic" {
-            return Option<Charset>.Some(iso_8859_6())
+            return iso_8859_6()
         }
         if key == "csisolatincyrillic" {
-            return Option<Charset>.Some(iso_8859_5())
+            return iso_8859_5()
         }
         if key == "csisolatingreek" {
-            return Option<Charset>.Some(iso_8859_7())
+            return iso_8859_7()
         }
         if key == "csisolatinhebrew" {
-            return Option<Charset>.Some(iso_8859_8())
+            return iso_8859_8()
         }
         if key == "cskoi8r" {
-            return Option<Charset>.Some(koi8_r())
+            return koi8_r()
         }
         if key == "cyrillic" {
-            return Option<Charset>.Some(iso_8859_5())
+            return iso_8859_5()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "e") {
         if key == "ecma114" {
-            return Option<Charset>.Some(iso_8859_6())
+            return iso_8859_6()
         }
         if key == "ecma118" {
-            return Option<Charset>.Some(iso_8859_7())
+            return iso_8859_7()
         }
         if key == "elot928" {
-            return Option<Charset>.Some(iso_8859_7())
+            return iso_8859_7()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "g") {
         if key == "greek" {
-            return Option<Charset>.Some(iso_8859_7())
+            return iso_8859_7()
         }
         if key == "greek8" {
-            return Option<Charset>.Some(iso_8859_7())
+            return iso_8859_7()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "h") {
         if key == "hebrew" {
-            return Option<Charset>.Some(iso_8859_8())
+            return iso_8859_8()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "i") {
         if key == "iso885910" {
-            return Option<Charset>.Some(iso_8859_10())
+            return iso_8859_10()
         }
         if key == "iso8859101992" {
-            return Option<Charset>.Some(iso_8859_10())
+            return iso_8859_10()
         }
         if key == "iso885911" {
-            return Option<Charset>.Some(iso_8859_11())
+            return iso_8859_11()
         }
         if key == "iso8859112001" {
-            return Option<Charset>.Some(iso_8859_11())
+            return iso_8859_11()
         }
         if key == "iso885913" {
-            return Option<Charset>.Some(iso_8859_13())
+            return iso_8859_13()
         }
         if key == "iso885914" {
-            return Option<Charset>.Some(iso_8859_14())
+            return iso_8859_14()
         }
         if key == "iso8859141998" {
-            return Option<Charset>.Some(iso_8859_14())
+            return iso_8859_14()
         }
         if key == "iso885915" {
-            return Option<Charset>.Some(iso_8859_15())
+            return iso_8859_15()
         }
         if key == "iso885916" {
-            return Option<Charset>.Some(iso_8859_16())
+            return iso_8859_16()
         }
         if key == "iso8859162001" {
-            return Option<Charset>.Some(iso_8859_16())
+            return iso_8859_16()
         }
         if key == "iso88592" {
-            return Option<Charset>.Some(iso_8859_2())
+            return iso_8859_2()
         }
         if key == "iso885921987" {
-            return Option<Charset>.Some(iso_8859_2())
+            return iso_8859_2()
         }
         if key == "iso88593" {
-            return Option<Charset>.Some(iso_8859_3())
+            return iso_8859_3()
         }
         if key == "iso885931988" {
-            return Option<Charset>.Some(iso_8859_3())
+            return iso_8859_3()
         }
         if key == "iso88594" {
-            return Option<Charset>.Some(iso_8859_4())
+            return iso_8859_4()
         }
         if key == "iso885941988" {
-            return Option<Charset>.Some(iso_8859_4())
+            return iso_8859_4()
         }
         if key == "iso88595" {
-            return Option<Charset>.Some(iso_8859_5())
+            return iso_8859_5()
         }
         if key == "iso885951988" {
-            return Option<Charset>.Some(iso_8859_5())
+            return iso_8859_5()
         }
         if key == "iso88596" {
-            return Option<Charset>.Some(iso_8859_6())
+            return iso_8859_6()
         }
         if key == "iso885961987" {
-            return Option<Charset>.Some(iso_8859_6())
+            return iso_8859_6()
         }
         if key == "iso88597" {
-            return Option<Charset>.Some(iso_8859_7())
+            return iso_8859_7()
         }
         if key == "iso885971987" {
-            return Option<Charset>.Some(iso_8859_7())
+            return iso_8859_7()
         }
         if key == "iso88598" {
-            return Option<Charset>.Some(iso_8859_8())
+            return iso_8859_8()
         }
         if key == "iso885981988" {
-            return Option<Charset>.Some(iso_8859_8())
+            return iso_8859_8()
         }
         if key == "iso88598e" {
-            return Option<Charset>.Some(iso_8859_8())
+            return iso_8859_8()
         }
         if key == "iso88598i" {
-            return Option<Charset>.Some(iso_8859_8())
+            return iso_8859_8()
         }
         if key == "iso88599" {
-            return Option<Charset>.Some(iso_8859_9())
+            return iso_8859_9()
         }
         if key == "iso885991989" {
-            return Option<Charset>.Some(iso_8859_9())
+            return iso_8859_9()
         }
         if key == "isoceltic" {
-            return Option<Charset>.Some(iso_8859_14())
+            return iso_8859_14()
         }
         if key == "isoir101" {
-            return Option<Charset>.Some(iso_8859_2())
+            return iso_8859_2()
         }
         if key == "isoir109" {
-            return Option<Charset>.Some(iso_8859_3())
+            return iso_8859_3()
         }
         if key == "isoir110" {
-            return Option<Charset>.Some(iso_8859_4())
+            return iso_8859_4()
         }
         if key == "isoir126" {
-            return Option<Charset>.Some(iso_8859_7())
+            return iso_8859_7()
         }
         if key == "isoir127" {
-            return Option<Charset>.Some(iso_8859_6())
+            return iso_8859_6()
         }
         if key == "isoir138" {
-            return Option<Charset>.Some(iso_8859_8())
+            return iso_8859_8()
         }
         if key == "isoir144" {
-            return Option<Charset>.Some(iso_8859_5())
+            return iso_8859_5()
         }
         if key == "isoir148" {
-            return Option<Charset>.Some(iso_8859_9())
+            return iso_8859_9()
         }
         if key == "isoir157" {
-            return Option<Charset>.Some(iso_8859_10())
+            return iso_8859_10()
         }
         if key == "isoir199" {
-            return Option<Charset>.Some(iso_8859_14())
+            return iso_8859_14()
         }
         if key == "isoir226" {
-            return Option<Charset>.Some(iso_8859_16())
+            return iso_8859_16()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "k") {
         if key == "koi8r" {
-            return Option<Charset>.Some(koi8_r())
+            return koi8_r()
         }
         if key == "koi8u" {
-            return Option<Charset>.Some(koi8_u())
+            return koi8_u()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "l") {
         if key == "l10" {
-            return Option<Charset>.Some(iso_8859_16())
+            return iso_8859_16()
         }
         if key == "l2" {
-            return Option<Charset>.Some(iso_8859_2())
+            return iso_8859_2()
         }
         if key == "l3" {
-            return Option<Charset>.Some(iso_8859_3())
+            return iso_8859_3()
         }
         if key == "l4" {
-            return Option<Charset>.Some(iso_8859_4())
+            return iso_8859_4()
         }
         if key == "l5" {
-            return Option<Charset>.Some(iso_8859_9())
+            return iso_8859_9()
         }
         if key == "l6" {
-            return Option<Charset>.Some(iso_8859_10())
+            return iso_8859_10()
         }
         if key == "l7" {
-            return Option<Charset>.Some(iso_8859_13())
+            return iso_8859_13()
         }
         if key == "l8" {
-            return Option<Charset>.Some(iso_8859_14())
+            return iso_8859_14()
         }
         if key == "l9" {
-            return Option<Charset>.Some(iso_8859_15())
+            return iso_8859_15()
         }
         if key == "latin10" {
-            return Option<Charset>.Some(iso_8859_16())
+            return iso_8859_16()
         }
         if key == "latin2" {
-            return Option<Charset>.Some(iso_8859_2())
+            return iso_8859_2()
         }
         if key == "latin3" {
-            return Option<Charset>.Some(iso_8859_3())
+            return iso_8859_3()
         }
         if key == "latin4" {
-            return Option<Charset>.Some(iso_8859_4())
+            return iso_8859_4()
         }
         if key == "latin5" {
-            return Option<Charset>.Some(iso_8859_9())
+            return iso_8859_9()
         }
         if key == "latin6" {
-            return Option<Charset>.Some(iso_8859_10())
+            return iso_8859_10()
         }
         if key == "latin7" {
-            return Option<Charset>.Some(iso_8859_13())
+            return iso_8859_13()
         }
         if key == "latin8" {
-            return Option<Charset>.Some(iso_8859_14())
+            return iso_8859_14()
         }
         if key == "latin9" {
-            return Option<Charset>.Some(iso_8859_15())
+            return iso_8859_15()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "m") {
         if key == "macintosh" {
-            return Option<Charset>.Some(mac_roman())
+            return mac_roman()
         }
         if key == "macroman" {
-            return Option<Charset>.Some(mac_roman())
+            return mac_roman()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "t") {
         if key == "thai" {
-            return Option<Charset>.Some(iso_8859_11())
+            return iso_8859_11()
         }
-        return Option<Charset>.None
+        return None
     }
     if starts_with(key, "w") {
         if key == "windows1250" {
-            return Option<Charset>.Some(cp1250())
+            return cp1250()
         }
         if key == "windows1251" {
-            return Option<Charset>.Some(cp1251())
+            return cp1251()
         }
         if key == "windows1253" {
-            return Option<Charset>.Some(cp1253())
+            return cp1253()
         }
         if key == "windows1254" {
-            return Option<Charset>.Some(cp1254())
+            return cp1254()
         }
         if key == "windows1255" {
-            return Option<Charset>.Some(cp1255())
+            return cp1255()
         }
         if key == "windows1256" {
-            return Option<Charset>.Some(cp1256())
+            return cp1256()
         }
         if key == "windows1257" {
-            return Option<Charset>.Some(cp1257())
+            return cp1257()
         }
         if key == "windows1258" {
-            return Option<Charset>.Some(cp1258())
+            return cp1258()
         }
-        return Option<Charset>.None
+        return None
     }
-    return Option<Charset>.None
+    return None
 }
 
 // Every set this file carries, for a caller that wants to offer a list and for the round-trip

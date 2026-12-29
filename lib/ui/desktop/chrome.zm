@@ -134,7 +134,7 @@ pub val blocked_name = "chrome-blocked"
 pub fn bar_of(title: string) -> Bar {
     return Bar {
         title: title,
-        icon: Option<widget.Icon>.None,
+        icon: None,
         maximized: false,
         allowed: window.actions_of([]),
         blocked: false,
@@ -225,7 +225,7 @@ pub fn pressing(b: Bar, name: string, at_millis: int) -> BarStep {
     // reaches one of the controls anyway; this says so without depending on that, so the rule is
     // the bar's own rather than a consequence of how it happens to be layered.
     if b.blocked {
-        return BarStep { bar: b, gesture: Option<Gesture>.None }
+        return BarStep { bar: b, gesture: None }
     }
     if name == drag_name {
         // **The second press of a double click maximizes; the first one moves.** A title bar
@@ -238,7 +238,7 @@ pub fn pressing(b: Bar, name: string, at_millis: int) -> BarStep {
             // triple click is a move, a maximize and a move rather than two maximizes.
             return BarStep {
                 bar: with b { pressed_at: 0 },
-                gesture: Option<Gesture>.Some(Gesture.Maximize)
+                gesture: Gesture.Maximize
             }
         }
         val moving = if b.allowed.move {
@@ -252,15 +252,15 @@ pub fn pressing(b: Bar, name: string, at_millis: int) -> BarStep {
         return BarStep { bar: with b { pressed_at: at_millis }, gesture: moving }
     }
     if name == minimize_name && b.allowed.minimize {
-        return BarStep { bar: b, gesture: Option<Gesture>.Some(Gesture.Minimize) }
+        return BarStep { bar: b, gesture: Gesture.Minimize }
     }
     if name == maximize_name && b.allowed.maximize {
-        return BarStep { bar: b, gesture: Option<Gesture>.Some(Gesture.Maximize) }
+        return BarStep { bar: b, gesture: Gesture.Maximize }
     }
     if name == close_name && b.allowed.close {
-        return BarStep { bar: b, gesture: Option<Gesture>.Some(Gesture.Close) }
+        return BarStep { bar: b, gesture: Gesture.Close }
     }
-    return BarStep { bar: b, gesture: Option<Gesture>.None }
+    return BarStep { bar: b, gesture: None }
 }
 
 // Which edge or corner the point is in, or `None` for the content.
@@ -281,17 +281,17 @@ pub fn edge_at(at: geom.Point, within: widget.Size, margin: float) -> Option<win
     // window's own bounds, and a negative x read as "left" would resize on a press that happened
     // somewhere else entirely.
     if at.x < 0.0 || at.y < 0.0 || at.x >= within.width || at.y >= within.height {
-        return Option<window.Edge>.None
+        return None
     }
-    if top && left { return Option<window.Edge>.Some(window.Edge.TopLeft) }
-    if top && right { return Option<window.Edge>.Some(window.Edge.TopRight) }
-    if bottom && left { return Option<window.Edge>.Some(window.Edge.BottomLeft) }
-    if bottom && right { return Option<window.Edge>.Some(window.Edge.BottomRight) }
-    if top { return Option<window.Edge>.Some(window.Edge.Top) }
-    if bottom { return Option<window.Edge>.Some(window.Edge.Bottom) }
-    if left { return Option<window.Edge>.Some(window.Edge.Left) }
-    if right { return Option<window.Edge>.Some(window.Edge.Right) }
-    return Option<window.Edge>.None
+    if top && left { return window.Edge.TopLeft }
+    if top && right { return window.Edge.TopRight }
+    if bottom && left { return window.Edge.BottomLeft }
+    if bottom && right { return window.Edge.BottomRight }
+    if top { return window.Edge.Top }
+    if bottom { return window.Edge.Bottom }
+    if left { return window.Edge.Left }
+    if right { return window.Edge.Right }
+    return None
 }
 
 // The pointer shape over an edge.
@@ -496,7 +496,7 @@ fn flat(f: controls.Frame) -> controls.Frame {
 }
 
 fn unbordered(p: controls.Parts) -> controls.Parts {
-    return with p { border: Option<widget.Border>.None }
+    return with p { border: None }
 }
 
 // No face and no border: the control is its mark and nothing else.

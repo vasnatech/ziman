@@ -404,7 +404,7 @@ pub fn view(s: State, f: controls.Frame) -> widget.Widget {
 // the window.
 pub fn layer_of(s: State, laid: widget.Laid, f: controls.Frame) -> Option<widget.Layer> {
     if lit_segment(s.tabs) != demo_tab {
-        return Option<widget.Layer>.None
+        return None
     }
     val d = s.demos[s.at]
     return all.layer_of(d, boxes.bounds_of(laid, all.anchor_of(d)), laid, f)
@@ -544,8 +544,8 @@ pub fn showing_row(s: State, row: int, f: controls.Frame) -> State {
 // pictures sixty times a second to animate the one bar that moves.
 pub fn ticked(s: State, f: controls.Frame) -> Option<State> {
     return switch all.tick_of(s.demos[s.at], f) {
-        Some(one) { Option<State>.Some(with s { demos: demo_set(s.demos, s.at, one) }) }
-        None { Option<State>.None }
+        Some(one) { with s { demos: demo_set(s.demos, s.at, one) } }
+        None { None }
     }
 }
 

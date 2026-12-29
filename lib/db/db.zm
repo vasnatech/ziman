@@ -288,10 +288,10 @@ pub fn percent_decode(s: string) -> Result<string, DbError> {
 pub fn url_param(u: DbUrl, name: string) -> Option<string> {
     for p in u.params {
         if p.name == name {
-            return Option<string>.Some(p.value)
+            return p.value
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // `prefixes` are the accepted `scheme://` starts (e.g. "postgres://").
@@ -611,10 +611,10 @@ fn next_item(handle: CursorHandle, buffer: Channel<Option<Row>>) -> Option<Resul
     if Some(item) = got {
         if Some(r) = item {
             val row: Result<Row, DbError> = r
-            return Option<Result<Row, DbError>>.Some(row)
+            return row
         }
         send(buffer, item)
-        return Option<Result<Row, DbError>>.None
+        return None
     }
     val reply: Channel<Result<Page, DbError>> = channel_new()
     send(handle.requests, Request.FetchCursor(FetchRequest { cursor: handle.cursor, reply_to: reply }))
@@ -625,7 +625,7 @@ fn next_item(handle: CursorHandle, buffer: Channel<Option<Row>>) -> Option<Resul
     if Err(e) = page {
         send(buffer, Option<Row>.None)
         val failure: Result<Row, DbError> = e
-        return Option<Result<Row, DbError>>.Some(failure)
+        return failure
     }
     buffer_page(buffer, unwrap(page))
     return next_item(handle, buffer)

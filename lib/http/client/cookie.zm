@@ -62,10 +62,10 @@ fn parse_set_cookie(value: string, u: Url, now: int) -> Option<Cookie> {
     val pieces = split(value, ";")
     val name_value = switch split_once(trim(pieces[0]), "=") {
         Some(nv) { nv }
-        None { return Option<Cookie>.None }
+        None { return None }
     }
     if byte_len(name_value[0]) == 0 {
-        return Option<Cookie>.None
+        return None
     }
     var domain = to_lower(u.host, invariant)
     var host_only = true
@@ -90,7 +90,7 @@ fn parse_set_cookie(value: string, u: Url, now: int) -> Option<Cookie> {
                 "."
             ) { substring(val_text, 1, len(val_text)) } else { val_text }, invariant)
             if wanted != domain && !ends_with(domain, concat(".", wanted)) {
-                return Option<Cookie>.None
+                return None
             }
             domain = wanted
             host_only = false
@@ -107,7 +107,7 @@ fn parse_set_cookie(value: string, u: Url, now: int) -> Option<Cookie> {
             expires = parse_http_date_or_minus_one(val_text)
         }
     }
-    return Option<Cookie>.Some(Cookie {
+    return Cookie {
         name: trim(name_value[0]),
         value: trim(name_value[1]),
         domain: domain,
@@ -115,7 +115,7 @@ fn parse_set_cookie(value: string, u: Url, now: int) -> Option<Cookie> {
         secure: secure,
         host_only: host_only,
         expires: expires
-    })
+    }
 }
 
 fn same_cookie(a: Cookie, b: Cookie) -> bool {
@@ -183,14 +183,14 @@ pub fn jar_header(jar: CookieJar, u: Url) -> Option<string> {
     }
     val matched = snapshot(chosen)
     if len(matched) == 0 {
-        return Option<string>.None
+        return None
     }
     val ordered = sort_matches(matched)
     val parts = mutable_array_new<string>()
     for c in ordered {
         push(parts, format("{}={}", c.name, c.value))
     }
-    return Option<string>.Some(join(separator: "; ", pieces: parts))
+    return join(separator: "; ", pieces: parts)
 }
 
 // Stable order: longer paths first.

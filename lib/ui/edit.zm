@@ -764,15 +764,15 @@ pub fn shown_highlight(e: Editor, p: Option<Preedit>) -> Option<Span> {
     switch p {
         Some(one) {
             if one.highlight_start == one.highlight_end {
-                return Option<Span>.None
+                return None
             }
             val base = clamped_into(one.at, e.text)
-            return Option<Span>.Some(Span {
+            return Span {
                 start: base + one.highlight_start,
                 end: base + one.highlight_end
-            })
+            }
         }
-        None { return Option<Span>.None }
+        None { return None }
     }
 }
 

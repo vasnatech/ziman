@@ -48,7 +48,7 @@ fn add_menu() -> controls.Menu {
 
 fn reading(words: string, unit: string, colour: paint.Color) -> controls.Value {
     return controls.Value.Marked(with controls.marked_value_of(widget.icon_of(dot(), words), words) {
-        tint: Option<paint.Color>.Some(colour),
+        tint: colour,
         suffix: unit
     })
 }
@@ -73,15 +73,15 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
 // press anywhere else dismisses an open popup, and the gallery routes it like any other press.
 fn open_menu(d: Demo) -> Option<controls.Menu> {
     if d.file.open {
-        return Option<controls.Menu>.Some(d.file)
+        return d.file
     }
     if d.edit.open {
-        return Option<controls.Menu>.Some(d.edit)
+        return d.edit
     }
     if d.add.open {
-        return Option<controls.Menu>.Some(d.add)
+        return d.add
     }
-    return Option<controls.Menu>.None
+    return None
 }
 
 pub fn anchor(d: Demo) -> string {

@@ -66,33 +66,33 @@ pub fn set_cursor(w: window.Window, c: widget.Cursor) -> Result<unit, string> {
 
 pub fn input_of(e: window.Event, d: Density) -> Option<controls.Input> {
     return switch e {
-        KeyDown(k) { Option<controls.Input>.Some(controls.Input.KeyDown(stroke_of(k))) }
-        KeyUp(k) { Option<controls.Input>.Some(controls.Input.KeyUp(stroke_of(k))) }
-        Char(text) { Option<controls.Input>.Some(controls.Input.Text(text)) }
+        KeyDown(k) { controls.Input.KeyDown(stroke_of(k)) }
+        KeyUp(k) { controls.Input.KeyUp(stroke_of(k)) }
+        Char(text) { controls.Input.Text(text) }
         PointerDown(p) { pressed_as(p, d) }
         PointerUp(p) { released_as(p, d) }
-        PointerMove(p) { Option<controls.Input>.Some(controls.Input.Move(widget.point_in_pt(
+        PointerMove(p) { controls.Input.Move(widget.point_in_pt(
             d,
             p.x as float,
             p.y as float
-        ))) }
+        )) }
         Scroll(s) {
-            Option<controls.Input>.Some(controls.Input.Wheel(controls.Wheel {
+            controls.Input.Wheel(controls.Wheel {
                 at: widget.point_in_pt(d, s.x as float, s.y as float),
                 vertical: s.vertical,
                 horizontal: s.horizontal
-            }))
+            })
         }
-        Resize(_) { Option<controls.Input>.None }
-        Close { Option<controls.Input>.None }
-        FocusIn { Option<controls.Input>.None }
-        FocusOut { Option<controls.Input>.None }
-        Exposed { Option<controls.Input>.None }
+        Resize(_) { None }
+        Close { None }
+        FocusIn { None }
+        FocusOut { None }
+        Exposed { None }
         // **Not an input, and deliberately not translated into one.** A control takes keys and
         // pointers; what the desktop wants to look like is the application's business, and the
         // window hands it over as an event so that the application can answer it. See D11: the
         // window layer reports and the application decides.
-        SchemeChanged(_) { Option<controls.Input>.None }
+        SchemeChanged(_) { None }
     }
 }
 
@@ -111,12 +111,12 @@ pub fn input_of(e: window.Event, d: Density) -> Option<controls.Input> {
 fn pressed_as(p: window.PointerPress, d: Density) -> Option<controls.Input> {
     val at = widget.point_in_pt(d, p.x as float, p.y as float)
     if p.button == 1 {
-        return Option<controls.Input>.Some(controls.Input.Press(at))
+        return controls.Input.Press(at)
     }
     if p.button == 3 {
-        return Option<controls.Input>.Some(controls.Input.SecondaryPress(at))
+        return controls.Input.SecondaryPress(at)
     }
-    return Option<controls.Input>.None
+    return None
 }
 
 // **Only the primary button releases.** A release is the end of a grab and the moment a button
@@ -125,13 +125,13 @@ fn pressed_as(p: window.PointerPress, d: Density) -> Option<controls.Input> {
 // never pressed it.
 fn released_as(p: window.PointerPress, d: Density) -> Option<controls.Input> {
     if p.button != 1 {
-        return Option<controls.Input>.None
+        return None
     }
-    return Option<controls.Input>.Some(controls.Input.Release(widget.point_in_pt(
+    return controls.Input.Release(widget.point_in_pt(
         d,
         p.x as float,
         p.y as float
-    )))
+    ))
 }
 
 // A keystroke with its modifiers, from the platform's own.
@@ -208,7 +208,7 @@ pub fn painter_of(width_pt: float, height_pt: float, px_per_pt: float) -> Result
     val surface = try raster.surface_of(width_pt, height_pt, px_per_pt)
     return ok(Painter {
         surface: surface,
-        shown: Option<scene.Scene>.None,
+        shown: None,
         width_pt: width_pt,
         height_pt: height_pt,
         px_per_pt: px_per_pt
@@ -232,7 +232,7 @@ pub fn painter_fitting(
 ) -> Result<Painter, string> {
     return ok(Painter {
         surface: try raster.surface_fitting(p.surface, width_pt, height_pt, px_per_pt),
-        shown: Option<scene.Scene>.None,
+        shown: None,
         width_pt: width_pt,
         height_pt: height_pt,
         px_per_pt: px_per_pt
@@ -246,7 +246,7 @@ pub fn painter_fitting(
 // changed, so `damage_between` would correctly answer "nothing" and the window would stay blank. The
 // same applies after anything else draws over the window behind this code's back.
 pub fn forget(p: Painter) -> Painter {
-    return with p { shown: Option<scene.Scene>.None }
+    return with p { shown: None }
 }
 
 // Draws `s` onto the window, redrawing **only what changed** since the last call.
@@ -277,7 +277,7 @@ pub fn repaint(
         Some(previous) { raster.damage_regions(previous, s, o, 4) }
         None { [geom.rect_of(0.0, 0.0, s.width, s.height)] }
     }
-    val remembered = with current { shown: Option<scene.Scene>.Some(s) }
+    val remembered = with current { shown: s }
     // **Nothing drawn and nothing presented.** Not a faster repaint but the absence of one, which
     // is the cheapest frame there is and the common case for a window nobody is touching.
     if len(damage) == 0 {
@@ -332,12 +332,12 @@ pub fn caret_on_screen(
 ) -> Option<window.Region> {
     val within = switch widget.node_named(laid, focused) {
         Some(control) { control }
-        None { return Option<window.Region>.None }
+        None { return None }
     }
     switch widget.node_named(within, caret_name) {
         Some(node) {
             val box = node.bounds
-            return Option<window.Region>.Some(window.Region {
+            return window.Region {
                 x: at.x + (widget.to_px(d, box.x) as int),
                 y: at.y + (widget.to_px(d, box.y) as int),
                 // **At least one pixel each way.** A caret is one point wide and rounds to zero
@@ -346,9 +346,9 @@ pub fn caret_on_screen(
                 // corner.
                 width: at_least_one(widget.to_px(d, box.width)),
                 height: at_least_one(widget.to_px(d, box.height))
-            })
+            }
         }
-        None { return Option<window.Region>.None }
+        None { return None }
     }
 }
 
@@ -379,10 +379,10 @@ pub fn input_in(
     if KeyDown(k) = e {
         if wants_paste(k) {
             return switch window.clipboard(w) {
-                Ok(text) { Option<controls.Input>.Some(controls.Input.Paste(text)) }
+                Ok(text) { controls.Input.Paste(text) }
                 // A clipboard that cannot be read is an empty one, not a crash: see
                 // `window.clipboard`, which already turns a silent owner into "".
-                Err(_) { Option<controls.Input>.Some(controls.Input.Paste("")) }
+                Err(_) { controls.Input.Paste("") }
             }
         }
     }
@@ -532,10 +532,10 @@ pub fn first_font(paths: [string]) -> Option<font.FontRef> {
         if fs.exists(path) {
             if Ok(data) = fs.read_bytes(path) {
                 if Ok(f) = font.load(data) {
-                    return Option<font.FontRef>.Some(f)
+                    return f
                 }
             }
         }
     }
-    return Option<font.FontRef>.None
+    return None
 }

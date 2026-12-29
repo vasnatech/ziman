@@ -134,13 +134,13 @@ pub fn uuid_new_v7() -> Uuid {
 // the clock fraction does not carry across a process restart.
 pub fn timestamp_millis(u: Uuid) -> Option<int> {
     if version(u) != 7 {
-        return Option<int>.None
+        return None
     }
     var millis = 0
     for i in 0..6 {
         millis = millis * 256 + (u.bytes[i] as int)
     }
-    return Option<int>.Some(millis)
+    return millis
 }
 
 // A `Uuid` from exactly 16 bytes, or an Err naming the length found.

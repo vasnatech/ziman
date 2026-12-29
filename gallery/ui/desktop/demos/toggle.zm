@@ -78,7 +78,7 @@ pub fn demo() -> Demo {
 
 fn kind(name: string, label: string, colour: paint.Color, on: widget.Toggle) -> controls.ToggleButton {
     return with controls.toggle_button_of(name, label, on) {
-        tint: Option<controls.Tint>.Some(controls.tint_of(colour, paint.rgb8(255, 255, 255)))
+        tint: controls.tint_of(colour, paint.rgb8(255, 255, 255))
     }
 }
 

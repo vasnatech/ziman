@@ -42,7 +42,7 @@ pub fn demo() -> Demo {
             "Ada", "ALGOL", "Erlang", "Forth", "Haskell", "Lisp", "Prolog", "Smalltalk"
         ])),
         chosen: movable(controls.list_of(chosen_name, "Chosen, in order", ["Ziman"])),
-        carry: Option<controls.Carry>.None,
+        carry: None,
         over_offered: controls.not_dragged(),
         over_chosen: controls.not_dragged(),
         said: "Drag a row across, or click one."
@@ -202,7 +202,7 @@ fn stepped(
     val step = controls.list_input(l, input, boxes.bounds_of(laid, l.name), f)
     val after = with_list(d, step.list)
     if Some(c) = step.carried {
-        return with after { carry: Option<controls.Carry>.Some(c) }
+        return with after { carry: c }
     }
     // **The keyboard's reorder is applied here**, not by the list: no control in `lib/ui` reorders
     // its own items, so what arrives is the index the row should end up at.
@@ -224,11 +224,11 @@ fn carrying(
     f: controls.Frame
 ) -> Demo {
     val step = controls.carry_input(c, input)
-    val let_go = not_dragging(with d { carry: Option<controls.Carry>.None })
+    val let_go = not_dragging(with d { carry: None })
     return switch step.gesture {
         Carrying {
             drawing_the_drag(
-                with d { carry: Option<controls.Carry>.Some(step.carry) },
+                with d { carry: step.carry },
                 laid,
                 f
             )

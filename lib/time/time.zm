@@ -836,7 +836,7 @@ fn parse_fields_prefix(s: string, fmt: DateTimeFormat, l: Locale) -> Result<Pars
                     Ok(v) { v }
                     Err(e) { return err(prelude.format("invalid zone offset in '{}': {}", s, e)) }
                 }
-                offset = Option<ZoneOffset>.Some(r.offset)
+                offset = r.offset
                 si = si + r.length
             }
             OffsetExtended {
@@ -844,7 +844,7 @@ fn parse_fields_prefix(s: string, fmt: DateTimeFormat, l: Locale) -> Result<Pars
                     Ok(v) { v }
                     Err(e) { return err(prelude.format("invalid zone offset in '{}': {}", s, e)) }
                 }
-                offset = Option<ZoneOffset>.Some(r.offset)
+                offset = r.offset
                 si = si + r.length
             }
             Literal(lit) {
@@ -1052,13 +1052,13 @@ pub fn parse_http_date(text: string) -> Option<int> {
     }
     val f = snapshot(fields)
     if len(f) < 5 {
-        return Option<int>.None
+        return None
     }
     val day = parse_int(f[1])
     val year_parsed = parse_int(f[3])
     val clock_parts = split(f[4], ":")
     if !is_ok(day) || !is_ok(year_parsed) || len(clock_parts) != 3 {
-        return Option<int>.None
+        return None
     }
     var month = 0
     for i in 0..12 {
@@ -1070,7 +1070,7 @@ pub fn parse_http_date(text: string) -> Option<int> {
     val mm = parse_int(clock_parts[1])
     val ss = parse_int(clock_parts[2])
     if month == 0 || !is_ok(hh) || !is_ok(mm) || !is_ok(ss) {
-        return Option<int>.None
+        return None
     }
     // A two-digit year is the obsolete forms' own rule: 70-99 is the 1900s, 00-69 the 2000s.
     var year = unwrap(year_parsed)
@@ -1078,9 +1078,9 @@ pub fn parse_http_date(text: string) -> Option<int> {
         year = if year < 70 { 2000 + year } else { 1900 + year }
     }
     if Ok(d) = localdate_of(year, month, unwrap(day)) {
-        return Option<int>.Some(to_epoch_day(d) * 86400 + unwrap(hh) * 3600 + unwrap(mm) * 60 + unwrap(ss))
+        return to_epoch_day(d) * 86400 + unwrap(hh) * 3600 + unwrap(mm) * 60 + unwrap(ss)
     }
-    return Option<int>.None
+    return None
 }
 
 // `d` moved by `days` (negative to go back), across month and year ends.
@@ -1868,7 +1868,7 @@ pub fn to_instant(dt: LocalDateTime, z: ZoneId) -> Instant {
         val candidate = add(as_utc, duration_of_seconds(-offset.total_seconds, 0))
         if zoneid_offset_at(z, candidate) == offset {
             if Option.is_None(best) || instant_compare(candidate, Option.unwrap_Some(best)) < 0 {
-                best = Option<Instant>.Some(candidate)
+                best = candidate
             }
         }
     }

@@ -384,7 +384,7 @@ pub fn input(
     if name == c.cancel.name {
         val step = controls.button_input(c.cancel, input, box_of(laid, name))
         val here = with c { cancel: step.button }
-        return Step { chooser: here, chose: Option<string>.None, cancelled: step.activated }
+        return Step { chooser: here, chose: None, cancelled: step.activated }
     }
     return resting(c)
 }
@@ -409,7 +409,7 @@ fn rowed(c: Chooser, input: controls.Input, laid: widget.Laid, f: controls.Frame
         }
         return Step {
             chooser: here,
-            chose: Option<string>.Some(row.path),
+            chose: row.path,
             cancelled: false
         }
     }
@@ -435,11 +435,11 @@ fn accepting(c: Chooser) -> Step {
     if answer == "" {
         return resting(c)
     }
-    return Step { chooser: c, chose: Option<string>.Some(answer), cancelled: false }
+    return Step { chooser: c, chose: answer, cancelled: false }
 }
 
 fn resting(c: Chooser) -> Step {
-    return Step { chooser: c, chose: Option<string>.None, cancelled: false }
+    return Step { chooser: c, chose: None, cancelled: false }
 }
 
 fn box_of(laid: widget.Laid, name: string) -> geom.Rect {

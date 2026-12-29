@@ -199,10 +199,10 @@ pub fn sequence_formats() -> [TreeFormat] {
 pub fn tree_format_for(media: mime.MediaType) -> Option<TreeFormat> {
     for f in formats() {
         if mime.essence(f.media) == mime.essence(media) {
-            return Option<TreeFormat>.Some(f)
+            return f
         }
     }
-    return Option<TreeFormat>.None
+    return None
 }
 
 // ---- building a typed pair -------------------------------------------------------------------

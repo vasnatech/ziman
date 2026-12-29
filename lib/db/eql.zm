@@ -399,10 +399,10 @@ fn bound_for(binds: [Bound], alias: string) -> Option<Bound> {
     val want = sql.fold_name(alias)
     for b in binds {
         if sql.fold_name(b.alias) == want {
-            return Option<Bound>.Some(b)
+            return b
         }
     }
-    return Option<Bound>.None
+    return None
 }
 
 // The column a query's `alias.field` refers to, with an error naming what the entity does have --
@@ -909,7 +909,7 @@ fn arrange_names(names: [string], bound: [Binding]) -> Result<[SqlValue], DbErro
         var found = Option<Binding>.None
         for b in bound {
             if b.name == name {
-                found = Option<Binding>.Some(b)
+                found = b
             }
         }
         if Some(b) = found {

@@ -112,17 +112,17 @@ pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {
 // moved on.
 pub fn tick(d: Demo) -> Option<Demo> {
     if d.waiting <= 0 {
-        return Option<Demo>.None
+        return None
     }
     if d.waiting > 1 {
-        return Option<Demo>.Some(with d { waiting: d.waiting - 1 })
+        return with d { waiting: d.waiting - 1 }
     }
     val query = d.dx.asked
     if query == "offline" {
-        return Option<Demo>.Some(with d {
+        return with d {
             waiting: 0,
             dx: controls.autocomplete_failed(d.dx, query, "Could not reach the search")
-        })
+        }
     }
     val found = mutable_array_new<controls.Suggestion>()
     for one in diagnoses() {
@@ -130,10 +130,10 @@ pub fn tick(d: Demo) -> Option<Demo> {
             push(found, one)
         }
     }
-    return Option<Demo>.Some(with d {
+    return with d {
         waiting: 0,
         dx: controls.autocomplete_arrived(d.dx, query, snapshot(found), true)
-    })
+    }
 }
 
 // **Only one popup can be open**, so the demo shows whichever field's is.

@@ -48,7 +48,7 @@ pub fn modern() -> controls.Style {
             large: widget.Radius.Points(8.0),
             full: widget.Radius.Fraction(0.5)
         },
-        raised: Option<widget.Shadow>.Some(widget.shadow_of(3.0, 14.0, 0.16))
+        raised: widget.shadow_of(3.0, 14.0, 0.16)
     }
 }
 
@@ -69,6 +69,6 @@ pub fn modern_dark() -> controls.Style {
             large: widget.Radius.Points(8.0),
             full: widget.Radius.Fraction(0.5)
         },
-        raised: Option<widget.Shadow>.Some(widget.shadow_of(3.0, 14.0, 0.45))
+        raised: widget.shadow_of(3.0, 14.0, 0.45)
     }
 }

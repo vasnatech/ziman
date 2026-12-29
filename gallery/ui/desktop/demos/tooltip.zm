@@ -60,16 +60,16 @@ pub fn anchor(d: Demo) -> string {
 
 pub fn layer(d: Demo, at: geom.Rect, laid: widget.Laid, f: controls.Frame) -> Option<widget.Layer> {
     if !controls.tip_due(d.hover, pause) {
-        return Option<widget.Layer>.None
+        return None
     }
     // **The words come from the control, not from this demo.** Nothing here says "Save the
     // document" twice: the icon declares it, a reader announces it, and the tip shows the same
     // string -- which is what makes it impossible for the two to disagree.
     val words = controls.tip_words(d.hover, laid)
     if words == "" {
-        return Option<widget.Layer>.None
+        return None
     }
-    return Option<widget.Layer>.Some(controls.tip_layer(words, at, laid.bounds, f))
+    return controls.tip_layer(words, at, laid.bounds, f)
 }
 
 pub fn view(d: Demo, f: controls.Frame) -> widget.Widget {

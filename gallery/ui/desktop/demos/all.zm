@@ -277,66 +277,66 @@ pub fn files_of(d: Demo) -> [string] {
 // for.
 pub fn tick_of(d: Demo, f: controls.Frame) -> Option<Demo> {
     return switch d {
-        Button(_) { Option<Demo>.None }
-        CheckBox(_) { Option<Demo>.None }
-        Switch(_) { Option<Demo>.None }
-        Toggle(_) { Option<Demo>.None }
-        Radios(_) { Option<Demo>.None }
-        TextField(_) { Option<Demo>.None }
-        TextArea(_) { Option<Demo>.None }
-        List(_) { Option<Demo>.None }
-        Carry(_) { Option<Demo>.None }
-        Tabs(_) { Option<Demo>.None }
-        Tree(_) { Option<Demo>.None }
-        Table(_) { Option<Demo>.None }
-        ScrollBar(_) { Option<Demo>.None }
-        Slider(_) { Option<Demo>.None }
-        SplitPane(_) { Option<Demo>.None }
-        ComboBox(_) { Option<Demo>.None }
-        Menu(_) { Option<Demo>.None }
-        Link(_) { Option<Demo>.None }
-        Dialog(_) { Option<Demo>.None }
-        Layout(_) { Option<Demo>.None }
-        Picture(_) { Option<Demo>.None }
-        LookAndFeel(_) { Option<Demo>.None }
-        Accessibility(_) { Option<Demo>.None }
-        Composing(_) { Option<Demo>.None }
-        Progress(it) { Option<Demo>.Some(Demo.Progress(progress.tick(it))) }
-        NumberField(_) { Option<Demo>.None }
-        Tooltip(it) { Option<Demo>.Some(Demo.Tooltip(tooltip.tick(it, f))) }
-        Expander(_) { Option<Demo>.None }
-        Toolbar(_) { Option<Demo>.None }
-        Context(_) { Option<Demo>.None }
-        DateField(_) { Option<Demo>.None }
-        TimeField(_) { Option<Demo>.None }
-        Grid(_) { Option<Demo>.None }
-        Flow(_) { Option<Demo>.None }
-        Autocomplete(_) { Option<Demo>.None }
+        Button(_) { None }
+        CheckBox(_) { None }
+        Switch(_) { None }
+        Toggle(_) { None }
+        Radios(_) { None }
+        TextField(_) { None }
+        TextArea(_) { None }
+        List(_) { None }
+        Carry(_) { None }
+        Tabs(_) { None }
+        Tree(_) { None }
+        Table(_) { None }
+        ScrollBar(_) { None }
+        Slider(_) { None }
+        SplitPane(_) { None }
+        ComboBox(_) { None }
+        Menu(_) { None }
+        Link(_) { None }
+        Dialog(_) { None }
+        Layout(_) { None }
+        Picture(_) { None }
+        LookAndFeel(_) { None }
+        Accessibility(_) { None }
+        Composing(_) { None }
+        Progress(it) { Demo.Progress(progress.tick(it)) }
+        NumberField(_) { None }
+        Tooltip(it) { Demo.Tooltip(tooltip.tick(it, f)) }
+        Expander(_) { None }
+        Toolbar(_) { None }
+        Context(_) { None }
+        DateField(_) { None }
+        TimeField(_) { None }
+        Grid(_) { None }
+        Flow(_) { None }
+        Autocomplete(_) { None }
         Suggestions(it) {
             switch suggestions.tick(it) {
-                Some(next) { Option<Demo>.Some(Demo.Suggestions(next)) }
-                None { Option<Demo>.None }
+                Some(next) { Demo.Suggestions(next) }
+                None { None }
             }
         }
         Panel(it) {
             switch panel.tick(it, f) {
-                Some(one) { Option<Demo>.Some(Demo.Panel(one)) }
-                None { Option<Demo>.None }
+                Some(one) { Demo.Panel(one) }
+                None { None }
             }
         }
-        Search(_) { Option<Demo>.None }
-        Badge(_) { Option<Demo>.None }
+        Search(_) { None }
+        Badge(_) { None }
         Card(it) {
             switch card.tick(it, f) {
-                Some(one) { Option<Demo>.Some(Demo.Card(one)) }
-                None { Option<Demo>.None }
+                Some(one) { Demo.Card(one) }
+                None { None }
             }
         }
-        Navigate(_) { Option<Demo>.None }
-        Chart(_) { Option<Demo>.None }
-        ChartBars(_) { Option<Demo>.None }
-        ChartLine(_) { Option<Demo>.None }
-        ChartKinds(_) { Option<Demo>.None }
+        Navigate(_) { None }
+        Chart(_) { None }
+        ChartBars(_) { None }
+        ChartLine(_) { None }
+        ChartKinds(_) { None }
     }
 }
 
@@ -513,91 +513,91 @@ pub fn layer_of(d: Demo, at: geom.Rect, laid: widget.Laid, f: controls.Frame) ->
     return switch d {
         ComboBox(it) {
             if combo_box.anchor(it) == "" {
-                Option<widget.Layer>.None
+                None
             } else {
-                Option<widget.Layer>.Some(combo_box.layer(it, at, laid.bounds, f))
+                combo_box.layer(it, at, laid.bounds, f)
             }
         }
         Menu(it) {
             if menu.anchor(it) == "" {
-                Option<widget.Layer>.None
+                None
             } else {
-                Option<widget.Layer>.Some(menu.layer(it, at, laid.bounds, f))
+                menu.layer(it, at, laid.bounds, f)
             }
         }
         Dialog(it) {
             if dialog.showing(it) {
-                Option<widget.Layer>.Some(dialog.layer(it, f))
+                dialog.layer(it, f)
             } else {
-                Option<widget.Layer>.None
+                None
             }
         }
         Layout(it) {
             if layout.anchor(it) == "" {
-                Option<widget.Layer>.None
+                None
             } else {
-                Option<widget.Layer>.Some(layout.layer(it, at, laid.bounds, f))
+                layout.layer(it, at, laid.bounds, f)
             }
         }
         LookAndFeel(it) {
             if look_and_feel.anchor(it) == "" {
-                Option<widget.Layer>.None
+                None
             } else {
-                Option<widget.Layer>.Some(look_and_feel.layer(it, at, laid.bounds, f))
+                look_and_feel.layer(it, at, laid.bounds, f)
             }
         }
         Accessibility(it) {
             if accessibility.anchor(it) == "" {
-                Option<widget.Layer>.None
+                None
             } else {
-                Option<widget.Layer>.Some(accessibility.layer(it, at, laid.bounds, f))
+                accessibility.layer(it, at, laid.bounds, f)
             }
         }
-        Button(_) { Option<widget.Layer>.None }
-        CheckBox(_) { Option<widget.Layer>.None }
-        Switch(_) { Option<widget.Layer>.None }
-        Toggle(_) { Option<widget.Layer>.None }
-        Progress(_) { Option<widget.Layer>.None }
-        NumberField(_) { Option<widget.Layer>.None }
+        Button(_) { None }
+        CheckBox(_) { None }
+        Switch(_) { None }
+        Toggle(_) { None }
+        Progress(_) { None }
+        NumberField(_) { None }
         Tooltip(it) { tooltip.layer(it, at, laid, f) }
-        Expander(_) { Option<widget.Layer>.None }
+        Expander(_) { None }
         Toolbar(it) { toolbar.layer_at(it, laid, f) }
         Context(it) { context.layer_at(it, laid, f) }
         DateField(it) { date_field.layer_at(it, laid, f) }
         TimeField(it) { time_field.layer_at(it, laid, f) }
         Grid(it) { grid.layer_at(it, at, laid.bounds, f) }
-        Flow(_) { Option<widget.Layer>.None }
+        Flow(_) { None }
         Autocomplete(it) { autocomplete.layer_at(it, laid, f) }
         Suggestions(it) { suggestions.layer_at(it, laid, f) }
-        Panel(_) { Option<widget.Layer>.None }
-        Search(_) { Option<widget.Layer>.None }
-        Badge(_) { Option<widget.Layer>.None }
-        Card(_) { Option<widget.Layer>.None }
-        Navigate(_) { Option<widget.Layer>.None }
-        Chart(_) { Option<widget.Layer>.None }
-        ChartBars(_) { Option<widget.Layer>.None }
-        ChartLine(_) { Option<widget.Layer>.None }
+        Panel(_) { None }
+        Search(_) { None }
+        Badge(_) { None }
+        Card(_) { None }
+        Navigate(_) { None }
+        Chart(_) { None }
+        ChartBars(_) { None }
+        ChartLine(_) { None }
         ChartKinds(it) { chart_kinds.layer(it, at, laid.bounds, f) }
-        Radios(_) { Option<widget.Layer>.None }
-        Slider(_) { Option<widget.Layer>.None }
-        Link(_) { Option<widget.Layer>.None }
-        TextField(_) { Option<widget.Layer>.None }
-        TextArea(_) { Option<widget.Layer>.None }
-        List(_) { Option<widget.Layer>.None }
+        Radios(_) { None }
+        Slider(_) { None }
+        Link(_) { None }
+        TextField(_) { None }
+        TextArea(_) { None }
+        List(_) { None }
         Carry(it) {
             if carry.showing(it) {
-                Option<widget.Layer>.Some(carry.layer(it, f))
+                carry.layer(it, f)
             } else {
-                Option<widget.Layer>.None
+                None
             }
         }
-        Tabs(_) { Option<widget.Layer>.None }
-        Tree(_) { Option<widget.Layer>.None }
-        Table(_) { Option<widget.Layer>.None }
-        ScrollBar(_) { Option<widget.Layer>.None }
-        SplitPane(_) { Option<widget.Layer>.None }
-        Picture(_) { Option<widget.Layer>.None }
-        Composing(_) { Option<widget.Layer>.None }
+        Tabs(_) { None }
+        Tree(_) { None }
+        Table(_) { None }
+        ScrollBar(_) { None }
+        SplitPane(_) { None }
+        Picture(_) { None }
+        Composing(_) { None }
     }
 }
 

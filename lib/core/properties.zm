@@ -61,10 +61,10 @@ fn env_name(key: string) -> string {
 fn find_file_entry(entries: [Entry], key: string) -> Option<Entry> {
     for i in 0..len(entries) {
         if entries[i].key == key {
-            return Option<Entry>.Some(entries[i])
+            return entries[i]
         }
     }
-    return Option<Entry>.None
+    return None
 }
 
 // The entry for `key`: its environment variable if set (taken literally),
@@ -73,7 +73,7 @@ pub fn lookup(props: Properties, key: string) -> Option<Entry> {
     val name = env_name(key)
     val e = os.get_env(name)
     return switch e {
-        Some(v) { Option<Entry>.Some(Entry { key: key, value: v, source: concat("env ", name) }) }
+        Some(v) { Entry { key: key, value: v, source: concat("env ", name) } }
         None { find_file_entry(props.entries, key) }
     }
 }

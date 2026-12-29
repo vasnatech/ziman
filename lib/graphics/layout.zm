@@ -221,8 +221,8 @@ pub fn page_template(width: float, height: float, margin: float) -> PageTemplate
         width: width,
         height: height,
         margins: insets(margin),
-        header: Option<Band>.None,
-        footer: Option<Band>.None
+        header: None,
+        footer: None
     }
 }
 
@@ -585,23 +585,23 @@ pub fn split_block(b: Block, width: float, room: float, d: Document) -> Result<S
         Table(g) { split_table(g, width, room, d) }
         Spacer(h) {
             if h <= room {
-                ok(Split { fits: Option<Block>.Some(b), rest: Option<Block>.None })
+                ok(Split { fits: b, rest: None })
             } else {
                 // **Neither half: consumed, and the page ends here.** A spacer never carries over,
                 // because space at a page break *is* the break -- carrying it would indent the top
                 // of the next page by the leftover. This is the same answer `PageBreak` gives, and
                 // the pagination loop treats them identically rather than special-casing one.
-                ok(Split { fits: Option<Block>.None, rest: Option<Block>.None })
+                ok(Split { fits: None, rest: None })
             }
         }
         Rule(r) {
             if r.space_before + r.thickness + r.space_after <= room {
-                ok(Split { fits: Option<Block>.Some(b), rest: Option<Block>.None })
+                ok(Split { fits: b, rest: None })
             } else {
-                ok(Split { fits: Option<Block>.None, rest: Option<Block>.Some(b) })
+                ok(Split { fits: None, rest: b })
             }
         }
-        PageBreak { ok(Split { fits: Option<Block>.None, rest: Option<Block>.None }) }
+        PageBreak { ok(Split { fits: None, rest: None }) }
     }
 }
 
@@ -623,12 +623,12 @@ fn split_table(g: Grid, width: float, room: float, d: Document) -> Result<Split,
         taken = taken + 1
     }
     if taken >= len(g.rows) {
-        return ok(Split { fits: Option<Block>.Some(Block.Table(g)), rest: Option<Block>.None })
+        return ok(Split { fits: Block.Table(g), rest: None })
     }
     if taken == 0 {
         // Not even one row fits beneath the header, so the whole table moves on. Splitting here
         // would leave a header with nothing under it, which is worse than a short page.
-        return ok(Split { fits: Option<Block>.None, rest: Option<Block>.Some(Block.Table(g)) })
+        return ok(Split { fits: None, rest: Block.Table(g) })
     }
     val here = mutable_array_new<Row>()
     val later = mutable_array_new<Row>()
@@ -642,8 +642,8 @@ fn split_table(g: Grid, width: float, room: float, d: Document) -> Result<Split,
         i = i + 1
     }
     return ok(Split {
-        fits: Option<Block>.Some(Block.Table(with g { rows: snapshot(here) })),
-        rest: Option<Block>.Some(Block.Table(with g { rows: snapshot(later) }))
+        fits: Block.Table(with g { rows: snapshot(here) }),
+        rest: Block.Table(with g { rows: snapshot(later) })
     })
 }
 
@@ -656,17 +656,17 @@ fn split_para(p: Para, width: float, room: float, d: Document) -> Result<Split, 
         taken = taken + 1
     }
     if taken >= len(lines) {
-        return ok(Split { fits: Option<Block>.Some(Block.Paragraph(p)), rest: Option<Block>.None })
+        return ok(Split { fits: Block.Paragraph(p), rest: None })
     }
     // **Widows and orphans.** Leaving one line behind, or carrying one line over, is the thing a
     // reader notices without knowing why. Moving the whole paragraph is the simple fix and the
     // one that cannot make it worse.
     val left_behind = len(lines) - taken
     if taken < p.style.orphans || left_behind < p.style.widows {
-        return ok(Split { fits: Option<Block>.None, rest: Option<Block>.Some(Block.Paragraph(p)) })
+        return ok(Split { fits: None, rest: Block.Paragraph(p) })
     }
     if taken == 0 {
-        return ok(Split { fits: Option<Block>.None, rest: Option<Block>.Some(Block.Paragraph(p)) })
+        return ok(Split { fits: None, rest: Block.Paragraph(p) })
     }
     val head = Para {
         spans: try spans_from(lines, 0, taken, p),
@@ -677,8 +677,8 @@ fn split_para(p: Para, width: float, room: float, d: Document) -> Result<Split, 
         style: with p.style { space_before: 0.0, indent_first: 0.0 }
     }
     return ok(Split {
-        fits: Option<Block>.Some(Block.Paragraph(head)),
-        rest: Option<Block>.Some(Block.Paragraph(tail))
+        fits: Block.Paragraph(head),
+        rest: Block.Paragraph(tail)
     })
 }
 

@@ -43,12 +43,12 @@ pub fn demo() -> Demo {
 
 pub fn tick(d: Demo, f: controls.Frame) -> Option<Demo> {
     if !controls.Waiting.is_Loading(d.meds.panel.state) {
-        return Option<Demo>.None
+        return None
     }
-    return Option<Demo>.Some(with d {
+    return with d {
         meds: with d.meds { panel: with d.meds.panel { phase: wrapped(d.meds.panel.phase + 0.02) } },
         notes: with d.notes { panel: with d.notes.panel { phase: wrapped(d.notes.panel.phase + 0.02) } }
-    })
+    }
 }
 
 fn wrapped(v: float) -> float {

@@ -166,15 +166,15 @@ pub fn alpha_channel(i: Image) -> Option<Image> {
                 push(out, i.data[p * 4 + 3])
                 p = p + 1
             }
-            Option<Image>.Some(Image {
+            Image {
                 width: i.width,
                 height: i.height,
                 format: Pixels.Gray8,
                 data: snapshot(out)
-            })
+            }
         }
-        Gray8 { Option<Image>.None }
-        Rgb8 { Option<Image>.None }
+        Gray8 { None }
+        Rgb8 { None }
     }
 }
 

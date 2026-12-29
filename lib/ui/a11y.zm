@@ -115,10 +115,10 @@ pub fn tree_of(l: Laid, title: string, focus: string) -> Tree {
 pub fn node_of(t: Tree, key: string) -> Option<Node> {
     for one in t.nodes {
         if one.key == key {
-            return Option<Node>.Some(one)
+            return one
         }
     }
-    return Option<Node>.None
+    return None
 }
 
 // Every node a Tab could reach, in tree order. The same set `focus.controls` answers over a `Laid`
@@ -211,7 +211,7 @@ fn was_said(before: Tree, key: string) -> string {
 // A tree with nothing in it, for the first frame -- when every region is new and everything it
 // holds is a change.
 pub fn no_tree() -> Tree {
-    return Tree { nodes: [], root: "", focus: Option<string>.None }
+    return Tree { nodes: [], root: "", focus: None }
 }
 
 pub fn announce(n: Node) -> string {
@@ -418,24 +418,24 @@ fn path_key(path: string) -> string {
 
 fn focusable_in(l: Laid) -> Option<widget.Focusable> {
     return switch l.widget {
-        Drawing(_) { Option<widget.Focusable>.None }
-        Canvas(_) { Option<widget.Focusable>.None }
-        Picture(_) { Option<widget.Focusable>.None }
-        Control(f) { Option<widget.Focusable>.Some(f) }
+        Drawing(_) { None }
+        Canvas(_) { None }
+        Picture(_) { None }
+        Control(f) { f }
         // A viewport is not a control: it scrolls, and what a reader navigates to are the things
         // inside it. **Its children stay in the tree even when they are scrolled out of sight**,
         // which is right -- a reader reaches a row by name and the application scrolls to it, the
         // same way Tab reaches a control the window is not showing.
-        Scroll(_) { Option<widget.Focusable>.None }
-        Layered(_) { Option<widget.Focusable>.None }
-        Grid(_) { Option<widget.Focusable>.None }
-        Flow(_) { Option<widget.Focusable>.None }
-        Nothing { Option<widget.Focusable>.None }
-        Text(_) { Option<widget.Focusable>.None }
-        Group(_) { Option<widget.Focusable>.None }
-        Sized(_) { Option<widget.Focusable>.None }
-        Flex(_) { Option<widget.Focusable>.None }
-        Expand(_) { Option<widget.Focusable>.None }
+        Scroll(_) { None }
+        Layered(_) { None }
+        Grid(_) { None }
+        Flow(_) { None }
+        Nothing { None }
+        Text(_) { None }
+        Group(_) { None }
+        Sized(_) { None }
+        Flex(_) { None }
+        Expand(_) { None }
     }
 }
 
@@ -494,14 +494,14 @@ fn text_of(l: Laid) -> string {
 // then fail to find.
 fn focused_key(nodes: [Node], focus: string) -> Option<string> {
     if focus == "" {
-        return Option<string>.None
+        return None
     }
     for one in nodes {
         if one.key == focus && one.focusable {
-            return Option<string>.Some(focus)
+            return focus
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // The word a reader leads with. Two words where the platforms' own names are two words, because

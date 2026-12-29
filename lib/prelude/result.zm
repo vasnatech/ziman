@@ -225,7 +225,7 @@ pub fn map_err<T, E, F>(result: Result<T, E>, convert: fn(E) -> F) -> Result<T, 
 // target, taking `[T]` or `MutableArray<T>`. The source was never in the name.
 pub fn to_option<T, E>(result: Result<T, E>) -> Option<T> {
     return switch result {
-        Ok(value) { Option<T>.Some(value) }
-        Err(_) { Option<T>.None }
+        Ok(value) { value }
+        Err(_) { None }
     }
 }

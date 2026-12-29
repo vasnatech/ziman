@@ -238,10 +238,10 @@ fn parse_url(url: string) -> Result<PgUrl, DbError> {
 fn scram_attr(message: string, key: string) -> Option<string> {
     for part in split(message, ",") {
         if starts_with(part, concat(key, "=")) {
-            return Option<string>.Some(substring(part, len(key) + 1, len(part)))
+            return substring(part, len(key) + 1, len(part))
         }
     }
-    return Option<string>.None
+    return None
 }
 
 fn expect_auth(sock: Socket, code: int) -> Result<Message, DbError> {
@@ -552,7 +552,7 @@ fn collect_result(sock: Socket) -> Result<QueryResult, DbError> {
                 Ok(v) { push(rows, Row { columns: names, values: v }) }
                 Err(e) {
                     if !Option.is_Some(failure) {
-                        failure = Option<DbError>.Some(e)
+                        failure = e
                     }
                 }
             }
@@ -560,7 +560,7 @@ fn collect_result(sock: Socket) -> Result<QueryResult, DbError> {
             affected = affected_rows(text_of(m.body, 0, cstring_end(m.body, 0)))
         } else if m.kind == "E" {
             if !Option.is_Some(failure) {
-                failure = Option<DbError>.Some(parse_error(m.body))
+                failure = parse_error(m.body)
             }
         }
     }
@@ -779,7 +779,7 @@ fn read_page(sock: Socket, names0: [string], oids0: [int]) -> Result<PageRead, D
                 Ok(v) { push(rows, Row { columns: names, values: v }) }
                 Err(e) {
                     if !Option.is_Some(failure) {
-                        failure = Option<DbError>.Some(e)
+                        failure = e
                     }
                 }
             }
@@ -789,7 +789,7 @@ fn read_page(sock: Socket, names0: [string], oids0: [int]) -> Result<PageRead, D
         } else if m.kind == "C" || m.kind == "I" {
             done = true
         } else if m.kind == "E" {
-            failure = Option<DbError>.Some(parse_error(m.body))
+            failure = parse_error(m.body)
             done = true
         }
     }
@@ -811,7 +811,7 @@ fn sync_and_drain(sock: Socket) -> Result<int, DbError> {
 
 fn failed_step(e: DbError) -> CursorStep {
     val page: Result<Page, DbError> = e
-    return CursorStep { page: page, open: false, names: [], oids: [], deferred: Option<DbError>.None }
+    return CursorStep { page: page, open: false, names: [], oids: [], deferred: None }
 }
 
 // Reads one page and decides whether the cursor stays open: suspended keeps it, the end or an error
@@ -837,7 +837,7 @@ fn finish_page(sock: Socket, id: int, names: [string], oids: [int]) -> CursorSte
         }
     }
     val page: Result<Page, DbError> = Page { rows: p.rows, finished: !p.suspended, cursor: id }
-    return CursorStep { page: page, open: p.suspended, names: p.names, oids: p.oids, deferred: Option<DbError>.None }
+    return CursorStep { page: page, open: p.suspended, names: p.names, oids: p.oids, deferred: None }
 }
 
 fn start_cursor(sock: Socket, id: int, sql: string, params: [SqlValue]) -> CursorStep {
@@ -927,7 +927,7 @@ fn serve(sock: Socket, requests: Channel<Request>) {
                 // id alone -- the same shape mysql.zm's own serve already has.
                 if r.cursor == cursor_id && Some(e) = deferred {
                     val failed: Result<Page, DbError> = e
-                    deferred = Option<DbError>.None
+                    deferred = None
                     send(r.reply_to, failed)
                 } else if !cursor_open || r.cursor != cursor_id {
                     val over: Result<Page, DbError> = Page { rows: [], finished: true, cursor: r.cursor }

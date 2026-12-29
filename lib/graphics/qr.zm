@@ -113,8 +113,8 @@ pub fn options(level: Level) -> Options {
         level: level,
         min_version: 1,
         max_version: 40,
-        mask: Option<int>.None,
-        mode: Option<Mode>.None
+        mask: None,
+        mode: None
     }
 }
 

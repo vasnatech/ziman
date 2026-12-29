@@ -737,9 +737,9 @@ fn parse_of(t: meta.Type, src: string) -> Result<string, string> {
 
 fn optional_of(t: meta.Type) -> Option<meta.Type> {
     if Optional(inner) = t {
-        return Option<meta.Type>.Some(inner)
+        return inner
     }
-    return Option<meta.Type>.None
+    return None
 }
 
 // The companion function on a nested struct, named from the type as the source spelled it:
@@ -748,17 +748,17 @@ fn optional_of(t: meta.Type) -> Option<meta.Type> {
 fn nested_call(t: meta.Type, suffix: string) -> Option<string> {
     if Named(n) = t {
         if len(n.args) > 0 {
-            return Option<string>.None
+            return None
         }
         val cut = last_dot(n.name)
         if cut < 0 {
-            return Option<string>.Some(concat(snake_case(n.name), suffix))
+            return concat(snake_case(n.name), suffix)
         }
         val alias = substring(n.name, 0, cut + 1)
         val bare = substring(n.name, cut + 1, len(n.name))
-        return Option<string>.Some(concat(alias, snake_case(bare), suffix))
+        return concat(alias, snake_case(bare), suffix)
     }
-    return Option<string>.None
+    return None
 }
 
 fn last_dot(name: string) -> int {

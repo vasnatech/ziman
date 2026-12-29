@@ -49,10 +49,10 @@ pub fn violation(field: string, message: string) -> Violation {
 pub fn first(messages: [Option<string>]) -> Option<string> {
     for m in messages {
         if Some(message) = m {
-            return Option<string>.Some(message)
+            return message
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // `found` with its text replaced, if it found anything. What `message:` on a constraint does:
@@ -60,9 +60,9 @@ pub fn first(messages: [Option<string>]) -> Option<string> {
 // reader is told -- which is Jakarta's `message` attribute exactly.
 pub fn with_message(found: Option<string>, message: string) -> Option<string> {
     if Some(_) = found {
-        return Option<string>.Some(message)
+        return message
     }
-    return Option<string>.None
+    return None
 }
 
 // ---------------------------------------------------------------- presence
@@ -70,39 +70,39 @@ pub fn with_message(found: Option<string>, message: string) -> Option<string> {
 // Not null, and not only whitespace. Jakarta's `@NotBlank`.
 pub fn not_blank(value: string) -> Option<string> {
     if len(trim(value)) > 0 {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some("must not be blank")
+    return "must not be blank"
 }
 
 pub fn not_blank(value: Option<string>) -> Option<string> {
     if Some(present) = value {
         return not_blank(present)
     }
-    return Option<string>.None
+    return None
 }
 
 // Not empty: a string with at least one character, or a list with at least one element. Jakarta's
 // `@NotEmpty`, which unlike `@NotBlank` counts whitespace as content.
 pub fn not_empty(value: string) -> Option<string> {
     if len(value) > 0 {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some("must not be empty")
+    return "must not be empty"
 }
 
 pub fn not_empty<T>(values: [T]) -> Option<string> {
     if len(values) > 0 {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some("must not be empty")
+    return "must not be empty"
 }
 
 pub fn not_empty<T>(values: Option<[T]>) -> Option<string> {
     if Some(present) = values {
         return not_empty(present)
     }
-    return Option<string>.None
+    return None
 }
 
 // ---------------------------------------------------------------- one of a fixed list
@@ -117,16 +117,16 @@ pub fn not_empty<T>(values: Option<[T]>) -> Option<string> {
 
 pub fn one_of(value: string, allowed: [string]) -> Option<string> {
     if contains(allowed, value) {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(concat("must be one of ", join(separator: ", ", pieces: allowed)))
+    return concat("must be one of ", join(separator: ", ", pieces: allowed))
 }
 
 pub fn one_of(value: Option<string>, allowed: [string]) -> Option<string> {
     if Some(present) = value {
         return one_of(present, allowed)
     }
-    return Option<string>.None
+    return None
 }
 
 // Every element must be one of `allowed`; **the first that is not is the one reported**, because
@@ -134,17 +134,17 @@ pub fn one_of(value: Option<string>, allowed: [string]) -> Option<string> {
 pub fn one_of(values: [string], allowed: [string]) -> Option<string> {
     for value in values {
         if Some(message) = one_of(value, allowed) {
-            return Option<string>.Some(message)
+            return message
         }
     }
-    return Option<string>.None
+    return None
 }
 
 pub fn one_of(values: Option<[string]>, allowed: [string]) -> Option<string> {
     if Some(present) = values {
         return one_of(present, allowed)
     }
-    return Option<string>.None
+    return None
 }
 
 // ---------------------------------------------------------------- size
@@ -155,104 +155,104 @@ pub fn one_of(values: Option<[string]>, allowed: [string]) -> Option<string> {
 
 pub fn size_at_least(value: string, min: int) -> Option<string> {
     if len(value) >= min {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(prelude.format("size must be at least {}", min))
+    return prelude.format("size must be at least {}", min)
 }
 
 pub fn size_at_least(value: Option<string>, min: int) -> Option<string> {
     if Some(present) = value {
         return size_at_least(present, min)
     }
-    return Option<string>.None
+    return None
 }
 
 pub fn size_at_most(value: string, max: int) -> Option<string> {
     if len(value) <= max {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(prelude.format("size must be at most {}", max))
+    return prelude.format("size must be at most {}", max)
 }
 
 pub fn size_at_most(value: Option<string>, max: int) -> Option<string> {
     if Some(present) = value {
         return size_at_most(present, max)
     }
-    return Option<string>.None
+    return None
 }
 
 pub fn size_between(value: string, min: int, max: int) -> Option<string> {
     val n = len(value)
     if n >= min && n <= max {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(prelude.format("size must be between {} and {}", min, max))
+    return prelude.format("size must be between {} and {}", min, max)
 }
 
 pub fn size_between(value: Option<string>, min: int, max: int) -> Option<string> {
     if Some(present) = value {
         return size_between(present, min, max)
     }
-    return Option<string>.None
+    return None
 }
 
 // ---------------------------------------------------------------- bounds
 
 pub fn at_least(value: int, bound: int) -> Option<string> {
     if value >= bound {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(prelude.format("must be greater than or equal to {}", bound))
+    return prelude.format("must be greater than or equal to {}", bound)
 }
 
 pub fn at_least(value: Option<int>, bound: int) -> Option<string> {
     if Some(present) = value {
         return at_least(present, bound)
     }
-    return Option<string>.None
+    return None
 }
 
 pub fn at_most(value: int, bound: int) -> Option<string> {
     if value <= bound {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(prelude.format("must be less than or equal to {}", bound))
+    return prelude.format("must be less than or equal to {}", bound)
 }
 
 pub fn at_most(value: Option<int>, bound: int) -> Option<string> {
     if Some(present) = value {
         return at_most(present, bound)
     }
-    return Option<string>.None
+    return None
 }
 
 // Strictly greater than zero. Jakarta's `@Positive`, and the message the North Star already uses.
 pub fn positive(value: int) -> Option<string> {
     if value > 0 {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some("must be greater than 0")
+    return "must be greater than 0"
 }
 
 pub fn positive(value: Option<int>) -> Option<string> {
     if Some(present) = value {
         return positive(present)
     }
-    return Option<string>.None
+    return None
 }
 
 pub fn positive(value: float) -> Option<string> {
     if value > 0.0 {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some("must be greater than 0")
+    return "must be greater than 0"
 }
 
 pub fn positive(value: Option<float>) -> Option<string> {
     if Some(present) = value {
         return positive(present)
     }
-    return Option<string>.None
+    return None
 }
 
 // ---------------------------------------------------------------- email
@@ -271,16 +271,16 @@ pub fn positive(value: Option<float>) -> Option<string> {
 // trailing hyphen.
 pub fn email(value: string) -> Option<string> {
     if is_email(value) {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some("must be a well-formed email address")
+    return "must be a well-formed email address"
 }
 
 pub fn email(value: Option<string>) -> Option<string> {
     if Some(present) = value {
         return email(present)
     }
-    return Option<string>.None
+    return None
 }
 
 // Whether `value` reads as an email address, by the rule above. Public because it answers a
@@ -351,17 +351,17 @@ fn is_email_label(label: string) -> bool {
 pub fn matches(value: string, pattern: string) -> Option<string> {
     val compiled = regex.compile(pattern)
     if Err(why) = compiled {
-        return Option<string>.Some(prelude.format("the pattern '{}' is not a regex: {}", pattern, why))
+        return prelude.format("the pattern '{}' is not a regex: {}", pattern, why)
     }
     if regex.is_match(unwrap(compiled), value) {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(prelude.format("must match \"{}\"", pattern))
+    return prelude.format("must match \"{}\"", pattern)
 }
 
 pub fn matches(value: Option<string>, pattern: string) -> Option<string> {
     if Some(present) = value {
         return matches(present, pattern)
     }
-    return Option<string>.None
+    return None
 }

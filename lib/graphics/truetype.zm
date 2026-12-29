@@ -767,7 +767,7 @@ fn emit_contour(
                 Some(c) { shape.quad_to(b, c, p) }
                 None { shape.line_to(b, p) }
             }
-            pending_control = Option<geom.Point>.None
+            pending_control = None
         } else {
             switch pending_control {
                 Some(c) {
@@ -776,7 +776,7 @@ fn emit_contour(
                 }
                 None {}
             }
-            pending_control = Option<geom.Point>.Some(p)
+            pending_control = p
         }
         step = step + 1
     }

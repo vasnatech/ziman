@@ -5856,9 +5856,9 @@ pub fn result_type(ok: Type, err: Type) -> Type
 
 pub fn func_type(params: [Type], returns: Type) -> Type
 
-pub fn no_label() -> Option<string> { return Option<string>.None }
+pub fn no_label() -> Option<string> { return None }
 
-pub fn some_label(value: string) -> Option<string> { return Option<string>.Some(value) }
+pub fn some_label(value: string) -> Option<string> { return value }
 
 pub fn no_args() -> [AttrArg]
 

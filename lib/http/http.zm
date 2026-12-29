@@ -368,23 +368,23 @@ fn all_zeros(s: string) -> bool {
 pub fn traceparent_parse(value: string) -> Option<TraceParent> {
     val parts = split(trim(value), "-")
     if len(parts) < 4 {
-        return Option<TraceParent>.None
+        return None
     }
     val version = parts[0]
     val trace_id = parts[1]
     val span_id = parts[2]
     val flags = parts[3]
     if !all_hex(version, 2) || version == "ff" {
-        return Option<TraceParent>.None
+        return None
     }
     if !all_hex(trace_id, 32) || all_zeros(trace_id) {
-        return Option<TraceParent>.None
+        return None
     }
     if !all_hex(span_id, 16) || all_zeros(span_id) {
-        return Option<TraceParent>.None
+        return None
     }
     if !all_hex(flags, 2) {
-        return Option<TraceParent>.None
+        return None
     }
     // Only bit 0 of the flags is defined; the rest are for future use and must be ignored rather
     // than rejected.
@@ -392,7 +392,7 @@ pub fn traceparent_parse(value: string) -> Option<TraceParent> {
         Ok(b) { (b as int) % 2 == 1 }
         Err(_) { false }
     }
-    return Option<TraceParent>.Some(TraceParent { trace_id: trace_id, span_id: span_id, sampled: sampled_bit })
+    return TraceParent { trace_id: trace_id, span_id: span_id, sampled: sampled_bit }
 }
 
 // A new trace: a fresh id for the whole request and a fresh id for this hop. Sampled, because a
@@ -649,7 +649,7 @@ pub fn best_media(headers: [Header], candidates: [mime.MediaType]) -> Option<mim
         val q = quality(headers, c)
         if q > best_q {
             best_q = q
-            best = Option<mime.MediaType>.Some(c)
+            best = c
         }
     }
     return best

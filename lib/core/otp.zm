@@ -119,7 +119,7 @@ pub fn totp_matching_step(
         val at = unix_seconds + step * 30
         val expected = to_bytes(totp(key, at, digits))
         if len(expected) == len(typed) && crypto.bytes_equal(expected, typed) {
-            found = Option<int>.Some(at / 30)
+            found = at / 30
         }
     }
     return found

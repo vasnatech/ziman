@@ -124,17 +124,17 @@ pub struct Domain {
 }
 
 pub fn open_domain() -> Domain {
-    return Domain { low: Option<float>.None, high: Option<float>.None }
+    return Domain { low: None, high: None }
 }
 
 // Both ends given.
 pub fn domain_of(low: float, high: float) -> Domain {
-    return Domain { low: Option<float>.Some(low), high: Option<float>.Some(high) }
+    return Domain { low: low, high: high }
 }
 
 // From `low` up to wherever the data goes: `recharts`' `[0, 'auto']` is `domain_from(0.0)`.
 pub fn domain_from(low: float) -> Domain {
-    return Domain { low: Option<float>.Some(low), high: Option<float>.None }
+    return Domain { low: low, high: None }
 }
 
 // **A category axis that is a number line**: each slot stands at a number of its own -- an age in
@@ -177,7 +177,7 @@ pub fn numbers_at(at: [float]) -> NumberAxis {
         domain: open_domain(),
         ticks: Ticks.Nice,
         count: 5,
-        words: Option<fn(float) -> string>.None
+        words: None
     }
 }
 
@@ -466,26 +466,26 @@ pub fn style_of(
         left_gutter: text_size * 2.6,
         bottom_gutter: text_size * 1.9,
         text_width: text_width,
-        number_ink: Option<Color>.None,
+        number_ink: None,
         grid_dash: [],
         grid_width: 0.0,
         slot_rules: false,
-        cursor_band: Option<Color>.None,
-        cursor_rule: Option<Color>.None,
-        dot_face: Option<Color>.None,
-        dot_edge: Option<Color>.None,
+        cursor_band: None,
+        cursor_rule: None,
+        dot_face: None,
+        dot_edge: None,
         dot_edge_width: 0.0,
         active_grow: 0.0,
-        active_edge: Option<Color>.None,
+        active_edge: None,
         active_edge_width: 0.0,
         active_fill: ActiveFill.Reading,
-        sublabel_ink: Option<Color>.None,
-        sublabel_font: Option<int>.None,
+        sublabel_ink: None,
+        sublabel_font: None,
         bar_max: 0.0,
         bar_radius: 0.0,
         bar_opacity: 1.0,
-        card_face: Option<Color>.None,
-        card_edge: Option<Color>.None
+        card_face: None,
+        card_edge: None
     }
 }
 
@@ -498,13 +498,13 @@ pub fn chart_of(labels: [string], series: [Series]) -> Chart {
         scale: Scale.Band,
         domain: open_domain(),
         ticks: Ticks.Even,
-        tick_words: Option<fn(float) -> string>.None,
-        reading_words: Option<fn(float) -> string>.None,
+        tick_words: None,
+        reading_words: None,
         long_labels: [],
         sublabels: [],
-        range_words: Option<fn(string, string) -> string>.None,
-        number_axis: Option<NumberAxis>.None,
-        stack_radius: Option<float>.None,
+        range_words: None,
+        number_axis: None,
+        stack_radius: None,
         band_labels: []
     }
 }
@@ -524,7 +524,7 @@ fn plain_series(name: string, mark: Mark, points: [float], ink: Color) -> Series
         bridge: false,
         radius: 0.0,
         curve: Curve.Straight,
-        stack: Option<string>.None,
+        stack: None,
         words: [],
         active_dot: true
     }
@@ -591,12 +591,12 @@ fn slots_placed(c: Chart) -> int {
 // A series' reading at a position, or `None` -- past its end, or a gap.
 pub fn value_at(c: Chart, s: Series, i: int) -> Option<float> {
     if i < 0 || i >= points_shown(c, s) {
-        return Option<float>.None
+        return None
     }
     if i < len(s.known) && !s.known[i] {
-        return Option<float>.None
+        return None
     }
-    return Option<float>.Some(s.points[i])
+    return s.points[i]
 }
 
 // Where a bar at a position starts, when the series says: `None` is the baseline -- or, for a series
@@ -604,10 +604,10 @@ pub fn value_at(c: Chart, s: Series, i: int) -> Option<float> {
 pub fn start_at(s: Series, i: int) -> Option<float> {
     if Bars = s.mark {
         if Option.is_None(s.stack) && i >= 0 && i < len(s.starts) {
-            return Option<float>.Some(s.starts[i])
+            return s.starts[i]
         }
     }
-    return Option<float>.None
+    return None
 }
 
 // The colour of the bar or dot at a position.
@@ -622,9 +622,9 @@ pub fn ink_at(s: Series, i: int) -> Color {
 // the chart's words for its number.
 pub fn words_at(s: Series, i: int) -> Option<string> {
     if i >= 0 && i < len(s.words) && s.words[i] != "" {
-        return Option<string>.Some(s.words[i])
+        return s.words[i]
     }
-    return Option<string>.None
+    return None
 }
 
 // A position's long label: the long form when given, else the label.
@@ -739,7 +739,7 @@ pub fn stack_total(c: Chart, stack: string, i: int) -> Option<float> {
             }
         }
     }
-    return if seen { Option<float>.Some(total) } else { Option<float>.None }
+    return if seen { total } else { None }
 }
 
 // ---------------------------------------------------------------- the value axis
@@ -1321,12 +1321,12 @@ pub fn tick_said(c: Chart, v: float) -> string {
 // a locale's, in `controls`.
 pub fn reading_said(c: Chart, v: float) -> Option<string> {
     if Some(words) = c.reading_words {
-        return Option<string>.Some(words(v))
+        return words(v)
     }
     if Some(words) = c.tick_words {
-        return Option<string>.Some(words(v))
+        return words(v)
     }
-    return Option<string>.None
+    return None
 }
 
 // A range bar's reading, from its two ends already in words: the chart's `range_words`, or `low–high`.
@@ -1773,17 +1773,17 @@ pub fn bar_ends(c: Chart, s: Series, i: int) -> Option<Point> {
 fn ends_in(c: Chart, ax: Axes, s: Series, k: int, i: int) -> Option<Point> {
     val value = switch value_at(c, s, i) {
         Some(v) { v }
-        None { return Option<Point>.None }
+        None { return None }
     }
     if stacked(s) {
         val below = stack_below(c, k, i)
-        return Option<Point>.Some(geom.point_of(below, below + value))
+        return geom.point_of(below, below + value)
     }
     val from = switch start_at(s, i) {
         Some(v) { v }
         None { baseline_in(ax) }
     }
-    return Option<Point>.Some(geom.point_of(from, value))
+    return geom.point_of(from, value)
 }
 
 // The rectangle a bar is drawn as, or `None` where its series has no reading. In a stack, the
@@ -1795,7 +1795,7 @@ pub fn bar_box(c: Chart, s: Series, index: int, plot: Rect, style: ChartStyle) -
 fn bar_box_in(c: Chart, ax: Axes, s: Series, k: int, index: int, plot: Rect, style: ChartStyle) -> Option<Rect> {
     val ends = switch ends_in(c, ax, s, k, index) {
         Some(e) { e }
-        None { return Option<Rect>.None }
+        None { return None }
     }
     val width = thickness_in(c, ax, plot, style)
     if Orientation.is_Across(c.orientation) {
@@ -1804,14 +1804,14 @@ fn bar_box_in(c: Chart, ax: Axes, s: Series, k: int, index: int, plot: Rect, sty
         val centre = slot_in(c, ax, index, plot)
         val left = if end < base { end } else { base }
         val long = if end < base { base - end } else { end - base }
-        return Option<Rect>.Some(geom.rect_of(left, centre - width * 0.5, long, width))
+        return geom.rect_of(left, centre - width * 0.5, long, width)
     }
     val base = y_in(ax, ends.x, plot)
     val top = y_in(ax, ends.y, plot)
     val centre = slot_along(c, ax, index, plot.x, plot.width)
     val from = if top < base { top } else { base }
     val height = if top < base { base - top } else { top - base }
-    return Option<Rect>.Some(geom.rect_of(centre - width * 0.5, from, width, height))
+    return geom.rect_of(centre - width * 0.5, from, width, height)
 }
 
 // How thick a bar is: its share of the slot, and no more than the style's most.
@@ -1945,9 +1945,9 @@ fn band_box_in(c: Chart, ax: Axes, b: Band, plot: Rect) -> Rect {
 // The box band `index` of a chart covers in `plot`, or `None` for a band it does not have.
 pub fn band_box(c: Chart, index: int, plot: Rect) -> Option<Rect> {
     if index < 0 || index >= len(c.bands) {
-        return Option<Rect>.None
+        return None
     }
-    return Option<Rect>.Some(band_box_in(c, axes_of(c), c.bands[index], plot))
+    return band_box_in(c, axes_of(c), c.bands[index], plot)
 }
 
 // Each band's words (`Chart.band_labels`), placed in its box.
@@ -2148,14 +2148,14 @@ fn far_end_path(r: Rect, rising: bool, across: bool, k: float) -> shape.Path {
 // which is `radius={[r, r, 0, 0]}`, and its bottom when it only falls.
 fn column_clip(c: Chart, ax: Axes, s: Series, i: int, plot: Rect, style: ChartStyle) -> Option<shape.Path> {
     if !stacked(s) {
-        return Option<shape.Path>.None
+        return None
     }
     val radius = switch c.stack_radius {
         Some(r) { r }
-        None { return Option<shape.Path>.None }
+        None { return None }
     }
     if radius <= 0.0 {
-        return Option<shape.Path>.None
+        return None
     }
     var left = 0.0
     var top = 0.0
@@ -2182,10 +2182,10 @@ fn column_clip(c: Chart, ax: Axes, s: Series, i: int, plot: Rect, style: ChartSt
         j = j + 1
     }
     if !seen {
-        return Option<shape.Path>.None
+        return None
     }
     val column = geom.rect_of(left, top, right - left, bottom - top)
-    return Option<shape.Path>.Some(far_end_path(column, rising, Orientation.is_Across(c.orientation), radius))
+    return far_end_path(column, rising, Orientation.is_Across(c.orientation), radius)
 }
 
 // Where a bar starts from.

@@ -248,9 +248,9 @@ fn preference_of(reported: int) -> Preference {
 pub fn display_scale() -> Option<float> {
     val reported = display_scale_raw()
     if reported <= 0.0 {
-        return Option<float>.None
+        return None
     }
-    return Option<float>.Some(reported)
+    return reported
 }
 
 // Everything a window is opened with, for the two facts that are not its size.
@@ -732,53 +732,51 @@ pub fn decode_events(raw: [int]) -> [Event] {
 // rather than turned into something: a new event kind in C must not become a wrong event here.
 fn decode_one(kind: int, a: int, b: int, c: int, d: int) -> Option<Event> {
     if kind == ev_key_down {
-        return Option<Event>.Some(Event.KeyDown(key_press(a, b, c)))
+        return Event.KeyDown(key_press(a, b, c))
     }
     if kind == ev_key_up {
-        return Option<Event>.Some(Event.KeyUp(key_press(a, b, c)))
+        return Event.KeyUp(key_press(a, b, c))
     }
     if kind == ev_char {
         // The native sends a code point and the event carries text, so this is the one place
         // the window layer encodes anything. A surrogate, or a number above U+10FFFF, is
         // **dropped at the edge** rather than encoded into bytes that nothing could then read.
         return switch charset.utf8_text(a) {
-            Ok(text) { Option<Event>.Some(Event.Char(text)) }
-            Err(_) { Option<Event>.None }
+            Ok(text) { Event.Char(text) }
+            Err(_) { None }
         }
     }
     if kind == ev_pointer_down {
-        return Option<Event>.Some(Event.PointerDown(PointerPress { x: a, y: b, button: c }))
+        return Event.PointerDown(PointerPress { x: a, y: b, button: c })
     }
     if kind == ev_pointer_up {
-        return Option<Event>.Some(Event.PointerUp(PointerPress { x: a, y: b, button: c }))
+        return Event.PointerUp(PointerPress { x: a, y: b, button: c })
     }
     if kind == ev_pointer_move {
-        return Option<Event>.Some(Event.PointerMove(Position { x: a, y: b }))
+        return Event.PointerMove(Position { x: a, y: b })
     }
     if kind == ev_scroll {
-        return Option<Event>.Some(
-            Event.Scroll(ScrollStep { x: a, y: b, horizontal: c, vertical: d })
-        )
+        return Event.Scroll(ScrollStep { x: a, y: b, horizontal: c, vertical: d })
     }
     if kind == ev_resize {
-        return Option<Event>.Some(Event.Resize(Size { width: a, height: b }))
+        return Event.Resize(Size { width: a, height: b })
     }
     if kind == ev_close {
-        return Option<Event>.Some(Event.Close)
+        return Event.Close
     }
     if kind == ev_focus_in {
-        return Option<Event>.Some(Event.FocusIn)
+        return Event.FocusIn
     }
     if kind == ev_focus_out {
-        return Option<Event>.Some(Event.FocusOut)
+        return Event.FocusOut
     }
     if kind == ev_exposed {
-        return Option<Event>.Some(Event.Exposed)
+        return Event.Exposed
     }
     if kind == ev_scheme {
-        return Option<Event>.Some(Event.SchemeChanged(preference_of(a)))
+        return Event.SchemeChanged(preference_of(a))
     }
-    return Option<Event>.None
+    return None
 }
 
 fn key_press(keysym: int, modifiers: int, keycode: int) -> KeyPress {

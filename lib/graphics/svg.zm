@@ -107,7 +107,7 @@ pub fn path_data(d: string) -> Result<shape.Path, string> {
     var pen = Pen {
         at: point_of(0.0, 0.0),
         started: point_of(0.0, 0.0),
-        last_control: Option<Point>.None,
+        last_control: None,
         last_was_cubic: false
     }
     var command = ""
@@ -123,7 +123,7 @@ pub fn path_data(d: string) -> Result<shape.Path, string> {
             at = at + 1
             if command == "Z" || command == "z" {
                 shape.close_path(b)
-                pen = with pen { at: pen.started, last_control: Option<Point>.None }
+                pen = with pen { at: pen.started, last_control: None }
                 any = true
                 continue
             }
@@ -160,27 +160,27 @@ fn one_command(b: shape.PathBuilder, cs: [string], from: int, command: string, p
         shape.move_to(b, p.value)
         return ok(Step {
             at: p.at,
-            pen: with pen { at: p.value, started: p.value, last_control: Option<Point>.None }
+            pen: with pen { at: p.value, started: p.value, last_control: None }
         })
     }
     if c == "L" {
         val p = try read_point(cs, from, relative, pen.at)
         shape.line_to(b, p.value)
-        return ok(Step { at: p.at, pen: with pen { at: p.value, last_control: Option<Point>.None } })
+        return ok(Step { at: p.at, pen: with pen { at: p.value, last_control: None } })
     }
     if c == "H" {
         val n = try read_number(cs, from)
         val x = if relative { pen.at.x + n.value } else { n.value }
         val p = point_of(x, pen.at.y)
         shape.line_to(b, p)
-        return ok(Step { at: n.at, pen: with pen { at: p, last_control: Option<Point>.None } })
+        return ok(Step { at: n.at, pen: with pen { at: p, last_control: None } })
     }
     if c == "V" {
         val n = try read_number(cs, from)
         val y = if relative { pen.at.y + n.value } else { n.value }
         val p = point_of(pen.at.x, y)
         shape.line_to(b, p)
-        return ok(Step { at: n.at, pen: with pen { at: p, last_control: Option<Point>.None } })
+        return ok(Step { at: n.at, pen: with pen { at: p, last_control: None } })
     }
     if c == "C" {
         val c1 = try read_point(cs, from, relative, pen.at)
@@ -191,7 +191,7 @@ fn one_command(b: shape.PathBuilder, cs: [string], from: int, command: string, p
             at: end.at,
             pen: with pen {
                 at: end.value,
-                last_control: Option<Point>.Some(c2.value),
+                last_control: c2.value,
                 last_was_cubic: true
             }
         })
@@ -204,7 +204,7 @@ fn one_command(b: shape.PathBuilder, cs: [string], from: int, command: string, p
             at: end.at,
             pen: with pen {
                 at: end.value,
-                last_control: Option<Point>.Some(c2.value),
+                last_control: c2.value,
                 last_was_cubic: true
             }
         })
@@ -217,7 +217,7 @@ fn one_command(b: shape.PathBuilder, cs: [string], from: int, command: string, p
             at: end.at,
             pen: with pen {
                 at: end.value,
-                last_control: Option<Point>.Some(control.value),
+                last_control: control.value,
                 last_was_cubic: false
             }
         })
@@ -230,7 +230,7 @@ fn one_command(b: shape.PathBuilder, cs: [string], from: int, command: string, p
             at: end.at,
             pen: with pen {
                 at: end.value,
-                last_control: Option<Point>.Some(control),
+                last_control: control,
                 last_was_cubic: false
             }
         })
@@ -426,13 +426,13 @@ fn arc(b: shape.PathBuilder, cs: [string], from: int, relative: bool, pen: Pen) 
     // Coincident endpoints: the specification says draw nothing, which is not the same as closing
     // the subpath -- an arc back to where you are is a no-op and `Z` is not.
     if start.x == end.x && start.y == end.y {
-        return ok(Step { at: end_read.at, pen: with pen { last_control: Option<Point>.None } })
+        return ok(Step { at: end_read.at, pen: with pen { last_control: None } })
     }
     var rx = abs(rx_read.value)
     var ry = abs(ry_read.value)
     if rx == 0.0 || ry == 0.0 {
         shape.line_to(b, end)
-        return ok(Step { at: end_read.at, pen: with pen { at: end, last_control: Option<Point>.None } })
+        return ok(Step { at: end_read.at, pen: with pen { at: end, last_control: None } })
     }
 
     val phi = rotation.value * 3.14159265358979323846 / 180.0
@@ -512,7 +512,7 @@ fn arc(b: shape.PathBuilder, cs: [string], from: int, relative: bool, pen: Pen) 
         from_angle = to_angle
         i = i + 1
     }
-    return ok(Step { at: end_read.at, pen: with pen { at: end, last_control: Option<Point>.None } })
+    return ok(Step { at: end_read.at, pen: with pen { at: end, last_control: None } })
 }
 
 fn on_ellipse(cx: float, cy: float, rx: float, ry: float, cos_phi: float, sin_phi: float, t: float) -> Point {
@@ -655,7 +655,7 @@ fn base_style() -> Style {
         fill: Fill.Color(paint.black()),
         rule: shape.Winding.NonZero,
         stroke: Fill.Nothing,
-        current: Option<paint.Color>.None,
+        current: None,
         edge: svg_default_edge(),
         opacity: 1.0,
         fill_opacity: 1.0
@@ -871,7 +871,7 @@ fn hidden(e: xml.Element) -> bool {
 fn property(e: xml.Element, name: string) -> Option<string> {
     if Some(css) = xml.attr(e, "style") {
         if Some(v) = declaration(css, name) {
-            return Option<string>.Some(v)
+            return v
         }
     }
     return xml.attr(e, name)
@@ -884,11 +884,11 @@ fn declaration(css: string, name: string) -> Option<string> {
         val colon = index_of(part, ":", 0)
         if colon > 0 {
             if trim(substring(part, 0, colon)) == name {
-                return Option<string>.Some(trim(substring(part, colon + 1, len(part))))
+                return trim(substring(part, colon + 1, len(part)))
             }
         }
     }
-    return Option<string>.None
+    return None
 }
 
 // What this element paints, starting from what its parents painted. Every one of these inherits in
@@ -900,7 +900,7 @@ fn style_of(e: xml.Element, inherited: Style) -> Result<Style, string> {
     if Some(v) = property(e, "color") {
         val c = try colour_of(v, "color")
         if Some(resolved) = colour_value(c) {
-            s = with s { current: Option<paint.Color>.Some(resolved) }
+            s = with s { current: resolved }
         }
     }
     if Some(v) = property(e, "fill") {
@@ -957,9 +957,9 @@ fn style_of(e: xml.Element, inherited: Style) -> Result<Style, string> {
 
 fn colour_value(f: Fill) -> Option<paint.Color> {
     return switch f {
-        Color(c) { Option<paint.Color>.Some(c) }
-        Current { Option<paint.Color>.None }
-        Nothing { Option<paint.Color>.None }
+        Color(c) { c }
+        Current { None }
+        Nothing { None }
     }
 }
 

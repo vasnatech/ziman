@@ -741,9 +741,9 @@ pub native fn join(
 pub fn split_once(s: string, separator: string) -> Option<[string]> {
     val at = index_of(s, separator, 0)
     if at < 0 {
-        return Option<[string]>.None
+        return None
     }
-    return Option<[string]>.Some([substring(s, 0, at), substring(s, at + len(separator), len(s))])
+    return [substring(s, 0, at), substring(s, at + len(separator), len(s))]
 }
 
 // **A MutableString holding what `s` holds** -- `mutable`'s text member, the fourth of the four
@@ -997,7 +997,7 @@ internal fn nearest_name(name: string, known: [string]) -> Option<string> {
     for candidate in known {
         val d = edit_distance(name, candidate)
         if d < best_distance {
-            best = Option<string>.Some(candidate)
+            best = candidate
             best_distance = d
         }
     }

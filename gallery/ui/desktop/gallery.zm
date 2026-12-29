@@ -143,11 +143,11 @@ fn chosen_density() -> widget.Resolved {
 fn asked_scale() -> Option<float> {
     if Some(text) = os.get_env("ZIMAN_GALLERY_SCALE") {
         switch parse_float(trim(text)) {
-            Ok(v) { return Option<float>.Some(v) }
-            Err(_) { return Option<float>.None }
+            Ok(v) { return v }
+            Err(_) { return None }
         }
     }
-    return Option<float>.None
+    return None
 }
 
 fn is_close(e: window.Event) -> bool {
@@ -188,19 +188,19 @@ fn is_exposed(e: window.Event) -> bool {
 
 fn resized_to(e: window.Event) -> Option<window.Size> {
     return switch e {
-        Resize(size) { Option<window.Size>.Some(size) }
-        Exposed { Option<window.Size>.None }
-        Close { Option<window.Size>.None }
-        KeyDown(_) { Option<window.Size>.None }
-        KeyUp(_) { Option<window.Size>.None }
-        Char(_) { Option<window.Size>.None }
-        PointerDown(_) { Option<window.Size>.None }
-        PointerUp(_) { Option<window.Size>.None }
-        PointerMove(_) { Option<window.Size>.None }
-        Scroll(_) { Option<window.Size>.None }
-        FocusIn { Option<window.Size>.None }
-        FocusOut { Option<window.Size>.None }
-        SchemeChanged(_) { Option<window.Size>.None }
+        Resize(size) { size }
+        Exposed { None }
+        Close { None }
+        KeyDown(_) { None }
+        KeyUp(_) { None }
+        Char(_) { None }
+        PointerDown(_) { None }
+        PointerUp(_) { None }
+        PointerMove(_) { None }
+        Scroll(_) { None }
+        FocusIn { None }
+        FocusOut { None }
+        SchemeChanged(_) { None }
     }
 }
 
@@ -248,7 +248,7 @@ fn options_for(look: controls.Style, faces: [font.FontRef], scale: float) -> ras
         // The demo's own picture, made rather than loaded. See `pictures`.
         images: images,
         samples: 1,
-        background: Option<paint.Color>.Some(look.window),
+        background: look.window,
         max_pixels: ((8000000 as float) * scale * scale) as int,
         px_per_pt: scale
     }
@@ -257,19 +257,19 @@ fn options_for(look: controls.Style, faces: [font.FontRef], scale: float) -> ras
 // The preference a scheme change carries, or nothing for any other event.
 fn scheme_asked(e: window.Event) -> Option<window.Preference> {
     return switch e {
-        SchemeChanged(p) { Option<window.Preference>.Some(p) }
-        Exposed { Option<window.Preference>.None }
-        Close { Option<window.Preference>.None }
-        KeyDown(_) { Option<window.Preference>.None }
-        KeyUp(_) { Option<window.Preference>.None }
-        Char(_) { Option<window.Preference>.None }
-        PointerDown(_) { Option<window.Preference>.None }
-        PointerUp(_) { Option<window.Preference>.None }
-        PointerMove(_) { Option<window.Preference>.None }
-        Scroll(_) { Option<window.Preference>.None }
-        Resize(_) { Option<window.Preference>.None }
-        FocusIn { Option<window.Preference>.None }
-        FocusOut { Option<window.Preference>.None }
+        SchemeChanged(p) { p }
+        Exposed { None }
+        Close { None }
+        KeyDown(_) { None }
+        KeyUp(_) { None }
+        Char(_) { None }
+        PointerDown(_) { None }
+        PointerUp(_) { None }
+        PointerMove(_) { None }
+        Scroll(_) { None }
+        Resize(_) { None }
+        FocusIn { None }
+        FocusOut { None }
     }
 }
 

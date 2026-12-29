@@ -38,7 +38,7 @@ fn form() -> widget.Widget {
         label: "",
         description: "",
         value: "",
-        state: with widget.no_state() { checked: Option<widget.Toggle>.Some(widget.Toggle.On) },
+        state: with widget.no_state() { checked: widget.Toggle.On },
         focus_part: "",
         tab_stop: true,
         child: widget.fixed_of(120.0, 20.0, words("Notify me"))

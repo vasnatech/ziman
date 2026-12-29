@@ -217,7 +217,7 @@ pub fn func_type(params: [Type], returns: Type) -> Type
 ### `no_label`
 
 ```
-pub fn no_label() -> Option<string> { return Option<string>.None }
+pub fn no_label() -> Option<string> { return None }
 ```
 
 The derive's argument, or its absence. Two constructors because the C cannot build an
@@ -229,7 +229,7 @@ a module attribute carries, which is exactly what an `Option` is -- so they stay
 ### `some_label`
 
 ```
-pub fn some_label(value: string) -> Option<string> { return Option<string>.Some(value) }
+pub fn some_label(value: string) -> Option<string> { return value }
 ```
 
 ### `no_args`

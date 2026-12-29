@@ -383,13 +383,13 @@ fn read_record(
             send(cell, number - 1)
             done = true
             if started {
-                result = Option<Result<RecordText, string>>.Some(unclosed_record(snapshot(acc), start_line, sep))
+                result = unclosed_record(snapshot(acc), start_line, sep)
             }
         } else if Some(line_result) = item {
             send(cell, number)
             if Err(e) = line_result {
                 done = true
-                result = Option<Result<RecordText, string>>.Some(record_text_error(number, e))
+                result = record_text_error(number, e)
             } else {
                 val line = unwrap(line_result)
                 if !started && byte_len(trim(line)) == 0 {
@@ -406,7 +406,7 @@ fn read_record(
                 if quotes % 2 == 0 {
                     done = true
                     val record: Result<RecordText, string> = RecordText { text: snapshot(acc), line: start_line }
-                    result = Option<Result<RecordText, string>>.Some(record)
+                    result = record
                 }
             }
         }
@@ -472,21 +472,21 @@ fn next_object(
     }
     if Err(e) = text {
         val failure: Result<Json, string> = err(e)
-        return Option<Result<Json, string>>.Some(failure)
+        return failure
     }
     val row = row_of_record(unwrap(text), sep, typed)
     if Err(e) = row {
         val failure: Result<Json, string> = err(e)
-        return Option<Result<Json, string>>.Some(failure)
+        return failure
     }
     val objects = rows_to_objects([unwrap(row)], names, 0, typed)
     if Err(e) = objects {
         val failure: Result<Json, string> = err(e)
-        return Option<Result<Json, string>>.Some(failure)
+        return failure
     }
     val array = Json.unwrap_JArray(unwrap(objects))
     val item: Result<Json, string> = array[0]
-    return Option<Result<Json, string>>.Some(item)
+    return item
 }
 
 // Opens `path`, reads just the header record, and hands back an iterator that reads one

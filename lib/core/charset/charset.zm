@@ -76,19 +76,19 @@ pub fn is_low_surrogate(unit: int) -> bool {
 // The code point a surrogate pair stands for, or `None` when the two are not a pair.
 pub fn paired(high: int, low: int) -> Option<int> {
     if !is_high_surrogate(high) || !is_low_surrogate(low) {
-        return Option<int>.None
+        return None
     }
-    return Option<int>.Some(first_astral + (high - first_surrogate) * 1024 + (low - 56320))
+    return first_astral + (high - first_surrogate) * 1024 + (low - 56320)
 }
 
 // The surrogate pair that stands for `cp`, or `None` for anything inside the basic plane --
 // which needs no pair and is written as itself.
 pub fn surrogates(cp: int) -> Option<[int]> {
     if !is_code_point(cp) || cp < first_astral {
-        return Option<[int]>.None
+        return None
     }
     val v = cp - first_astral
-    return Option<[int]>.Some([first_surrogate + v / 1024, 56320 + v % 1024])
+    return [first_surrogate + v / 1024, 56320 + v % 1024]
 }
 
 // ---- what went wrong
@@ -320,14 +320,10 @@ fn scan_utf8(data: [byte]) -> Option<Refusal> {
         val lead = data[i] as int
         val width = utf8_sequence_length(data[i])
         if width == 0 {
-            return Option<Refusal>.Some(
-                refuse_bytes(Charset.Utf8, "a byte that cannot begin a character", i)
-            )
+            return refuse_bytes(Charset.Utf8, "a byte that cannot begin a character", i)
         }
         if i + width > len(data) {
-            return Option<Refusal>.Some(
-                refuse_bytes(Charset.Utf8, "a character cut short by the end of the input", i)
-            )
+            return refuse_bytes(Charset.Utf8, "a character cut short by the end of the input", i)
         }
         var cp = if width == 1 {
             lead
@@ -341,33 +337,25 @@ fn scan_utf8(data: [byte]) -> Option<Refusal> {
         var k = 1
         while k < width {
             if !is_continuation(data[i + k]) {
-                return Option<Refusal>.Some(
-                    refuse_bytes(Charset.Utf8, "a character cut short by the next one", i)
-                )
+                return refuse_bytes(Charset.Utf8, "a character cut short by the next one", i)
             }
             cp = cp * 64 + ((data[i + k] as int) - 128)
             k = k + 1
         }
         if cp >= first_surrogate && cp <= last_surrogate {
-            return Option<Refusal>.Some(
-                refuse_bytes(Charset.Utf8, "a surrogate, which UTF-8 does not encode", i)
-            )
+            return refuse_bytes(Charset.Utf8, "a surrogate, which UTF-8 does not encode", i)
         }
         if cp > last_code_point {
-            return Option<Refusal>.Some(
-                refuse_bytes(Charset.Utf8, "a value past the last code point", i)
-            )
+            return refuse_bytes(Charset.Utf8, "a value past the last code point", i)
         }
         // The length a value needs and the length it was written in must agree. They do not for
         // an overlong encoding, and that is the whole of the check.
         if utf8_length(cp) != width {
-            return Option<Refusal>.Some(
-                refuse_bytes(Charset.Utf8, "a character written in more bytes than it needs", i)
-            )
+            return refuse_bytes(Charset.Utf8, "a character written in more bytes than it needs", i)
         }
         i = i + width
     }
-    return Option<Refusal>.None
+    return None
 }
 
 // UTF-8 bytes as text, refusing everything that is not UTF-8 rather than substituting for it:
@@ -1098,31 +1086,31 @@ pub fn name_of(set: Charset) -> string {
 pub fn charset_named(name: string) -> Option<Charset> {
     val key = squeezed(name)
     if key == "utf8" {
-        return Option<Charset>.Some(Charset.Utf8)
+        return Charset.Utf8
     }
     // **Bare "UTF-16" and "UCS-2" are taken as little-endian**, because that is what wrote the
     // file: the standard says a mark decides and names no default, and where there is a mark
     // `sniff` has the answer before this function is reached.
     if key == "utf16" || key == "utf16le" || key == "ucs2" || key == "ucs2le" {
-        return Option<Charset>.Some(Charset.Utf16le)
+        return Charset.Utf16le
     }
     if key == "utf16be" || key == "ucs2be" {
-        return Option<Charset>.Some(Charset.Utf16be)
+        return Charset.Utf16be
     }
     if key == "utf32" || key == "utf32le" || key == "ucs4le" {
-        return Option<Charset>.Some(Charset.Utf32le)
+        return Charset.Utf32le
     }
     if key == "utf32be" || key == "ucs4" || key == "ucs4be" {
-        return Option<Charset>.Some(Charset.Utf32be)
+        return Charset.Utf32be
     }
     if key == "latin1" || key == "iso88591" || key == "l1" {
-        return Option<Charset>.Some(Charset.Latin1)
+        return Charset.Latin1
     }
     if key == "winansi" || key == "cp1252" || key == "windows1252" || key == "winansiencoding" {
-        return Option<Charset>.Some(Charset.WinAnsi)
+        return Charset.WinAnsi
     }
     if key == "ascii" || key == "usascii" || key == "iso646" {
-        return Option<Charset>.Some(Charset.Ascii)
+        return Charset.Ascii
     }
     // **The hand-written sets answer first and the generated tables second**, so a spelling can
     // only ever resolve one way: `iso-8859-1` is `Latin1` here rather than a table of itself, and
@@ -1200,21 +1188,21 @@ pub fn mark_of(set: Charset) -> [byte] {
 // asking in the other order reads every UTF-32LE file as UTF-16LE beginning with a NUL.
 pub fn sniff(data: [byte]) -> Option<Charset> {
     if begins_with(data, utf32le_mark) {
-        return Option<Charset>.Some(Charset.Utf32le)
+        return Charset.Utf32le
     }
     if begins_with(data, utf32be_mark) {
-        return Option<Charset>.Some(Charset.Utf32be)
+        return Charset.Utf32be
     }
     if begins_with(data, utf16le_mark) {
-        return Option<Charset>.Some(Charset.Utf16le)
+        return Charset.Utf16le
     }
     if begins_with(data, utf16be_mark) {
-        return Option<Charset>.Some(Charset.Utf16be)
+        return Charset.Utf16be
     }
     if begins_with(data, utf8_mark) {
-        return Option<Charset>.Some(Charset.Utf8)
+        return Charset.Utf8
     }
-    return Option<Charset>.None
+    return None
 }
 
 // How many bytes at the front of `data` form whole characters **in this set** -- where a reader

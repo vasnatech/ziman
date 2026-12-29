@@ -271,9 +271,9 @@ pub fn derive(seeds: Seeds, s: Scheme) -> controls.Style {
                 // faces gets a brighter edge under the pointer for nothing** -- and one that does
                 // not stays unedged in every state rather than growing an edge on hover.
                 border: if seeds.edged {
-                    Option<widget.Border>.Some(widget.Border { colour: n[7], width: 1.0 })
+                    widget.Border { colour: n[7], width: 1.0 }
                 } else {
-                    Option<widget.Border>.None
+                    None
                 }
             },
             pressed: row_of(Paint.Solid(n[4]), ink, edge),
@@ -284,9 +284,9 @@ pub fn derive(seeds: Seeds, s: Scheme) -> controls.Style {
             disabled: with row_of(Paint.Solid(paint.mix(face, panel, 0.6)), faint, edge) {
                 // Step 6, the subtle separator: an edge that has stopped asking to be pressed.
                 border: if seeds.edged {
-                    Option<widget.Border>.Some(widget.Border { colour: n[5], width: 1.0 })
+                    widget.Border { colour: n[5], width: 1.0 }
                 } else {
-                    Option<widget.Border>.None
+                    None
                 }
             },
             selected: row_of(Paint.Solid(a[3]), ink, edge)
@@ -300,7 +300,7 @@ pub fn derive(seeds: Seeds, s: Scheme) -> controls.Style {
         stroke: controls.Stroke { hair: 1.0, line: 2.0 },
         // **Deeper on a dark look** for the reason the scrim is: depth reads as a darkening, and
         // there is less room to darken below a dark window.
-        raised: Option<widget.Shadow>.Some(widget.shadow_of(2.0, 10.0, if is_light(s) { 0.22 } else { 0.5 })),
+        raised: widget.shadow_of(2.0, 10.0, if is_light(s) { 0.22 } else { 0.5 }),
         shape: controls.Shape {
             small: widget.Radius.Square,
             medium: widget.Radius.Square,
@@ -358,7 +358,7 @@ fn row_of(face: Paint, ink: Color, edge: Option<widget.Border>) -> controls.Part
         ink: ink,
         border: edge,
         expansion: 0.0,
-        corner: Option<widget.Radius>.None
+        corner: None
     }
 }
 
@@ -522,10 +522,10 @@ pub fn all() -> [Look] {
 pub fn named(name: string) -> Option<controls.Style> {
     for one in all() {
         if one.name == name {
-            return Option<controls.Style>.Some(one.style)
+            return one.style
         }
     }
-    return Option<controls.Style>.None
+    return None
 }
 
 // What an application gets if it expresses no preference: `plain`.

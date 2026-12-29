@@ -101,7 +101,7 @@ pub fn options() -> Options {
     return Options {
         format: image.Pixels.Rgba8,
         samples: 4,
-        background: Option<Color>.None,
+        background: None,
         images: [],
         fonts: [],
         max_pixels: 4000000,
@@ -513,7 +513,7 @@ fn changed_everything() -> Changed {
 // Where an op puts ink, in its own coordinate space. `None` means it cannot be bounded cheaply.
 fn op_bounds(op: Op, o: Options) -> Option<Rect> {
     return switch op {
-        Fill(f) { Option<Rect>.Some(shape.path_bounds(f.path)) }
+        Fill(f) { shape.path_bounds(f.path) }
         // **Grown by the pen, and by the miter.** A stroke's outline reaches half the width to
         // either side of the path, and a miter join reaches `miter_limit` times that from the joint
         // -- which is the whole reason `miter_limit` exists, since without the fallback a near-180
@@ -522,10 +522,10 @@ fn op_bounds(op: Op, o: Options) -> Option<Rect> {
         StrokePath(st) {
             val reach = st.stroke.width * 0.5 * (if st.stroke.miter_limit > 1.0 { st.stroke.miter_limit } else { 1.0 })
             val b = shape.path_bounds(st.path)
-            Option<Rect>.Some(rect_of(b.x - reach, b.y - reach, b.width + reach * 2.0, b.height + reach * 2.0))
+            rect_of(b.x - reach, b.y - reach, b.width + reach * 2.0, b.height + reach * 2.0)
         }
         Text(run) { text_bounds(run, o) }
-        DrawImage(pl) { Option<Rect>.Some(pl.into) }
+        DrawImage(pl) { pl.into }
         Nested(g) { group_bounds(g, o) }
     }
 }
@@ -539,24 +539,24 @@ fn op_bounds(op: Op, o: Options) -> Option<Rect> {
 // is not used.
 fn text_bounds(run: scene.TextRun, o: Options) -> Option<Rect> {
     if run.font < 0 || run.font >= len(o.fonts) || run.size <= 0.0 {
-        return Option<Rect>.None
+        return None
     }
     val face = switch o.fonts[run.font] {
         Embedded(f) { f }
         // A standard font carries no outlines and this backend refuses to draw one, so there is
         // nothing to measure and nothing that will be drawn either.
-        Standard(_) { return Option<Rect>.None }
+        Standard(_) { return None }
     }
     val width = switch font.advance(o.fonts[run.font], run.text, run.size) {
         Ok(w) { w }
-        Err(_) { return Option<Rect>.None }
+        Err(_) { return None }
     }
     val per_unit = run.size / (face.units_per_em as float)
     val left = run.at.x + (face.x_min as float) * per_unit
     val right = run.at.x + width + (face.x_max as float) * per_unit
     val top = run.at.y - (face.y_max as float) * per_unit
     val bottom = run.at.y - (face.y_min as float) * per_unit
-    return Option<Rect>.Some(rect_of(left, top, right - left, bottom - top))
+    return rect_of(left, top, right - left, bottom - top)
 }
 
 fn group_bounds(g: scene.Group, o: Options) -> Option<Rect> {
@@ -565,19 +565,19 @@ fn group_bounds(g: scene.Group, o: Options) -> Option<Rect> {
         acc = merge_changed(acc, bounds_of_op(child, g.transform, o))
     }
     if acc.whole {
-        return Option<Rect>.None
+        return None
     }
     if !acc.any {
-        return Option<Rect>.Some(geom.empty_rect())
+        return geom.empty_rect()
     }
     // A clip can only make the ink smaller, so it is intersected rather than ignored -- a group
     // clipped to a corner must not damage the whole of what its children would have covered.
     return switch g.clip {
-        Some(path) { Option<Rect>.Some(rect_intersection(
+        Some(path) { rect_intersection(
             acc.rect,
             geom.transform_rect(g.transform, shape.path_bounds(path))
-        )) }
-        None { Option<Rect>.Some(acc.rect) }
+        ) }
+        None { acc.rect }
     }
 }
 
@@ -807,13 +807,13 @@ fn overlapping_pair(boxes: [Rect]) -> Option<[int]> {
         var j = i + 1
         while j < len(boxes) {
             if !geom.is_empty(rect_intersection(boxes[i], boxes[j])) {
-                return Option<[int]>.Some([i, j])
+                return [i, j]
             }
             j = j + 1
         }
         i = i + 1
     }
-    return Option<[int]>.None
+    return None
 }
 
 // The pair whose union wastes the least: the area their enclosing box adds to the two of them.
@@ -832,7 +832,7 @@ fn cheapest_pair(boxes: [Rect]) -> Option<[int]> {
             val cost = merged.width * merged.height - boxes[i].width * boxes[i].height -
                 boxes[j].width * boxes[j].height
             if Option.is_None(best) || cost < best_cost {
-                best = Option<[int]>.Some([i, j])
+                best = [i, j]
                 best_cost = cost
             }
             j = j + 1
@@ -886,25 +886,25 @@ fn reduced_regions(boxes: [Rect], most: int) -> [Rect] {
 pub fn damage_between(previous: Scene, current: Scene, o: Options) -> Option<Rect> {
     val whole = rect_of(0.0, 0.0, current.width, current.height)
     if previous.width != current.width || previous.height != current.height {
-        return Option<Rect>.Some(whole)
+        return whole
     }
     if previous.background != current.background {
-        return Option<Rect>.Some(whole)
+        return whole
     }
     val changed = diff_ops(previous.ops, current.ops, identity(), o)
     if !changed.any {
-        return Option<Rect>.None
+        return None
     }
     if changed.whole {
-        return Option<Rect>.Some(whole)
+        return whole
     }
     // Off screen entirely clips to nothing, which is no damage rather than an empty rectangle a
     // caller would have to refuse -- the same rule as `damage_regions`.
     val on_screen = rect_intersection(changed.rect, whole)
     if geom.is_empty(on_screen) {
-        return Option<Rect>.None
+        return None
     }
-    return Option<Rect>.Some(on_screen)
+    return on_screen
 }
 
 // Several regions, each redrawn exactly as `draw_into_region` would redraw it alone.
@@ -1080,13 +1080,13 @@ fn draw_frame(t: Target, s: Scene, o: Options) -> Result<unit, string> {
                 shape.rect_path(rect_of(0.0, 0.0, s.width, s.height)),
                 Ink.FromPaint(p),
                 root,
-                Option<Mask>.None,
+                None,
                 o
             )
         }
         None { unit }
     }
-    try draw_ops(t, s.ops, root, Option<Mask>.None, o)
+    try draw_ops(t, s.ops, root, None, o)
     return unit
 }
 
@@ -1349,7 +1349,7 @@ fn draw_ops(t: Target, ops: [Op], m: Matrix, clip: Option<Mask>, o: Options) -> 
                                                         },
                                                         g.ops,
                                                         inner,
-                                                        Option<Mask>.Some(next),
+                                                        next,
                                                         o
                                                     )
                                                 }
@@ -1361,7 +1361,7 @@ fn draw_ops(t: Target, ops: [Op], m: Matrix, clip: Option<Mask>, o: Options) -> 
                                                     t,
                                                     g.ops,
                                                     inner,
-                                                    Option<Mask>.Some(try clip_mask(t, path, m, clip, o)),
+                                                    try clip_mask(t, path, m, clip, o),
                                                     o
                                                 )
                                             }
@@ -1372,7 +1372,7 @@ fn draw_ops(t: Target, ops: [Op], m: Matrix, clip: Option<Mask>, o: Options) -> 
                                             t,
                                             g.ops,
                                             inner,
-                                            Option<Mask>.Some(try clip_mask(t, path, m, clip, o)),
+                                            try clip_mask(t, path, m, clip, o),
                                             o
                                         )
                                     }
@@ -1803,17 +1803,17 @@ fn ceil_to_int(v: float) -> int {
 fn window_clip(t: Target, path: Path, m: Matrix) -> Option<Rect> {
     val box = switch upright_rect(path, m) {
         Some(r) { r }
-        None { return Option<Rect>.None }
+        None { return None }
     }
     if !whole(box.lo.x) || !whole(box.lo.y) || !whole(box.hi.x) || !whole(box.hi.y) {
-        return Option<Rect>.None
+        return None
     }
-    return Option<Rect>.Some(rect_of(
+    return rect_of(
         box.lo.x,
         box.lo.y,
         box.hi.x - box.lo.x,
         box.hi.y - box.lo.y
-    ))
+    )
 }
 
 // A clip path's two device corners when it is an upright rectangle, and `None` when it is anything
@@ -1827,10 +1827,10 @@ struct DeviceBox {
 
 fn upright_rect(path: Path, m: Matrix) -> Option<DeviceBox> {
     if m.b != 0.0 || m.c != 0.0 {
-        return Option<DeviceBox>.None
+        return None
     }
     if len(path.segments) != 5 {
-        return Option<DeviceBox>.None
+        return None
     }
     val corners = mutable_array_new<Point>()
     var i = 0
@@ -1838,18 +1838,18 @@ fn upright_rect(path: Path, m: Matrix) -> Option<DeviceBox> {
         switch path.segments[i] {
             MoveTo(pt) { push(corners, pt) }
             LineTo(pt) { push(corners, pt) }
-            QuadTo(_) { return Option<DeviceBox>.None }
-            CubicTo(_) { return Option<DeviceBox>.None }
-            Close { return Option<DeviceBox>.None }
+            QuadTo(_) { return None }
+            CubicTo(_) { return None }
+            Close { return None }
         }
         i = i + 1
     }
     switch path.segments[4] {
         Close { unit }
-        MoveTo(_) { return Option<DeviceBox>.None }
-        LineTo(_) { return Option<DeviceBox>.None }
-        QuadTo(_) { return Option<DeviceBox>.None }
-        CubicTo(_) { return Option<DeviceBox>.None }
+        MoveTo(_) { return None }
+        LineTo(_) { return None }
+        QuadTo(_) { return None }
+        CubicTo(_) { return None }
     }
     val a = corners[0]
     val b = corners[1]
@@ -1857,11 +1857,11 @@ fn upright_rect(path: Path, m: Matrix) -> Option<DeviceBox> {
     val d = corners[3]
     // Upright: the top edge is level, the right edge is plumb, and so on round.
     if a.y != b.y || b.x != c.x || c.y != d.y || d.x != a.x {
-        return Option<DeviceBox>.None
+        return None
     }
     val lo = transform_point(m, point_of(if a.x < c.x { a.x } else { c.x }, if a.y < c.y { a.y } else { c.y }))
     val hi = transform_point(m, point_of(if a.x > c.x { a.x } else { c.x }, if a.y > c.y { a.y } else { c.y }))
-    return Option<DeviceBox>.Some(DeviceBox { lo: lo, hi: hi })
+    return DeviceBox { lo: lo, hi: hi }
 }
 
 fn whole(v: float) -> bool {
@@ -1906,11 +1906,11 @@ struct RectClip {
 
 fn rect_profile(t: Target, path: Path, m: Matrix, o: Options) -> Option<RectClip> {
     if o.samples != 1 {
-        return Option<RectClip>.None
+        return None
     }
     val box = switch upright_rect(path, m) {
         Some(r) { r }
-        None { return Option<RectClip>.None }
+        None { return None }
     }
     // The rows whose sample line falls inside the rectangle: `lo.y <= y + 0.5 < hi.y`, which is
     // `row_coverage_raw`'s own half-open test written for one sample. Half-open at the far end for
@@ -1925,7 +1925,7 @@ fn rect_profile(t: Target, path: Path, m: Matrix, o: Options) -> Option<RectClip
     val x1 = smaller(t.win_x1, ceil_to_int(box.hi.x) - 1)
     if y1 < y0 || x1 < x0 {
         val nothing: [float] = []
-        return Option<RectClip>.Some(RectClip { x0: x0, y0: y0, x1: x1, y1: y1, profile: nothing })
+        return RectClip { x0: x0, y0: y0, x1: x1, y1: y1, profile: nothing }
     }
     val device = shape.transform_path(path, m)
     val e = edges_of(device)
@@ -1936,13 +1936,13 @@ fn rect_profile(t: Target, path: Path, m: Matrix, o: Options) -> Option<RectClip
     val live = mutable_array_new<int>()
     all_live(e, live)
     row_coverage(row, t.width, e, live, device.winding, o.samples, y0, x0, x1)
-    return Option<RectClip>.Some(RectClip {
+    return RectClip {
         x0: x0,
         y0: y0,
         x1: x1,
         y1: y1,
         profile: snapshot(row)
-    })
+    }
 }
 
 // A rectangle's profile under whatever clip is already in force.
@@ -1953,10 +1953,10 @@ fn rect_profile(t: Target, path: Path, m: Matrix, o: Options) -> Option<RectClip
 // such pair, and a renderer that met one would otherwise be silently wrong.
 fn under_clip(clip: Option<Mask>, profile: [float]) -> Option<Mask> {
     switch clip {
-        None { return Option<Mask>.Some(Mask { data: profile, step: 0 }) }
+        None { return Mask { data: profile, step: 0 } }
         Some(prev) {
             if prev.step != 0 {
-                return Option<Mask>.None
+                return None
             }
             val out = mutable_array_filled<float>(len(profile), 0.0)
             var x = 0
@@ -1966,7 +1966,7 @@ fn under_clip(clip: Option<Mask>, profile: [float]) -> Option<Mask> {
                 out[x] = profile[x] * prev.data[x]
                 x = x + 1
             }
-            return Option<Mask>.Some(Mask { data: snapshot(out), step: 0 })
+            return Mask { data: snapshot(out), step: 0 }
         }
     }
 }
@@ -2821,14 +2821,14 @@ fn gradient_spec(r: Ready, inv: Matrix) -> Option<[float]> {
             push(out, h.across_y)
             push_premul(out, h.ink)
             push_premul(out, h.ground)
-            return Option<[float]>.Some(snapshot(out))
+            return snapshot(out)
         }
-        Flat(_) { return Option<[float]>.None }
-        Tiled(_) { return Option<[float]>.None }
-        Placed(_) { return Option<[float]>.None }
+        Flat(_) { return None }
+        Tiled(_) { return None }
+        Placed(_) { return None }
     }
     if len(stops) == 0 {
-        return Option<[float]>.None
+        return None
     }
     push(out, len(stops) as float)
     for one in stops {
@@ -2838,7 +2838,7 @@ fn gradient_spec(r: Ready, inv: Matrix) -> Option<[float]> {
         push(out, one.colour.blue)
         push(out, one.colour.alpha)
     }
-    return Option<[float]>.Some(snapshot(out))
+    return snapshot(out)
 }
 
 // An image ink flattened the same way, plus the pixels it samples. `None` for anything that is
@@ -2868,23 +2868,23 @@ fn image_spec(r: Ready, inv: Matrix) -> Option<ImageInk> {
             push(out, tile.into.height)
             tile.img
         }
-        Flat(_) { return Option<ImageInk>.None }
-        Axial(_) { return Option<ImageInk>.None }
-        Radial(_) { return Option<ImageInk>.None }
-        Lined(_) { return Option<ImageInk>.None }
+        Flat(_) { return None }
+        Axial(_) { return None }
+        Radial(_) { return None }
+        Lined(_) { return None }
     }
     // A degenerate destination would divide by zero per pixel; the Ziman path produces an infinity
     // that `sample_image` then clamps, and reproducing that in C is not worth the argument -- so it
     // stays on the general path instead.
     if img.width < 1 || img.height < 1 {
-        return Option<ImageInk>.None
+        return None
     }
     if Placed(tile) = r {
         if tile.into.width == 0.0 || tile.into.height == 0.0 {
-            return Option<ImageInk>.None
+            return None
         }
     }
-    return Option<ImageInk>.Some(ImageInk { spec: snapshot(out), pixels: img.data })
+    return ImageInk { spec: snapshot(out), pixels: img.data }
 }
 
 fn push_image_shape(out: MutableArray<float>, img: image.Image) {

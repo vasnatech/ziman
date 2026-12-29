@@ -28,9 +28,9 @@ native fn cwd_raw() -> Result<string, string>
 pub fn get_env(name: string) -> Option<string> {
     val r = getenv_raw(name)
     if !is_ok(r) {
-        return Option<string>.None
+        return None
     }
-    return Option<string>.Some(unwrap(r))
+    return unwrap(r)
 }
 
 // Sets an environment variable for this process and any it starts. False if the name or value

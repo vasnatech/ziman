@@ -145,7 +145,7 @@ pub fn link(text: string, destination: string) -> Inline {
     return Inline.Link(Link {
         text: [Inline.Text(text)],
         destination: destination,
-        title: Option<string>.None
+        title: None
     })
 }
 
@@ -153,7 +153,7 @@ pub fn image(alt: string, destination: string) -> Inline {
     return Inline.Image(Link {
         text: [Inline.Text(alt)],
         destination: destination,
-        title: Option<string>.None
+        title: None
     })
 }
 
@@ -603,17 +603,17 @@ fn atx_heading(line: string) -> Option<Heading> {
         level = level + 1
     }
     if level == 0 || level > 6 {
-        return Option<Heading>.None
+        return None
     }
     if level < len(t) && !is_char_at(t, level, " ") {
-        return Option<Heading>.None
+        return None
     }
     var text = trim(substring(t, level, len(t)))
     // a closing run of hashes is decoration, not content
     while ends_with(text, "#") {
         text = trim(substring(text, 0, len(text) - 1))
     }
-    return Option<Heading>.Some(Heading { level: level, content: parse_inlines(chars(text)) })
+    return Heading { level: level, content: parse_inlines(chars(text)) }
 }
 
 // ``` or ~~~, with the run length and the info string.
@@ -621,7 +621,7 @@ fn fence_open(line: string) -> Option<[string]> {
     val t = trim(line)
     val c = if starts_with(t, "```") { "`" } else if starts_with(t, "~~~") { "~" } else { "" }
     if c == "" {
-        return Option<[string]>.None
+        return None
     }
     var n = 0
     while n < len(t) && is_char_at(t, n, c) {
@@ -632,9 +632,9 @@ fn fence_open(line: string) -> Option<[string]> {
     // telling a fence from a paragraph that opens with a long code span -- `` ```a ` b``` ``
     // is the latter, and reading it as a fence swallows the rest of the document.
     if c == "`" && index_of(info, "`", 0) >= 0 {
-        return Option<[string]>.None
+        return None
     }
-    return Option<[string]>.Some([c, prelude.format("{}", n), info])
+    return [c, prelude.format("{}", n), info]
 }
 
 fn is_thematic_break(line: string) -> bool {
@@ -691,7 +691,7 @@ fn ordered_marker(line: string) -> [int] {
 fn delimiter_row(line: string) -> Option<[Align]> {
     val t = trim(line)
     if index_of(t, "-", 0) < 0 {
-        return Option<[Align]>.None
+        return None
     }
     var body = t
     if starts_with(body, "|") {
@@ -701,13 +701,13 @@ fn delimiter_row(line: string) -> Option<[Align]> {
         body = substring(body, 0, len(body) - 1)
     }
     if trim(body) == "" {
-        return Option<[Align]>.None
+        return None
     }
     var out: [Align] = []
     for raw in split(body, "|") {
         val cell = trim(raw)
         if byte_len(cell) == 0 {
-            return Option<[Align]>.None
+            return None
         }
         val left = starts_with(cell, ":")
         val right = ends_with(cell, ":")
@@ -719,11 +719,11 @@ fn delimiter_row(line: string) -> Option<[Align]> {
             dashes = substring(dashes, 0, len(dashes) - 1)
         }
         if byte_len(dashes) == 0 {
-            return Option<[Align]>.None
+            return None
         }
         for ch in dashes {
             if ch != "-" {
-                return Option<[Align]>.None
+                return None
             }
         }
         out = push(out, if left && right {
@@ -736,7 +736,7 @@ fn delimiter_row(line: string) -> Option<[Align]> {
             Align.AlignNone
         })
     }
-    return Option<[Align]>.Some(out)
+    return out
 }
 
 // One table row split on unescaped pipes, with the optional leading and trailing one dropped.
@@ -902,9 +902,9 @@ fn split_destination(raw: string) -> [string] {
 fn unquote_title(raw: string) -> Option<string> {
     val t = trim(raw)
     if len(t) >= 2 && (starts_with(t, "\"") && ends_with(t, "\"")) {
-        return Option<string>.Some(replace(substring(t, 1, len(t) - 1), "\\\"", "\""))
+        return replace(substring(t, 1, len(t) - 1), "\\\"", "\"")
     }
-    return Option<string>.None
+    return None
 }
 
 // The closing delimiter matching a run of `n` `c`s, or -1. A delimiter inside a code span does
@@ -1153,10 +1153,10 @@ fn read_fenced(all: [string], from: int, fence: [string]) -> BlockScan {
 // refused -- there is no such thing as a malformed Markdown document.
 fn try_table(all: [string], from: int) -> Option<TableScan> {
     if index_of(all[from], "|", 0) < 0 {
-        return Option<TableScan>.None
+        return None
     }
     if from + 1 >= len(all) {
-        return Option<TableScan>.None
+        return None
     }
     val none_aligns: [Align] = []
     val aligns = switch delimiter_row(all[from + 1]) {
@@ -1164,11 +1164,11 @@ fn try_table(all: [string], from: int) -> Option<TableScan> {
         None { none_aligns }
     }
     if len(aligns) == 0 {
-        return Option<TableScan>.None
+        return None
     }
     val header_cells = table_cells(all[from])
     if len(header_cells) != len(aligns) {
-        return Option<TableScan>.None
+        return None
     }
     var headers: [[Inline]] = []
     for cell in header_cells {
@@ -1187,10 +1187,10 @@ fn try_table(all: [string], from: int) -> Option<TableScan> {
         rows = push(rows, row)
         i = i + 1
     }
-    return Option<TableScan>.Some(TableScan {
+    return TableScan {
         table: Table { headers: headers, alignments: aligns, rows: rows },
         next: i
-    })
+    }
 }
 
 // The lines of one paragraph, joined with newlines so the inline reader can see a hard break.

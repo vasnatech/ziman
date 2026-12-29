@@ -1152,9 +1152,9 @@ pub fn upper_bound<T: Ord>(sorted: MutableArray<T>, target: T) -> int {
 pub fn binary_search<T: Ord>(sorted: [T], target: T) -> Option<int> {
     val at = lower_bound<T>(sorted, target)
     return if at < len(sorted) && compare(sorted[at], target) == 0 {
-        Option<int>.Some(at)
+        at
     } else {
-        Option<int>.None
+        None
     }
 }
 
@@ -1163,9 +1163,9 @@ pub fn binary_search<T: Ord>(sorted: [T], target: T) -> Option<int> {
 pub fn binary_search<T: Ord>(sorted: MutableArray<T>, target: T) -> Option<int> {
     val at = lower_bound<T>(sorted, target)
     return if at < len(sorted) && compare(sorted[at], target) == 0 {
-        Option<int>.Some(at)
+        at
     } else {
-        Option<int>.None
+        None
     }
 }
 
@@ -1173,10 +1173,10 @@ pub fn binary_search<T: Ord>(sorted: MutableArray<T>, target: T) -> Option<int> 
 pub fn find<T>(items: [T], test: fn(T) -> bool) -> Option<T> {
     for item in items {
         if test(item) {
-            return Option<T>.Some(item)
+            return item
         }
     }
-    return Option<T>.None
+    return None
 }
 
 // Stops at the first match, so on a long builder it may touch almost none of the buffer that
@@ -1184,36 +1184,36 @@ pub fn find<T>(items: [T], test: fn(T) -> bool) -> Option<T> {
 pub fn find<T>(items: MutableArray<T>, test: fn(T) -> bool) -> Option<T> {
     for item in items {
         if test(item) {
-            return Option<T>.Some(item)
+            return item
         }
     }
-    return Option<T>.None
+    return None
 }
 
 // The first element, or None for an empty array.
 pub fn first<T>(items: [T]) -> Option<T> {
-    return if len(items) > 0 { Option<T>.Some(items[0]) } else { Option<T>.None }
+    return if len(items) > 0 { items[0] } else { None }
 }
 
 // One element out of a builder of any size, where `first(snapshot(b))` copied all of it.
 pub fn first<T>(items: MutableArray<T>) -> Option<T> {
-    return if len(items) > 0 { Option<T>.Some(items[0]) } else { Option<T>.None }
+    return if len(items) > 0 { items[0] } else { None }
 }
 
 // The last element, or None for an empty array.
 pub fn last<T>(items: [T]) -> Option<T> {
-    return if len(items) > 0 { Option<T>.Some(items[len(items) - 1]) } else { Option<T>.None }
+    return if len(items) > 0 { items[len(items) - 1] } else { None }
 }
 
 // As `first`, from the other end.
 pub fn last<T>(items: MutableArray<T>) -> Option<T> {
-    return if len(items) > 0 { Option<T>.Some(items[len(items) - 1]) } else { Option<T>.None }
+    return if len(items) > 0 { items[len(items) - 1] } else { None }
 }
 
 // The element whose `key` is smallest (the first such, on a tie), or None for an empty array.
 pub fn min_by<T, K: Ord>(items: [T], key: fn(T) -> K) -> Option<T> {
     if len(items) == 0 {
-        return Option<T>.None
+        return None
     }
     var best = items[0]
     var best_key = key(best)
@@ -1224,7 +1224,7 @@ pub fn min_by<T, K: Ord>(items: [T], key: fn(T) -> K) -> Option<T> {
             best_key = k
         }
     }
-    return Option<T>.Some(best)
+    return best
 }
 
 // Allocates nothing, so the snapshot is the entire cost this saves. It reaches elements with
@@ -1232,7 +1232,7 @@ pub fn min_by<T, K: Ord>(items: [T], key: fn(T) -> K) -> Option<T> {
 // because F149 gave it `b[i]`.
 pub fn min_by<T, K: Ord>(items: MutableArray<T>, key: fn(T) -> K) -> Option<T> {
     if len(items) == 0 {
-        return Option<T>.None
+        return None
     }
     var best = items[0]
     var best_key = key(best)
@@ -1243,13 +1243,13 @@ pub fn min_by<T, K: Ord>(items: MutableArray<T>, key: fn(T) -> K) -> Option<T> {
             best_key = k
         }
     }
-    return Option<T>.Some(best)
+    return best
 }
 
 // The element whose `key` is largest (the first such, on a tie), or None for an empty array.
 pub fn max_by<T, K: Ord>(items: [T], key: fn(T) -> K) -> Option<T> {
     if len(items) == 0 {
-        return Option<T>.None
+        return None
     }
     var best = items[0]
     var best_key = key(best)
@@ -1260,13 +1260,13 @@ pub fn max_by<T, K: Ord>(items: [T], key: fn(T) -> K) -> Option<T> {
             best_key = k
         }
     }
-    return Option<T>.Some(best)
+    return best
 }
 
 // As `min_by`, the other way round.
 pub fn max_by<T, K: Ord>(items: MutableArray<T>, key: fn(T) -> K) -> Option<T> {
     if len(items) == 0 {
-        return Option<T>.None
+        return None
     }
     var best = items[0]
     var best_key = key(best)
@@ -1277,7 +1277,7 @@ pub fn max_by<T, K: Ord>(items: MutableArray<T>, key: fn(T) -> K) -> Option<T> {
             best_key = k
         }
     }
-    return Option<T>.Some(best)
+    return best
 }
 
 // Left to right: `f(f(initial, items[0]), items[1])` and so on.

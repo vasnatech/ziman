@@ -227,7 +227,7 @@ pub fn number_format_for(l: Locale) -> NumberFormat {
         thousands_separator: locale.thousands_separator(l),
         decimal_separator: locale.decimal_separator(l),
         min_decimal_places: 0,
-        max_decimal_places: Option<int>.None,
+        max_decimal_places: None,
         min_integer_digits: 1
     }
 }
@@ -238,7 +238,7 @@ pub fn number_format_plain() -> NumberFormat {
         thousands_separator: "",
         decimal_separator: ".",
         min_decimal_places: 0,
-        max_decimal_places: Option<int>.None,
+        max_decimal_places: None,
         min_integer_digits: 1
     }
 }
@@ -323,7 +323,7 @@ pub fn parse_pattern(pattern: string) -> Result<NumberFormat, string> {
         thousands_separator: if int_shape[1] == 1 { "," } else { "" },
         decimal_separator: ".",
         min_decimal_places: frac_shape[0],
-        max_decimal_places: if point < 0 { Option<int>.None } else { Option<int>.Some(frac_shape[1]) },
+        max_decimal_places: if point < 0 { None } else { frac_shape[1] },
         min_integer_digits: if int_shape[0] > 0 { int_shape[0] } else { 1 }
     })
 }
