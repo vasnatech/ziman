@@ -32,8 +32,13 @@
 #
 # The package list is not a guess. It was found by running this in a container until it passed:
 # `curl` for the http_serve shutdown test, `poppler-utils` so `pdf-if-available` runs instead of
-# skipping, and `glibc-all-langpacks` for the five locale fixtures, which assert Turkish dotted-i
-# casing and Swedish collation and quietly produce English without them.
+# skipping, `glibc-all-langpacks` for the locale fixtures, which assert Turkish dotted-i casing and
+# Swedish collation and quietly produce English without them, and `python3-jsonschema` so
+# `receipt-check` holds every receipt to docs/syntax/receipt.schema.json here as it does on the
+# machine it was written on, rather than printing a SKIP. (That script compared the schema with
+# `cmp`, which a minimal Fedora has not got: from 2026-12-28 this job failed with "cmp: command
+# not found" over a schema nobody had changed. It compares in python3 now, which the gate needs
+# anyway.)
 name: Gate
 
 on:
@@ -63,7 +68,7 @@ jobs:
         run: >
           dnf -y install gcc make python3 pkgconf-pkg-config git curl
           sqlite-devel openssl-devel libxcrypt-devel zlib-devel openssl
-          poppler-utils glibc-all-langpacks
+          poppler-utils glibc-all-langpacks python3-jsonschema
 
       - uses: actions/checkout@v6
 

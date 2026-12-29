@@ -244,8 +244,11 @@ check "...so the program did not run" test ! -e "$work/t/out/w.txt"
 # --- the schema ---------------------------------------------------------------------------------
 CASE=schema
 "$BIN" "$TYPES" -- schema > "$work/schema.json"
+# python3 and not `cmp`: diffutils is not in a minimal Fedora image, and the gate's container ran
+# this as "cmp: command not found" -- a FAIL that said the schema was stale when nobody had looked.
+same_bytes() { python3 -I -c 'import sys; sys.exit(open(sys.argv[1], "rb").read() != open(sys.argv[2], "rb").read())' "$1" "$2"; }
 check "docs/syntax/receipt.schema.json is what tests/receipt/receipt.zm generates (regenerate: ziman tests/receipt/receipt.zm -- schema > docs/syntax/receipt.schema.json)" \
-    cmp -s "$work/schema.json" "$SCHEMA"
+    same_bytes "$work/schema.json" "$SCHEMA"
 "$BIN" "$TYPES" -- read "$work"/keep/*.json > "$work/read" 2>&1
 rc=$?
 check "every receipt decodes with the closed type ($kept receipts)" test $rc -eq 0
