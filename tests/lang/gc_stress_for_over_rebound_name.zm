@@ -1,0 +1,24 @@
+// **Runs under `--gc-stress`** (its `.args`). The same hole as `gc_stress_for_over_call_result`,
+// reached from a name: the loop walks the array the name held when it started, and once the body
+// rebinds the name nothing but the interpreter's C local holds that array. Its later elements were
+// swept by the first collection after the rebinding.
+struct Appt {
+    date: string
+}
+
+fn appts() -> [Appt] {
+    var out: [Appt] = []
+    for d in ["x", "y", "z"] {
+        out = push(out, Appt { date: concat(d, "!") })
+    }
+    return out
+}
+
+fn main() {
+    var xs = appts()
+    for a in xs {
+        xs = []
+        print(a.date)
+    }
+    print(len(xs))
+}

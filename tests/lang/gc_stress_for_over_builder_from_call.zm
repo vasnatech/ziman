@@ -1,0 +1,34 @@
+// **Runs under `--gc-stress`** (its `.args`). A builder returned straight from a call and walked by
+// a `for`. Its wrapper struct *is* on the per-thread heap, so the stack scan finds it -- but the
+// scan has no type to look the builder's content marker up by, so the buffer behind the handle went
+// unmarked and its elements were swept after the first iteration. Rooting the iterable as a typed
+// Value marks the buffer too. Both a MutableArray (walked live) and a MutableMap (walked through a
+// snapshot) failed the same way.
+struct Appt {
+    date: string
+}
+
+fn appt_list() -> MutableArray<Appt> {
+    val out = mutable_array_new<Appt>()
+    for d in ["x", "y", "z"] {
+        push(out, Appt { date: concat(d, "!") })
+    }
+    return out
+}
+
+fn appt_index() -> MutableMap<string, Appt> {
+    val out = mutable_map_new<string, Appt>()
+    for d in ["x", "y", "z"] {
+        set(out, d, Appt { date: concat(d, "!") })
+    }
+    return out
+}
+
+fn main() {
+    for a in appt_list() {
+        print(a.date)
+    }
+    for k, a in appt_index() {
+        print(format("{} {}", k, a.date))
+    }
+}

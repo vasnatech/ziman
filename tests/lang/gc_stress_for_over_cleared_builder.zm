@@ -1,0 +1,22 @@
+// **Runs under `--gc-stress`** (its `.args`). A `for` over a MutableMap walks a snapshot of its
+// entries, so the body may change the map freely -- and once the body clears it, the snapshot is
+// the only thing holding the entries still to come. The snapshot's buffers are not on the
+// per-thread heap and were not a root, so the next collection swept those entries before the loop
+// bound them, and refilling the map reused their memory. The snapshot is now a root for as long as
+// the loop runs.
+struct Appt {
+    date: string
+}
+
+fn main() {
+    val index = mutable_map_new<string, Appt>()
+    for d in ["u", "v", "w", "x", "y", "z"] {
+        set(index, d, Appt { date: concat(d, "!") })
+    }
+    for k, a in index {
+        clear(index)
+        set(index, "q", Appt { date: "q!" })
+        print(format("{} {}", k, a.date))
+    }
+    print(len(index))
+}

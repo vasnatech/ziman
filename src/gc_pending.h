@@ -8,10 +8,13 @@
  * collection while they exist.**
  *
  * The per-thread heap's mark phase is precise: it walks `Env` chains, active iterators and a few
- * named thread-locals, and it has no conservative scan of the C stack. So a `Value` sitting in a C
- * local, or in a buffer C is part-way through filling, is reachable by nothing it walks. The
- * original answer was `gc_unsafe_enter`/`gc_unsafe_leave` in interpreter.c -- a depth counter that
- * makes `maybe_collect` skip **entirely** while it is nonzero.
+ * named thread-locals. Its scan of the C stack (gc_scan.c) resolves a word only to an object this
+ * heap allocated, and with no type to go by -- so a container allocated anywhere else (`push`'s
+ * array, a slice, a snapshot buffer) is not found at all, and a builder's buffer is not followed.
+ * A `Value` sitting in a C local, or in a buffer C is part-way through filling, is therefore not
+ * reliably reachable by anything it walks. The original answer was
+ * `gc_unsafe_enter`/`gc_unsafe_leave` in interpreter.c -- a depth counter that makes `maybe_collect`
+ * skip **entirely** while it is nonzero.
  *
  * That is correct and far too blunt, which F267 measured: the guard is held while the *later*
  * elements of a buffer are evaluated, and `call_closure_value` holds it across a whole call, so

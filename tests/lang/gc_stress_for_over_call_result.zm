@@ -1,0 +1,29 @@
+// **Runs under `--gc-stress`** (its `.args`). A `for` over an array returned straight from a call
+// binds only the element, so the array itself is held by nothing but a C local in the interpreter.
+// An array built by `push` (or `slice`) is not allocated on the per-thread heap, so the collector's
+// stack scan cannot resolve it either, and the first collection inside the body swept every element
+// not yet bound: the loop printed the first date and then died with "field 'date' not found at
+// runtime". STMT_FOR now holds the iterable as a root for the whole loop, whatever it walks.
+struct Appt {
+    date: string
+}
+
+fn appts() -> [Appt] {
+    var out: [Appt] = []
+    for d in ["x", "y", "z"] {
+        out = push(out, Appt { date: concat(d, "!") })
+    }
+    return out
+}
+
+fn main() {
+    for a in appts() {
+        print(a.date)
+    }
+    for i, a in appts() {
+        print(format("{} {}", str(i), a.date))
+    }
+    for a in slice<Appt>(appts(), 1, 3) {
+        print(a.date)
+    }
+}

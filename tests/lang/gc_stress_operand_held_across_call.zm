@@ -1,0 +1,30 @@
+// **Runs under `--gc-stress`** (its `.args`). An expression with two operands evaluates the first,
+// holds it in a C local, and then evaluates the second -- which may call a function, and a function
+// has statements, each a safe point. A first operand built by `push` is invisible to the stack
+// scan, so a collection inside the second swept its elements: `appts() == appts()` answered
+// `false`, silently, and `appts()[pick()]` read a freed struct. Both now hold the first operand as
+// a root while the second runs.
+struct Appt {
+    date: string
+}
+
+fn appts() -> [Appt] {
+    var out: [Appt] = []
+    for d in ["x", "y", "z"] {
+        out = push(out, Appt { date: concat(d, "!") })
+    }
+    return out
+}
+
+fn pick() -> int {
+    var n = 0
+    for i in 0..3 {
+        n = n + i
+    }
+    return n - 1
+}
+
+fn main() {
+    print(appts() == appts())
+    print(appts()[pick()].date)
+}

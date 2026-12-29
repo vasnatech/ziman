@@ -457,10 +457,22 @@ static void env_pool_release(Env *env) {
     t_env_pool[t_env_pool_count++] = env;
 }
 
-static void run_defers(Module *module, Env *env) {
-    while (env->defer_count > 0) {
-        Expr *call = env->defers[--env->defer_count];
-        eval_expr(module, env, call);
+/* Runs `env`'s deferred calls, last first. `held` is what the scope is leaving with -- a `return`'s
+ * value, or a value block's yield -- and is a root while the defers run: it has already been
+ * evaluated, it is bound to nothing, and a deferred call is ordinary Ziman with safe points of its
+ * own. Unrooted, `defer cleanup()` before `return build()` let the first collection inside
+ * `cleanup` sweep what `build` returned whenever its container was one the stack scan cannot
+ * resolve (see exec_for_each's comment), and the caller received a value with freed contents. A
+ * scope with nothing deferred -- nearly all of them -- pushes nothing. */
+static void run_defers(Module *module, Env *env, const Value *held) {
+    if (env->defer_count > 0) {
+        PendingValues pending_held;
+        gc_pending_push(&pending_held, held, 1);
+        while (env->defer_count > 0) {
+            Expr *call = env->defers[--env->defer_count];
+            eval_expr(module, env, call);
+        }
+        gc_pending_pop(&pending_held);
     }
     if (env->defers_tracked) defer_env_untrack(env);
 }
@@ -671,7 +683,7 @@ static Value call_function(Module *module, FunctionDecl *fn, Value *raw_args, in
     for (int i = 0; i < fn->body->as.block.stmts.count && result.kind == CTRL_NONE; i++) {
         result = exec_stmt(module, env, fn->body->as.block.stmts.items[i]);
     }
-    run_defers(module, env);
+    run_defers(module, env, &result.value);
     env_pool_release(env);
     ziman_pop_frame();
     if (result.kind == CTRL_RETURN) return result.value;
@@ -1151,6 +1163,27 @@ static Value call_format(Value *args, int argc) {
     return value_string(buf);
 }
 
+/* Whether evaluating `e` certainly reaches no safe point: a literal or a name. The two sites below
+ * hold a Value in a C local while they evaluate a second operand, and that Value is a root for the
+ * duration only if they push it -- this lets the commonest shapes (`a[i]`, `n + 1`) skip the push.
+ * Anything else may call a function, and a function has statements. */
+static int expr_reaches_no_safe_point(const Expr *e) {
+    switch (e->kind) {
+        case EXPR_INT:
+        case EXPR_FLOAT:
+        case EXPR_STRING:
+        case EXPR_BOOL:
+        case EXPR_UNIT:
+        case EXPR_BIGINT:
+        case EXPR_DECIMAL:
+        case EXPR_BYTE:
+        case EXPR_IDENT:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 static Value eval_binary(Module *module, Env *env, Expr *e) {
     Value l = eval_expr(module, env, e->as.binary.left);
 
@@ -1164,7 +1197,21 @@ static Value eval_binary(Module *module, Env *env, Expr *e) {
         return eval_expr(module, env, e->as.binary.right);
     }
 
-    Value r = eval_expr(module, env, e->as.binary.right);
+    /* `l` is held in C while the right operand runs, and `appts() == appts()` is the shape where
+     * that matters: the right-hand call collects, the left array's elements are swept (see
+     * exec_for_each's comment on why the stack scan does not find the container), and `==`
+     * compares freed structs -- `false`, silently. A scalar holds nothing to sweep. */
+    Value r;
+    int kind = l.type->kind;
+    if (kind == TY_INT || kind == TY_FLOAT || kind == TY_BOOL || kind == TY_BYTE ||
+        expr_reaches_no_safe_point(e->as.binary.right)) {
+        r = eval_expr(module, env, e->as.binary.right);
+    } else {
+        PendingValues pending_left;
+        gc_pending_push(&pending_left, &l, 1);
+        r = eval_expr(module, env, e->as.binary.right);
+        gc_pending_pop(&pending_left);
+    }
 
     switch (e->as.binary.op) {
         case OP_ADD:
@@ -1861,7 +1908,17 @@ static Value eval_expr(Module *module, Env *env, Expr *e) {
         }
         case EXPR_INDEX: {
             Value arr = eval_expr(module, env, e->as.index.array);
-            Value idx = eval_expr(module, env, e->as.index.index);
+            /* Held in C while the index runs: `appts()[pick()]` read a swept element when `pick`
+             * collected. Same reasoning as eval_binary's left operand. */
+            Value idx;
+            if (expr_reaches_no_safe_point(e->as.index.index)) {
+                idx = eval_expr(module, env, e->as.index.index);
+            } else {
+                PendingValues pending_base;
+                gc_pending_push(&pending_base, &arr, 1);
+                idx = eval_expr(module, env, e->as.index.index);
+                gc_pending_pop(&pending_base);
+            }
             int64_t i = idx.as.i;
             /* The two worlds the checker allows here, told apart by the value rather than by a
              * flag on the Expr: an array holds its elements, a MutableArray holds a handle to a
@@ -2262,7 +2319,7 @@ static ExecResult exec_stmts_in_scope(Module *module, Env *scope, Stmt *block) {
     for (int i = 0; i < block->as.block.stmts.count && result.kind == CTRL_NONE; i++) {
         result = exec_stmt(module, scope, block->as.block.stmts.items[i]);
     }
-    run_defers(module, scope);
+    run_defers(module, scope, &result.value);
     ziman_set_frame_env(saved_env);
     return result;
 }
@@ -2282,6 +2339,147 @@ static ExecResult exec_block(Module *module, Env *parent, Stmt *block) {
     ExecResult result = exec_stmts_in_scope(module, scope, block);
     env_pool_release(scope);
     return result;
+}
+
+/* The body of a `for k, v in` over a snapshot of a map's or a set's entries -- both kinds, built
+ * and immutable, take one here once they have it. `vals` is NULL for a set, and then `val_type` is
+ * never read.
+ *
+ * **The snapshot is a root for as long as the loop runs.** Its two buffers are `ziman_xmalloc`'d,
+ * which the per-thread collector's mark phase cannot see, and for a MutableMap or MutableSet they
+ * can be the only thing left holding an entry: a body that removes or clears ahead of the cursor
+ * leaves the later entries in the snapshot and nowhere else, and the next collection swept them
+ * while the loop was still to bind them. An immutable Map's entries stay reachable through the
+ * rooted `iterable`, so for that kind this is redundant and costs two pushes per loop. */
+static ExecResult exec_for_each_entry(Module *module, Env *env, Stmt *s, Value *keys, Value *vals, int count,
+                                      Type key_type, Type val_type) {
+    PendingValues pending_keys, pending_vals;
+    gc_pending_push(&pending_keys, keys, count);
+    gc_pending_push(&pending_vals, vals, vals != NULL ? count : 0);
+    ExecResult out = no_ctrl();
+    Env *scope = env_pool_acquire(env);
+    for (int i = 0; i < count; i++) {
+        env_reset(scope);
+        env_define(scope, s->as.for_stmt.binder1, key_type, 0, keys[i]);
+        if (s->as.for_stmt.binder2 != NULL) env_define(scope, s->as.for_stmt.binder2, val_type, 0, vals[i]);
+        ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
+        if (result.kind == CTRL_RETURN) { out = result; break; }
+        if (result.kind == CTRL_BREAK) break;
+    }
+    env_pool_release(scope);
+    gc_pending_pop(&pending_vals);
+    gc_pending_pop(&pending_keys);
+    return out;
+}
+
+/* Every non-range `for`: one branch per kind of thing a loop can walk. STMT_FOR evaluates the
+ * iterable and holds it in a PendingValues root around this call, so no branch here has to.
+ *
+ * **Why the iterable has to be a root at all.** It is a C local for the whole loop, and nothing the
+ * mark phase walks need point at it: `for a in appts()` binds only the element, and `for a in xs`
+ * stops holding it the moment the body says `xs = []`. The conservative stack scan
+ * (gc_scan_stack_roots) does not cover for that. It resolves a stack word only to an object this
+ * thread's GcHeap allocated, and the containers a loop walks are often not one: `push` and `slice`
+ * build their ArrayObj with ziman_xcalloc (array_push, array_obj_view in value.c), so the scan
+ * finds nothing and the elements -- struct_obj_new's, which *are* GcHeap objects -- were swept
+ * after the first iteration, leaving the second to read a field from a freed struct ("field 'date'
+ * not found at runtime"). A builder fails the same way for a different reason: its StructObj is
+ * found, but the scan has no type to look its content marker up by (see t_active_iters's comment),
+ * so the buffer behind the handle went unmarked. Marking the Value, with its type, covers every
+ * kind at once. */
+static ExecResult exec_for_each(Module *module, Env *env, Stmt *s, Value iterable) {
+    if (iterable.type->kind == TY_STRUCT && iterable.type->struct_name != NULL && strcmp(iterable.type->struct_name, "Iter") == 0) {
+        /* a lazy source: ask for one item at a time, and release it however the loop is left */
+        int64_t handle = iter_handle_of(iterable);
+        Type item_type = s->as.for_stmt.iterable->resolved_type.type_args.items[0];
+        Value item;
+        Env *scope = env_pool_acquire(env);
+        /* See t_active_iters's own comment just above: `iterable` needs this push for the
+         * entire loop, popped on every exit path (both below and the two loop-internal
+         * returns right here). */
+        active_iter_push(iterable);
+        while (iter_advance(handle, &item, s->line, s->col)) {
+            env_reset(scope);
+            env_define(scope, s->as.for_stmt.binder1, item_type, 0, item);
+            ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
+            if (result.kind == CTRL_RETURN) {
+                env_pool_release(scope);
+                iter_close_handle(handle);
+                active_iter_pop();
+                return result;
+            }
+            if (result.kind == CTRL_BREAK) {
+                iter_close_handle(handle);
+                break;
+            }
+        }
+        active_iter_pop();
+        env_pool_release(scope);
+        return no_ctrl();
+    }
+    if (iterable.type->kind == TY_STRUCT && iterable.type->struct_name != NULL &&
+        strcmp(iterable.type->struct_name, "MutableArray") == 0) {
+        /* The live buffer, by index, re-reading its length every pass: a body that appends sees its
+         * own additions (as it would in the array this is becoming) and one that clears ends the
+         * loop, and neither can read past the end. Nothing is copied, which is the whole reason a
+         * builder is iterable at all -- snapshot copies all of it, per call. */
+        Type elem_type = s->as.for_stmt.iterable->resolved_type.type_args.items[0];
+        Env *scope = env_pool_acquire(env);
+        for (int i = 0; i < ziman_array_builder_length(iterable); i++) {
+            env_reset(scope);
+            if (s->as.for_stmt.binder2 == NULL) {
+                env_define(scope, s->as.for_stmt.binder1, elem_type, 0, ziman_array_builder_at(iterable, i));
+            } else {
+                env_define(scope, s->as.for_stmt.binder1, type_scalar(TY_INT), 0, value_int(i));
+                env_define(scope, s->as.for_stmt.binder2, elem_type, 0, ziman_array_builder_at(iterable, i));
+            }
+            ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
+            if (result.kind == CTRL_RETURN) { env_pool_release(scope); return result; }
+            if (result.kind == CTRL_BREAK) break;
+        }
+        env_pool_release(scope);
+        return no_ctrl();
+    }
+    if (iterable.type->kind == TY_STRUCT && iterable.type->struct_name != NULL &&
+        (strcmp(iterable.type->struct_name, "MutableMap") == 0 ||
+         strcmp(iterable.type->struct_name, "MutableSet") == 0)) {
+        /* A snapshot of the entries, in insertion order -- deliberately unlike MutableArray
+         * just above, which walks its live buffer. A hashed handle has no cursor that could
+         * walk it in insertion order (that order lives in a per-entry sequence number the
+         * entries have to be sorted by) and a node's slots shift on insert, so this is a
+         * snapshot by construction. The body may therefore change the handle freely without
+         * affecting what the loop visits. */
+        int is_map = strcmp(iterable.type->struct_name, "MutableMap") == 0;
+        Value *keys, *vals = NULL;
+        int count = ziman_mutable_map_entries(iterable, &keys, is_map ? &vals : NULL);
+        const TypeList *targs = &s->as.for_stmt.iterable->resolved_type.type_args;
+        return exec_for_each_entry(module, env, s, keys, vals, count, targs->items[0], is_map ? targs->items[1] : targs->items[0]);
+    }
+    if (iterable.type->kind == TY_MAP || iterable.type->kind == TY_SET) {
+        /* iterates a snapshot in insertion order, so the body may rebind the collection freely */
+        int is_map = iterable.type->kind == TY_MAP;
+        Value *keys, *vals = NULL;
+        mapobj_entries(iterable.as.map, &keys, is_map ? &vals : NULL);
+        return exec_for_each_entry(module, env, s, keys, vals, iterable.as.map->count, *iterable.type->elem,
+                                   is_map ? *iterable.type->elem_err : *iterable.type->elem);
+    }
+    ArrayObj *arr = iterable.as.arr;
+    Type elem_type = *iterable.type->elem;
+    Env *scope = env_pool_acquire(env);
+    for (int i = 0; i < arr->count; i++) {
+        env_reset(scope);
+        if (s->as.for_stmt.binder2 == NULL) {
+            env_define(scope, s->as.for_stmt.binder1, elem_type, 0, array_get(arr, i));
+        } else {
+            env_define(scope, s->as.for_stmt.binder1, type_scalar(TY_INT), 0, value_int(i));
+            env_define(scope, s->as.for_stmt.binder2, elem_type, 0, array_get(arr, i));
+        }
+        ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
+        if (result.kind == CTRL_RETURN) { env_pool_release(scope); return result; }
+        if (result.kind == CTRL_BREAK) break;
+    }
+    env_pool_release(scope);
+    return no_ctrl();
 }
 
 static ExecResult exec_stmt(Module *module, Env *env, Stmt *s) {
@@ -2394,121 +2592,12 @@ static ExecResult exec_stmt(Module *module, Env *env, Stmt *s) {
             }
 
             Value iterable = eval_expr(module, env, s->as.for_stmt.iterable);
-            if (iterable.type->kind == TY_STRUCT && iterable.type->struct_name != NULL && strcmp(iterable.type->struct_name, "Iter") == 0) {
-                /* a lazy source: ask for one item at a time, and release it however the loop is left */
-                int64_t handle = iter_handle_of(iterable);
-                Type item_type = s->as.for_stmt.iterable->resolved_type.type_args.items[0];
-                Value item;
-                Env *scope = env_pool_acquire(env);
-                /* See t_active_iters's own comment just above: `iterable` needs this push for the
-                 * entire loop, popped on every exit path (both below and the two loop-internal
-                 * returns right here). */
-                active_iter_push(iterable);
-                while (iter_advance(handle, &item, s->line, s->col)) {
-                    env_reset(scope);
-                    env_define(scope, s->as.for_stmt.binder1, item_type, 0, item);
-                    ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
-                    if (result.kind == CTRL_RETURN) {
-                        env_pool_release(scope);
-                        iter_close_handle(handle);
-                        active_iter_pop();
-                        return result;
-                    }
-                    if (result.kind == CTRL_BREAK) {
-                        iter_close_handle(handle);
-                        break;
-                    }
-                }
-                active_iter_pop();
-                env_pool_release(scope);
-                return no_ctrl();
-            }
-            if (iterable.type->kind == TY_STRUCT && iterable.type->struct_name != NULL &&
-                strcmp(iterable.type->struct_name, "MutableArray") == 0) {
-                /* The live buffer, by index, re-reading its length every pass: a body that appends sees its
-                 * own additions (as it would in the array this is becoming) and one that clears ends the
-                 * loop, and neither can read past the end. Nothing is copied, which is the whole reason a
-                 * builder is iterable at all -- snapshot copies all of it, per call. */
-                Type elem_type = s->as.for_stmt.iterable->resolved_type.type_args.items[0];
-                Env *scope = env_pool_acquire(env);
-                for (int i = 0; i < ziman_array_builder_length(iterable); i++) {
-                    env_reset(scope);
-                    if (s->as.for_stmt.binder2 == NULL) {
-                        env_define(scope, s->as.for_stmt.binder1, elem_type, 0, ziman_array_builder_at(iterable, i));
-                    } else {
-                        env_define(scope, s->as.for_stmt.binder1, type_scalar(TY_INT), 0, value_int(i));
-                        env_define(scope, s->as.for_stmt.binder2, elem_type, 0, ziman_array_builder_at(iterable, i));
-                    }
-                    ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
-                    if (result.kind == CTRL_RETURN) { env_pool_release(scope); return result; }
-                    if (result.kind == CTRL_BREAK) break;
-                }
-                env_pool_release(scope);
-                return no_ctrl();
-            }
-            if (iterable.type->kind == TY_STRUCT && iterable.type->struct_name != NULL &&
-                (strcmp(iterable.type->struct_name, "MutableMap") == 0 ||
-                 strcmp(iterable.type->struct_name, "MutableSet") == 0)) {
-                /* A snapshot of the entries, in insertion order -- deliberately unlike MutableArray
-                 * just above, which walks its live buffer. A hashed handle has no cursor that could
-                 * walk it in insertion order (that order lives in a per-entry sequence number the
-                 * entries have to be sorted by) and a node's slots shift on insert, so this is a
-                 * snapshot by construction. The body may therefore change the handle freely without
-                 * affecting what the loop visits. */
-                int is_map = strcmp(iterable.type->struct_name, "MutableMap") == 0;
-                Value *keys, *vals = NULL;
-                int count = ziman_mutable_map_entries(iterable, &keys, is_map ? &vals : NULL);
-                const TypeList *targs = &s->as.for_stmt.iterable->resolved_type.type_args;
-                Type key_type = targs->items[0];
-                Env *scope = env_pool_acquire(env);
-                for (int i = 0; i < count; i++) {
-                    env_reset(scope);
-                    env_define(scope, s->as.for_stmt.binder1, key_type, 0, keys[i]);
-                    if (s->as.for_stmt.binder2 != NULL) {
-                        env_define(scope, s->as.for_stmt.binder2, targs->items[1], 0, vals[i]);
-                    }
-                    ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
-                    if (result.kind == CTRL_RETURN) { env_pool_release(scope); return result; }
-                    if (result.kind == CTRL_BREAK) break;
-                }
-                env_pool_release(scope);
-                return no_ctrl();
-            }
-            if (iterable.type->kind == TY_MAP || iterable.type->kind == TY_SET) {
-                /* iterates a snapshot in insertion order, so the body may rebind the collection freely */
-                int is_map = iterable.type->kind == TY_MAP;
-                Value *keys, *vals = NULL;
-                mapobj_entries(iterable.as.map, &keys, is_map ? &vals : NULL);
-                Type key_type = *iterable.type->elem;
-                Env *scope = env_pool_acquire(env);
-                for (int i = 0; i < iterable.as.map->count; i++) {
-                    env_reset(scope);
-                    env_define(scope, s->as.for_stmt.binder1, key_type, 0, keys[i]);
-                    if (s->as.for_stmt.binder2 != NULL) env_define(scope, s->as.for_stmt.binder2, *iterable.type->elem_err, 0, vals[i]);
-                    ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
-                    if (result.kind == CTRL_RETURN) { env_pool_release(scope); return result; }
-                    if (result.kind == CTRL_BREAK) break;
-                }
-                env_pool_release(scope);
-                return no_ctrl();
-            }
-            ArrayObj *arr = iterable.as.arr;
-            Type elem_type = *iterable.type->elem;
-            Env *scope = env_pool_acquire(env);
-            for (int i = 0; i < arr->count; i++) {
-                env_reset(scope);
-                if (s->as.for_stmt.binder2 == NULL) {
-                    env_define(scope, s->as.for_stmt.binder1, elem_type, 0, array_get(arr, i));
-                } else {
-                    env_define(scope, s->as.for_stmt.binder1, type_scalar(TY_INT), 0, value_int(i));
-                    env_define(scope, s->as.for_stmt.binder2, elem_type, 0, array_get(arr, i));
-                }
-                ExecResult result = exec_stmts_in_scope(module, scope, s->as.for_stmt.body);
-                if (result.kind == CTRL_RETURN) { env_pool_release(scope); return result; }
-                if (result.kind == CTRL_BREAK) break;
-            }
-            env_pool_release(scope);
-            return no_ctrl();
+            /* Rooted for the whole loop, whatever it walks -- see exec_for_each's own comment. */
+            PendingValues pending_iterable;
+            gc_pending_push(&pending_iterable, &iterable, 1);
+            ExecResult result = exec_for_each(module, env, s, iterable);
+            gc_pending_pop(&pending_iterable);
+            return result;
         }
         case STMT_BREAK: {
             ExecResult r = {CTRL_BREAK, value_int(0)};

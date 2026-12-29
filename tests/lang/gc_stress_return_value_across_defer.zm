@@ -1,0 +1,34 @@
+// **Runs under `--gc-stress`** (its `.args`). A `return` evaluates its value before the scope's
+// deferred calls run, and between the two the value is bound to nothing. A deferred call is
+// ordinary Ziman with safe points of its own, so a collection inside it swept the returned array's
+// elements whenever the array was one the stack scan cannot resolve -- the caller then read a freed
+// struct. The value on its way out is now a root while the defers run.
+struct Appt {
+    date: string
+}
+
+fn appts() -> [Appt] {
+    var out: [Appt] = []
+    for d in ["x", "y", "z"] {
+        out = push(out, Appt { date: concat(d, "!") })
+    }
+    return out
+}
+
+fn tidy() {
+    var n = 0
+    for i in 0..3 {
+        n = n + i
+    }
+}
+
+fn guarded() -> [Appt] {
+    defer tidy()
+    return appts()
+}
+
+fn main() {
+    for a in guarded() {
+        print(a.date)
+    }
+}
