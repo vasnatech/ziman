@@ -86,6 +86,42 @@ jobs:
       - name: Gate
         run: make check-fast
 
+  # **The whole tests/lang suite again, with the GcHeap collecting at every 64th safe point.** A
+  # value reachable only through something the collector does not look at survives an ordinary
+  # run almost always -- the heap rarely collects at the one statement that matters -- and under
+  # stress it is reclaimed within a few statements, so the fixture that uses it fails. Two such
+  # misses were found this way by hand (e31d59e5, 5468e8e3) and every one since 19d9b574 was a
+  # per-site patch nothing would have caught again; this is the net under all of them.
+  #
+  # Its own job rather than a step of check-fast: it runs beside it instead of after it, and a red
+  # here says "collector" without anyone reading a 1,500-fixture log to find out. The fixtures run
+  # side by side (tests/run_gc_stress_sweep.sh), which the serial suite cannot, because the
+  # runners that share a session bus and a terminal are not among them.
+  gc-stress-sweep:
+    name: make gc-stress-sweep (Fedora 43)
+    runs-on: ubuntu-latest
+    container: fedora:43
+    timeout-minutes: 30
+    steps:
+      # The same packages as check-fast: a fixture whose `.needs` this build cannot meet is
+      # skipped, so a shorter list would quietly test less here than there.
+      - name: Install the toolchain and the gate's dependencies
+        run: >
+          dnf -y install gcc make python3 pkgconf-pkg-config git curl
+          sqlite-devel openssl-devel libxcrypt-devel zlib-devel openssl
+          poppler-utils glibc-all-langpacks python3-jsonschema
+
+      - uses: actions/checkout@v6
+
+      - name: Let git read the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build
+        run: make -j"$(nproc)"
+
+      - name: Sweep
+        run: make gc-stress-sweep
+
   builds-elsewhere:
     name: build only (Debian 13)
     runs-on: ubuntu-latest

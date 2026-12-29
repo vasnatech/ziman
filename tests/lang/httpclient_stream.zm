@@ -65,8 +65,17 @@ fn server(l: net.Listener, rounds: int, closed: Channel<int>) {
     }
 }
 
+// Every request but the stall gets a deadline no healthy run comes near, so the fixture holds on a
+// slow runtime -- under `make gc-stress-sweep` the server's own `pause()` loops collect at every
+// 64th statement, and an 800 ms deadline for all of them timed out the very first block of
+// `/big`. The stall is the one request whose deadline is the point, and it keeps a short one:
+// what it waits for never comes, however fast or slow the run is.
 fn get(base: string, path: string) -> client.StreamResponse {
-    return unwrap(client.stream(method: HttpMethod.Get, url: concat(base, path), timeout_ms: 800))
+    return get_within(base, path, 30000)
+}
+
+fn get_within(base: string, path: string, timeout_ms: int) -> client.StreamResponse {
+    return unwrap(client.stream(method: HttpMethod.Get, url: concat(base, path), timeout_ms: timeout_ms))
 }
 
 fn main() {
@@ -112,7 +121,7 @@ fn main() {
     print(receive(closed) + receive(closed) + receive(closed))
 
     // a stall is a last Err item; a bad chunk size too
-    for block in get(base, "/stall").body {
+    for block in get_within(base, "/stall", 800).body {
         if is_ok(block) {
             print(unwrap(bytes_to_string(unwrap(block))))
         } else {

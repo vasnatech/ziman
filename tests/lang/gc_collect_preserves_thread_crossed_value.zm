@@ -1,5 +1,4 @@
 use fs
-use clock
 
 // A regression guard for a real bug found implementing docs/MEMORY.md's Phase 3 mark-sweep
 // collector: a struct crossing a `spawn` boundary lives in value_copy.c's own outbound arena (a
@@ -16,7 +15,7 @@ struct Opts {
     flag: bool
 }
 
-fn worker(o: Opts, path: string) {
+fn worker(o: Opts, path: string, done: Channel<int>) {
     val it = unwrap(fs.lines(path))
     var count = 0
     for line_result in it {
@@ -25,6 +24,7 @@ fn worker(o: Opts, path: string) {
     }
     print(count)
     print(o.flag)
+    send(done, 1)
 }
 
 fn main() {
@@ -37,7 +37,11 @@ fn main() {
         i = i + 1
     }
     val opts = Opts { flag: false }
-    spawn worker(opts, path)
-    clock.sleep_millis(500)
+    // Waits for the worker to say it has finished rather than sleeping for as long as it usually
+    // takes: half a second was a guess about speed, and under `make gc-stress-sweep` the worker
+    // had not printed anything when main removed the file and exited.
+    val done: Channel<int> = channel_new()
+    spawn worker(opts, path, done)
+    val _ = receive(done)
     val _ = fs.remove(path)
 }

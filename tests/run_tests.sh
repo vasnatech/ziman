@@ -31,6 +31,11 @@
 # stack_depth_deep_recursion_works, whose frames are several times larger under the sanitizer than
 # the stack its own --stack-mb=256 asks for (docs/reviews/tasks/ F14).
 #
+# Names given as arguments run just those fixtures -- tests/lang/<name>.zm or tests/lang/<name>/main.zm
+# -- and nothing else: no worked examples, none of the signal, terminal, window or a11y runners. How
+# tests/run_gc_stress_sweep.sh spreads the fixtures over several of these at once; the runners it
+# leaves out share a session bus and a terminal, and are why the suite itself runs serially.
+#
 # Multi-file fixtures: a directory tests/lang/name/ with an entry point at
 # name/main.zm (and whatever other .zm files it `use`s underneath it) is run
 # the same way, checked against sibling name.out / name.err files (outside
@@ -271,6 +276,23 @@ check_fixture() {
         echo "SKIP $name (no .out, .diag or .err fixture)"
     fi
 }
+
+if [ "$#" -gt 0 ]; then
+    for name in "$@"; do
+        if [ -f "tests/lang/$name.zm" ]; then
+            check_fixture "$name" "tests/lang/$name.zm"
+        elif [ -f "tests/lang/$name/main.zm" ]; then
+            check_fixture "$name" "tests/lang/$name/main.zm"
+        else
+            echo "FAIL $name (no tests/lang/$name.zm or tests/lang/$name/main.zm)"
+            fail=$((fail + 1))
+        fi
+    done
+    echo "----"
+    if [ "$skipped" -gt 0 ]; then echo "$pass passed, $fail failed, $skipped skipped"; else echo "$pass passed, $fail failed"; fi
+    [ "$fail" -eq 0 ]
+    exit
+fi
 
 for zm in tests/lang/*.zm; do
     name=$(basename "$zm" .zm)

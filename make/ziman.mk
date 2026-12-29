@@ -25,6 +25,12 @@ test-nogc: ziman-nogc
 test: $(BIN)
 	./tests/run_tests.sh
 
+# Every tests/lang fixture again with the GcHeap collecting at every 64th safe point, the fixtures
+# spread over the cores. Not part of check-fast, which it would roughly double; the Gate workflow
+# runs it as a job of its own. GC_STRESS=1 for the exhaustive version (see the script).
+gc-stress-sweep: $(BIN)
+	./tests/run_gc_stress_sweep.sh
+
 # The Postgres driver tests: need docker/podman and a postgres:17 image
 # (see tests/run_pg_tests.sh), so they are not part of `make test`.
 test-pg: $(BIN)
