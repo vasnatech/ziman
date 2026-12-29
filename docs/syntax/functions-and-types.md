@@ -342,6 +342,16 @@ fn main() {
   function's own type parameters -- where a bare value takes part in choosing the declaration or
   inferring the type. Nor does it reach into a `Result<Option<T>, E>`, though `return None` works
   there too.
+- **Keep `Option` out of a map's or a set's key and value types.** A map already says "no value":
+  the key is absent. `Map<string, Option<int>>` adds a second nothing -- key present, value `None`
+  -- so a lookup answers `Option<Option<int>>` and every reader has to decide whether the two
+  empties differ. When they do not, leave the key out (`Map<string, int>`). When they do, name the
+  states: `enum Lookup { Found(int), NotFound }` as the value, or the empties in a `Set<string>`
+  beside the map. A key of `Option<K>` is usually a bucket for the ungrouped; keep that bucket
+  beside the map (`by_category: Map<string, [Item]>` and `uncategorised: [Item]`), or name it in an
+  enum key. A generic container can still produce such a type -- a `Map<K, V>` instantiated with an
+  `Option` -- and that is legal; the advice is about the types you write. As of 2026-12-29 nothing
+  in `lib/` or the applications built on it does either, and no lint checks it.
 - **A generic function's `Option<T>` parameter can't default when `T` is its own unbound type
   parameter** -- a default is evaluated before any call instantiates `T`. An already-concrete
   `Option<...>` (like `Option<int>` above) works fine.

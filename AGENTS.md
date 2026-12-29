@@ -97,6 +97,10 @@ Option<Rect>; write 'whole'
 `Option<Rect>.Some(whole)` is for where nothing says the type, such as an
 unannotated `val`.
 
+Do not put an `Option` inside a map or a set: `Map<string, Option<int>>` has
+two ways to say "nothing" (no key, and a key holding `None`). Leave the key
+out, or name the states with an enum value.
+
 ## Three refusals you will meet
 
 **`push(arr, x)` as a statement.** Arrays, maps and sets are *values*. `push`
