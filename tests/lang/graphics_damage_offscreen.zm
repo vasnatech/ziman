@@ -1,0 +1,107 @@
+// A change that lies wholly outside the window damages nothing on screen.
+//
+// Found 2026-12-29 by scrolling a wide table sideways in the health-record desktop client: the
+// columns that changed were all beyond the window's edge, so the changed area clipped to the window
+// was empty -- and `damage_regions` answered that empty rectangle instead of no rectangles at all.
+// `draw_into_region` refuses an empty region ("a region to redraw must be larger than nothing"), so
+// the window's repaint failed and the application exited. The pieces path already dropped empty
+// pieces; the union path, taken for one piece or a budget of one, did not, and neither did
+// `damage_between`.
+//
+// So each case is checked the way a window uses it: every region answered must be drawable, and the
+// pixels after redrawing only the damage must equal a full redraw of the new scene.
+use geom
+use paint
+use raster
+use scene
+use shape
+
+val width = 120.0
+val height = 80.0
+
+fn solid(r: float, g: float, b: float) -> paint.Paint {
+    return paint.Paint.Solid(paint.rgb(r, g, b))
+}
+
+fn box(x: float, y: float, w: float, h: float, p: paint.Paint) -> scene.Op {
+    return scene.fill(shape.rect_path(geom.rect_of(x, y, w, h)), p)
+}
+
+fn scene_with(ops: [scene.Op]) -> scene.Scene {
+    return scene.with_ops(scene.scene_of(width, height), ops)
+}
+
+fn differences(a: raster.Surface, b: raster.Surface) -> int {
+    val pa = raster.premultiplied_of(a)
+    val pb = raster.premultiplied_of(b)
+    var differing = 0
+    var at = 0
+    while at < len(pa.data) {
+        if pa.data[at] != pb.data[at] {
+            differing = differing + 1
+        }
+        at = at + 1
+    }
+    return differing
+}
+
+fn check(label: string, a: scene.Scene, b: scene.Scene, o: raster.Options, most: int) -> Result<unit, string> {
+    val patched = try raster.surface_of(width, height, 1.0)
+    try raster.draw_into(patched, a, o)
+    val regions = raster.damage_regions(a, b, o, most)
+    var empty = 0
+    for r in regions {
+        if geom.is_empty(r) {
+            empty = empty + 1
+        }
+    }
+    val drawn = raster.draw_into_regions(patched, b, o, regions)
+    val outcome = switch drawn {
+        Ok(_) { "drawn" }
+        Err(why) { why }
+    }
+    val single = switch raster.damage_between(a, b, o) {
+        Some(r) { if geom.is_empty(r) { "an empty rectangle" } else { "a rectangle" } }
+        None { "none" }
+    }
+    val full = try raster.surface_of(width, height, 1.0)
+    try raster.draw_into(full, b, o)
+    printf(
+        "{}: {} region(s), {} empty, {}; damage_between says {}; differing from a full redraw: {}\n",
+        label,
+        str(len(regions)),
+        str(empty),
+        outcome,
+        single,
+        str(differences(patched, full))
+    )
+    return unit
+}
+
+fn run() -> Result<unit, string> {
+    val o = with raster.options() { background: Option<paint.Color>.Some(paint.white()) }
+    val visible = box(10.0, 10.0, 30.0, 20.0, solid(0.2, 0.6, 0.9))
+    val a = scene_with([visible, box(200.0, 10.0, 30.0, 20.0, solid(0.9, 0.2, 0.2))])
+    val b = scene_with([visible, box(200.0, 10.0, 30.0, 20.0, solid(0.2, 0.8, 0.2))])
+    try check("off the right edge, budget 4", a, b, o, 4)
+    try check("off the right edge, budget 1", a, b, o, 1)
+
+    val below_a = scene_with([visible, box(10.0, 300.0, 30.0, 20.0, solid(0.9, 0.2, 0.2))])
+    val below_b = scene_with([visible, box(10.0, 300.0, 50.0, 20.0, solid(0.9, 0.2, 0.2))])
+    try check("below the bottom edge     ", below_a, below_b, o, 4)
+
+    // One change on screen and one off it: the off-screen one must not add an empty region.
+    val both_a = scene_with([box(10.0, 10.0, 30.0, 20.0, solid(0.2, 0.6, 0.9)),
+        box(200.0, 10.0, 30.0, 20.0, solid(0.9, 0.2, 0.2))])
+    val both_b = scene_with([box(10.0, 10.0, 30.0, 20.0, solid(0.1, 0.1, 0.1)),
+        box(200.0, 10.0, 30.0, 20.0, solid(0.2, 0.8, 0.2))])
+    try check("one on screen, one off    ", both_a, both_b, o, 4)
+    return unit
+}
+
+fn main() {
+    switch run() {
+        Ok(_) {}
+        Err(why) { print(concat("error: ", why)) }
+    }
+}

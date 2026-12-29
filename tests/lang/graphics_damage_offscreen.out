@@ -1,0 +1,4 @@
+off the right edge, budget 4: 0 region(s), 0 empty, drawn; damage_between says none; differing from a full redraw: 0
+off the right edge, budget 1: 0 region(s), 0 empty, drawn; damage_between says none; differing from a full redraw: 0
+below the bottom edge     : 0 region(s), 0 empty, drawn; damage_between says none; differing from a full redraw: 0
+one on screen, one off    : 1 region(s), 0 empty, drawn; damage_between says a rectangle; differing from a full redraw: 0

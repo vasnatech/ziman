@@ -774,6 +774,13 @@ pub fn damage_regions(previous: Scene, current: Scene, o: Options, most: int) ->
         return everything
     }
     val union = rect_intersection(changed.rect, whole)
+    // **Everything that changed is off screen**: content scrolled past an edge, a row below the
+    // fold. Clipped to the window that is an empty rectangle, and an empty rectangle is not "redraw
+    // nothing" -- `draw_into_region` refuses it, and a window's repaint failed on it
+    // (tests/lang/graphics_damage_offscreen.zm). No pixel on screen changed, so no region.
+    if geom.is_empty(union) {
+        return no_rects()
+    }
     if most <= 1 || len(changed.rects) == 0 {
         return [union]
     }
@@ -891,7 +898,13 @@ pub fn damage_between(previous: Scene, current: Scene, o: Options) -> Option<Rec
     if changed.whole {
         return Option<Rect>.Some(whole)
     }
-    return Option<Rect>.Some(rect_intersection(changed.rect, whole))
+    // Off screen entirely clips to nothing, which is no damage rather than an empty rectangle a
+    // caller would have to refuse -- the same rule as `damage_regions`.
+    val on_screen = rect_intersection(changed.rect, whole)
+    if geom.is_empty(on_screen) {
+        return Option<Rect>.None
+    }
+    return Option<Rect>.Some(on_screen)
 }
 
 // Several regions, each redrawn exactly as `draw_into_region` would redraw it alone.
