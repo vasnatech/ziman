@@ -2980,6 +2980,47 @@ static StructDecl *parse_struct_decl(Parser *p) {
     return sd;
 }
 
+/* PROTOTYPE: `type Name = distinct T`. Recorded as a StructDecl with one field `value: T` and
+ * `is_distinct` set, so the loader's naming, importing and visibility machinery applies as is. */
+static StructDecl *parse_distinct_decl(Parser *p) {
+    Token *kw = cur(p);
+    advance_tok(p); /* `type` */
+    Token *name_tok = expect(p, TOK_IDENT, "a type name");
+    require_upper_start(name_tok, "a type name");
+    expect(p, TOK_EQ, "'='");
+    /* F51 survives (tasks.md F51, fixture diag_type_declaration): `type Point = {` and
+     * `type Light = Red | Green` are a struct and an enum written in another language's shape. */
+    if (check(p, TOK_LBRACE) || (check(p, TOK_IDENT) && !token_text_is(cur(p), "distinct") && cur(p)->length > 0 &&
+                                 cur(p)->start[0] >= 'A' && cur(p)->start[0] <= 'Z')) {
+        ziman_error("syntax", kw->line, kw->col,
+                    "Ziman has no 'type' declaration -- a record is 'struct Point { x: int }' with one field per "
+                    "line and no commas, and a tagged union is 'enum Shape { Circle(float) ... }' (the one 'type' "
+                    "declaration is 'type Name = distinct string', a new type over a scalar)");
+    }
+    if (!match_ident(p, "distinct")) {
+        ziman_error("syntax", cur(p)->line, cur(p)->col,
+                    "'type %.*s = ...' declares a distinct type, written 'type %.*s = distinct string' -- Ziman has no "
+                    "type alias, so the 'distinct' is required",
+                    name_tok->length, name_tok->start, name_tok->length, name_tok->start);
+    }
+    Token *under_tok = cur(p);
+    Type under = parse_type(p);
+    if (under.kind != TY_INT && under.kind != TY_FLOAT && under.kind != TY_STRING && under.kind != TY_BIGINT &&
+        under.kind != TY_DECIMAL && under.kind != TY_BYTE && under.kind != TY_BOOL && under.kind != TY_STRUCT) {
+        ziman_error("syntax", under_tok->line, under_tok->col,
+                    "a distinct type is over a scalar (int, float, string, bigint, decimal, byte, bool) -- for anything "
+                    "else declare a struct");
+    }
+    StructDecl *sd = ziman_xcalloc(1, sizeof(StructDecl));
+    sd->name = dup_token_text(name_tok);
+    sd->line = kw->line;
+    sd->col = kw->col;
+    sd->is_distinct = 1;
+    Param field = {ziman_xstrdup("value"), under, 0, NULL, NULL, under_tok->line, under_tok->col, 0, {0}};
+    param_list_push(&sd->fields, field);
+    return sd;
+}
+
 /* `enum Name { Variant1[(type)] Variant2[(type)] ... }`. A variant name is
  * TYPE_IDENT-cased like a struct name (it's a nested type-like identifier,
  * always referenced qualified as `Name.Variant`); its optional payload is a
@@ -3571,8 +3612,10 @@ Module *parse(TokenList tokens) {
          * are mutually exclusive by construction: matching `pub` first means `internal` is never
          * even checked once `pub` already matched. */
         Visibility vis = match(&p, TOK_PUB) ? VIS_PUBLIC : (match_ident(&p, "internal") ? VIS_INTERNAL : VIS_PRIVATE);
-        if (check(&p, TOK_STRUCT)) {
-            StructDecl *sd = parse_struct_decl(&p);
+        int is_type_decl = check(&p, TOK_IDENT) && cur(&p)->length == 4 && memcmp(cur(&p)->start, "type", 4) == 0 &&
+                           p.tokens.items[p.pos + 1].type == TOK_IDENT;
+        if (check(&p, TOK_STRUCT) || is_type_decl) {
+            StructDecl *sd = is_type_decl ? parse_distinct_decl(&p) : parse_struct_decl(&p);
             sd->visibility = vis;
             sd->derives = derives.names;
             sd->derive_args = derives.args;

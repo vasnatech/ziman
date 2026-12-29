@@ -1,0 +1,16 @@
+use route
+
+fn main() {
+    val all = route.legs()
+    var total = 0.0
+    var longest = all[0]
+    for leg in all {
+        print(format("{} -> {}: {:.1} m", leg.from, leg.to, leg.length as float))
+        total = total + (leg.length as float)
+        if leg.length > longest.length {
+            longest = leg
+        }
+    }
+    print(format("longest: {} -> {}", longest.from, longest.to))
+    print(format("total: {:.2} km", total / 1000.0))
+}

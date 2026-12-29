@@ -1,0 +1,67 @@
+// A read-only archive of scanned documents, kept in memory. A path is absolute and separates
+// folders with "/": "/reports/2026/jan.pdf". A name is the last part of a path: "jan.pdf".
+
+pub type Path = distinct string
+pub type Name = distinct string
+
+struct Entry {
+    path: string
+    size: int
+}
+
+val entries: [Entry] = [
+    Entry { path: "/jan.pdf", size: 1200 },
+    Entry { path: "/feb.pdf", size: 2048 },
+    Entry { path: "/readme.txt", size: 310 },
+    Entry { path: "/reports/2025/dec.pdf", size: 49000 },
+    Entry { path: "/reports/2026/jan.pdf", size: 50112 },
+    Entry { path: "/reports/2026/feb.pdf", size: 48210 },
+    Entry { path: "/reports/2026/mar.pdf", size: 47001 },
+    Entry { path: "/reports/2026/apr.pdf", size: 51200 }
+]
+
+fn folder_of(path: string) -> string {
+    val cut = last_index_of(path, "/")
+    if cut <= 0 {
+        return "/"
+    }
+    return substring(path, 0, cut)
+}
+
+fn name_of(path: string) -> string {
+    return substring(path, last_index_of(path, "/") + 1, len(path))
+}
+
+// The names of the files directly inside `folder`, sorted: ["feb.pdf", "jan.pdf"]. These are
+// names, not paths: join one to its folder with `join` before asking anything else about it.
+pub fn list_names(folder: Path) -> [Name] {
+    var names: [Name] = []
+    for e in entries {
+        if folder_of(e.path) == folder as string {
+            names = push(names, name_of(e.path) as Name)
+        }
+    }
+    return sort(names)
+}
+
+// A folder and a name joined into one path: join("/reports", "jan.pdf") is "/reports/jan.pdf".
+pub fn join(folder: Path, name: Name) -> Path {
+    val f = folder as string
+    if ends_with(f, "/") {
+        return concat(f, name as string) as Path
+    }
+    return concat(f, "/", name as string) as Path
+}
+
+// The size in bytes of the file at `path`, or 0 when there is no file there. A path that does
+// not start with "/" is read from the archive's top folder, "/".
+pub fn size_of(path: Path) -> int {
+    val p = path as string
+    val full = if starts_with(p, "/") { p } else { concat("/", p) }
+    for e in entries {
+        if e.path == full {
+            return e.size
+        }
+    }
+    return 0
+}

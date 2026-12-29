@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include <limits.h>
+#include <stdarg.h>
 #include <ctype.h>
 #include "typecheck.h"
 #include "capability.h"
@@ -109,6 +110,131 @@ static StructDecl *find_struct(Module *module, const char *name) {
         if (strcmp(module->structs.items[i]->name, name) == 0) return module->structs.items[i];
     }
     return NULL;
+}
+
+/* PROTOTYPE: the declaration behind a distinct type, or NULL when `t` is not one. */
+static StructDecl *distinct_decl(Module *module, Type t) {
+    if (t.kind != TY_STRUCT || t.struct_name == NULL) return NULL;
+    StructDecl *d = find_struct(module, t.struct_name);
+    return d != NULL && d->is_distinct ? d : NULL;
+}
+static Type distinct_underlying(StructDecl *d) { return d->fields.items[0].type; }
+
+/* EXPERIMENT (docs/design/distinct-types.md §4.6): the messages for a distinct type are built in
+ * places that are not handed the module (init_mismatch, the argument-mismatch sites), so the module
+ * being checked is kept here. Set once by typecheck(). */
+static Module *g_distinct_module = NULL;
+static StructDecl *distinct_of(Type t) { return g_distinct_module != NULL ? distinct_decl(g_distinct_module, t) : NULL; }
+
+/* A message piece built with printf rules into a fresh buffer (messages are built once, just before a
+ * ziman_error that does not return, so nothing here is worth freeing). */
+static char *dfmt(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    char *out = ziman_xmalloc((size_t)n + 1);
+    va_start(ap, fmt);
+    vsnprintf(out, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    return out;
+}
+
+/* How an example in a message names the value it is about: the variable's own name, `r.weight` for a
+ * field of one, and `x` for anything longer. */
+static const char *dshort(const Expr *e, const char *fallback) {
+    if (e == NULL) return fallback;
+    if (e->kind == EXPR_IDENT && e->as.ident_name != NULL) return e->as.ident_name;
+    if (e->kind == EXPR_INT) return dfmt("%lld", (long long)e->as.int_val);
+    if (e->kind == EXPR_FLOAT) {
+        char *f = dfmt("%g", e->as.float_val);
+        return strpbrk(f, ".e") != NULL ? f : dfmt("%s.0", f);
+    }
+    if (e->kind == EXPR_FIELD_ACCESS && e->as.field_access.base != NULL && e->as.field_access.base->kind == EXPR_IDENT) {
+        return dfmt("%s.%s", e->as.field_access.base->as.ident_name, e->as.field_access.field_name);
+    }
+    return fallback;
+}
+
+/* A placeholder literal of the underlying type, for "compare like with like" -- deliberately NOT the
+ * literal the program wrote: that literal is the thing whose meaning may be wrong (§1's ".json"). */
+static const char *dsample(Type under) {
+    switch (under.kind) {
+        case TY_STRING: return "\"...\"";
+        case TY_INT: return "42";
+        case TY_FLOAT: return "1.5";
+        case TY_DECIMAL: return "1.5d";
+        case TY_BIGINT: return "42n";
+        case TY_BYTE: return "1b";
+        default: return "x";
+    }
+}
+
+/* "; fs.Suffix is deprecated: <its own text>" or "", for the middle of a sentence. */
+static const char *ddep_clause(StructDecl *d, Type t) {
+    if (d == NULL || !d->deprecated) return "";
+    if (d->deprecated_message != NULL) return dfmt("; %s is deprecated: %s", type_name(t), d->deprecated_message);
+    return dfmt("; %s is deprecated", type_name(t));
+}
+
+/* "a" or "an" before a type's name, by the first letter of its unqualified part. */
+static const char *dart(Type t) {
+    const char *n = type_name(t);
+    const char *dot = strrchr(n, '.');
+    char c = (char)tolower((unsigned char)(dot != NULL ? dot[1] : n[0]));
+    return (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') ? "an" : "a";
+}
+
+static int dis_literal(const Expr *e) {
+    return e != NULL && (e->kind == EXPR_STRING || e->kind == EXPR_INT || e->kind == EXPR_FLOAT);
+}
+
+/* ". fs.Suffix is deprecated: <its own text>" or "", to close the sentence before it. */
+static const char *ddeprecated(StructDecl *d, Type t) {
+    if (d == NULL || !d->deprecated) return "";
+    if (d->deprecated_message != NULL) return dfmt(". %s is deprecated: %s", type_name(t), d->deprecated_message);
+    return dfmt(". %s is deprecated", type_name(t));
+}
+
+/* The sentence appended to "<slot> expects W, found G" when either side is a distinct type; "" when
+ * neither is. `val` is the offending expression (for the example's name), or NULL. */
+static const char *distinct_mismatch_hint(Type want, Type got, const Expr *val) {
+    StructDecl *wd = distinct_of(want), *gd = distinct_of(got);
+    if (wd == NULL && gd == NULL) return "";
+    const char *x = dshort(val, "x");
+    if (wd != NULL && gd != NULL) {
+        Type wu = distinct_underlying(wd), gu = distinct_underlying(gd);
+        if (type_equals(wu, gu)) {
+            return dfmt(": they are different types over %s, which is the point of declaring them%s%s -- if the "
+                        "meaning really carries over, convert in two steps: '(%s as %s) as %s'",
+                        type_name(gu), ddeprecated(gd, got), ddeprecated(wd, want), x, type_name(gu), type_name(want));
+        }
+        return dfmt(" -- %s is a distinct type over %s and %s one over %s: they mean different things%s%s",
+                    type_name(got), type_name(gu), type_name(want), type_name(wu), ddeprecated(gd, got), ddeprecated(wd, want));
+    }
+    if (wd != NULL) {
+        Type wu = distinct_underlying(wd);
+        if (type_equals(got, wu) && dis_literal(val)) {
+            return dfmt(" -- a literal does not become %s %s by itself; say what it is: '%s as %s'%s",
+                        dart(want), type_name(want), dsample(wu), type_name(want), ddeprecated(wd, want));
+        }
+        if (type_equals(got, wu)) {
+            return dfmt(" -- a plain %s is not %s %s%s. If this value really is one, wrap it: '%s as %s'. But first ask "
+                        "where it came from: a %s that another function answered may mean something else, and wrapping "
+                        "it would hide exactly the mistake %s is there to catch",
+                        type_name(wu), dart(want), type_name(want), ddeprecated(wd, want), x, type_name(want), type_name(wu),
+                        type_name(want));
+        }
+        return dfmt(" -- %s is a distinct type over %s%s", type_name(want), type_name(wu), ddeprecated(wd, want));
+    }
+    Type gu = distinct_underlying(gd);
+    if (type_equals(want, gu)) {
+        return dfmt(" -- a distinct type does not take its underlying type's functions%s; unwrap it with '%s as %s', "
+                    "and wrap the result back with 'as %s' only if it is still one",
+                    ddep_clause(gd, got), x, type_name(gu), type_name(got));
+    }
+    return dfmt(" -- %s is a distinct type over %s, and '%s as %s' is the %s inside%s", type_name(got), type_name(gu), x,
+                type_name(gu), type_name(gu), ddeprecated(gd, got));
 }
 
 static EnumDecl *find_enum(Module *module, const char *name) {
@@ -1215,8 +1341,11 @@ static int type_supports_ordering(Module *module, Type t) {
                 return type_supports_ordering(module, t.type_args.items[0]);
             }
             return find_compare_function(module, t) != NULL;
-        case TY_STRUCT:
+        case TY_STRUCT: {
+            StructDecl *dd = distinct_decl(module, t);
+            if (dd != NULL) return type_supports_ordering(module, distinct_underlying(dd));
             return find_compare_function(module, t) != NULL;
+        }
         case TY_TYPEVAR:
             if (current_decl_type_params != NULL) {
                 for (int i = 0; i < current_decl_type_params->count; i++) {
@@ -1323,6 +1452,32 @@ static Type check_binary(Module *module, Env *env, Expr *e) {
                             "'if Some(v) = o { v + 1 }', or option_unwrap_or(o, 0) for a default, or Option.unwrap_Some(o) when it cannot be None",
                             type_name(opt), type_name(lt), type_name(rt));
             }
+            {
+                /* EXPERIMENT §4.6: a distinct type does not inherit arithmetic. */
+                StructDecl *ld = distinct_decl(module, lt), *rd = distinct_decl(module, rt);
+                if (ld != NULL || rd != NULL) {
+                    static const char *ops[] = {"+", "-", "*", "/", "%"};
+                    Op op = e->as.binary.op;
+                    const char *sym = op == OP_ADD ? ops[0] : op == OP_SUB ? ops[1] : op == OP_MUL ? ops[2] : op == OP_DIV ? ops[3] : ops[4];
+                    StructDecl *dd = ld != NULL ? ld : rd;
+                    Type dt = ld != NULL ? lt : rt;
+                    Type under = distinct_underlying(dd);
+                    const char *a = dshort(e->as.binary.left, "a"), *b = dshort(e->as.binary.right, "b");
+                    const char *ua = ld != NULL ? dfmt("(%s as %s)", a, type_name(distinct_underlying(ld))) : a;
+                    const char *ub = rd != NULL ? dfmt("(%s as %s)", b, type_name(distinct_underlying(rd))) : b;
+                    if (ld == NULL || rd == NULL) {
+                        ziman_error("type", e->line, e->col,
+                                    "'%s' on %s and %s: a distinct type does not inherit arithmetic, since only some of it keeps "
+                                    "the unit%s -- compute on the %s, '%s %s %s', and wrap the result with 'as %s' only if it "
+                                    "is still one",
+                                    sym, type_name(lt), type_name(rt), ddeprecated(dd, dt), type_name(under), ua, sym, ub, type_name(dt));
+                    }
+                    ziman_error("type", e->line, e->col,
+                                "'%s' on %s and %s: a distinct type does not inherit arithmetic, since only some of it keeps "
+                                "the unit%s -- compute on the %s and say what the result is: '(%s %s %s) as %s'",
+                                sym, type_name(lt), type_name(rt), ddeprecated(dd, dt), type_name(under), ua, sym, ub, type_name(dt));
+                }
+            }
             if (lt.kind != rt.kind || (lt.kind != TY_INT && lt.kind != TY_FLOAT && lt.kind != TY_BIGINT && lt.kind != TY_DECIMAL)) {
                 ziman_error("type", e->line, e->col,
                             "arithmetic operator requires two operands of the same numeric type, found %s and %s (use 'as' to cast explicitly)",
@@ -1332,7 +1487,43 @@ static Type check_binary(Module *module, Env *env, Expr *e) {
         case OP_LT:
         case OP_GT:
         case OP_LE:
-        case OP_GE:
+        case OP_GE: {
+            StructDecl *ldd = distinct_decl(module, lt);
+            if (ldd != NULL || distinct_decl(module, rt) != NULL) {
+                if (!type_equals(lt, rt)) {
+                    StructDecl *rdd = distinct_decl(module, rt);
+                    if (ldd != NULL && rdd != NULL) {
+                        int keep_left = !ldd->deprecated || rdd->deprecated;
+                        Type target = keep_left ? lt : rt;
+                        Expr *conv = keep_left ? e->as.binary.right : e->as.binary.left;
+                        ziman_error("type", e->line, e->col,
+                                    "cannot order %s against %s: they are different types%s, which is the point of declaring "
+                                    "them%s%s -- if the meaning really carries over, convert in two steps: '(%s as %s) as %s'",
+                                    type_name(lt), type_name(rt),
+                                    type_equals(distinct_underlying(ldd), distinct_underlying(rdd)) ? dfmt(" over %s", type_name(distinct_underlying(ldd))) : "",
+                                    ddeprecated(ldd, lt), ddeprecated(rdd, rt), dshort(conv, "x"),
+                                    type_name(distinct_underlying(keep_left ? rdd : ldd)), type_name(target));
+                    }
+                    StructDecl *dd = ldd != NULL ? ldd : rdd;
+                    Type dt = ldd != NULL ? lt : rt, other = ldd != NULL ? rt : lt;
+                    Expr *dside = ldd != NULL ? e->as.binary.left : e->as.binary.right;
+                    if (type_equals(distinct_underlying(dd), other)) {
+                        ziman_error("type", e->line, e->col,
+                                    "cannot order %s against %s: '%s' is a distinct type over %s, and a plain %s is not one%s -- "
+                                    "compare like with like: '%s < %s as %s', or '%s as %s' to compare as %s",
+                                    type_name(lt), type_name(rt), type_name(dt), type_name(other), type_name(other),
+                                    ddep_clause(dd, dt), dshort(dside, "x"), dsample(other), type_name(dt), dshort(dside, "x"),
+                                    type_name(other), type_name(other));
+                    }
+                    ziman_error("type", e->line, e->col, "cannot order %s against %s -- %s is a distinct type over %s",
+                                type_name(lt), type_name(rt), type_name(dt), type_name(distinct_underlying(dd)));
+                }
+                if (!type_supports_ordering(module, distinct_underlying(ldd))) {
+                    ziman_error("type", e->line, e->col, "%s has no order: its underlying type does not have one", type_name(lt));
+                }
+                return type_scalar(TY_BOOL);
+            }
+            }
             if (lt.kind != rt.kind || (lt.kind != TY_INT && lt.kind != TY_FLOAT && lt.kind != TY_BIGINT && lt.kind != TY_DECIMAL &&
                                        lt.kind != TY_STRING && lt.kind != TY_BYTE)) {
                 ziman_error("type", e->line, e->col,
@@ -1344,6 +1535,36 @@ static Type check_binary(Module *module, Env *env, Expr *e) {
         case OP_EQ:
         case OP_NEQ:
             if (!type_equals(lt, rt)) {
+                StructDecl *ldd = distinct_decl(module, lt), *rdd = distinct_decl(module, rt);
+                if (ldd != NULL || rdd != NULL) {
+                    StructDecl *dd = ldd != NULL ? ldd : rdd;
+                    Type dt = ldd != NULL ? lt : rt, other = ldd != NULL ? rt : lt;
+                    Expr *dside = ldd != NULL ? e->as.binary.left : e->as.binary.right;
+                    const char *dx = dshort(dside, "x");
+                    if (ldd != NULL && rdd != NULL) {
+                        /* Convert the side whose type is deprecated (or the right one) into the other's type. */
+                        int keep_left = !ldd->deprecated || rdd->deprecated;
+                        Type target = keep_left ? lt : rt;
+                        Expr *conv = keep_left ? e->as.binary.right : e->as.binary.left;
+                        ziman_error("type", e->line, e->col,
+                                    "cannot compare %s with %s: they are different types%s, which is the point of declaring "
+                                    "them%s%s -- if the meaning really carries over, convert in two steps: '(%s as %s) as %s'",
+                                    type_name(lt), type_name(rt),
+                                    type_equals(distinct_underlying(ldd), distinct_underlying(rdd)) ? dfmt(" over %s", type_name(distinct_underlying(ldd))) : "",
+                                    ddeprecated(ldd, lt), ddeprecated(rdd, rt), dshort(conv, "x"),
+                                    type_name(distinct_underlying(keep_left ? rdd : ldd)), type_name(target));
+                    }
+                    if (type_equals(distinct_underlying(dd), other)) {
+                        ziman_error("type", e->line, e->col,
+                                    "cannot compare %s with %s: '%s' is a distinct type over %s, and a plain %s is not one%s -- "
+                                    "compare like with like: '%s == %s as %s', or '%s as %s' to compare as %s",
+                                    type_name(lt), type_name(rt), type_name(dt), type_name(other), type_name(other),
+                                    ddep_clause(dd, dt), dx, dsample(other), type_name(dt), dx, type_name(other),
+                                    other.kind == TY_STRING ? "text" : type_name(other));
+                    }
+                    ziman_error("type", e->line, e->col, "cannot compare %s with %s -- %s is a distinct type over %s",
+                                type_name(lt), type_name(rt), type_name(dt), type_name(distinct_underlying(dd)));
+                }
                 ziman_error("type", e->line, e->col, "cannot compare %s and %s for equality", type_name(lt), type_name(rt));
             }
             if (!type_supports_equality(module, lt, 0)) {
@@ -1407,6 +1628,14 @@ static Type check_unary(Module *module, Env *env, Expr *e) {
     require_not_void(e->as.unary.operand, "as an operand");
     if (e->as.unary.op == OP_NEG) {
         if (t.kind != TY_INT && t.kind != TY_FLOAT && t.kind != TY_BIGINT && t.kind != TY_DECIMAL) {
+            StructDecl *ndd = distinct_decl(module, t);
+            if (ndd != NULL) {
+                const char *x = dshort(e->as.unary.operand, "x");
+                ziman_error("type", e->line, e->col,
+                            "unary '-' on %s: a distinct type does not inherit arithmetic -- compute on the %s and say what "
+                            "the result is: '(-(%s as %s)) as %s'",
+                            type_name(t), type_name(distinct_underlying(ndd)), x, type_name(distinct_underlying(ndd)), type_name(t));
+            }
             ziman_error("type", e->line, e->col, "unary '-' requires an int, float, bigint, or decimal operand, found %s", type_name(t));
         }
         return t;
@@ -3260,12 +3489,20 @@ static FunctionDecl *overload_pick(Module *module, Env *env, Expr *e, const char
     if (r.eliminated_at > 0) {
         char expected[512];
         if (overload_expected_types(&all, r.eliminated_at, expected, sizeof expected)) {
-            if (r.eliminated_at == 1 && all.live_count > 1) {
-                ziman_error("type", e->line, e->col, "'%s' expects %s, found %s%s",
-                            name, expected, type_name(r.eliminated_actual), tail);
+            StructDecl *odd = distinct_of(r.eliminated_actual);
+            const char *dhint = "";
+            if (odd != NULL) {
+                Type ou = distinct_underlying(odd);
+                dhint = dfmt(" -- a distinct type does not take its underlying type's functions%s; unwrap it with 'x as %s', "
+                             "and wrap the result back with 'as %s' only if it is still one",
+                             ddep_clause(odd, r.eliminated_actual), type_name(ou), type_name(r.eliminated_actual));
             }
-            ziman_error("type", e->line, e->col, "argument %d of '%s' expects %s, found %s%s",
-                        r.eliminated_at, name, expected, type_name(r.eliminated_actual), tail);
+            if (r.eliminated_at == 1 && all.live_count > 1) {
+                ziman_error("type", e->line, e->col, "'%s' expects %s, found %s%s%s",
+                            name, expected, type_name(r.eliminated_actual), dhint, tail);
+            }
+            ziman_error("type", e->line, e->col, "argument %d of '%s' expects %s, found %s%s%s",
+                        r.eliminated_at, name, expected, type_name(r.eliminated_actual), dhint, tail);
         }
         ziman_error("type", e->line, e->col,
                     "no declaration of '%s' accepts its argument %d%s%s",
@@ -3611,8 +3848,8 @@ static int check_collection_helper(Module *module, Env *env, Expr *e, const char
             Expr *part = e->as.call.args.items[i];
             Type part_type = check_expr(module, env, part);
             if (!type_equals(part_type, first_type)) {
-                ziman_error("type", part->line, part->col, "argument %d of 'concat' expects %s, found %s", i + 1,
-                            type_name(first_type), type_name(part_type));
+                ziman_error("type", part->line, part->col, "argument %d of 'concat' expects %s, found %s%s", i + 1,
+                            type_name(first_type), type_name(part_type), distinct_mismatch_hint(first_type, part_type, part));
             }
         }
         e->call_fn = concat_member(module, to_string ? TY_STRING : TY_ARRAY, 0);
@@ -4093,8 +4330,9 @@ static TypeList infer_call_type_args(Module *module, Env *env, Expr *e, Function
             if (blame_pos > 0) {
                 const char *advice = when_unmatched_for_name(module, fn->name);
                 const char *shadow = shadow_note(fn->name);
-                ziman_error("type", blame_at->line, blame_at->col, "argument %d of '%s' expects %s, found %s%s%s%s",
+                ziman_error("type", blame_at->line, blame_at->col, "argument %d of '%s' expects %s, found %s%s%s%s%s",
                             blame_pos, fn->name, type_name(blame_pattern), type_name(blame_actual),
+                            distinct_mismatch_hint(blame_pattern, blame_actual, blame_at),
                             advice != NULL ? " -- " : "",
                             advice != NULL ? advice : "",
                             shadow != NULL ? shadow : "");
@@ -4975,6 +5213,14 @@ static Type check_call(Module *module, Env *env, Expr *e) {
              * unconditionally: `str(P { x: 1 })` was told "found P (it's already a string)".
              * Found in F191 while measuring whether this arm could be replaced by its
              * declarations -- it cannot, but the message was wrong either way. */
+            StructDecl *sdd = distinct_decl(module, arg_type);
+            if (sdd != NULL) {
+                const char *x = dshort(arg, "x");
+                ziman_error("type", arg->line, arg->col,
+                            "'str' takes a number, bool or byte, and %s is a distinct type over %s -- 'str(%s as %s)', or "
+                            "'format(\"{}\", %s)' which takes any type",
+                            type_name(arg_type), type_name(distinct_underlying(sdd)), x, type_name(distinct_underlying(sdd)), x);
+            }
             ziman_error("type", arg->line, arg->col,
                         "'str' expects an int, float, bool, bigint, decimal, or byte, found %s%s",
                         type_name(arg_type),
@@ -5007,6 +5253,14 @@ static Type check_call(Module *module, Env *env, Expr *e) {
             Type arg_type = check_expr(module, env, arg);
             require_not_void(arg, "as a format argument");
             if (precisions[i - 1] >= 0 && arg_type.kind != TY_FLOAT && arg_type.kind != TY_DECIMAL) {
+                StructDecl *pdd = distinct_decl(module, arg_type);
+                if (pdd != NULL) {
+                    ziman_error("type", arg->line, arg->col,
+                                "a precision ('{:.%d}') applies to a float or a decimal, not to %s, which is a distinct type over "
+                                "%s -- format the %s inside: '%s as %s'",
+                                precisions[i - 1], type_name(arg_type), type_name(distinct_underlying(pdd)),
+                                type_name(distinct_underlying(pdd)), dshort(arg, "x"), type_name(distinct_underlying(pdd)));
+                }
                 ziman_error("type", arg->line, arg->col,
                             "a precision ('{:.%d}') applies to a float or a decimal, not to %s", precisions[i - 1], type_name(arg_type));
             }
@@ -5590,9 +5844,10 @@ ordinary_call:;
              * the advice about `add` lives on the array member. */
             const char *advice = when_unmatched_for_name(module, name);
             const char *shadow = shadow_note(name);
+            const char *dhint = distinct_mismatch_hint(expected, arg_type, arg);
             ziman_error("type", arg->line, arg->col,
-                        "argument %d of '%s' expects %s, found %s%s%s%s",
-                        i + 1, name, type_name(expected), type_name(arg_type),
+                        "argument %d of '%s' expects %s, found %s%s%s%s%s",
+                        i + 1, name, type_name(expected), type_name(arg_type), dhint,
                         advice != NULL ? " -- " : "", advice != NULL ? advice : "",
                         shadow != NULL ? shadow : "");
         }
@@ -5854,6 +6109,60 @@ static Type check_cast(Module *module, Env *env, Expr *e) {
      * matching bignum_to_i64_saturating's "clamp, don't silently wrap"
      * precedent for narrowing a wider numeric type. */
     int byte_int_cast = (from.kind == TY_BYTE && to.kind == TY_INT) || (from.kind == TY_INT && to.kind == TY_BYTE);
+    StructDecl *from_d = distinct_decl(module, from), *to_d = distinct_decl(module, to);
+    /* EXPERIMENT instrument (docs/reviews/benchmark/distinct-experiment/): with ZIMAN_CAST_REPORT
+     * set, every cast in user code that touches a distinct type is reported on stderr, one line
+     * each, so that score.sh can count wraps, unwraps and blind crosses from the compiler's own
+     * types instead of from a regex. Never set by the ./check wrapper an agent uses. */
+    static int cast_report = -1;
+    if (cast_report < 0) cast_report = getenv("ZIMAN_CAST_REPORT") != NULL;
+    if (cast_report && g_user_code && (from_d != NULL || to_d != NULL)) {
+        static Expr *seen_cast[4096];
+        static Type seen_from[4096];
+        static int seen_count = 0;
+        if (seen_count < 4096) {
+            seen_cast[seen_count] = e;
+            seen_from[seen_count] = from;
+            seen_count++;
+        }
+        const Expr *op = e->as.cast.operand;
+        const char *kind = dis_literal(op) ? "literal"
+                         : op->kind == EXPR_CAST ? "cast"
+                         : op->kind == EXPR_IDENT ? "ident"
+                         : op->kind == EXPR_FIELD_ACCESS ? "field"
+                         : op->kind == EXPR_CALL ? "call" : "other";
+        const char *inner = "-";
+        if (op->kind == EXPR_CAST) {
+            for (int i = seen_count - 1; i >= 0; i--) {
+                if (seen_cast[i] == op) { inner = type_name(seen_from[i]); break; }
+            }
+            /* An inner cast between plain types (`(n as float) as Kg`) was not recorded above. */
+            if (strcmp(inner, "-") == 0) inner = "plain";
+        }
+        fprintf(stderr, "ZIMAN_CAST\t%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\n", g_lint_file != NULL ? g_lint_file : "?", e->line,
+                e->col, type_name(from), type_name(to), kind, inner, dshort(op, "-"));
+    }
+    if (from_d != NULL || to_d != NULL) {
+        if (to_d != NULL) lint_deprecated_struct(to_d, e->line, e->col);
+        if (to_d != NULL && from_d == NULL && type_equals(from, distinct_underlying(to_d))) return to;
+        if (from_d != NULL && to_d == NULL && type_equals(to, distinct_underlying(from_d))) return to;
+        if (from_d != NULL && to_d != NULL) {
+            ziman_error("type", e->line, e->col,
+                        "cannot cast %s to %s directly: they are different types, which is the point of declaring them%s%s "
+                        "-- if the meaning really carries over, convert in two steps: '(%s as %s) as %s'",
+                        type_name(from), type_name(to), ddeprecated(from_d, from), ddeprecated(to_d, to),
+                        dshort(e->as.cast.operand, "x"), type_name(distinct_underlying(from_d)), type_name(to));
+        }
+        StructDecl *dd = from_d != NULL ? from_d : to_d;
+        Type ddt = from_d != NULL ? from : to;
+        Type ddu = distinct_underlying(dd);
+        const char *cx = dshort(e->as.cast.operand, "x");
+        ziman_error("type", e->line, e->col,
+                    "cannot cast %s to %s -- '%s' is a distinct type over %s, and 'as' moves only between the two: %s",
+                    type_name(from), type_name(to), type_name(ddt), type_name(ddu),
+                    from_d != NULL ? dfmt("'(%s as %s) as %s'", cx, type_name(ddu), type_name(to))
+                                   : dfmt("'(%s as %s) as %s'", cx, type_name(ddu), type_name(to)));
+    }
     if (!(numeric_from && numeric_to) && !byte_int_cast) {
         ziman_error("type", e->line, e->col, "cannot cast %s to %s (only casts between int/float/bigint/decimal, or int/byte, are supported)", type_name(from), type_name(to));
     }
@@ -6107,6 +6416,11 @@ static Type check_struct_literal(Module *module, Env *env, Expr *e) {
         ziman_error("type", e->line, e->col, "no struct named '%s'", type_name_str);
     }
     lint_deprecated_struct(decl, e->line, e->col);
+    if (decl->is_distinct) {
+        ziman_error("type", e->line, e->col,
+                    "'%s' is a distinct type over %s, not a struct -- make one with 'as': 'x as %s'",
+                    type_name_str, type_name(distinct_underlying(decl)), type_name_str);
+    }
     TypeList *type_args = &e->as.struct_lit.type_args;
     /* Explicit type arguments everywhere, no inference: a generic struct's
      * construction must always spell out `Name<Arg, ...>`, and a
@@ -6134,8 +6448,9 @@ static Type check_struct_literal(Module *module, Env *env, Expr *e) {
         require_not_void(inits->items[i].value, "as a field value");
         if (!type_equals(value_type, field_type)) {
             ziman_error("type", inits->items[i].value->line, inits->items[i].value->col,
-                        "field '%s' of '%s' expects %s, found %s",
-                        field->name, type_name_str, type_name(field_type), type_name(value_type));
+                        "field '%s' of '%s' expects %s, found %s%s",
+                        field->name, type_name_str, type_name(field_type), type_name(value_type),
+                        distinct_mismatch_hint(field_type, value_type, inits->items[i].value));
         }
     }
     /* Construction requires every field, unlike `with` -- there's no base
@@ -6308,6 +6623,12 @@ static Type check_field_access(Module *module, Env *env, Expr *e) {
                     "cannot access field '%s' on %s (not a struct)", fname, type_name(base_type));
     }
     StructDecl *decl = find_struct(module, base_type.struct_name);
+    if (decl->is_distinct) {
+        ziman_error("type", e->line, e->col,
+                    "%s is a distinct type over %s and has no fields -- the %s inside is 'x as %s'",
+                    type_name(base_type), type_name(distinct_underlying(decl)), type_name(distinct_underlying(decl)),
+                    type_name(distinct_underlying(decl)));
+    }
     for (int i = 0; i < decl->fields.count; i++) {
         if (strcmp(decl->fields.items[i].name, e->as.field_access.field_name) == 0) {
             return substitute_type(decl->fields.items[i].type, &decl->type_params, &base_type.type_args);
@@ -6324,6 +6645,9 @@ static Type check_with_expr(Module *module, Env *env, Expr *e) {
                     "'with' requires a struct value, found %s", type_name(base_type));
     }
     StructDecl *decl = find_struct(module, base_type.struct_name);
+    if (decl->is_distinct) {
+        ziman_error("type", e->line, e->col, "'with' requires a struct value, and %s is a distinct type", type_name(base_type));
+    }
     FieldInitList *overrides = &e->as.with_expr.overrides;
 
     for (int i = 0; i < overrides->count; i++) {
@@ -7166,7 +7490,8 @@ static _Noreturn void init_mismatch(const char *name, Type declared, Type actual
                         "'int', so write the literal with its suffix, as '1%s'", name, type_name(declared), suffix);
         }
     }
-    ziman_error("type", line, col, "cannot initialize '%s' of declared type %s with a value of type %s", name, type_name(declared), type_name(actual));
+    ziman_error("type", line, col, "cannot initialize '%s' of declared type %s with a value of type %s%s", name, type_name(declared),
+                type_name(actual), distinct_mismatch_hint(declared, actual, NULL));
 }
 
 /* Checks the initializer of a `val`/`var` (or a value arm's yielded value)
@@ -7825,8 +8150,9 @@ static void check_stmt(Module *module, Env *env, Stmt *s, Type fn_return_type, i
             require_not_void(s->as.assign.value, "in an assignment");
             if (!type_equals(value_type, b->type)) {
                 ziman_error("type", s->as.assign.value->line, s->as.assign.value->col,
-                            "cannot assign a value of type %s to '%s' (declared as %s)",
-                            type_name(value_type), s->as.assign.name, type_name(b->type));
+                            "cannot assign a value of type %s to '%s' (declared as %s)%s",
+                            type_name(value_type), s->as.assign.name, type_name(b->type),
+                            distinct_mismatch_hint(b->type, value_type, s->as.assign.value));
             }
             if (in_loop && g_lint_active) lint_quadratic_accumulation(s);
             break;
@@ -8096,7 +8422,8 @@ static void check_stmt(Module *module, Env *env, Stmt *s, Type fn_return_type, i
                 }
                 if (!type_equals(value_type, fn_return_type)) {
                     ziman_error("type", s->as.ret.value->line, s->as.ret.value->col,
-                                "returned %s but function is declared to return %s", type_name(value_type), type_name(fn_return_type));
+                                "returned %s but function is declared to return %s%s", type_name(value_type), type_name(fn_return_type),
+                                distinct_mismatch_hint(fn_return_type, value_type, s->as.ret.value));
                 }
             }
             break;
@@ -8408,6 +8735,7 @@ static void check_function(Module *module, FunctionDecl *fn) {
 }
 
 void typecheck(Module *module) {
+    g_distinct_module = module;
     overload_sets_report(module);
     g_builtin_shadows = NULL;
     g_builtin_shadow_joins = NULL;

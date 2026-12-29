@@ -1030,6 +1030,9 @@ typedef struct {
      * borrowed from this declaration: **360,006 allocations and 10.6 MB for one 1.6 MB YAML parse**,
      * all of them the same seven pointers (tests/bench/yaml_scan.zm). */
     char **field_names;
+    /* PROTOTYPE: `type Name = distinct T` -- a one-field struct (`value: T`) whose values are the
+     * T itself at run time. */
+    int is_distinct;
 } StructDecl;
 
 typedef struct {

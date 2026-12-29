@@ -1,0 +1,11 @@
+use clinic
+
+// What the front desk prints for an account that calls in: its upcoming appointments and how
+// often it has cancelled.
+fn main() {
+    val account = 4
+    for a in clinic.appointments_for(account) {
+        print(format("{} {} with {}", a.date, clinic.patient_name(a.patient), a.doctor))
+    }
+    print(format("cancelled: {}", clinic.cancellations(account)))
+}

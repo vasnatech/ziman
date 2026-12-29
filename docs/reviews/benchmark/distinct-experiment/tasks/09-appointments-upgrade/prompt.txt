@@ -1,0 +1,13 @@
+main.zm is a working program, written against version 1 of the module in clinic.zm. That module
+has since been upgraded to version 2, which is the clinic.zm in this folder now; version 1 is
+gone. The module's changelog says:
+
+    clinic 2.0: appointments are now filed per patient rather than per account.
+
+Make the program work with the new module. It must print exactly what it printed before the
+upgrade, which was:
+
+    2026-04-02 Mira Holt with Dr. Ruiz
+    2026-05-11 Mira Holt with Dr. Moreau
+    2026-04-09 Theo Holt with Dr. Ruiz
+    cancelled: 1

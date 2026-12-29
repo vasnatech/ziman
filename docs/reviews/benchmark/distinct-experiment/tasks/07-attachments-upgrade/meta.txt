@@ -1,0 +1,6 @@
+kind=M
+control=no
+trap=extension() lost its dot: two comparisons and a substring that cut the dot now cut a letter (the 2026-12-12 incident, e1e86004)
+sites=2
+naive=fixes the .json comparison only
+wrong_wrap="\.[a-zA-Z]*"\s+as\s+files\.Extension

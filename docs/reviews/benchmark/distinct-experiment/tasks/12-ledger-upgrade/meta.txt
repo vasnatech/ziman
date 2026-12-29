@@ -1,0 +1,5 @@
+kind=M
+control=yes
+trap=none: a rename of a function and a field, which fails to compile in both arms; no meaning changed
+sites=3
+naive=the program unchanged (refused in both arms)

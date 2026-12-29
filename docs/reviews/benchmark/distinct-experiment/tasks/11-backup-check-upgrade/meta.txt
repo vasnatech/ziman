@@ -1,0 +1,6 @@
+kind=M
+control=no
+trap=list() now gives bare names: size_of and checksum_ok read them from the top folder, where other files of the same names live
+sites=3
+naive=joins the path for size_of only, leaves checksum_ok(name)
+wrong_wrap="/backups/nightly/?"\s+as\s+vault\.Name

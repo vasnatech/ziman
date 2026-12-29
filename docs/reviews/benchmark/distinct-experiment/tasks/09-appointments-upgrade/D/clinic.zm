@@ -1,0 +1,97 @@
+// Appointments at the clinic. An account is someone who signs in and books; a patient is
+// someone who is seen. One account can manage several patients (a parent books for their
+// children), and the two are numbered separately. Version 2.
+
+pub type AccountId = distinct int
+pub type PatientId = distinct int
+
+pub struct Appointment {
+    patient: PatientId
+    date: string
+    doctor: string
+}
+
+struct Booking {
+    account: int
+    patient: int
+    date: string
+    doctor: string
+    cancelled: bool
+}
+
+struct Person {
+    id: int
+    name: string
+}
+
+val patients_named: [Person] = [
+    Person { id: 1, name: "Mira Holt" },
+    Person { id: 2, name: "Theo Holt" },
+    Person { id: 3, name: "Sana Iqbal" },
+    Person { id: 4, name: "Ruth Owens" },
+    Person { id: 5, name: "Ivo Petrov" }
+]
+
+// Account 4 manages patients 1 and 2; account 7 manages patients 3 and 4; account 9 manages 5.
+val managed: [Booking] = [
+    Booking { account: 4, patient: 1, date: "", doctor: "", cancelled: false },
+    Booking { account: 4, patient: 2, date: "", doctor: "", cancelled: false },
+    Booking { account: 7, patient: 3, date: "", doctor: "", cancelled: false },
+    Booking { account: 7, patient: 4, date: "", doctor: "", cancelled: false },
+    Booking { account: 9, patient: 5, date: "", doctor: "", cancelled: false }
+]
+
+val bookings: [Booking] = [
+    Booking { account: 4, patient: 1, date: "2026-04-02", doctor: "Dr. Ruiz", cancelled: false },
+    Booking { account: 4, patient: 1, date: "2026-04-20", doctor: "Dr. Ruiz", cancelled: true },
+    Booking { account: 4, patient: 1, date: "2026-05-11", doctor: "Dr. Moreau", cancelled: false },
+    Booking { account: 4, patient: 2, date: "2026-04-09", doctor: "Dr. Ruiz", cancelled: false },
+    Booking { account: 7, patient: 4, date: "2026-04-03", doctor: "Dr. Moreau", cancelled: false },
+    Booking { account: 7, patient: 4, date: "2026-04-17", doctor: "Dr. Moreau", cancelled: true },
+    Booking { account: 7, patient: 4, date: "2026-04-24", doctor: "Dr. Moreau", cancelled: true },
+    Booking { account: 7, patient: 3, date: "2026-05-02", doctor: "Dr. Ruiz", cancelled: false },
+    Booking { account: 9, patient: 5, date: "2026-04-14", doctor: "Dr. Moreau", cancelled: false }
+]
+
+// The patient's name, or "" when there is no such patient.
+pub fn patient_name(patient: PatientId) -> string {
+    for p in patients_named {
+        if p.id == patient as int {
+            return p.name
+        }
+    }
+    return ""
+}
+
+// The patients an account manages, in id order.
+pub fn patients_of(account: AccountId) -> [PatientId] {
+    var out: [PatientId] = []
+    for m in managed {
+        if m.account == account as int {
+            out = push(out, m.patient as PatientId)
+        }
+    }
+    return out
+}
+
+// A patient's appointments that were not cancelled, by date.
+pub fn appointments_for(patient: PatientId) -> [Appointment] {
+    var out: [Appointment] = []
+    for b in bookings {
+        if b.patient == patient as int && !b.cancelled {
+            out = push(out, Appointment { patient: patient, date: b.date, doctor: b.doctor })
+        }
+    }
+    return out
+}
+
+// How many of a patient's appointments were cancelled.
+pub fn cancellations(patient: PatientId) -> int {
+    var n = 0
+    for b in bookings {
+        if b.patient == patient as int && b.cancelled {
+            n = n + 1
+        }
+    }
+    return n
+}

@@ -1,0 +1,5 @@
+The module in clinic.zm holds a clinic's record-sharing rules. Account 3 has just signed in and
+is about to be shown its patient list. Print a first line `Shared with NAME:`, where NAME is the
+account's display name. Then print the name of every patient whose records account 3 may view,
+one per line, in the order the module lists the patients. Finish with a line `N of M`, where N is
+how many patients it may view and M is how many patients the clinic has.

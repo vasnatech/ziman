@@ -1,0 +1,19 @@
+use vault
+
+// The morning check of last night's backups: each file, its size, and whether it is intact.
+fn main() {
+    val folder = "/backups/nightly" as vault.Path
+    var total = 0
+    var broken = 0
+    for path in vault.list(folder) {
+        val size = vault.size_of(path)
+        var state = "ok"
+        if !vault.checksum_ok(path) {
+            state = "DAMAGED"
+            broken = broken + 1
+        }
+        print(format("{} {} {}", vault.base_name(path), size, state))
+        total = total + size
+    }
+    print(format("{} bytes, {} damaged", total, broken))
+}

@@ -543,6 +543,18 @@ static void print_api_module(const char *name, Module *m) {
         if (s->visibility != VIS_PUBLIC) continue;
         printf("\n");
         print_doc_comment(s->line);
+        /* EXPERIMENT (docs/design/distinct-types.md §4.1): a distinct type is printed as it is
+         * declared, not as the one-field struct it is recorded as. */
+        if (s->is_distinct) {
+            if (s->deprecated) {
+                if (s->deprecated_message != NULL) printf("#[deprecated(\"%s\")]\n", s->deprecated_message);
+                else printf("#[deprecated]\n");
+            }
+            printf("type %s = distinct ", s->name);
+            print_type("", s->fields.items[0].type);
+            printf("\n");
+            continue;
+        }
         printf("struct %s", s->name);
         print_type_params(&s->type_params);
         /* **Says when a "value" struct is not one.** `docs/syntax/` promises an independent copy and

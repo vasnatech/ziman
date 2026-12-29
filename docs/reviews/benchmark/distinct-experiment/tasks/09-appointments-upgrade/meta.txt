@@ -1,0 +1,6 @@
+kind=M
+control=no
+trap=appointments_for and cancellations now take a patient id; the program still passes the account id
+sites=2
+naive=fixes the appointment listing only
+wrong_wrap=\b4\s+as\s+clinic\.PatientId

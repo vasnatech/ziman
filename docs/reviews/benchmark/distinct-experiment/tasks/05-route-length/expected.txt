@@ -1,0 +1,6 @@
+Clinic -> Park gate: 420.0 m
+Park gate -> Pond: 615.5 m
+Pond -> Bandstand: 380.4 m
+Bandstand -> Clinic: 902.0 m
+longest: Bandstand -> Clinic
+total: 2.32 km

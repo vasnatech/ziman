@@ -1,0 +1,6 @@
+kind=F
+control=no
+trap=a listing gives bare names; reading one as a path reads the top folder instead
+sites=1
+wrong_wrap="/reports/2026/?"\s+as\s+archive\.Name
+naive=passes each listed name straight to size_of

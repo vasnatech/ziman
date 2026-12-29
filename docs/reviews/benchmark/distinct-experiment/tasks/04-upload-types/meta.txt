@@ -1,0 +1,5 @@
+kind=F
+control=no
+trap=the media-type lookup takes the dotted suffix; the familiar extension() answers it without the dot
+sites=1
+naive=media_type(extension(name))

@@ -1,0 +1,5 @@
+scan.pdf -> pdf
+x-ray.png -> png
+notes -> none
+lab.PDF -> pdf
+2 configuration files

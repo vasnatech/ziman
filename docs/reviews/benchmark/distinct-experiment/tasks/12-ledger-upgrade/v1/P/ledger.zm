@@ -1,0 +1,27 @@
+// The clinic's petty-cash ledger. Amounts are whole cents. Version 1.
+
+pub struct Entry {
+    label: string
+    // in cents
+    amount: int
+}
+
+// Every entry, in the order it was written.
+pub fn entries() -> [Entry] {
+    return [
+        Entry { label: "Coffee and milk", amount: 1250 },
+        Entry { label: "Printer paper", amount: 2399 },
+        Entry { label: "Taxi for courier", amount: 3100 },
+        Entry { label: "Parking refund", amount: -800 }
+    ]
+}
+
+// An amount of cents written as money: 1250 gives "12.50", -800 gives "-8.00".
+pub fn format_money(amount: int) -> string {
+    val c = amount
+    val sign = if c < 0 { "-" } else { "" }
+    val a = if c < 0 { -c } else { c }
+    val rest = a % 100
+    val pad = if rest < 10 { "0" } else { "" }
+    return format("{}{}.{}{}", sign, a / 100, pad, rest)
+}

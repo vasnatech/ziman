@@ -1,0 +1,18 @@
+// A walking route for the clinic's rehabilitation group, as legs between waypoints.
+
+pub struct Leg {
+    from: string
+    to: string
+    // in metres
+    length: float
+}
+
+// The legs in walking order.
+pub fn legs() -> [Leg] {
+    return [
+        Leg { from: "Clinic", to: "Park gate", length: 420.0 },
+        Leg { from: "Park gate", to: "Pond", length: 615.5 },
+        Leg { from: "Pond", to: "Bandstand", length: 380.4 },
+        Leg { from: "Bandstand", to: "Clinic", length: 902.0 }
+    ]
+}

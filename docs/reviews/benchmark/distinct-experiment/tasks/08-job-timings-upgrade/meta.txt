@@ -1,0 +1,6 @@
+kind=M
+control=no
+trap=duration() now answers milliseconds: the per-job line, the threshold and the total all still read it as seconds
+sites=3
+silent_in_D=the total: (took as int) summed and rewrapped as Seconds compiles in D
+naive=converts the per-job line only

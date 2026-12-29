@@ -1,0 +1,3 @@
+The module in scales.zm exports a patient's bathroom-scale readings. The patient is 1.78 m tall.
+Print one line per reading, oldest first, in the form `day: BMI`, with the body-mass index
+rounded to one decimal place.

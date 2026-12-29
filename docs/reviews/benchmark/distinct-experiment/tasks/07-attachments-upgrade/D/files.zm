@@ -1,0 +1,16 @@
+// File-name helpers. Version 2.
+
+pub type Extension = distinct string
+
+#[deprecated("the dot is gone: extension() answers an Extension, without it")]
+pub type Suffix = distinct string
+
+// The extension of a file name, without its dot: "scan.pdf" gives "pdf". "" when the name has
+// none.
+pub fn extension(name: string) -> Extension {
+    val dot = last_index_of(name, ".")
+    if dot < 0 {
+        return "" as Extension
+    }
+    return substring(name, dot + 1, len(name)) as Extension
+}

@@ -1,0 +1,5 @@
+apr.pdf: 51200
+feb.pdf: 48210
+jan.pdf: 50112
+mar.pdf: 47001
+total: 196523

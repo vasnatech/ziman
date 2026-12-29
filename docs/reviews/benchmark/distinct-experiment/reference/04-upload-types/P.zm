@@ -1,0 +1,14 @@
+use media
+
+fn main() {
+    val names = ["scan.PDF", "x-ray.png", "notes.txt", "heart.JPEG", "results.csv", "device.bin"]
+    var recognised = 0
+    for name in names {
+        val kind = media.media_type(media.suffix(name))
+        print(format("{}: {}", name, kind))
+        if kind != "application/octet-stream" {
+            recognised = recognised + 1
+        }
+    }
+    print(format("{} recognised", recognised))
+}

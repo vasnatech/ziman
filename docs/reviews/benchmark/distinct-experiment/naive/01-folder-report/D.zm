@@ -1,0 +1,11 @@
+use archive
+
+fn main() {
+    var total = 0
+    for name in archive.list_names("/reports/2026" as archive.Path) {
+        val size = archive.size_of(name)
+        print(format("{}: {}", name, size))
+        total = total + size
+    }
+    print(format("total: {}", total))
+}

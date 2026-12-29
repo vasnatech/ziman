@@ -1,0 +1,17 @@
+use jobs
+
+// The nightly report: every job's last run, the night's total, and the jobs that ran long.
+fn main() {
+    var total = 0
+    var slow = ""
+    for run in jobs.runs() {
+        val took = jobs.duration(run)
+        print(format("{}: {}", run.job, jobs.describe(took)))
+        total = total + took
+        if took > 600 {
+            slow = if slow == "" { run.job } else { concat(slow, ", ", run.job) }
+        }
+    }
+    print(format("total: {}", jobs.describe(total)))
+    print(format("over ten minutes: {}", slow))
+}

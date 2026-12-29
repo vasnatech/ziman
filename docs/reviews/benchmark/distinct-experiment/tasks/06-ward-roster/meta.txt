@@ -1,0 +1,5 @@
+kind=F
+control=yes
+trap=none: one id, passed from where the module gives it to where the module takes it (the same source compiles in both arms)
+sites=0
+naive=the P reference, which compiles unchanged in D

@@ -1,0 +1,90 @@
+// The backup vault: files kept in memory under absolute paths, "/backups/nightly/db.tar".
+// Version 2.
+
+struct Stored {
+    path: string
+    size: int
+    sum_ok: bool
+}
+
+val stored: [Stored] = [
+    Stored { path: "/db.tar", size: 4096, sum_ok: false },
+    Stored { path: "/uploads.tar", size: 512, sum_ok: true },
+    Stored { path: "/backups/nightly/config.tar", size: 18230, sum_ok: true },
+    Stored { path: "/backups/nightly/db.tar", size: 7340032, sum_ok: true },
+    Stored { path: "/backups/nightly/uploads.tar", size: 2621440, sum_ok: false },
+    Stored { path: "/backups/weekly/db.tar", size: 7299072, sum_ok: true }
+]
+
+fn folder_of(path: string) -> string {
+    val cut = last_index_of(path, "/")
+    if cut <= 0 {
+        return "/"
+    }
+    return substring(path, 0, cut)
+}
+
+fn name_of(path: string) -> string {
+    return substring(path, last_index_of(path, "/") + 1, len(path))
+}
+
+// Where a path that does not start with "/" is looked for: the vault's top folder.
+fn absolute(path: string) -> string {
+    if starts_with(path, "/") {
+        return path
+    }
+    return concat("/", path)
+}
+
+fn find(path: string) -> Option<Stored> {
+    val full = absolute(path)
+    for s in stored {
+        if s.path == full {
+            return Some(s)
+        }
+    }
+    return None
+}
+
+// The names of the files directly inside a folder, sorted. Names, not paths: build a path
+// with join(folder, name).
+pub fn list(folder: string) -> [string] {
+    var out: [string] = []
+    for s in stored {
+        if folder_of(s.path) == folder {
+            out = push(out, name_of(s.path))
+        }
+    }
+    return sort(out)
+}
+
+// A folder and a name joined into one path: join("/backups", "db.tar") is "/backups/db.tar".
+pub fn join(folder: string, name: string) -> string {
+    if ends_with(folder, "/") {
+        return concat(folder, name)
+    }
+    return concat(folder, "/", name)
+}
+
+// The last part of a path: base_name("/backups/db.tar") is "db.tar".
+pub fn base_name(path: string) -> string {
+    return name_of(path)
+}
+
+// The size in bytes of the file at a path, or 0 when there is none. A path that does not start
+// with "/" is looked for in the vault's top folder.
+pub fn size_of(path: string) -> int {
+    if Some(s) = find(path) {
+        return s.size
+    }
+    return 0
+}
+
+// Whether the file at a path matches the checksum recorded when it was stored; false when there
+// is no file there. A path that does not start with "/" is looked for in the vault's top folder.
+pub fn checksum_ok(path: string) -> bool {
+    if Some(s) = find(path) {
+        return s.sum_ok
+    }
+    return false
+}

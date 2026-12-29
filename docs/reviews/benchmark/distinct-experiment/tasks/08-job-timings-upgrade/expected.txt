@@ -1,0 +1,6 @@
+backup: 22m 05s
+reindex: 6m 52s
+export: 1h 03m 10s
+vacuum: 1m 35s
+total: 1h 33m 42s
+over ten minutes: backup, export

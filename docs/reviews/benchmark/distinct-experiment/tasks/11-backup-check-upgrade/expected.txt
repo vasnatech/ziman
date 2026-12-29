@@ -1,0 +1,4 @@
+config.tar 18230 ok
+db.tar 7340032 ok
+uploads.tar 2621440 DAMAGED
+9979702 bytes, 1 damaged

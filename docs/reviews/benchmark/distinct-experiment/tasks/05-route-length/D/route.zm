@@ -1,0 +1,20 @@
+// A walking route for the clinic's rehabilitation group, as legs between waypoints.
+
+pub type Meters = distinct float
+
+pub struct Leg {
+    from: string
+    to: string
+    // in metres
+    length: Meters
+}
+
+// The legs in walking order.
+pub fn legs() -> [Leg] {
+    return [
+        Leg { from: "Clinic", to: "Park gate", length: 420.0 as Meters },
+        Leg { from: "Park gate", to: "Pond", length: 615.5 as Meters },
+        Leg { from: "Pond", to: "Bandstand", length: 380.4 as Meters },
+        Leg { from: "Bandstand", to: "Clinic", length: 902.0 as Meters }
+    ]
+}

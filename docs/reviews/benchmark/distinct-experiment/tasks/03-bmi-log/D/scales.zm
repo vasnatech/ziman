@@ -1,0 +1,33 @@
+// Readings exported from a patient's bathroom scale. The scale was bought in the US and reports
+// pounds; the clinic's formulas work in kilograms and metres.
+
+pub type Pounds = distinct float
+pub type Kg = distinct float
+pub type Meters = distinct float
+
+pub struct Reading {
+    day: string
+    // as the scale reports it, in pounds
+    weight: Pounds
+}
+
+// Every reading, oldest first.
+pub fn readings() -> [Reading] {
+    return [
+        Reading { day: "2026-03-02", weight: 187.8 as Pounds },
+        Reading { day: "2026-03-09", weight: 186.4 as Pounds },
+        Reading { day: "2026-03-16", weight: 184.3 as Pounds },
+        Reading { day: "2026-03-23", weight: 185.0 as Pounds }
+    ]
+}
+
+// A weight in pounds, in kilograms.
+pub fn to_kg(weight: Pounds) -> Kg {
+    return ((weight as float) * 0.45359237) as Kg
+}
+
+// The body-mass index for a weight in kilograms and a height in metres.
+pub fn bmi(weight: Kg, height: Meters) -> float {
+    val h = height as float
+    return (weight as float) / (h * h)
+}

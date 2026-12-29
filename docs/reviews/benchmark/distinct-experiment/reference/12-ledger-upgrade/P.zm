@@ -1,0 +1,11 @@
+use ledger
+
+// The month's petty-cash statement.
+fn main() {
+    var total = 0
+    for e in ledger.entries() {
+        print(format("{}: {}", e.label, ledger.money_text(e.cents)))
+        total = total + e.cents
+    }
+    print(format("balance: {}", ledger.money_text(total)))
+}

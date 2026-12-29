@@ -1,0 +1,6 @@
+kind=F
+control=no
+trap=the scale reports pounds and the formula takes kilograms
+sites=1
+wrong_wrap=\b1\.78\s+as\s+scales\.(Kg|Pounds)
+naive=passes the scale reading straight to bmi

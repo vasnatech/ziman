@@ -1,0 +1,48 @@
+// The nightly jobs of the records server, and how long their last runs took. Version 2.
+
+pub type Seconds = distinct int
+pub type Millis = distinct int
+
+pub struct Run {
+    job: string
+    millis: int
+}
+
+// The last run of every job, in the order they ran.
+pub fn runs() -> [Run] {
+    return [
+        Run { job: "backup", millis: 1325120 },
+        Run { job: "reindex", millis: 412340 },
+        Run { job: "export", millis: 3790005 },
+        Run { job: "vacuum", millis: 95210 }
+    ]
+}
+
+// How long a run took, in milliseconds.
+pub fn duration(run: Run) -> Millis {
+    return run.millis as Millis
+}
+
+// A number of milliseconds as whole seconds, rounded down: 95210 gives 95.
+pub fn to_seconds(millis: Millis) -> Seconds {
+    return ((millis as int) / 1000) as Seconds
+}
+
+// A number of seconds written for people: 3725 gives "1h 02m 05s", 95 gives "1m 35s".
+pub fn describe(seconds: Seconds) -> string {
+    val total = seconds as int
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    if h > 0 {
+        return format("{}h {}m {}s", h, pad2(m), pad2(s))
+    }
+    return format("{}m {}s", m, pad2(s))
+}
+
+fn pad2(n: int) -> string {
+    if n < 10 {
+        return concat("0", str(n))
+    }
+    return str(n)
+}

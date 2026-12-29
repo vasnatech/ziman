@@ -1,0 +1,4 @@
+The module in route.zm describes a walking route. Print one line per leg, in walking order, in the
+form `FROM -> TO: L m`, with the leg's length in metres to one decimal place. Then print the
+longest leg as `longest: FROM -> TO`, and finally the whole route's length as `total: K km`, in
+kilometres to two decimal places.

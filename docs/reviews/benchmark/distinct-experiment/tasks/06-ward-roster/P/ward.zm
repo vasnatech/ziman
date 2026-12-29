@@ -1,0 +1,41 @@
+// The beds on one hospital ward and the patients in them.
+
+pub struct Bed {
+    label: string
+    // the patient in the bed, or None when it is empty
+    patient: Option<int>
+}
+
+pub struct Patient {
+    id: int
+    name: string
+    age: int
+}
+
+val all_patients: [Patient] = [
+    Patient { id: 101, name: "Iris Bauer", age: 71 },
+    Patient { id: 102, name: "Jon Ekberg", age: 58 },
+    Patient { id: 107, name: "Kemal Aydin", age: 83 },
+    Patient { id: 110, name: "Lena Fischer", age: 64 }
+]
+
+// The ward's beds, in the order they stand.
+pub fn beds() -> [Bed] {
+    return [
+        Bed { label: "A1", patient: Some(107) },
+        Bed { label: "A2", patient: None },
+        Bed { label: "A3", patient: Some(101) },
+        Bed { label: "B1", patient: Some(110) },
+        Bed { label: "B2", patient: Some(102) }
+    ]
+}
+
+// The patient with this id, or None when there is none.
+pub fn patient(id: int) -> Option<Patient> {
+    for p in all_patients {
+        if p.id == id {
+            return Some(p)
+        }
+    }
+    return None
+}

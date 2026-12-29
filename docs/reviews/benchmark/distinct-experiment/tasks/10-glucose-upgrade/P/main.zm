@@ -1,0 +1,19 @@
+use labs
+
+// The glucose page of a patient's summary.
+fn main() {
+    val all = labs.samples()
+    var sum = 0.0
+    var high = 0
+    for s in all {
+        var mark = ""
+        if labs.is_high(s.glucose) {
+            mark = " (high)"
+            high = high + 1
+        }
+        print(format("{}: {:.0} mg/dL{}", s.date, s.glucose, mark))
+        sum = sum + s.glucose
+    }
+    print(format("average: {:.0} mg/dL", sum / (len(all) as float)))
+    print(format("{} of {} above the limit", high, len(all)))
+}

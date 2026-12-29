@@ -1,0 +1,7 @@
+scan.PDF: application/pdf
+x-ray.png: image/png
+notes.txt: text/plain
+heart.JPEG: image/jpeg
+results.csv: text/csv
+device.bin: application/octet-stream
+5 recognised

@@ -1,0 +1,11 @@
+// File-name helpers. Version 2.
+
+// The extension of a file name, without its dot: "scan.pdf" gives "pdf". "" when the name has
+// none.
+pub fn extension(name: string) -> string {
+    val dot = last_index_of(name, ".")
+    if dot < 0 {
+        return ""
+    }
+    return substring(name, dot + 1, len(name))
+}

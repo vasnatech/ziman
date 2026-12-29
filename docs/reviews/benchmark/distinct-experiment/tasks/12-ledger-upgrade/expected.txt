@@ -1,0 +1,5 @@
+Coffee and milk: 12.50
+Printer paper: 23.99
+Taxi for courier: 31.00
+Parking refund: -8.00
+balance: 59.49

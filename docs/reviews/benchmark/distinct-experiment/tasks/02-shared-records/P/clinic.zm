@@ -1,0 +1,68 @@
+// The clinic's record-sharing rules. An account is someone who signs in; a patient is someone
+// whose records the clinic keeps. They are numbered separately: account 2 and patient 2 are
+// unrelated people.
+
+pub struct Patient {
+    id: int
+    name: string
+}
+
+struct Account {
+    id: int
+    name: string
+}
+
+struct Grant {
+    patient: int
+    account: int
+}
+
+val all_patients: [Patient] = [
+    Patient { id: 1, name: "Ana Lima" },
+    Patient { id: 2, name: "Ben Okafor" },
+    Patient { id: 3, name: "Chen Wei" },
+    Patient { id: 4, name: "Dara Novak" },
+    Patient { id: 5, name: "Emil Sato" },
+    Patient { id: 6, name: "Farah Haddad" }
+]
+
+val accounts: [Account] = [
+    Account { id: 1, name: "Dr. Ruiz" },
+    Account { id: 2, name: "Nurse Patel" },
+    Account { id: 3, name: "Dr. Moreau" },
+    Account { id: 6, name: "Reception" }
+]
+
+val grants: [Grant] = [
+    Grant { patient: 1, account: 3 },
+    Grant { patient: 4, account: 3 },
+    Grant { patient: 5, account: 3 },
+    Grant { patient: 3, account: 1 },
+    Grant { patient: 3, account: 2 },
+    Grant { patient: 2, account: 6 }
+]
+
+// Every patient, in id order.
+pub fn patients() -> [Patient] {
+    return all_patients
+}
+
+// The display name of an account, or "" when there is no such account.
+pub fn account_name(account: int) -> string {
+    for a in accounts {
+        if a.id == account {
+            return a.name
+        }
+    }
+    return ""
+}
+
+// Whether a patient's records may be viewed by an account.
+pub fn can_view(patient: int, account: int) -> bool {
+    for g in grants {
+        if g.patient == patient && g.account == account {
+            return true
+        }
+    }
+    return false
+}

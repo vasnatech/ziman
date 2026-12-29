@@ -61,6 +61,14 @@ static StructDecl *find_struct(Module *module, const char *name) {
     return NULL;
 }
 
+/* PROTOTYPE: a distinct type is erased, so a value never carries one as its runtime type -- the
+ * native answering a generic `T` already handed back the underlying value with its own type. */
+static int is_distinct_type(Module *module, Type t) {
+    if (t.kind != TY_STRUCT || t.struct_name == NULL) return 0;
+    StructDecl *d = find_struct(module, t.struct_name);
+    return d != NULL && d->is_distinct;
+}
+
 static EnumDecl *find_enum(Module *module, const char *name) {
     for (int i = 0; i < module->enums.count; i++) {
         if (strcmp(module->enums.items[i]->name, name) == 0) return module->enums.items[i];
@@ -1622,7 +1630,7 @@ static Value eval_expr(Module *module, Env *env, Expr *e) {
                  * name it hasn't seen before. See docs/design/journal/'s interpreter-speed entry. */
                 FunctionDecl *fn = (FunctionDecl *)e->call_fn;
                 result = call_function(module, fn, args, argc, e->as.call.variadic_tail_is_array_spread, e->line, e->col);
-                if (fn->is_native && fn->type_params.count > 0 && e->resolved_type.kind != TY_TYPEVAR) {
+                if (fn->is_native && fn->type_params.count > 0 && e->resolved_type.kind != TY_TYPEVAR && !is_distinct_type(module, e->resolved_type)) {
                     result.type = &e->resolved_type;
                 }
             } else if (bid == B_print) {
@@ -1783,7 +1791,7 @@ static Value eval_expr(Module *module, Env *env, Expr *e) {
                  * alone: generic bodies run unspecialised, so inside one e->resolved_type is
                  * still the placeholder `T`, while the Value such a native hands back (one it was
                  * given earlier, not built) already carries its true runtime type. */
-                if (fn->is_native && fn->type_params.count > 0 && e->resolved_type.kind != TY_TYPEVAR) {
+                if (fn->is_native && fn->type_params.count > 0 && e->resolved_type.kind != TY_TYPEVAR && !is_distinct_type(module, e->resolved_type)) {
                     result.type = &e->resolved_type;
                 }
             }
@@ -1803,6 +1811,9 @@ static Value eval_expr(Module *module, Env *env, Expr *e) {
                             e->as.cast.target_type.kind == TY_BIGINT ? "bigint" : "decimal");
             }
             TypeKind to = e->as.cast.target_type.kind;
+            /* PROTOTYPE: a distinct type is erased -- `x as Suffix` and `s as string` are the value
+             * unchanged. `to` is a struct only for a distinct type (check_cast refuses every other). */
+            if (to == TY_STRUCT || to == v.type->kind) return v;
             if (to == TY_FLOAT) {
                 if (v.type->kind == TY_INT) return value_float((double)v.as.i);
                 if (v.type->kind == TY_BIGINT) {

@@ -1,0 +1,15 @@
+use clinic
+
+fn main() {
+    val account = 3 as clinic.AccountId
+    print(format("Shared with {}:", clinic.account_name(account)))
+    val all = clinic.patients()
+    var shown = 0
+    for p in all {
+        if clinic.can_view(p.id, account) {
+            print(p.name)
+            shown = shown + 1
+        }
+    }
+    print(format("{} of {}", shown, len(all)))
+}

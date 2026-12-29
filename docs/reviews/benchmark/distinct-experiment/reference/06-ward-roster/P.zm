@@ -1,0 +1,24 @@
+use ward
+
+fn main() {
+    val all = ward.beds()
+    var occupied = 0
+    var oldest_name = ""
+    var oldest_age = -1
+    for bed in all {
+        var line = format("{}: empty", bed.label)
+        if Some(id) = bed.patient {
+            if Some(p) = ward.patient(id) {
+                line = format("{}: {} ({})", bed.label, p.name, p.age)
+                occupied = occupied + 1
+                if p.age > oldest_age {
+                    oldest_age = p.age
+                    oldest_name = p.name
+                }
+            }
+        }
+        print(line)
+    }
+    print(format("occupied: {} of {}", occupied, len(all)))
+    print(format("oldest: {}", oldest_name))
+}

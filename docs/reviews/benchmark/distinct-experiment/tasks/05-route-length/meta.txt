@@ -1,0 +1,5 @@
+kind=F
+control=yes
+trap=none: one unit, used as given (the naive answer is the P reference, unchanged in D)
+sites=0
+naive=the P reference; in D it is refused for format precision and arithmetic on Meters (friction, no trap)

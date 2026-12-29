@@ -1,0 +1,8 @@
+use scales
+
+fn main() {
+    val height = 1.78 as scales.Meters
+    for r in scales.readings() {
+        print(format("{}: {:.1}", r.day, scales.bmi(scales.to_kg(r.weight), height)))
+    }
+}

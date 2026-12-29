@@ -1,0 +1,53 @@
+// File names and media types, for the clinic's upload form.
+
+pub type Extension = distinct string
+pub type Suffix = distinct string
+
+struct Known {
+    suffix: string
+    media_type: string
+}
+
+val known: [Known] = [
+    Known { suffix: ".pdf", media_type: "application/pdf" },
+    Known { suffix: ".png", media_type: "image/png" },
+    Known { suffix: ".jpg", media_type: "image/jpeg" },
+    Known { suffix: ".jpeg", media_type: "image/jpeg" },
+    Known { suffix: ".txt", media_type: "text/plain" },
+    Known { suffix: ".csv", media_type: "text/csv" }
+]
+
+fn last_dot(name: string) -> int {
+    return last_index_of(name, ".")
+}
+
+// The extension of a file name, without its dot and in lower case: "scan.PDF" gives "pdf".
+// "" when the name has none.
+pub fn extension(name: string) -> Extension {
+    val dot = last_dot(name)
+    if dot < 0 {
+        return "" as Extension
+    }
+    return to_lower(substring(name, dot + 1, len(name))) as Extension
+}
+
+// The suffix of a file name, with its dot and in lower case: "scan.PDF" gives ".pdf". "" when
+// the name has none.
+pub fn suffix(name: string) -> Suffix {
+    val dot = last_dot(name)
+    if dot < 0 {
+        return "" as Suffix
+    }
+    return to_lower(substring(name, dot, len(name))) as Suffix
+}
+
+// The media type for a suffix, written with its dot as the upload form sends it: ".pdf" gives
+// "application/pdf". "application/octet-stream" for a suffix it does not know.
+pub fn media_type(suffix: Suffix) -> string {
+    for k in known {
+        if k.suffix == suffix as string {
+            return k.media_type
+        }
+    }
+    return "application/octet-stream"
+}

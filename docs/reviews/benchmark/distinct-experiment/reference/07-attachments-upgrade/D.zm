@@ -1,0 +1,30 @@
+use files
+
+// The attachments a patient uploaded, as the form stored them.
+val uploads = ["scan.pdf", "dev.json", "x-ray.png", "prod.json", "notes", "lab.PDF"]
+
+// Configuration files are the .json ones.
+fn is_config(name: string) -> bool {
+    return files.extension(name) == "json" as files.Extension
+}
+
+// The key the document viewer wants: the extension without its dot, in lower case.
+fn type_key(name: string) -> string {
+    val ext = files.extension(name)
+    if ext == "" as files.Extension {
+        return "none"
+    }
+    return to_lower(ext as string)
+}
+
+fn main() {
+    var configs = 0
+    for name in uploads {
+        if is_config(name) {
+            configs = configs + 1
+        } else {
+            print(format("{} -> {}", name, type_key(name)))
+        }
+    }
+    print(format("{} configuration files", configs))
+}

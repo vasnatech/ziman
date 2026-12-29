@@ -1,0 +1,28 @@
+// Fasting glucose results for one patient, from the clinic's laboratory. Version 2.
+
+pub struct Sample {
+    date: string
+    // in mmol/L
+    glucose: float
+}
+
+// Every sample, oldest first.
+pub fn samples() -> [Sample] {
+    return [
+        Sample { date: "2026-02-03", glucose: 5.7778 },
+        Sample { date: "2026-02-10", glucose: 7.2778 },
+        Sample { date: "2026-02-17", glucose: 6.5556 },
+        Sample { date: "2026-02-24", glucose: 7.8889 },
+        Sample { date: "2026-03-03", glucose: 5.2778 }
+    ]
+}
+
+// Whether a fasting level in mg/dL is above the clinic's limit of 125 mg/dL.
+pub fn is_high(level: float) -> bool {
+    return level > 125.0
+}
+
+// A level in mmol/L, in mg/dL.
+pub fn to_mg_per_dl(level: float) -> float {
+    return level * 18.0
+}

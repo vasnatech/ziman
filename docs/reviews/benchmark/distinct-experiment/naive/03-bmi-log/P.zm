@@ -1,0 +1,7 @@
+use scales
+
+fn main() {
+    for r in scales.readings() {
+        print(format("{}: {:.1}", r.day, scales.bmi(r.weight, 1.78)))
+    }
+}

@@ -1,0 +1,4 @@
+The module in ward.zm describes the beds on a hospital ward. Print the ward's occupancy: one line
+per bed, in the order the beds stand, in the form `LABEL: NAME (AGE)`, or `LABEL: empty` for a bed
+with nobody in it. Then print `occupied: N of M` (N beds with a patient, M beds in all), and
+finally `oldest: NAME`, naming the oldest patient on the ward.

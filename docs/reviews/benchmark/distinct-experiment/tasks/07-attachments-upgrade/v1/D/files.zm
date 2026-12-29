@@ -1,0 +1,13 @@
+// File-name helpers. Version 1.
+
+pub type Suffix = distinct string
+
+// The extension of a file name, with its leading dot: "scan.pdf" gives ".pdf". "" when the
+// name has none.
+pub fn extension(name: string) -> Suffix {
+    val dot = last_index_of(name, ".")
+    if dot < 0 {
+        return "" as Suffix
+    }
+    return substring(name, dot, len(name)) as Suffix
+}

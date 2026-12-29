@@ -1,0 +1,6 @@
+kind=F
+control=no
+trap=account id and patient id swapped in a call whose parameters run (patient, account)
+sites=1
+wrong_wrap=\b3\s+as\s+clinic\.PatientId
+naive=can_view(account, patient), in the order the prompt names them

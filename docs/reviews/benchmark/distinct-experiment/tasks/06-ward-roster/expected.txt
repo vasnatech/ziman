@@ -1,0 +1,7 @@
+A1: Kemal Aydin (83)
+A2: empty
+A3: Iris Bauer (71)
+B1: Lena Fischer (64)
+B2: Jon Ekberg (58)
+occupied: 4 of 5
+oldest: Kemal Aydin

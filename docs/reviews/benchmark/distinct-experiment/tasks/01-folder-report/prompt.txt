@@ -1,0 +1,4 @@
+The module in archive.zm gives read access to a document archive. Write a program that prints a
+size report for the archive's folder /reports/2026: one line per file in that folder, in the
+order the archive lists them, in the form `name: size`, where size is the file's size in bytes.
+After them, print one last line `total: N`, where N is the sum of those sizes.
