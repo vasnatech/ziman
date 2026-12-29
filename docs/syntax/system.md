@@ -418,6 +418,16 @@ SIGKILL -- leaves no receipt, and the absence is itself the evidence that the ru
 the ways above. A program that calls `os.install_shutdown_handler()` takes SIGINT and SIGTERM over;
 its receipt is written when it then exits.
 
+**Where the exit status comes from.** On glibc the C library hands it over (`on_exit`), so every
+`exit` is covered whoever called it. The static musl release binary and macOS have no `on_exit`:
+there the status is what the code at the exit recorded -- 0 for `main` returning, `os.exit`'s code,
+`--lint`'s 0 or 1, 1 for an error, the signal's own ending for a signal -- and any other exit after
+the run starts (out of memory, a collector limit) is reported as 1, which is what those exits are.
+`tests/run_receipt_test.sh` passes against a build with `-DZIMAN_RECEIPT_NO_ON_EXIT`, which forces
+that path on glibc. On macOS the binary is found with `_NSGetExecutablePath` rather than
+`/proc/self/exe`, and hashed by its path, so a binary replaced on disk while it ran is hashed as the
+new file.
+
 **What it is not.** A child process is not followed: when the program started one, the receipt
 says `"childrenUnrecorded": true`. Reads and writes on stdin and stdout are not crossings. The
 receipt is not signed -- it is evidence from the interpreter that ran, for whoever trusts that

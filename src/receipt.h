@@ -55,8 +55,9 @@ void receipt_note_process(const char *program, char **argv, int argc);
  * argv) never carries it: see receipt.c, "scrubbing". */
 void receipt_note_env(const char *operation, const char *name, const char *value);
 
-/* How the run ended, as far as the code at the exit knows it. The exit status itself comes from
- * the C library (on_exit), so an `exit` nobody annotated still gets one. */
+/* How the run ended, as far as the code at the exit knows it. With glibc the exit status itself
+ * comes from the C library (on_exit), so an `exit` nobody annotated still gets one; without it
+ * (musl, macOS) the `code` given here is the status -- see receipt.c's first comment. */
 void receipt_note_error(const char *phase, const char *file, int line, int col, const char *message);
 void receipt_note_returned(void);
 void receipt_note_exit_call(int code);

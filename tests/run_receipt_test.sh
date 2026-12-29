@@ -200,6 +200,18 @@ fresh
 run 0 --receipt r.json --check -- pure
 expect "--check: a receipt of loading" "R['mode'] == 'check' and R['ending'] == {'kind': 'returned'} and C == []"
 
+# --lint leaves through exit(), 0 or 1 by the findings. With glibc the status comes from on_exit
+# whatever; without it (musl, macOS) only from the note main.c makes there -- so these two are the
+# cases that catch a lost note when this script is run against a ZIMAN_RECEIPT_NO_ON_EXIT build.
+CASE=lint-clean
+fresh
+PROG=$(pwd)/tests/receipt/escape.zm run 0 --receipt r.json --lint -- x
+expect "--lint, no findings: status 0" "R['mode'] == 'lint' and R['exitStatus'] == 0 and R['ending'] == {'kind': 'exit'}"
+CASE=lint-findings
+fresh
+run 1 --receipt r.json --lint -- x
+expect "--lint, findings: status 1" "R['mode'] == 'lint' and R['exitStatus'] == 1"
+
 for sig in TERM INT; do
     CASE=signal-$sig
     fresh

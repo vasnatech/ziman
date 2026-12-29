@@ -301,6 +301,7 @@ static void *run_program(void *raw) {
     if (lint) {
         int n = typecheck_lint_count();
         if (json && n == 0) printf("{\"ok\":true}\n");
+        receipt_note_exit_call(n == 0 ? 0 : 1); /* for a receipt without on_exit; see receipt.c */
         exit(n == 0 ? 0 : 1);
     }
     if (check_only) {
@@ -330,6 +331,7 @@ static void *run_program(void *raw) {
             exit(1);
         }
         int uncovered = ziman_coverage_report();
+        receipt_note_exit_call(uncovered == 0 ? 0 : 1);
         exit(uncovered == 0 ? 0 : 1);
     }
 

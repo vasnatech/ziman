@@ -47,10 +47,27 @@ void receipt_note_exit_call(int code) { (void)code; }
 #include <unistd.h>
 
 #include <openssl/evp.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #include "capability.h"
 #include "error.h"
 #include "xalloc.h"
+
+/* **Where the exit status comes from.** glibc's `on_exit` hands the hook the status of every
+ * `exit`, whoever called it. musl (the static release binary) and macOS have no `on_exit`, so
+ * there the hook is `atexit`'s, and the status is what the code at the exit said it would be:
+ * `main` returning (0), `os.exit(n)`, `--lint`/`--coverage` (receipt_note_exit_call), an error
+ * (1), a signal (128 + n). Every other `exit` in the interpreter after the receipt begins is
+ * `exit(1)` -- out of memory, a collector limit -- and is reported as 1. `ZIMAN_RECEIPT_NO_ON_EXIT`
+ * forces that path on glibc, so the test suite can be run against it. Here, after the C library's
+ * headers, because they and not the compiler define __GLIBC__. */
+#if defined(__GLIBC__) && !defined(ZIMAN_RECEIPT_NO_ON_EXIT)
+#define RECEIPT_ON_EXIT 1
+#else
+#define RECEIPT_ON_EXIT 0
+#endif
 
 #ifndef ZIMAN_VERSION
 #define ZIMAN_VERSION "dev"
@@ -655,14 +672,14 @@ static void finish(int status) {
     pthread_mutex_unlock(&g_mu);
 }
 
-#ifdef __GLIBC__
+#if RECEIPT_ON_EXIT
 /* **The status from the C library**, so every `exit` is covered, annotated or not. */
 static void on_exit_hook(int status, void *arg) {
     (void)arg;
     finish(status);
 }
 #else
-/* Without on_exit, the status is what the code at the exit said it would be. */
+/* Without on_exit, the status is what the code at the exit said it would be; see the top. */
 static void at_exit_hook(void) {
     finish(g_end_kind == END_RETURNED ? 0 : g_end_kind == END_EXIT ? g_exit_code : 1);
 }
@@ -740,24 +757,38 @@ int receipt_begin(const char *path, int record_args, long max_entries, char *err
 
     /* **The binary, hashed whole**: the bundled library is compiled into it, so this one hash
      * covers every `use` the program made of lib/ -- each module is not hashed again. */
+    g_binary[0] = '\0';
+    g_binary_sha[0] = '\0';
+#ifdef __APPLE__
+    char found[PATH_MAX];
+    uint32_t size = sizeof found;
+    if (_NSGetExecutablePath(found, &size) == 0 && realpath(found, g_binary) != NULL) {
+        if (sha256_file_hex(g_binary, g_binary_sha) != 0) g_binary_sha[0] = '\0';
+    }
+#else
+    /* Hashed through /proc/self/exe rather than the name it links to, so a binary replaced on disk
+     * after this one started is not the one hashed. */
     ssize_t len = readlink("/proc/self/exe", g_binary, sizeof g_binary - 1);
     if (len > 0) {
         g_binary[len] = '\0';
         if (sha256_file_hex("/proc/self/exe", g_binary_sha) != 0) g_binary_sha[0] = '\0';
-    } else {
-        g_binary[0] = '\0';
     }
+#endif
 
     receipt_on = 1;
     ziman_set_fatal_hook(receipt_note_error);
-#ifdef __GLIBC__
+#if RECEIPT_ON_EXIT
     on_exit(on_exit_hook, NULL);
 #else
     atexit(at_exit_hook);
 #endif
 
-    /* Close-on-exec, so a child the program starts does not hold the pipe. */
-    if (pipe2(g_sig_pipe, O_CLOEXEC) == 0) {
+    /* Close-on-exec, so a child the program starts does not hold the pipe. `pipe` and `fcntl`
+     * rather than `pipe2`, which macOS has not got; nothing else runs yet, so nothing can fork in
+     * between. */
+    if (pipe(g_sig_pipe) == 0) {
+        fcntl(g_sig_pipe[0], F_SETFD, FD_CLOEXEC);
+        fcntl(g_sig_pipe[1], F_SETFD, FD_CLOEXEC);
         pthread_t t;
         pthread_attr_t attr;
         pthread_attr_init(&attr);
