@@ -1,0 +1,30 @@
+// An array that has died must not keep its strings for long. The array itself lives on the
+// thread's GcHeap and its strings on the process-wide collector, which treats every block of the
+// GcHeap as a root -- dead objects included, until the GcHeap sweeps them. The GcHeap used to
+// sweep only when it had grown, and a loop like this one never grows it: each round's 16-string
+// array is small and reuses the slot the last one left. So nothing was swept, every array stayed
+// in the root set, and all 300 MB of strings stayed with them -- 650 MB of process for a loop
+// that holds one megabyte at a time. The GcHeap now also collects after the other collector does.
+use os
+
+val kilobyte: string = repeat("x", 1024)
+
+fn megabyte(seed: int) -> [string] {
+    var out: [string] = []
+    for i in 0..16 {
+        out = push(out, concat(str(seed), repeat(kilobyte, 64)))
+    }
+    return out
+}
+
+fn main() {
+    val before = unwrap(os.process_memory())
+    var total = 0
+    for n in 0..300 {
+        for s in megabyte(n) {
+            total = total + len(s)
+        }
+    }
+    print(total)
+    print(unwrap(os.process_memory()) - before < 150 * 1024 * 1024)
+}

@@ -37,10 +37,18 @@
  * the env-root sources specifically, rather than extending `native_thread.c`'s own registry, which
  * serves an unrelated feature. */
 
-/* Installs the `GC_push_other_roots_proc` with Boehm. Call exactly once, during startup, before any
- * thread (including the one that calls this) registers itself below. A no-op without the collector
+/* Installs the `GC_push_other_roots_proc` with Boehm, and the collection-event hook that keeps
+ * `ziman_boehm_collections`. Call exactly once, during startup, before any thread (including the
+ * one that calls this) registers itself below. A no-op without the collector
  * (`ZIMAN_GC` undefined, a `nogc` build) -- Boehm has nothing to hook into there. */
 void ziman_gc_install_boehm_root_hook(void);
+
+/* **How many collections Boehm has finished**, counted by a collection-event hook the root hook
+ * below installs alongside itself. Read by interpreter.c's maybe_collect, which collects this
+ * thread's GcHeap at its next safe point after the count moves -- see the comment there for why the
+ * two collectors' cadences have to be tied. A plain global read with a relaxed atomic load, not a
+ * call, because maybe_collect runs once per statement. Always 0 without the collector. */
+extern unsigned long ziman_boehm_collections;
 
 /* Registers the calling thread's own root-source addresses into the global list the hook above
  * walks. Call once, as early as possible, on every thread Ziman creates: `main`'s own, and every

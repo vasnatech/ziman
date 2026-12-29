@@ -72,10 +72,25 @@ static void push_other_roots(void) {
 }
 #endif
 
+unsigned long ziman_boehm_collections = 0;
+
+#ifdef ZIMAN_GC
+/* Chained rather than replaced, as push_other_roots is: `--profile` installs its own event hook
+ * later (profile.c) and chains back to this one the same way. Called with the allocator lock held,
+ * possibly on a marker thread, so it does one atomic add and nothing else. */
+static GC_on_collection_event_proc g_previous_collection_event = NULL;
+static void count_collection(GC_EventType event) {
+    if (event == GC_EVENT_END) __atomic_add_fetch(&ziman_boehm_collections, 1, __ATOMIC_RELAXED);
+    if (g_previous_collection_event != NULL) g_previous_collection_event(event);
+}
+#endif
+
 void ziman_gc_install_boehm_root_hook(void) {
 #ifdef ZIMAN_GC
     g_previous_push_other_roots = GC_get_push_other_roots();
     GC_set_push_other_roots(push_other_roots);
+    g_previous_collection_event = GC_get_on_collection_event();
+    GC_set_on_collection_event(count_collection);
 #endif
 }
 

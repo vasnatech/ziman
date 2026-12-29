@@ -2199,27 +2199,75 @@ static int g_gc_stress = 0;
 static __thread unsigned long long t_gc_stress_tick = 0;
 void ziman_set_gc_stress(int every) { g_gc_stress = every > 0 ? every : 0; }
 
+#ifdef ZIMAN_GC
+static __thread unsigned long t_boehm_collections_seen = 0;
+static __thread size_t t_boehm_bytes_at_last_collect = 0;
+#endif
+
+/* One collection of this thread's heap. `restarts_growth` is whether the growth threshold below
+ * measures from here on; a collection made for Boehm's sake is extra and leaves it where it was. */
+static void collect_this_thread(int restarts_growth) {
+    gc_heap_collect(ziman_thread_heap(), mark_this_threads_roots, NULL);
+    if (restarts_growth) t_reserved_at_last_collect = ziman_thread_heap_reserved();
+#ifdef ZIMAN_GC
+    t_boehm_bytes_at_last_collect = GC_get_total_bytes();
+#endif
+}
+
 static void maybe_collect(void) {
     if (t_gc_unsafe_depth > 0) return;
     if (g_gc_stress) {
         t_gc_stress_tick++;
         if (t_gc_stress_tick % (unsigned long long)g_gc_stress == 0) {
-            gc_heap_collect(ziman_thread_heap(), mark_this_threads_roots, NULL);
-            t_reserved_at_last_collect = ziman_thread_heap_reserved();
+            collect_this_thread(1);
             return;
         }
         /* Falls through to the growth threshold, so N > 1 is still at least a normal run. */
     }
+    /* **After a Boehm collection, too, when it is cheap beside what Boehm is doing.** A GcHeap
+     * object that has died still pins whatever it points at on Boehm's heap until this heap sweeps
+     * it: Boehm scans every block of this arena as a root, dead objects included (see gc_heap.c's
+     * sweep, which zeroes a dead object so that it stops). The growth threshold below counts only
+     * this heap's own bytes, so a program whose objects here are small and whose Boehm objects are
+     * large -- a wrapper over a buffer of long strings -- swept rarely and pinned a great deal: 60
+     * rounds of sixteen 64 KB strings pushed into an array peaked at 206 MB once push's ArrayObj
+     * moved onto this heap, 145 MB before it, and 47 MB with this. Its heap here reused the same
+     * 256 KB throughout, beside Boehm's 42 MB: no threshold on this heap's growth could see it.
+     *
+     * A collection here costs in proportion to this heap, so it is tied to Boehm's only when that
+     * cost is a fraction of Boehm's own work: when this heap is at most an eighth of Boehm's, or
+     * when Boehm has allocated four times this heap's size since this heap last collected. The
+     * first covers the case above. The second covers a large heap here churning beside a busy
+     * Boehm: tests/bench/map_ops.zm's persistent Set inserts, whose dead GcHeap nodes left Boehm
+     * cycles freeing nothing while its heap climbed to 460 MB (335 MB on 19d9b574, 353 MB with
+     * this). Without either bound -- collecting here on every Boehm cycle -- live_growth.zm (60 MB
+     * of structs here that stay live) ran 14-28% slower; collecting whenever Boehm had allocated
+     * this heap's size once made a persistent-map loop 76% slower.
+     *
+     * Such a collection leaves the growth threshold measuring from where it was: one that found a
+     * heap's worth of garbage would otherwise restart the schedule from a small heap, and the
+     * program would pay for the regrowth in collections. The read is one relaxed load of a global
+     * per statement; the rest runs once per Boehm cycle. */
+#ifdef ZIMAN_GC
+    unsigned long boehm_collections = __atomic_load_n(&ziman_boehm_collections, __ATOMIC_RELAXED);
+    if (boehm_collections != t_boehm_collections_seen) {
+        t_boehm_collections_seen = boehm_collections;
+        size_t here = ziman_thread_heap_reserved();
+        if (here <= GC_get_heap_size() / 8 || GC_get_total_bytes() - t_boehm_bytes_at_last_collect >= 4 * here) {
+            collect_this_thread(0);
+            return;
+        }
+    }
+#endif
     size_t reserved = ziman_thread_heap_reserved();
-    if (reserved - t_reserved_at_last_collect < gc_growth_before_next_collect(t_reserved_at_last_collect)) return;
-    gc_heap_collect(ziman_thread_heap(), mark_this_threads_roots, NULL);
-    t_reserved_at_last_collect = ziman_thread_heap_reserved();
+    /* `reserved` can be below the mark after a collection made for Boehm's sake (above) freed blocks. */
+    if (reserved < t_reserved_at_last_collect || reserved - t_reserved_at_last_collect < gc_growth_before_next_collect(t_reserved_at_last_collect)) return;
+    collect_this_thread(1);
 }
 
 void ziman_force_collect(void) {
     if (t_gc_unsafe_depth > 0) return;
-    gc_heap_collect(ziman_thread_heap(), mark_this_threads_roots, NULL);
-    t_reserved_at_last_collect = ziman_thread_heap_reserved();
+    collect_this_thread(1);
 }
 
 /* Runs `block`'s statements directly in `scope` (no further scope nesting) --

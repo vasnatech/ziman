@@ -1,0 +1,602 @@
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[0]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[1]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[2]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[3]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[4]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[5]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[6]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[7]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[8]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[9]  at 31:9: assertion failed: expected != actual
+  expected: 65537
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[10]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[11]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[12]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[13]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[14]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[15]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[16]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[17]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[18]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[19]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[20]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[21]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[22]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[23]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[24]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[25]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[26]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[27]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[28]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[29]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[30]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[31]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[32]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[33]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[34]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[35]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[36]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[37]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[38]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[39]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[40]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[41]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[42]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[43]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[44]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[45]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[46]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[47]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[48]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[49]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[50]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[51]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[52]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[53]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[54]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[55]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[56]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[57]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[58]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[59]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[60]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[61]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[62]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[63]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[64]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[65]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[66]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[67]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[68]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[69]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[70]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[71]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[72]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[73]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[74]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[75]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[76]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[77]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[78]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[79]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[80]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[81]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[82]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[83]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[84]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[85]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[86]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[87]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[88]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[89]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[90]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[91]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[92]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[93]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[94]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[95]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[96]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[97]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[98]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[99]  at 31:9: assertion failed: expected != actual
+  expected: 65538
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[100]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[101]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[102]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[103]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[104]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[105]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[106]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[107]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[108]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[109]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[110]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[111]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[112]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[113]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[114]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[115]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[116]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[117]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[118]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[119]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[120]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[121]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[122]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[123]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[124]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[125]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[126]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[127]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[128]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[129]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[130]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[131]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[132]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[133]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[134]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[135]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[136]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[137]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[138]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[139]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[140]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[141]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[142]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[143]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[144]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[145]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[146]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[147]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[148]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[149]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[150]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[151]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[152]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[153]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[154]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[155]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[156]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[157]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[158]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[159]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[160]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[161]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[162]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[163]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[164]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[165]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[166]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[167]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[168]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[169]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[170]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[171]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[172]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[173]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[174]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[175]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[176]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[177]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[178]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[179]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[180]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[181]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[182]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[183]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[184]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[185]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[186]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[187]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[188]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[189]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[190]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[191]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[192]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[193]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[194]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[195]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[196]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[197]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[198]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+FAIL test_failing_in_iter_loop_keeps_nothing.zm::test_fails_inside_an_iter_loop[199]  at 31:9: assertion failed: expected != actual
+  expected: 65539
+  actual:   0
+PASS test_failing_in_iter_loop_keeps_nothing.zm::test_the_failed_cases_left_nothing_behind
+1 passed, 200 failed

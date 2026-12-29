@@ -23,9 +23,12 @@
  * arrive on a marker thread rather than the allocating one, which is fine -- the count is global
  * because ITIMER_PROF samples the process, so a sample on any thread during a collection is
  * correctly collection time). Every other event is ignored. */
+static GC_on_collection_event_proc g_previous_collection_event = NULL;
 static void on_collection_event(GC_EventType event) {
     if (event == GC_EVENT_START) ziman_profile_gc_enter();
     else if (event == GC_EVENT_END) ziman_profile_gc_leave();
+    /* The hook is one slot, and gc_boehm_roots.c's collection count is already in it. */
+    if (g_previous_collection_event != NULL) g_previous_collection_event(event);
 }
 #endif
 
@@ -164,6 +167,7 @@ void ziman_profile_start(void) {
         return;
     }
 #ifdef ZIMAN_GC
+    g_previous_collection_event = GC_get_on_collection_event();
     GC_set_on_collection_event(on_collection_event);
 #endif
     g_cpu_at_start = process_cpu_seconds();

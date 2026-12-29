@@ -1,0 +1,39 @@
+// A `ziman test` case that fails inside a `for` over an Iter is unwound to the runner by a jump, and
+// the run goes on to the next case. The interpreter used to keep a separate stack of the Iters its
+// loops were driving, and the jump skipped the pop: every such case left its Iter -- and the whole
+// array the Iter walked -- marked for the rest of the run. Two hundred cases over a megabyte each
+// grew the process by about 200 MB; with nothing left behind it stays where it started.
+use os
+use test
+
+val baseline: int = unwrap(os.process_memory())
+val kilobyte: string = repeat("x", 1024)
+
+fn cases() -> [int] {
+    var out: [int] = []
+    for i in 0..200 {
+        out = push(out, i)
+    }
+    return out
+}
+
+fn megabyte(seed: int) -> [string] {
+    var out: [string] = []
+    for i in 0..16 {
+        out = push(out, concat(str(seed), repeat(kilobyte, 64)))
+    }
+    return out
+}
+
+#[test(cases: cases)]
+fn test_fails_inside_an_iter_loop(n: int) {
+    for s in iter<string>(megabyte(n)) {
+        test.assert_eq(len(s), 0)
+    }
+}
+
+#[test]
+fn test_the_failed_cases_left_nothing_behind() {
+    val grown = unwrap(os.process_memory()) - baseline
+    test.assert(grown < 100 * 1024 * 1024)
+}
