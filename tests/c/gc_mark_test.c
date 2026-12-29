@@ -36,6 +36,27 @@ static void check(const char *label, int ok) {
     if (!ok) failures++;
 }
 
+/* A stand-in for a builder's content marker (prelude.c's MutableArray and friends): counts its calls,
+ * and is registered with the address of this field-name array the way a native constructor passes
+ * its own static one to struct_obj_new. */
+static char *HANDLE_FIELD_NAMES[] = {"handle"};
+static int g_handle_marker_calls = 0;
+static void count_handle_marker(const Arena *a, StructObj *st) {
+    (void)a;
+    (void)st;
+    g_handle_marker_calls++;
+}
+
+static StructObj *gc_handle_struct(Arena *a, char **field_names) {
+    Value *fields = gc_alloc(a, GC_VALUES, sizeof(Value));
+    fields[0] = value_int(42);
+    StructObj *st = gc_alloc(a, GC_STRUCT, sizeof(StructObj));
+    st->field_names = field_names;
+    st->fields = fields;
+    st->count = 1;
+    return st;
+}
+
 static Value gc_string(Arena *a, const char *s) {
     size_t len = strlen(s);
     char *buf = gc_alloc(a, GC_ATOMIC, len + 1);
@@ -225,6 +246,24 @@ int main(void) {
     gc_set_kind(freed, GC_FREE);
     gc_mark_object(a, freed);
     check("gc_mark_object leaves a GC_FREE root untouched, not marked", !gc_is_marked(freed));
+
+    /* A builder found by the stack scan alone: no Value, so no type name to look its content
+     * marker up by. It is recognised by the field-name array its native constructor passed -- the
+     * address, not the spelling, so a user struct that happens to have one field called `handle`
+     * is not mistaken for one. Before this, the scan kept the wrapper and swept the buffer behind
+     * the handle, and every C site holding a builder had to push it as a typed root. */
+    gc_mark_register_struct_content_marker("TestHandle", HANDLE_FIELD_NAMES, count_handle_marker);
+    gc_mark_object(a, gc_handle_struct(a, HANDLE_FIELD_NAMES));
+    check("gc_mark_object runs a registered content marker for a bare builder found by its field names", g_handle_marker_calls == 1);
+    static char *LOOKALIKE_FIELD_NAMES[] = {"handle"};
+    int calls_before = g_handle_marker_calls;
+    gc_mark_object(a, gc_handle_struct(a, LOOKALIKE_FIELD_NAMES));
+    check("gc_mark_object does not run it for a struct whose field names only spell the same", g_handle_marker_calls == calls_before);
+    Value typed;
+    typed.type = type_ref(type_struct("TestHandle"));
+    typed.as.st = gc_handle_struct(a, LOOKALIKE_FIELD_NAMES);
+    gc_mark_value(a, typed);
+    check("gc_mark_value still runs it by type name, whatever the field names", g_handle_marker_calls == calls_before + 1);
 
     gc_mark_object(a, NULL);
     check("gc_mark_object on NULL does not crash", 1);

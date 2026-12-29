@@ -368,5 +368,5 @@ void native_iter_register(void) {
     native_register("char_iter", native_char_iter);
     native_register("iter_next", native_iter_next);
     native_register("iter_close", native_iter_close);
-    gc_mark_register_struct_content_marker("Iter", iter_mark_contents);
+    gc_mark_register_struct_content_marker("Iter", ITER_FIELD_NAMES, iter_mark_contents);
 }

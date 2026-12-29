@@ -4259,10 +4259,10 @@ void prelude_register(void) {
 
     /* See mutable_array_mark_contents/mutable_map_mark_contents's own comments and gc_mark_register_struct_content_marker's
      * (gc_mark.h) for why these are needed at all. */
-    gc_mark_register_struct_content_marker("MutableArray", mutable_array_mark_contents);
-    gc_mark_register_struct_content_marker("MutableMap", mutable_map_mark_contents);
-    gc_mark_register_struct_content_marker("MutableSet", mutable_map_mark_contents);
-    gc_mark_register_struct_content_marker("Mutable", cell_mark_contents);
+    gc_mark_register_struct_content_marker("MutableArray", ARRAYBUILDER_FIELD_NAMES, mutable_array_mark_contents);
+    gc_mark_register_struct_content_marker("MutableMap", MAPBUILDER_FIELD_NAMES, mutable_map_mark_contents);
+    gc_mark_register_struct_content_marker("MutableSet", MAPBUILDER_FIELD_NAMES, mutable_map_mark_contents);
+    gc_mark_register_struct_content_marker("Mutable", MUTABLE_FIELD_NAMES, cell_mark_contents);
     value_register_handle_display("MutableArray", mutable_array_display);
     value_register_handle_display("MutableMap", mutable_map_display);
     value_register_handle_display("MutableSet", mutable_map_display);

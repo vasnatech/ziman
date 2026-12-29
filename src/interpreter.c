@@ -2375,18 +2375,17 @@ static ExecResult exec_for_each_entry(Module *module, Env *env, Stmt *s, Value *
 /* Every non-range `for`: one branch per kind of thing a loop can walk. STMT_FOR evaluates the
  * iterable and holds it in a PendingValues root around this call, so no branch here has to.
  *
- * **Why the iterable has to be a root at all.** It is a C local for the whole loop, and nothing the
- * mark phase walks need point at it: `for a in appts()` binds only the element, and `for a in xs`
- * stops holding it the moment the body says `xs = []`. The conservative stack scan
- * (gc_scan_stack_roots) does not cover for that. It resolves a stack word only to an object this
- * thread's GcHeap allocated, and the containers a loop walks are often not one: `push` and `slice`
- * build their ArrayObj with ziman_xcalloc (array_push, array_obj_view in value.c), so the scan
- * finds nothing and the elements -- struct_obj_new's, which *are* GcHeap objects -- were swept
- * after the first iteration, leaving the second to read a field from a freed struct ("field 'date'
- * not found at runtime"). A builder fails the same way for a different reason: its StructObj is
- * found, but the scan has no type to look its content marker up by (see t_active_iters's comment),
- * so the buffer behind the handle went unmarked. Marking the Value, with its type, covers every
- * kind at once. */
+ * **Why the iterable is a root.** It is a C local for the whole loop, and nothing the mark phase
+ * walks need point at it: `for a in appts()` binds only the element, and `for a in xs` stops
+ * holding it the moment the body says `xs = []`. When this was written the conservative stack scan
+ * could not cover for that: `push` and `slice` built their ArrayObj off the GcHeap, so the scan
+ * found nothing and the elements were swept after the first iteration ("field 'date' not found at
+ * runtime"), and a builder's StructObj was found but its content marker was looked up only by type
+ * name, which the scan has none of. Both are closed at the source now -- every ArrayObj and
+ * ClosureObj is a GcHeap object (value.c, array_obj_alloc) and the scan recognises a builder by its
+ * field-name array (gc_mark.h) -- so this root is belt-and-braces rather than the only thing
+ * standing between a loop and a swept element. It is kept because it is one push per loop, and
+ * because it does not depend on where the compiler keeps `iterable`. */
 static ExecResult exec_for_each(Module *module, Env *env, Stmt *s, Value iterable) {
     if (iterable.type->kind == TY_STRUCT && iterable.type->struct_name != NULL && strcmp(iterable.type->struct_name, "Iter") == 0) {
         /* a lazy source: ask for one item at a time, and release it however the loop is left */

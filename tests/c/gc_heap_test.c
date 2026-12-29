@@ -20,6 +20,8 @@
 #include "../../src/env.h"
 #include "../../src/gc_env_roots.h"
 #include "../../src/gc_heap.h"
+#include "../../src/gc_lookup.h"
+#include "../../src/gc_thread_heap.h"
 #include "../../src/gc_object.h"
 #include "../../src/value.h"
 
@@ -44,6 +46,66 @@ static void mark_env_ctx(const Arena *a, void *ctx) {
  * after gc_heap_collect runs) keeps that address out of the very memory the scan reads -- see its
  * one use below for why comparing a local directly would be a self-defeating test. */
 static void *g_dead_addr;
+
+
+/* --- Every Value-backing wrapper is a GcHeap object --------------------------------------------
+ * The stack scan resolves a word only to an object this thread's heap allocated, so a wrapper built
+ * anywhere else is invisible to it, and so are the GcHeap objects inside it. `push`, `slice` and a
+ * packed array's ArrayObj, and every ClosureObj, used to come from the ordinary allocator, and the
+ * interpreter had to root each C site that held one across Ziman code (19d9b574) -- these checks
+ * are the class-wide fix: each constructor answers a heap object, and a container held by nothing
+ * but a C local keeps its elements through a real collection. */
+
+/* The thread heap's arena, which GcHeap keeps private: handed to an `extra_roots` callback. */
+static const Arena *g_thread_arena;
+static void grab_arena(const Arena *a, void *ctx) {
+    (void)ctx;
+    g_thread_arena = a;
+}
+
+static int is_heap_object(const void *p, GcKind kind) {
+    return p != NULL && gc_lookup(g_thread_arena, p) == p && gc_kind_of(p) == kind;
+}
+
+/* Where each held string's bytes live, so the check after the collection can read them without a
+ * stack local pointing there -- which would make the string a root by this test's own doing (the
+ * same reason g_dead_addr is a static above). */
+static const char *g_held_text[4];
+
+static Value held_string(int i, const char *text) {
+    Value s = value_string_copy(text, strlen(text));
+    g_held_text[i] = s.as.str.ptr;
+    return s;
+}
+
+/* Built in frames of their own and returned as the bare wrapper, so that when the collection runs
+ * the only live reference to each string is inside a wrapper. */
+static __attribute__((noinline)) ArrayObj *pushed_array(void) {
+    ArrayObj *xs = array_obj_new(NULL, 0);
+    xs = array_push(xs, held_string(0, "pushed onto a fresh buffer"));
+    xs = array_push(xs, held_string(1, "pushed into the spare room"));
+    return xs;
+}
+
+static __attribute__((noinline)) ArrayObj *sliced_array(void) {
+    Value *items = ziman_xmalloc(2 * sizeof(Value));
+    items[0] = value_int(0);
+    items[1] = held_string(2, "reached only through a slice");
+    return array_obj_view(array_obj_new(items, 2), 1, 2);
+}
+
+static __attribute__((noinline)) ClosureObj *capturing_closure(FunctionDecl *fn) {
+    Value *captured = ziman_xmalloc(sizeof(Value));
+    captured[0] = held_string(3, "captured by a closure");
+    return value_closure(fn, captured, 1).as.clo;
+}
+
+/* Overwrites the dead frames the builders above left below this one, so a stale copy of a string
+ * pointer there cannot keep it alive and make the checks pass without the wrappers being found. */
+static __attribute__((noinline)) void scrub_stack(void) {
+    volatile char junk[16384];
+    for (size_t i = 0; i < sizeof junk; i++) junk[i] = 0;
+}
 
 int main(void) {
     GcHeap *h = gc_heap_create();
@@ -222,6 +284,42 @@ int main(void) {
 
     env_free(env);
     gc_heap_destroy(h3);
+
+    /* --- Every Value-backing wrapper is a GcHeap object (see the helpers above main) --------- */
+    gc_heap_collect(ziman_thread_heap(), grab_arena, NULL);
+    {
+        int64_t *ints = ziman_xmalloc(2 * sizeof(int64_t));
+        ints[0] = 1;
+        ints[1] = 2;
+        ArrayObj *packed = array_obj_new_packed(PK_INT, ints, 2);
+        check("array_obj_new_packed answers a GcHeap ArrayObj", is_heap_object(packed, GC_ARRAY));
+        check("array_obj_view answers a GcHeap ArrayObj", is_heap_object(array_obj_view(packed, 0, 1), GC_ARRAY));
+        ArrayObj *fresh = array_push(array_obj_new(NULL, 0), value_int(1));
+        check("array_push onto a fresh buffer answers a GcHeap ArrayObj", is_heap_object(fresh, GC_ARRAY));
+        check("array_push into the spare room answers a GcHeap ArrayObj",
+              fresh->store != NULL && is_heap_object(array_push(fresh, value_int(2)), GC_ARRAY));
+        FunctionDecl fn;
+        memset(&fn, 0, sizeof fn);
+        fn.return_type = type_scalar(TY_INT);
+        check("value_closure answers a GcHeap ClosureObj", is_heap_object(value_function(&fn).as.clo, GC_CLOSURE));
+    }
+    {
+        FunctionDecl fn;
+        memset(&fn, 0, sizeof fn);
+        fn.return_type = type_scalar(TY_INT);
+        volatile ArrayObj *pushed = pushed_array();
+        volatile ArrayObj *sliced = sliced_array();
+        volatile ClosureObj *closure = capturing_closure(&fn);
+        scrub_stack();
+        gc_heap_collect(ziman_thread_heap(), NULL, NULL);
+        check("a pushed array held only by a C local keeps its elements through a collection",
+              gc_kind_of(g_held_text[0]) == GC_ATOMIC && gc_kind_of(g_held_text[1]) == GC_ATOMIC &&
+                  strcmp(pushed->boxed_items[1].as.str.ptr, "pushed into the spare room") == 0);
+        check("a slice held only by a C local keeps its element through a collection",
+              gc_kind_of(g_held_text[2]) == GC_ATOMIC && strcmp(sliced->boxed_items[0].as.str.ptr, "reached only through a slice") == 0);
+        check("a closure held only by a C local keeps what it captured through a collection",
+              gc_kind_of(g_held_text[3]) == GC_ATOMIC && strcmp(closure->captured[0].as.str.ptr, "captured by a closure") == 0);
+    }
 
     printf("%d failure(s)\n", failures);
     return failures ? 1 : 0;

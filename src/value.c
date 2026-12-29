@@ -18,9 +18,14 @@
 #include "value_copy.h"
 #include "xalloc.h"
 
+/* The ClosureObj comes from the calling thread's GcHeap, like every other Value-backing wrapper
+ * (array_obj_alloc's comment): on the ordinary allocator a closure held only by C while Ziman ran
+ * was invisible to the stack scan, and the GcHeap objects it captured were not marked. `captured`
+ * stays the caller's buffer, for the reason array buffers do -- the wrapper is what the scan finds,
+ * and gc_mark_closure walks `captured` from it. */
 Value value_closure(FunctionDecl *fn, Value *captured, int ncaptured) {
     Value v;
-    ClosureObj *c = ziman_xmalloc(sizeof(ClosureObj));
+    ClosureObj *c = gc_heap_alloc(ziman_thread_heap(), GC_CLOSURE, sizeof(ClosureObj));
     c->fn = fn;
     c->ncaptured = ncaptured;
     c->captured = captured;
@@ -134,16 +139,35 @@ Value value_array(const Type *array_type, ArrayObj *arr) {
     return v;
 }
 
-/* The wrapper alone is routed through the calling thread's own GcHeap, the same "narrowest slice
- * within the slice" as struct_obj_new -- `items` stays on the ordinary allocator, and the other
- * ArrayObj constructors below (array_obj_new_packed, array_obj_view, array_push) are not migrated
- * yet either. gc_heap_alloc is now guaranteed always zero-filled (gc_heap.h/.c, fixed as part of
- * this same migration -- a reused chunk's own free-list link byte range was not being cleared,
- * which this constructor's reliance on calloc's implicit zero for bytes/bools/ints/floats/store
- * would otherwise have exposed the first time a reused slot landed here), so this needs no change
- * beyond the allocation call itself. */
+/* Every ArrayObj wrapper comes from the calling thread's own GcHeap -- this constructor,
+ * array_obj_new_packed, array_obj_view and both of array_push's -- through array_obj_alloc, so that
+ * the conservative stack scan (gc_scan.c) can resolve a C local holding *any* array to a GC_ARRAY
+ * and trace its elements. Only array_obj_new was migrated at first ("the narrowest slice"), and the
+ * three that were not were a hole rather than a choice: an array built by `push` or `slice` and held
+ * only by C while Ziman code ran was invisible to the scan, so the GcHeap objects in it were swept
+ * (19d9b574 found five such sites and rooted each one; this closes the class).
+ *
+ * **The wrapper, not the buffers.** `boxed_items`, the packed buffers and `ArrayStore` stay on the
+ * ordinary allocator, deliberately:
+ *   - push's spare room is shared between wrappers by compare-and-swap, and a view shares its
+ *     parent's buffer at an offset. Through a global, that sharing crosses threads without a copy
+ *     (value_copy.c copies only at spawn and send): thread B's push or slice of a global built on
+ *     A gets a wrapper on B's heap pointing into A's buffer, and B can write a slot of it. On A's
+ *     GcHeap that buffer would live only as long as A's own roots reached it, and A's mark could
+ *     read a slot B is writing. Boehm owns it for every thread at once.
+ *   - a GC_VALUES buffer found by the scan is walked for its whole size class (gc_mark.c,
+ *     mark_object_shallow), and push's buffer has spare slots past `count` that are not Values yet.
+ *   - nothing needs it: a C site still filling a buffer registers it (gc_pending.h), and once the
+ *     buffer is in a wrapper the wrapper is what the scan finds -- a wrapper on the GcHeap marks
+ *     its elements through gc_mark_array whichever allocator the buffer came from.
+ * gc_heap_alloc is zero-filled fresh or reused, which every caller below relies on for the
+ * fields it does not set. */
+static ArrayObj *array_obj_alloc(void) {
+    return gc_heap_alloc(ziman_thread_heap(), GC_ARRAY, sizeof(ArrayObj));
+}
+
 ArrayObj *array_obj_new(Value *items, int count) {
-    ArrayObj *a = gc_heap_alloc(ziman_thread_heap(), GC_ARRAY, sizeof(ArrayObj));
+    ArrayObj *a = array_obj_alloc();
     a->boxed_items = items;
     a->count = count;
     return a;
@@ -172,7 +196,7 @@ size_t pack_elem_size(PackKind k) {
 }
 
 ArrayObj *array_obj_new_packed(PackKind k, void *data, int count) {
-    ArrayObj *a = ziman_xcalloc(1, sizeof(ArrayObj));
+    ArrayObj *a = array_obj_alloc();
     switch (k) {
         case PK_BYTE: a->bytes = data; break;
         case PK_BOOL: a->bools = data; break;
@@ -193,7 +217,7 @@ Value array_get(const ArrayObj *a, int i) {
 }
 
 ArrayObj *array_obj_view(const ArrayObj *a, int start, int end) {
-    ArrayObj *v = ziman_xcalloc(1, sizeof(ArrayObj));
+    ArrayObj *v = array_obj_alloc();
     v->boxed_items = a->boxed_items != NULL ? a->boxed_items + start : NULL;
     v->bytes = a->bytes != NULL ? a->bytes + start : NULL;
     v->bools = a->bools != NULL ? a->bools + start : NULL;
@@ -212,7 +236,7 @@ ArrayObj *array_push(const ArrayObj *old, Value x) {
     if (old->store != NULL && n < old->store->capacity) {
         int expected = n;
         if (__atomic_compare_exchange_n(&old->store->used, &expected, n + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            ArrayObj *grown = ziman_xcalloc(1, sizeof(ArrayObj));
+            ArrayObj *grown = array_obj_alloc();
             *grown = *old;
             grown->count = n + 1;
             if (k == PK_NONE) grown->boxed_items[n] = x;
@@ -228,7 +252,7 @@ ArrayObj *array_push(const ArrayObj *old, Value x) {
                           : k == PK_INT ? (const void *)old->ints : (const void *)old->floats;
         memcpy(buf, src, esz * (size_t)n);
     }
-    ArrayObj *grown = ziman_xcalloc(1, sizeof(ArrayObj));
+    ArrayObj *grown = array_obj_alloc();
     switch (k) {
         case PK_NONE: grown->boxed_items = (Value *)buf; grown->boxed_items[n] = x; break;
         case PK_BYTE: grown->bytes = buf; pack_store(k, buf, n, x); break;

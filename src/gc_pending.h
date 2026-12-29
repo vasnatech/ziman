@@ -9,10 +9,11 @@
  *
  * The per-thread heap's mark phase is precise: it walks `Env` chains, active iterators and a few
  * named thread-locals. Its scan of the C stack (gc_scan.c) resolves a word only to an object this
- * heap allocated, and with no type to go by -- so a container allocated anywhere else (`push`'s
- * array, a slice, a snapshot buffer) is not found at all, and a builder's buffer is not followed.
- * A `Value` sitting in a C local, or in a buffer C is part-way through filling, is therefore not
- * reliably reachable by anything it walks. The original answer was
+ * heap allocated, and with no type to go by -- so a buffer allocated anywhere else (a `Value[]`
+ * being filled, a snapshot's keys) is not found at all. Every Value-backing *wrapper* is a heap
+ * object now (an ArrayObj, a StructObj, a ClosureObj, ...), but a buffer C is part-way through
+ * filling is not inside one yet, so it is not reliably reachable by anything the mark phase walks.
+ * The original answer was
  * `gc_unsafe_enter`/`gc_unsafe_leave` in interpreter.c -- a depth counter that makes `maybe_collect`
  * skip **entirely** while it is nonzero.
  *

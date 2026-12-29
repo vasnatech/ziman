@@ -65,9 +65,16 @@ void gc_mark_object(const Arena *a, const void *obj);
  * every earlier-appended Pattern still sitting only in the builder's own buffer).
  *
  * `mark_contents(a, st)` is called once per type-directed visit to a TY_STRUCT value named
- * `type_name` (from `gc_mark_into`'s own TY_STRUCT case, the only place a struct's Value -- and so
- * its type name -- is available at all; the type-less `gc_mark_object` path, reached from a bare
- * stack-scan candidate with no Value, has no type name and so cannot dispatch this at all).
+ * `type_name` (from `gc_mark_into`'s own TY_STRUCT case, where the struct's Value -- and so its
+ * type name -- is available), **and** once per type-less visit to a StructObj whose `field_names`
+ * is the `field_names` registered here (from `gc_mark_object`, reached from a bare stack-scan
+ * candidate with no Value). The second is what lets the stack scan protect a builder only C is
+ * holding: every native constructor of these structs passes its own static field-name array to
+ * struct_obj_new, so that array's address names the type as well as a Type would. Without it the
+ * scan kept the wrapper and swept what the handle pointed at, and each site that held a builder
+ * across Ziman code had to push it as a typed root instead (19d9b574's `for`, index base, binary
+ * operand). `field_names` may be NULL for a type no native constructs; a struct built from the
+ * Ziman declaration (a forged handle) carries the declaration's own names and is reached by name.
  * Deliberately unconditional -- never gated by `st`'s own mark bit -- because a bare stack pointer
  * to the very same wrapper may already have been marked by `gc_mark_object` earlier in the same
  * cycle (a real, common ordering: `gc_scan_stack_roots` always runs before `extra_roots`/the Env
@@ -77,7 +84,7 @@ void gc_mark_object(const Arena *a, const void *obj);
  * cost is accepted elsewhere in this module: the value graph is a DAG, so there is no loop risk, only
  * possibly-repeated work on a builder still being appended to. Registered once, at startup
  * (`prelude_register`), before any collection can run -- not meant to be called again afterward. */
-void gc_mark_register_struct_content_marker(const char *type_name,
+void gc_mark_register_struct_content_marker(const char *type_name, char **field_names,
                                              void (*mark_contents)(const Arena *a, StructObj *st));
 
 #endif

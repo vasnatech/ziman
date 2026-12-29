@@ -130,11 +130,12 @@ static void mark_drain(const Arena *a) {
 #define GC_MAX_STRUCT_CONTENT_MARKERS 8
 static struct {
     const char *type_name;
+    char **field_names;
     void (*mark_contents)(const Arena *a, StructObj *st);
 } g_struct_content_markers[GC_MAX_STRUCT_CONTENT_MARKERS];
 static int g_struct_content_marker_count = 0;
 
-void gc_mark_register_struct_content_marker(const char *type_name,
+void gc_mark_register_struct_content_marker(const char *type_name, char **field_names,
                                              void (*mark_contents)(const Arena *a, StructObj *st)) {
     /* The ninth registration would write a `type_name` *and a function pointer* past the end of a
      * file-scope array -- into whatever follows it, which the collector then calls. Three are
@@ -149,8 +150,22 @@ void gc_mark_register_struct_content_marker(const char *type_name,
         exit(1);
     }
     g_struct_content_markers[g_struct_content_marker_count].type_name = type_name;
+    g_struct_content_markers[g_struct_content_marker_count].field_names = field_names;
     g_struct_content_markers[g_struct_content_marker_count].mark_contents = mark_contents;
     g_struct_content_marker_count++;
+}
+
+/* The type-less half (gc_mark.h): a StructObj the stack scan found, recognised by the address of
+ * the field-name array its native constructor passed. One pointer compare per registered marker,
+ * and only for a GC_STRUCT the scan resolves. */
+static void gc_mark_registered_contents_by_fields(const Arena *a, StructObj *st) {
+    if (st->field_names == NULL) return;
+    for (int i = 0; i < g_struct_content_marker_count; i++) {
+        if (g_struct_content_markers[i].field_names == st->field_names) {
+            g_struct_content_markers[i].mark_contents(a, st);
+            return;
+        }
+    }
 }
 
 static void gc_mark_registered_contents(const Arena *a, const Type *t, StructObj *st) {
@@ -424,6 +439,8 @@ static void mark_object_shallow(const Arena *a, const void *obj) {
             return;
         case GC_STRUCT:
             gc_mark_struct(a, (StructObj *)obj);
+            /* Unconditional, as the typed path's call is: see gc_mark.h. */
+            gc_mark_registered_contents_by_fields(a, (StructObj *)obj);
             return;
         case GC_RESULT:
             gc_mark_result(a, (ResultObj *)obj);

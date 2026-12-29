@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "gc_heap.h"
+#include "gc_thread_heap.h"
 #include "mapobj.h"
 #include "xalloc.h"
 
@@ -338,8 +340,9 @@ static Value ordinary_closure_copy(ClosureObj *clo, const Type *func_type) {
     /* Built by hand, not value_closure: that constructor recomputes .type from fn/ncaptured, which
      * need not agree with func_type's own (possibly already-substituted) type if this closure came
      * from a generic instantiation -- preserving func_type directly, as arena_closure_copy already
-     * does, is the one thing that must not change between the two directions. */
-    ClosureObj *copy = ziman_xmalloc(sizeof(ClosureObj));
+     * does, is the one thing that must not change between the two directions. On this thread's
+     * GcHeap, as value_closure's own wrapper is: the receive side builds what this thread owns. */
+    ClosureObj *copy = gc_heap_alloc(ziman_thread_heap(), GC_CLOSURE, sizeof(ClosureObj));
     copy->fn = clo->fn;
     copy->ncaptured = clo->ncaptured;
     copy->captured = captured;
