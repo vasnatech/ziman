@@ -53,8 +53,9 @@ claude -p \
   --safe-mode --strict-mcp-config --setting-sources project \
   --tools "Bash,Read,Edit,Write,Glob,Grep" \
   --permission-mode dontAsk \
-  --allowedTools "Bash(./check *)" "Edit(./*/main.zm)" "Edit(./*/try*.zm)" \
-  --disallowedTools "Read(./bin/**)" "Read(./.log/**)" \
+  --allowedTools "Bash(./check *)" "Edit(/$HOME/$name/*/main.zm)" "Edit(/$HOME/$name/*/try*.zm)" \
+    "Write(/$HOME/$name/*/main.zm)" "Write(/$HOME/$name/*/try*.zm)" \
+  --disallowedTools "Read(/$HOME/$name/bin/**)" "Read(/$HOME/$name/.log/**)" \
   --output-format stream-json --verbose \
   < PROMPT.txt \
   > ~/zbench-transcripts/$name.stream.jsonl \
@@ -70,8 +71,9 @@ claude \
   --safe-mode --strict-mcp-config --setting-sources project \
   --tools "Bash,Read,Edit,Write,Glob,Grep" \
   --permission-mode dontAsk \
-  --allowedTools "Bash(./check *)" "Edit(./*/main.zm)" "Edit(./*/try*.zm)" \
-  --disallowedTools "Read(./bin/**)" "Read(./.log/**)"
+  --allowedTools "Bash(./check *)" "Edit(/$HOME/$name/*/main.zm)" "Edit(/$HOME/$name/*/try*.zm)" \
+    "Write(/$HOME/$name/*/main.zm)" "Write(/$HOME/$name/*/try*.zm)" \
+  --disallowedTools "Read(/$HOME/$name/bin/**)" "Read(/$HOME/$name/.log/**)"
 ```
 
 Then paste the whole of `PROMPT.txt` as the first message, and nothing else. Do not answer
@@ -158,3 +160,17 @@ write, 3-6 `./check` calls and 2-5 edits:
 
 The arms should differ in `./check` calls, which is H3; an arm-D session far outside this range is
 itself a finding, not a reason to stop it.
+
+## What the first runs taught the harness (2026-12-29)
+
+Two defects, each of which voided runs, and both fixed above:
+
+1. **`Edit(...)` rules do not cover the Write tool** on CLI 2.1.358, so a session could not create a
+   new `main.zm`. Write rules are now listed explicitly.
+2. **Relative rules (`./*/main.zm`) follow the session's working directory**, and a Bash `cd` into a
+   task folder (`cd 01-folder-report && ls && cat *.zm`, read-only and allowed) moves it. From there
+   no `main.zm` matched and every Write was denied. Rules are now absolute (`//home/...`, written
+   `/$HOME/...`), which allow exactly the same files from any directory.
+
+Also seen and not fixed: `Bash(./check *)` lets a compound command through (`./check a.zm; ls b &&
+cat b/*.zm`). Every one observed only read inside the folder; `audit.py` flags them.
