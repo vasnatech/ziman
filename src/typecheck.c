@@ -5907,9 +5907,15 @@ ordinary_call:;
      * today. The review asked for "a program that *calls* a native this build does not have", and
      * this is that: reached only once a call has resolved to the declaration.
      *
+     * **And only in the program's own code.** Asked in a library body too, as it was for two
+     * weeks, "per call" meant "per import": `net.connect`'s own call to `connect_raw` refused every
+     * program that imported `net`, or `time`, which imports it -- 115 fixtures on wasm32, none of
+     * which called anything missing. A library call is src/capcheck.c's to judge, at the program's
+     * call into the library and only when that call can reach the absent native.
+     *
      * `native_resolve_decl` is the interpreter's own resolution, shared rather than copied, so the
      * two can never disagree about which symbol a declaration wants. */
-    if (fn->is_native && native_resolve_decl(fn) == NULL) {
+    if (g_checking_program_body && fn->is_native && native_resolve_decl(fn) == NULL) {
         ziman_error("type", e->line, e->col,
                     "native function '%s' has no implementation in this build -- a 'native fn' is "
                     "provided by the interpreter in C, and nothing is registered under this one, so "
@@ -6436,7 +6442,7 @@ static int resolve_function_reference(Module *module, Expr *e, Type *out) {
      * so `f(1)` went through a function value and died at run time with `--check` clean. Taking the
      * reference is the last point at which the program can still be refused, and refusing it is
      * also the more accurate complaint: the value itself is the thing that cannot work. */
-    if (fn->is_native && native_resolve_decl(fn) == NULL) {
+    if (g_checking_program_body && fn->is_native && native_resolve_decl(fn) == NULL) {
         ziman_error("type", e->line, e->col,
                     "native function '%s' has no implementation in this build, so there is no "
                     "function value to take -- a 'native fn' is provided by the interpreter in C, "
@@ -9199,11 +9205,12 @@ void typecheck(Module *module) {
         ziman_set_error_file(NULL);
     }
 
-    /* **`--deny`, before the program runs** (src/capcheck.c). Last, and only on a program that
-     * checked clean: the pass reads the resolutions every call above recorded, and a function whose
-     * check failed part-way has calls it never resolved, which would make the answer a guess. A
-     * type error is the first thing to fix anyway. Nothing at all without a policy. */
-    if (capability_policy_active() && ziman_error_count() == 0) capability_check_module(module);
+    /* **`--deny`, before the program runs** (src/capcheck.c), and the library's calls into a
+     * native this build does not have. Last, and only on a program that checked clean: the pass
+     * reads the resolutions every call above recorded, and a function whose check failed part-way
+     * has calls it never resolved, which would make the answer a guess. A type error is the first
+     * thing to fix anyway. Nothing at all without a policy, unless a native is missing. */
+    if (ziman_error_count() == 0) capability_check_module(module);
 
     ziman_finish_errors();
 }

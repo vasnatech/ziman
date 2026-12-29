@@ -1,0 +1,18 @@
+// **What a build without `compress`'s natives refuses: each of the program's own crossings into
+// library code that can end in one** -- not the import, and not the library's own calls.
+//
+// `.env` withholds the natives, as the wasm32 build does. A call one hop from the native, a call
+// that reaches it through another module (`image.encode_png` deflates its rows), and the function
+// taken as a value are each refused at the line the program wrote, with the way there named --
+// while `image.canvas`, from the same import, is not.
+use compress
+use image
+
+fn main() {
+    print("never printed: the program is refused before it starts")
+    val c = unwrap(image.canvas(1, 1, image.Pixels.Gray8))
+    print(len(image.encode_png(image.snapshot_image(c))))
+    print(len(compress.gzip(to_bytes("hello"))))
+    val f = compress.gzip
+    print(len(f(to_bytes("again"))))
+}

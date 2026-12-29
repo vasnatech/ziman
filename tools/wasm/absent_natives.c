@@ -6,12 +6,16 @@
  * src/native_compress.c (zlib). main.c still calls their registrars, so each needs a definition;
  * these are it, and they register nothing.
  *
- * **Why this is safe for what the browser build is for.** A native is looked up by name the first
- * time its declaration is reached (src/interpreter.c), not at startup, so a module whose natives
- * were never registered costs nothing until a program calls one -- and then it says so, by name:
- * "native function 'net::listen_raw' has no registered implementation". Type-checking never asks
- * at all, because it reads declarations and not implementations, so `--check` is unaffected by
- * every one of these.
+ * **Why this is safe for what the browser build is for.** A module whose natives were never
+ * registered can still be imported, and its other parts used: the checker refuses only a call in
+ * the program that can *reach* one of these natives, naming the way there ("calling
+ * 'compress.gzip' reaches a native function this build has no implementation of: compress.gzip
+ * -> compress.compress_raw" -- src/capcheck.c), and the interpreter still says so by name if
+ * anything gets past that. Until 2026-12-29 the checker also refused the library's own calls to
+ * them, which made importing `net`, `compress`, `crypto` or `sqlite` at any depth an error -- 115
+ * of the suite's fixtures on this build, everything that used `time` among them.
+ * `ZIMAN_TEST_ABSENT_NATIVES` (src/native.c) withholds a module's natives on any build, so that
+ * stays tested where people actually run the suite.
  *
  * **It lives in tools/ and not in src/ on purpose.** The Makefile wildcards every .c file under
  * src/ into the ordinary build, so a stub there would be linked beside the real thing and collide.

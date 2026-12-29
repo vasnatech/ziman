@@ -1,0 +1,3 @@
+type 14:15 calling 'image.encode_png' reaches a native function this build has no implementation of: image.encode_png -> compress.deflate -> compress.compress_raw.
+type 15:15 calling 'compress.gzip' reaches a native function this build has no implementation of: compress.gzip -> compress.compress_raw.
+type 16:21 taking 'compress.gzip' as a value reaches a native function this build has no implementation of: compress.gzip -> compress.compress_raw.

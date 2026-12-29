@@ -67,6 +67,37 @@ int native_caps_at(int i) { return entry_caps(i); }
  * NULL means this build registered no implementation. The interpreter turns that into a runtime
  * error at the call; the checker now refuses the program before it starts.
  */
+/* **`ZIMAN_TEST_ABSENT_NATIVES=net,compress`: a build that has not got these modules' natives.**
+ *
+ * For testing, and nothing else. wasm32 is the one build that leaves natives out
+ * (tools/wasm/absent_natives.c), and it is also the one build nobody runs while working -- so the
+ * checks that answer "this build has no implementation of that" had no fixture anywhere it could
+ * fail, and the bug in them shipped and turned 115 wasm fixtures red for two weeks. Withholding a
+ * module here makes every resolution answer as the partial build would: the type checker, the
+ * reachability pass in capcheck.c, and the interpreter's call-time lookup alike, because all three
+ * come through `resolve_decl_index`. Parsed once; a module is named as its natives' prefix, so
+ * `net` withholds `net::*` and nothing else. */
+static int withheld_for_testing(const char *qualified_name) {
+    static int parsed = 0;
+    static const char *list = NULL;
+    if (!parsed) {
+        list = getenv("ZIMAN_TEST_ABSENT_NATIVES");
+        parsed = 1;
+    }
+    if (list == NULL || *list == '\0') return 0;
+    const char *sep = strstr(qualified_name, "::");
+    if (sep == NULL) return 0;
+    size_t module_len = (size_t)(sep - qualified_name);
+    for (const char *p = list; *p != '\0';) {
+        const char *end = strchr(p, ',');
+        size_t n = end != NULL ? (size_t)(end - p) : strlen(p);
+        if (n == module_len && strncmp(p, qualified_name, n) == 0) return 1;
+        if (end == NULL) break;
+        p = end + 1;
+    }
+    return 0;
+}
+
 static int resolve_decl_index(const FunctionDecl *fn) {
     int found = lookup_index(fn->name);
     /* The declaration's name is the *vocabulary*; the C symbol is a different thing, and
@@ -159,6 +190,7 @@ static int resolve_decl_index(const FunctionDecl *fn) {
             found = lookup_index(symbol);
         }
     }
+    if (found >= 0 && withheld_for_testing(entries[found].qualified_name)) return -1;
     return found;
 }
 

@@ -123,6 +123,15 @@ jobs:
   # was undefined, `-Werror` was clean. That is the class a build-only job cannot see, and the
   # reason this one now runs 1,456 fixtures instead of none.
   #
+  # **And it was red from 2026-12-14 to 2026-12-29 for one reason, which only it could show.**
+  # Refusing a call to a native this build lacks was checked in every imported function's body, so
+  # `net.connect`'s own call to `connect_raw` refused every program that imported `net`,
+  # `compress`, `crypto` or `sqlite` at any depth -- 110 fixtures the day it landed and most of the
+  # 128 failing at the end, none of which made such a call. Only this build lacks natives, so no
+  # other job could see it. src/capcheck.c refuses only a call that can reach one now, and
+  # `ZIMAN_TEST_ABSENT_NATIVES` (src/native.c) puts that case in front of every gate, not just
+  # this one.
+  #
   # The image carries make, awk, python3, node and git; the suite also wants bash (process
   # substitution) and curl (the http shutdown test), which are installed below. TIMEOUT=20 rather
   # than the default 5, because every fixture is a fresh node process loading ~23 MB of bundled
@@ -158,10 +167,10 @@ jobs:
           ./tools/wasm/ziman-wasm --version
 
       # **Two skips, and both are the platform succeeding without doing anything** -- which is the
-      # one thing a `.needs` token cannot express. Every other absence here is derived: 162 fixtures
+      # one thing a `.needs` token cannot express. Every other absence here is derived: 174 fixtures
       # skip because a probe in tests/needs/ reports `threads`, `sockets`, `sqlite`, `crypto`,
-      # `compress`, `processes`, `locale_data`, `fine_clock`, `settable_stack` or `deep_stack`
-      # missing, and the suite names the capability in each line.
+      # `compress`, `processes`, `locale_data`, `settable_stack` or `deep_stack` missing, and the
+      # suite names the capability in each line.
       #
       #   * `terminal_keys` -- Emscripten's termios are stubs that RETURN SUCCESS. `isatty` is true
       #     (the harness gives it a real pty), `tcgetattr` succeeds, `tcsetattr` succeeds, and the

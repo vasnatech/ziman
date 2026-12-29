@@ -1,0 +1,21 @@
+// **A module whose natives this build has not got can still be imported, and its other parts used.**
+//
+// `.env` withholds `compress`'s natives, as the wasm32 build does (tools/wasm/absent_natives.c).
+// `image` imports `compress` for PNG, and nothing below encodes or decodes one -- so nothing here
+// can reach a missing native, and the program must check and run.
+//
+// It did not, for two weeks: the check refusing a call to an absent native asked about every call
+// in every imported function, so `compress.gzip`'s own call to `compress_raw` refused this program
+// -- and, on wasm32, every program that imported `net` or `compress` at any depth, which was 115
+// fixtures including everything that touched `time`. The commit adding that check had said, in
+// as many words, that this case must keep working; src/capcheck.c is where it is judged now.
+use image
+use paint
+
+fn main() {
+    val c = unwrap(image.canvas(2, 1, image.Pixels.Rgb8))
+    print(is_ok(image.set(c, 1, 0, paint.Color { red: 1.0, green: 0.5, blue: 0.0, alpha: 1.0 })))
+    val i = image.snapshot_image(c)
+    print(image.channels_of(i.format))
+    print(unwrap(image.pixel_at(i, 1, 0)).red)
+}

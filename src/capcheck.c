@@ -20,11 +20,19 @@
  *   `error_message` rather than from a call site.
  *
  * A library function that no root reaches is not a refusal: `use fs` to read a file, under
- * `--deny fs-write`, is the case that has to work, and `fs.zm` has `write_text` in it. That is the
- * one way this is *less* conservative than the wasm check, which refuses a call in any function of
- * any imported module. The interpreter's own call-time check (interpreter.c, call_function) is the
- * backstop for anything reached another way -- a bundled generator running at load time is the one
- * known case. */
+ * `--deny fs-write`, is the case that has to work, and `fs.zm` has `write_text` in it. The
+ * interpreter's own call-time check (interpreter.c, call_function) is the backstop for anything
+ * reached another way -- a bundled generator running at load time is the one known case.
+ *
+ * **A native this build does not have is the same question with a different answer**, and it runs
+ * whether or not a policy is in force. wasm32 leaves out the natives of `net`, `compress` and
+ * others; `use time` imports `net` through a chain of modules, and checking every call in every
+ * imported function -- what typecheck.c did with a library body until 2026-12-29 -- refused every
+ * program that imported `time`, 115 of the suite's fixtures, while the commit that added the check
+ * said in as many words that a program using only a module's pure parts must keep working. So
+ * typecheck.c refuses a call to an absent native only where the program itself writes it, and this
+ * pass refuses a crossing into library code that can reach one: `CAP_ABSENT`, below, reported as a
+ * type error and not as a capability. */
 #include "capcheck.h"
 
 #include <setjmp.h>
@@ -38,15 +46,22 @@
 #include "native.h"
 #include "xalloc.h"
 
+/* **Not a capability: a native this build does not have.** It rides the same reachability as the
+ * classes, because "which of the program's calls can end in this native" is the same question
+ * whether the native is denied or missing -- but it is never a policy, so it lives here and not in
+ * capability.h, and it is reported as the type error it was before this pass existed. */
+#define CAP_ABSENT (1 << 29)
+
 /* The class bits as small indices, for the "which callee gave this class" table: the nine classes,
- * then CAP_UNCLASSIFIED. */
-#define N_SLOTS 10
+ * then CAP_UNCLASSIFIED, then CAP_ABSENT. */
+#define N_SLOTS 11
 static int slot_of(int bit) {
-    if (bit == CAP_UNCLASSIFIED) return N_SLOTS - 1;
-    for (int i = 0; i < N_SLOTS - 1; i++) {
+    if (bit == CAP_UNCLASSIFIED) return N_SLOTS - 2;
+    if (bit == CAP_ABSENT) return N_SLOTS - 1;
+    for (int i = 0; i < N_SLOTS - 2; i++) {
         if (bit == (1 << i)) return i;
     }
-    return N_SLOTS - 1;
+    return N_SLOTS - 2;
 }
 
 typedef struct {
@@ -97,8 +112,7 @@ static int intern(Graph *g, FunctionDecl *fn) {
     for (int i = 0; i < N_SLOTS; i++) n->via[i] = -1;
     if (fn->is_native) {
         int caps = native_resolve_decl_caps(fn, &n->native_symbol);
-        /* An unregistered native is the wasm refusal's to report, and it already has. */
-        n->caps = caps < 0 ? 0 : caps;
+        n->caps = caps < 0 ? CAP_ABSENT : caps;
     }
     g->keys[h] = fn;
     g->vals[h] = g->count;
@@ -184,15 +198,51 @@ static void chain_text(Graph *g, int start, int bit, char *buf, size_t size) {
     append(buf, size, "%s", " -> ...");
 }
 
+/* "calling 'net.connect' ", "taking 'f' as a value ", "spawning 'serve' ". */
+static void site_text(SiteKind kind, const char *name, char *msg, size_t size) {
+    if (kind == SITE_REF) snprintf(msg, size, "taking '%s' as a value ", name);
+    else snprintf(msg, size, "%s '%s' ", kind == SITE_CALL ? "calling" : "spawning", name);
+}
+
+static void raise_recoverable(const char *phase, int line, int col, const char *msg) {
+    jmp_buf jb;
+    ziman_recovery_push(&jb);
+    if (setjmp(jb) == 0) {
+        ziman_error(phase, line, col, "%s", msg);
+    }
+}
+
+/* **A crossing that can end in a native this build does not have.** A type error, as the direct
+ * call to one is in typecheck.c: nothing about the run's policy would change it. */
+static void report_absent(Graph *g, int target, SiteKind kind, int line, int col) {
+    char name[256], msg[4096], chain[1024];
+    dotted(g->nodes[target].fn->name, name, sizeof name);
+    site_text(kind, name, msg, sizeof msg);
+    if (g->nodes[target].via[slot_of(CAP_ABSENT)] < 0) {
+        append(msg, sizeof msg, "%s", "reaches a native function this build has no implementation of");
+    } else {
+        chain_text(g, target, CAP_ABSENT, chain, sizeof chain);
+        append(msg, sizeof msg, "%s", "reaches a native function this build has no implementation of: ");
+        append(msg, sizeof msg, "%s", chain);
+    }
+    append(msg, sizeof msg, "%s",
+           ". A 'native fn' is provided by the interpreter in C and nothing is registered under that "
+           "one, so the call would fail the moment it got there. A build that leaves a module's "
+           "natives out (wasm32 omits several) refuses every call that can reach one, and accepts "
+           "a program that uses only the module's other parts");
+    raise_recoverable("type", line, col, msg);
+}
+
 static void report_site(Walk *w, int target, SiteKind kind, int line, int col) {
     Graph *g = w->g;
     Node *t = &g->nodes[target];
-    int refused = t->caps & w->refused;
+    if (t->caps & w->refused & CAP_ABSENT) report_absent(g, target, kind, line, col);
+    int refused = t->caps & w->refused & ~CAP_ABSENT;
+    if (refused == 0) return;
     char name[256];
     dotted(t->fn->name, name, sizeof name);
     char msg[4096], how[1024];
-    if (kind == SITE_REF) snprintf(msg, sizeof msg, "taking '%s' as a value ", name);
-    else snprintf(msg, sizeof msg, "%s '%s' ", kind == SITE_CALL ? "calling" : "spawning", name);
+    site_text(kind, name, msg, sizeof msg);
     how[0] = '\0';
     int first = 1;
     for (int i = 0; i <= 30; i++) {
@@ -214,12 +264,7 @@ static void report_site(Walk *w, int target, SiteKind kind, int line, int col) {
     }
     append(msg, sizeof msg, "%s", ". ");
     append(msg, sizeof msg, "%s", how);
-
-    jmp_buf jb;
-    ziman_recovery_push(&jb);
-    if (setjmp(jb) == 0) {
-        ziman_error("capability", line, col, "%s", msg);
-    }
+    raise_recoverable("capability", line, col, msg);
 }
 
 static void site(Walk *w, FunctionDecl *callee, SiteKind kind, int line, int col) {
@@ -399,14 +444,26 @@ static int is_convention_root(Module *module, const FunctionDecl *fn) {
     return 0;
 }
 
+/* Whether any native the program can see -- its own, the prelude's, every imported module's -- has
+ * nothing registered under it. One resolution per native declaration, and on a build that has
+ * every native (any but wasm32) the answer is no and the pass costs nothing more. */
+static int has_absent_native(Module *module) {
+    for (int i = 0; i < module->functions.count; i++) {
+        FunctionDecl *fn = module->functions.items[i];
+        if (fn->is_native && native_resolve_decl(fn) == NULL) return 1;
+    }
+    return 0;
+}
+
 void capability_check_module(Module *module) {
     int refused = capability_refused();
-    if (refused == 0) return;
     /* **For testing the call-time check, and nothing else.** That check is the backstop for a path
      * this pass cannot see, and no such path is known in a user's program -- so without a way to
      * leave this pass out, the backstop could never be shown to work. Leaving it out weakens only
      * "refused before it starts": the native is still refused at the call. */
-    if (getenv("ZIMAN_CAPABILITY_CALL_TIME_ONLY") != NULL) return;
+    if (getenv("ZIMAN_CAPABILITY_CALL_TIME_ONLY") != NULL) refused = 0;
+    if (has_absent_native(module)) refused |= CAP_ABSENT;
+    if (refused == 0) return;
     Graph g;
     memset(&g, 0, sizeof g);
 
