@@ -17,7 +17,9 @@
 #
 #   * text is folded as ASCII -- `to_upper("i", "tr")` gives `I` and not `İ`, and collation and
 #     locale-aware number formatting fall back to the root locale, because musl carries no locale
-#     data. Five fixtures assert that behaviour and are skipped here.
+#     data. Six fixtures assert that behaviour and are skipped here. (The sixth is the half of
+#     controls_value_datetime_and_time that grouped digits in `en_US`; asking for that locale
+#     failed the whole fixture on this build from 2026-12-19, so it is its own fixture now.)
 #   * `crypto.bcrypt_hash` is unavailable: bcrypt's salt generator is libxcrypt's and musl has not
 #     got it (src/native_crypto.c guards it). `crypto.bcrypt_verify` still works, so this build can
 #     check a hash made elsewhere -- and `crypto_passwords_bcrypt_verify` now proves that on every

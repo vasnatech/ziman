@@ -65,14 +65,9 @@ fn main() {
     //
     print(controls.value_text(controls.value_or_blank(Option<bigint>.None), l) == "")
 
-    // **The enum's limit, shown rather than asserted.** `Big` formats as a quantity and there is no
-    // `Code` at this width, so an identifier too long for an `int` is printed with separators. Under
-    // `locale.root()` it is not -- the root locale groups nothing -- which is why the first version
-    // of this fixture printed a bare run of digits and looked like evidence against the claim. A
-    // real locale is what shows it:
-    val en = locale.of("en_US")
-    print(controls.value_text(controls.value_or_blank(Option<bigint>.Some(12345678901234567890n)), en))
-    print(controls.value_text(controls.Value.Whole(1766), en))
-    print(controls.value_text(controls.Value.Code(1766), en))
+    // Under `locale.root()` a `Big` is a bare run of digits: the root locale groups nothing. What a
+    // real locale does with it is controls_value_big_groups_in_a_locale, which needs locale data
+    // this fixture does not -- the static musl binary and wasm32 have none, and asking for `en_US`
+    // here made the whole of this fixture fail on both, the moment and time of day included.
     print(controls.value_text(controls.value_or_blank(Option<bigint>.Some(12345678901234567890n)), l))
 }
