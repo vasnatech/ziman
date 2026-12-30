@@ -26,7 +26,8 @@
 #
 # The fixtures are handed out ten at a time to JOBS copies of tests/run_tests.sh, each given just
 # those names, and each writes its own log: the output is printed shard by shard at the end so a
-# failure's report is never interleaved with another's.
+# failure's report is never interleaved with another's. A fixture with a sibling name.serial cannot
+# share the machine (tests/run_tests.sh says why), so those run by themselves after the shards.
 set -uo pipefail
 
 BIN=${BIN:-./ziman}
@@ -44,16 +45,23 @@ printf '#!/bin/sh\nexec "%s" --gc-stress=%s "$@"\n' "$real_bin" "$GC_STRESS" > "
 chmod +x "$work/ziman"
 export BIN="$work/ziman"
 
-for zm in tests/lang/*.zm; do basename "$zm" .zm; done > "$work/names"
+for zm in tests/lang/*.zm; do basename "$zm" .zm; done > "$work/all"
 for dir in tests/lang/*/; do
     [ -f "$dir/main.zm" ] && basename "$dir"
-done >> "$work/names"
+done >> "$work/all"
+serial=()
+while IFS= read -r name; do
+    if [ -f "tests/lang/$name.serial" ]; then serial+=("$name"); else echo "$name" >> "$work/names"; fi
+done < "$work/all"
 mkdir "$work/logs"
 export LOGS="$work/logs"
 
 start=$(date +%s)
 # The exit status is each shard's, which the summary below recounts from the logs.
 xargs -a "$work/names" -P "$JOBS" -n 10 sh -c 'tests/run_tests.sh "$@" > "$LOGS/$$.log" 2>&1' shard || true
+if [ "${#serial[@]}" -gt 0 ]; then
+    tests/run_tests.sh "${serial[@]}" > "$LOGS/serial.log" 2>&1 || true
+fi
 elapsed=$(( $(date +%s) - start ))
 
 cat "$work"/logs/*.log | grep -v -e '^----$' -e '^[0-9]* passed, '
