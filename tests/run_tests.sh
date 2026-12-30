@@ -36,6 +36,14 @@
 # tests/run_gc_stress_sweep.sh spreads the fixtures over several of these at once; the runners it
 # leaves out share a session bus and a terminal, and are why the suite itself runs serially.
 #
+# JOBS=N runs the tests/lang fixtures N at a time (default 1, one after another; `make test` and
+# `make test-nogc` pass the number of cores). Each shard is this script again, given a few names and
+# its own log, and the logs are printed whole at the end, so two reports are never interleaved. Only
+# the fixtures: the worked examples and the signal, terminal, window and a11y runners stay serial
+# after them. The few fixtures with a .timeout run beside the N rather than among them. A fixture
+# that asserts on elapsed time, or gives a real connection a sub-second deadline, has an empty
+# sibling name.serial and runs by itself once the shards are done.
+#
 # Multi-file fixtures: a directory tests/lang/name/ with an entry point at
 # name/main.zm (and whatever other .zm files it `use`s underneath it) is run
 # the same way, checked against sibling name.out / name.err files (outside
@@ -45,6 +53,7 @@ cd "$(dirname "$0")/.."
 
 BIN=${BIN:-./ziman}
 SKIP=${SKIP:-}
+JOBS=${JOBS:-1}
 # Seconds each fixture gets before it is called a deadlock. Five is right for an ordinary
 # build and far too tight under a sanitizer: db_cursor_finalizer_no_self_deadlock, a
 # 1500-round finalizer stress fixture, runs in well under a second normally and 5.1-5.2s
@@ -81,8 +90,10 @@ skipped=0
 # One process per probe, deliberately: an absent native raises rather than answering, so a single
 # program asking every question would die on the first absence and report nothing about the rest.
 # A handful of launches per run, and immune to a raise. tests/needs/README.md says the rest.
-AVAILABLE=""
+# A shard is told the answer (ZIMAN_TESTS_AVAILABLE) rather than asking again.
+AVAILABLE="${ZIMAN_TESTS_AVAILABLE:-}"
 for probe in tests/needs/needs_*.zm; do
+    [ -z "${ZIMAN_TESTS_AVAILABLE+set}" ] || break
     [ -f "$probe" ] || continue
     token=$(basename "$probe" .zm)
     token=${token#needs_}
@@ -294,18 +305,76 @@ if [ "$#" -gt 0 ]; then
     exit
 fi
 
+names=()
 for zm in tests/lang/*.zm; do
-    name=$(basename "$zm" .zm)
-    check_fixture "$name" "$zm"
+    names+=("$(basename "$zm" .zm)")
+done
+for dir in tests/lang/*/; do
+    [ -f "$dir/main.zm" ] && names+=("$(basename "$dir")")
 done
 
-for dir in tests/lang/*/; do
-    name=$(basename "$dir")
-    entry="tests/lang/$name/main.zm"
-    if [ -f "$entry" ]; then
-        check_fixture "$name" "$entry"
+run_named() {
+    if [ -f "tests/lang/$1.zm" ]; then
+        check_fixture "$1" "tests/lang/$1.zm"
+    else
+        check_fixture "$1" "tests/lang/$1/main.zm"
     fi
-done
+}
+
+if [ "$JOBS" -le 1 ]; then
+    for name in "${names[@]}"; do run_named "$name"; done
+else
+    # The fixtures with a .timeout are the slow ones, so they are handed out first: one started
+    # last would be running alone after every other shard had finished.
+    slow=() rest=() serial=()
+    for name in "${names[@]}"; do
+        if [ -f "tests/lang/$name.serial" ]; then serial+=("$name")
+        elif [ -f "tests/lang/$name.timeout" ]; then slow+=("$name")
+        else rest+=("$name"); fi
+    done
+    shard_logs=$(mktemp -d "${TMPDIR:-/tmp}/ziman_tests.XXXXXX")
+    trap 'rm -rf "$shard_logs"' EXIT
+    # **A shard gets four times the deadlock guard.** Sharing the machine, a fixture can land on a
+    # core far slower than the one it was timed on: db_cursor_finalizer_no_self_deadlock is 0.3s
+    # alone, 2.5s alone on one of a laptop's two low-power cores, and passed 5s there with every
+    # other core busy (2026-12-30). A deadlock never finishes, so 20s catches it as surely as 5.
+    shard_timeout=$((TIMEOUT * 4))
+    run_shards() { # run_shards <names per shard> <name>...
+        local size="$1"; shift
+        [ "$#" -gt 0 ] || return 0
+        printf '%s\n' "$@" | BIN="$BIN" SKIP="$SKIP" TIMEOUT="$shard_timeout" LOGS="$shard_logs" \
+            ZIMAN_TESTS_AVAILABLE="$AVAILABLE" \
+            xargs -P "$JOBS" -n "$size" sh -c 'tests/run_tests.sh "$@" > "$LOGS/$1.log" 2>&1' shard || true
+    }
+    # One pool each, side by side: a single xargs cannot give two sizes of shard.
+    run_shards 1 ${slow[@]+"${slow[@]}"} &
+    run_shards 5 ${rest[@]+"${rest[@]}"}
+    wait
+
+    # Each shard's own summary is added up, and **a shard that died before writing one is a
+    # failure**: its fixtures did not run, and counting only what was printed would hide that.
+    reported=0
+    for log in "$shard_logs"/*.log; do
+        summary=$(tail -n 1 "$log")
+        if [[ "$summary" =~ ^([0-9]+)\ passed,\ ([0-9]+)\ failed(,\ ([0-9]+)\ skipped)?$ ]]; then
+            pass=$((pass + BASH_REMATCH[1]))
+            fail=$((fail + BASH_REMATCH[2]))
+            skipped=$((skipped + ${BASH_REMATCH[4]:-0}))
+            sed -e '$d' "$log" | sed -e '$d'
+        else
+            cat "$log"
+            echo "FAIL shard starting at $(basename "$log" .log) (ended without a summary)"
+            fail=$((fail + 1))
+        fi
+        reported=$((reported + $(grep -cE '^(PASS|FAIL|SKIP) ' "$log")))
+    done
+    expected_reports=$((${#slow[@]} + ${#rest[@]}))
+    if [ "$reported" -lt "$expected_reports" ]; then
+        echo "FAIL shards ($reported fixtures reported of $expected_reports)"
+        fail=$((fail + 1))
+    fi
+    for name in ${serial[@]+"${serial[@]}"}; do run_named "$name"; done
+fi
 
 # The worked examples printed in the library manual (docs/lib/examples/<folder>/<module>_example.zm) are real
 # programs: each must print exactly its <module>.out, which the manual shows beside it.

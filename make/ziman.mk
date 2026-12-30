@@ -19,11 +19,15 @@
 lib-tests: $(BIN)
 	@./$(BIN) test tests/stdlib/*.zm
 
+# How many fixtures `test` and `test-nogc` run at once; FIXTURE_JOBS=1 for one after another. The
+# two targets themselves must not overlap: a fixture's temporary files are named for the fixture.
+FIXTURE_JOBS ?= $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+
 test-nogc: ziman-nogc
-	BIN=./ziman-nogc ./tests/run_tests.sh
+	JOBS=$(FIXTURE_JOBS) BIN=./ziman-nogc ./tests/run_tests.sh
 
 test: $(BIN)
-	./tests/run_tests.sh
+	JOBS=$(FIXTURE_JOBS) ./tests/run_tests.sh
 
 # Every tests/lang fixture again with the GcHeap collecting at every 64th safe point, the fixtures
 # spread over the cores. Not part of check-fast, which it would roughly double; the Gate workflow

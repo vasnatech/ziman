@@ -101,8 +101,8 @@ BIN := ziman
 # Deliberately excluded, since each needs something the repo cannot provide: `test-pg` and
 # `test-mysql` (a container runtime and a database image), `test-tls` (the `openssl` binary), and
 # the benchmarks under tests/bench (`ab`, and a checkout of the sample backend next door).
-# Everything `check` runs except the North Star application suite. 72 seconds measured, against
-# over half an hour for that one target alone (49 suites, each starting a real server), which is
+# Everything `check` runs except the North Star application suite. 3.5 minutes measured
+# (2026-12-30, 16 cores), against over half an hour for that one target alone (49 suites, each starting a real server), which is
 # what makes this usable as a pre-push hook -- and `api-check`, the 0.08s target that would have
 # caught the red HEAD of A46, is in here.
 check-fast: test test-nogc unit-tests api-check module-path-check private-file-check capability-check receipt-check perf-guards test-lsp tls-if-available pdf-if-available json-schema-if-available fmt-check docs-check grammar-check benchmark-check corelib-sources-check libc-free-check xalloc-check handleset-check overload-sets-check lint-lib-check also-called-check gallery-check design-if-available

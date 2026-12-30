@@ -4,7 +4,7 @@
 #
 # **Deliberately not in `check-fast`.** Every other optional gate here is an `-if-available`
 # target that costs a second or two when its tool is present; this one is a whole second
-# compilation of the interpreter, and `check-fast` is 72 seconds precisely so it can be a
+# compilation of the interpreter, and `check-fast` is kept to a few minutes so it can be a
 # pre-push hook. `wasm-if-available` exists for a developer who wants it and for the gate
 # workflow's own job, which runs it on a runner that has Emscripten and nothing else to do.
 #

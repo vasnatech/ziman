@@ -8,13 +8,14 @@
 #
 # **pre-push, not pre-commit**, deliberately. What went wrong was a pushed red HEAD, not a local
 # commit; a commit is a private note and bisecting wants small ones, while a push is what other
-# people and other machines see. Running this per commit would also cost 72 seconds every time,
+# people and other machines see. Running this per commit would also cost minutes every time,
 # which is how a hook gets uninstalled.
 #
 # It runs `check-fast`, which is the whole gate except the North Star application suite: that one
 # takes over half an hour by itself (49 suites, each starting a real server), and a hook that slow
-# would be bypassed as a matter of routine, which protects nothing. Everything else is 72 seconds
-# measured, and `api-check` -- the 0.08s target that would have caught the actual incident -- is in
+# would be bypassed as a matter of routine, which protects nothing. Everything else is 3.5 minutes
+# measured (2026-12-30, 16 cores, on battery; it was 72 seconds in October, with half the fixtures),
+# and `api-check` -- the 0.08s target that would have caught the actual incident -- is in
 # it. Run `make check` before anything that matters; this is the floor, not the ceiling.
 #
 # To push anyway: `git push --no-verify`. That is a legitimate thing to do (a docs-only branch, a
@@ -25,7 +26,7 @@ if [ "${ZIMAN_SKIP_PREPUSH:-}" = 1 ]; then
     exit 0
 fi
 root=$(git rev-parse --show-toplevel)
-echo "pre-push: make check-fast (the gate without the North Star suite; ~72s)" >&2
+echo "pre-push: make check-fast (the gate without the North Star suite; ~3.5 min)" >&2
 if ! make -C "$root" check-fast; then
     echo "" >&2
     echo "pre-push: the gate failed, so this push is refused -- which is the whole point of A46." >&2
