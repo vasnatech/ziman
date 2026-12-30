@@ -3,6 +3,8 @@
 // (F264 step 2). The two things this pins are that a part shares the body's own file rather than
 // copying out of it, and that reading one through `body_source` gives the same bytes either way.
 use client
+use clock
+use fs
 use http
 use http.HttpMethod
 use io
@@ -10,6 +12,25 @@ use net
 use server
 
 val boundary = "zimanSpilled7"
+
+// The path of each spilled body, from the handler to `main`.
+val spilled_paths: Channel<string> = channel_new()
+
+// The server deletes a spilled body's file *after* the response is written, so a program that exits
+// on reading the answer can exit first and leave the file behind -- 5 of 160 runs did with 40 at
+// once, and a test elsewhere that asks for none in the temporary directory then failed.
+fn wait_until_deleted() {
+    switch receive_timeout(spilled_paths, 5000) {
+        Some(path) {
+            var tries = 0
+            while fs.exists(path) && tries < 500 {
+                clock.sleep_millis(10)
+                tries = tries + 1
+            }
+        }
+        None {}
+    }
+}
 
 fn handler(r: http.Request) -> http.Response {
     val parts = switch server.multipart(r) {
@@ -33,6 +54,7 @@ fn handler(r: http.Request) -> http.Response {
     val shared = switch r.body {
         Bytes(_) { "the body was in memory" }
         Spilled(whole) {
+            send(spilled_paths, whole.path)
             switch file.body {
                 Bytes(_) { "the part was copied out" }
                 Spilled(piece) {
@@ -102,4 +124,5 @@ fn main() {
     print(post(port, 100))
     // Over it: the body is a file and the parts are ranges of it.
     print(post(port, 40000))
+    wait_until_deleted()
 }

@@ -12,7 +12,7 @@
 # which is how a hook gets uninstalled.
 #
 # It runs `check-fast`, which is the whole gate except the North Star application suite: that one
-# takes over half an hour by itself (49 suites, each starting a real server), and a hook that slow
+# takes another six minutes (66 suites, most starting a real server), and a hook that slow
 # would be bypassed as a matter of routine, which protects nothing. Everything else is 3.5 minutes
 # measured (2026-12-30, 16 cores, on battery; it was 72 seconds in October, with half the fixtures),
 # and `api-check` -- the 0.08s target that would have caught the actual incident -- is in
