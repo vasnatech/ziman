@@ -2241,7 +2241,7 @@ static void mutable_array_mark_contents(const Arena *a, StructObj *st) {
     MutableArrayBuf *buf = mark_phase_buf(&g_array_builders, st);
     if (buf == NULL) return;
     if (buf->pkind != PK_NONE) return; /* packed elements are raw scalar bytes, nothing to mark */
-    for (size_t i = 0; i < buf->length; i++) gc_mark_value(a, buf->items[i]);
+    gc_mark_values(a, buf->items, buf->length);
 }
 
 /* --- MutableMap<K, V> and MutableSet<T> -------------------------------------------------
@@ -2283,21 +2283,20 @@ static MutableMapBuf *mutable_map_get_buf(Value b) {
  * inside GC_realloc on a `root` MapNode pointer read back out of a struct that had already been
  * zeroed. A MapTable has no gc_heap object anywhere in it -- both its arrays come from
  * `ziman_xmalloc`, which the ordinary allocator owns and scans itself -- so there is no header to
- * mark and that whole failure mode is gone. Only what the entries point at needs tracing. */
-static void mark_table_entry(Value key, Value val, void *ctx) {
-    gc_mark_value((const Arena *)ctx, key);
-    gc_mark_value((const Arena *)ctx, val);
-}
-
-/* The table's own arrays need no marking -- they are `ziman_xmalloc`'d, so the ordinary allocator
+ * mark and that whole failure mode is gone. Only what the entries point at needs tracing.
+ *
+ * The table's own arrays need no marking -- they are `ziman_xmalloc`'d, so the ordinary allocator
  * owns them and scans them itself. What needs marking is what the entries *point at*, which can be
  * anywhere in this thread's gc_heap. This used to fabricate a TY_MAP Value over the builder's
  * private trie so that gc_mark_map would walk its leaves; a table has no leaves to mark, only
- * entries to visit. */
+ * entries, and gc_mark_pairs walks those where they lie. */
 static void mutable_map_mark_contents(const Arena *a, StructObj *st) {
     MutableMapBuf *buf = mark_phase_buf(&g_map_builders, st);
     if (buf == NULL) return; /* see mark_phase_buf */
-    maptable_visit(&buf->t, mark_table_entry, (void *)a);
+    if (buf->t.entry_used == 0) return; /* `entries` is NULL until the first insert */
+    _Static_assert(offsetof(MapTableEntry, val) == offsetof(MapTableEntry, key) + sizeof(Value),
+                   "gc_mark_pairs reads each value directly after its key");
+    gc_mark_pairs(a, &buf->t.entries[0].key, buf->t.entry_used, sizeof(MapTableEntry));
 }
 
 /* A source for the set/map operations below, which may be given either world: another builder's

@@ -35,6 +35,17 @@
  * effort has followed throughout -- not a claim that it doesn't matter. */
 void gc_mark_value(const Arena *a, Value v);
 
+/* gc_mark_value over `count` adjacent Values, for a registered content marker whose container keeps
+ * its elements in one buffer. **Not the same as a loop**: a marker runs inside the drain, where each
+ * gc_mark_value only pushes, so a loop makes the mark stack as wide as the container -- 40 bytes an
+ * element, doubled, and kept for the life of the thread. This pushes one cursor (gc_mark.c's
+ * MarkItem). The buffer must not move until the mark phase is over. */
+void gc_mark_values(const Arena *a, const Value *values, size_t count);
+
+/* The same for a table of entries: `count` key/value pairs, `stride` bytes apart, the value directly
+ * after its key. A pair whose key has no type is a removed entry and is skipped. */
+void gc_mark_pairs(const Arena *a, const Value *first_key, size_t count, size_t stride);
+
 /* The bridge a bare, conservatively-found root needs: `gc_scan_stack_roots` (src/gc_scan.c) resolves
  * a candidate stack word to a real object via `gc_lookup`, but hands back only that bare pointer --
  * it has no `Value`, and so no `Type.kind`, to dispatch on. `gc_mark_value` cannot take that; this

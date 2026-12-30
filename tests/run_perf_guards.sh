@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Blowups that were measured, fixed, and would come back silently: two at compile time, one at run
-# time.
+# time, and two in peak memory.
 #
 # Why a script and not a `tests/lang` fixture. The first guard *could* ride the suite's five-second
 # default timeout, and an earlier draft did exactly that -- but the second one runs `--fmt`, and the
 # lang suite only ever runs the interpreter, so there is no fixture shape that reaches the
-# formatter. One script covering all three beats one fixture and two gaps.
+# formatter. One script covering them all beats one fixture and two gaps.
 #
 # **Every bound is deliberately loose.** The healthy times on the machine these were fixed on are
 # 0.01 s, 0.29 s and 0.32 s; the bounds are 5 s, 8 s and 5 s. That is 15x to 500x of headroom,
@@ -88,8 +88,57 @@ fn main() {
 ZM
 run_guard "crossing: 800 threads given an 800 KB capture copy the buffer, not the elements" 5 "$work/capture.zm"
 
+# (d), (e) The collector's mark stack was as wide as the widest MutableArray or MutableMap: their
+# markers pushed every element, at 40 bytes each, onto a stack that doubles and is never given back.
+# It cost decimal_churn (300,000 rows) 39 MB of its 138. The container here holds *one* struct two
+# million times, so it is itself small and the stack is most of what there is to see. The loop after
+# it only makes the collector run.
+run_memory_guard() {
+    local name="$1" limit_mb="$2" file="$3" peak
+    if ! peak=$(timeout 30 python3 - "$BIN" "$file" <<'PY'
+import resource, subprocess, sys
+subprocess.run(sys.argv[1:], stdout=subprocess.DEVNULL, check=True)
+peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+print(peak // (1024 * 1024 if sys.platform == "darwin" else 1024))
+PY
+    ); then
+        echo "FAIL $name: the program did not finish"
+        fails=$((fails + 1))
+    elif [ "$peak" -gt "$limit_mb" ]; then
+        echo "FAIL $name: peaked at ${peak} MB, limit ${limit_mb} MB -- the cost this guards is back"
+        fails=$((fails + 1))
+    else
+        echo "ok   $name (${peak} MB, limit ${limit_mb} MB)"
+    fi
+}
+
+write_wide() {
+    cat <<ZM
+struct Row {
+    id: int
+}
+
+fn main() {
+    val row = Row { id: 1 }
+    val keep = $1
+    for i in 0..2000000 {
+        $2
+    }
+    var last = row
+    for i in 0..1000000 {
+        last = Row { id: i }
+    }
+    print(len(keep) + last.id)
+}
+ZM
+}
+write_wide "mutable_array_new<Row>()" "push(keep, row)" > "$work/wide_array.zm"
+write_wide "mutable_map_new<int, Row>()" "set(keep, i, row)" > "$work/wide_map.zm"
+run_memory_guard "collector: marking a 2,000,000-element MutableArray takes one stack entry" 195 "$work/wide_array.zm"
+run_memory_guard "collector: marking a 2,000,000-entry MutableMap takes one stack entry" 285 "$work/wide_map.zm"
+
 if [ "$fails" -ne 0 ]; then
     echo "run_perf_guards.sh: $fails guard(s) failed"
     exit 1
 fi
-echo "run_perf_guards.sh: all three blowups stay cheap"
+echo "run_perf_guards.sh: all five blowups stay cheap"

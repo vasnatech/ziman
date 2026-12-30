@@ -24,8 +24,8 @@ static void mark_trace(const Arena *a, Value v);
  * thread's much larger stack takes millions of links, which is why this had not been seen.
  *
  * Depth-first with an explicit stack, so a *chain* of any length now costs O(1) entries: a link is
- * popped, marked, and its single child pushed in its place. Only breadth costs memory -- a wide
- * boxed array pushes all of its elements -- which is the normal trade of every iterative marker.
+ * popped, marked, and its single child pushed in its place. Only breadth can cost memory,
+ * and a wide container takes one entry rather than one per element (MarkItem, below).
  *
  * Per-thread, because each thread collects its own heap (gc_thread_heap.c) and two of them can be
  * marking at once. `GC_MALLOC_UNCOLLECTABLE` rather than plain malloc for the same reason
@@ -45,10 +45,12 @@ static void mark_trace(const Arena *a, Value v);
  * depth) -- that same array costs a single slot, and the 2M-element measurement comes back level
  * with the recursive marker. */
 typedef struct {
-    const Value *slots; /* non-NULL: trace slots[next .. count). NULL: trace `v`. */
-    int count;
-    int next;
-    Value v;
+    const Value *slots; /* non-NULL: trace from here on, `count` more. NULL: trace `u.v`. */
+    size_t count;
+    union {
+        Value v;
+        size_t pair_stride; /* 0: adjacent Values. Else bytes from one key/value pair to the next. */
+    } u;
 } MarkItem;
 
 static __thread MarkItem *t_mark_stack;
@@ -87,17 +89,41 @@ static void mark_stack_grow(void) {
  * while every run big enough for its size to matter takes one slot. */
 #define GC_MARK_INLINE_SLOTS 16
 
-static void mark_push_slots(const Arena *a, const Value *slots, int count) {
-    if (slots == NULL || count <= 0) return;
-    if (count <= GC_MARK_INLINE_SLOTS) {
-        for (int i = 0; i < count; i++) gc_mark_into(a, slots[i]);
-        return;
-    }
+static void mark_push_cursor(const Value *slots, size_t count, size_t pair_stride) {
     if (t_mark_count == t_mark_capacity) mark_stack_grow();
     t_mark_stack[t_mark_count].slots = slots;
     t_mark_stack[t_mark_count].count = count;
-    t_mark_stack[t_mark_count].next = 0;
+    t_mark_stack[t_mark_count].u.pair_stride = pair_stride;
     t_mark_count++;
+}
+
+static void mark_push_slots(const Arena *a, const Value *slots, size_t count) {
+    if (slots == NULL) return;
+    if (count <= GC_MARK_INLINE_SLOTS) {
+        for (size_t i = 0; i < count; i++) gc_mark_into(a, slots[i]);
+        return;
+    }
+    mark_push_cursor(slots, count, 0);
+}
+
+/* The top entry is a cursor: takes one element, or one pair, and leaves the rest where it was. */
+static void mark_step_cursor(const Arena *a) {
+    MarkItem *top = &t_mark_stack[t_mark_count - 1];
+    const Value *at = top->slots;
+    size_t stride = top->u.pair_stride;
+    /* Everything `top` is needed for happens before gc_mark_into, which may grow the stack and
+     * leave it dangling. */
+    if (--top->count == 0) {
+        t_mark_count--;
+    } else {
+        top->slots = stride == 0 ? at + 1 : (const Value *)((const char *)at + stride);
+    }
+    if (stride == 0) {
+        gc_mark_into(a, *at);
+    } else if (at[0].type != NULL) { /* NULL: a removed entry */
+        gc_mark_into(a, at[0]);
+        gc_mark_into(a, at[1]);
+    }
 }
 
 /* Drains the stack. Entered only from the outermost gc_mark_value/gc_mark_object, so a registered
@@ -109,16 +135,11 @@ static void mark_drain(const Arena *a) {
     while (t_mark_count > 0) {
         MarkItem *top = &t_mark_stack[t_mark_count - 1];
         if (top->slots == NULL) {
-            Value v = top->v;
+            Value v = top->u.v;
             t_mark_count--;
             mark_trace(a, v);
-        } else if (top->next >= top->count) {
-            t_mark_count--;
         } else {
-            /* Read the element and advance the cursor *before* gc_mark_into, which may grow the
-             * stack and leave `top` dangling. */
-            Value v = top->slots[top->next++];
-            gc_mark_into(a, v);
+            mark_step_cursor(a);
         }
     }
     t_mark_draining = 0;
@@ -373,7 +394,7 @@ static void gc_mark_into(const Arena *a, Value v) {
     }
     if (t_mark_count == t_mark_capacity) mark_stack_grow();
     t_mark_stack[t_mark_count].slots = NULL;
-    t_mark_stack[t_mark_count].v = v;
+    t_mark_stack[t_mark_count].u.v = v;
     t_mark_count++;
 }
 
@@ -411,6 +432,17 @@ void gc_mark_value(const Arena *a, Value v) {
     mark_drain(a);
 }
 
+void gc_mark_values(const Arena *a, const Value *values, size_t count) {
+    mark_push_slots(a, values, count);
+    mark_drain(a);
+}
+
+void gc_mark_pairs(const Arena *a, const Value *first_key, size_t count, size_t stride) {
+    if (count == 0) return;
+    mark_push_cursor(first_key, count, stride);
+    mark_drain(a);
+}
+
 static void mark_object_shallow(const Arena *a, const void *obj);
 
 void gc_mark_object(const Arena *a, const void *obj) {
@@ -437,7 +469,7 @@ static void mark_object_shallow(const Arena *a, const void *obj) {
             const Value *slots = (const Value *)obj;
             size_t count = gc_size_of(obj) / sizeof(Value);
             while (count > 0 && slots[count - 1].type == NULL) count--;
-            mark_push_slots(a, slots, (int)count);
+            mark_push_slots(a, slots, count);
             return;
         }
         case GC_ARRAY:

@@ -265,6 +265,36 @@ int main(void) {
     gc_mark_value(a, typed);
     check("gc_mark_value still runs it by type name, whatever the field names", g_handle_marker_calls == calls_before + 1);
 
+    /* A container marked through a cursor: every element, past the sixteen that go on the stack
+     * one by one, and each reached through its own children. */
+    enum { WIDE = 1000 };
+    static Value wide[WIDE];
+    for (int i = 0; i < WIDE; i++) wide[i] = gc_point_struct(a, gc_string(a, "x"), value_int(i));
+    gc_mark_values(a, wide, WIDE);
+    int marked = 0;
+    for (int i = 0; i < WIDE; i++) marked += gc_is_marked(wide[i].as.st) && gc_is_marked(wide[i].as.st->fields[0].as.str.ptr);
+    check("gc_mark_values marks every element of a wide run and what it holds", marked == WIDE);
+
+    /* A table's entries: key and value side by side, something else between the pairs. Every third
+     * one is removed, which leaves its key without a type; its value must not be read. */
+    static struct { uint64_t hash; Value key, val; } entries[WIDE];
+    for (int i = 0; i < WIDE; i++) {
+        entries[i].hash = UINT64_MAX;
+        entries[i].key = gc_string(a, "k");
+        entries[i].val = gc_point_struct(a, value_int(i), value_int(i));
+        if (i % 3 == 0) entries[i].key.type = NULL;
+    }
+    gc_mark_pairs(a, &entries[0].key, WIDE, sizeof(entries[0]));
+    int wrong = 0;
+    for (int i = 0; i < WIDE; i++) {
+        int want = i % 3 != 0;
+        wrong += !!gc_is_marked(entries[i].key.as.str.ptr) != want || !!gc_is_marked(entries[i].val.as.st) != want;
+    }
+    check("gc_mark_pairs marks every live key and value and skips the removed ones", wrong == 0);
+    gc_mark_values(a, NULL, 0);
+    gc_mark_pairs(a, NULL, 0, sizeof(entries[0]));
+    check("an empty container has nothing to mark", 1);
+
     gc_mark_object(a, NULL);
     check("gc_mark_object on NULL does not crash", 1);
 
