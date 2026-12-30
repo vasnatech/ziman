@@ -216,8 +216,16 @@ fn table_named(key: string) -> Option<Charset> {''')
     out.append("    ]")
     out.append("}")
 
-    with open(OUT, "w") as f:
-        f.write("\n".join(out).rstrip("\n") + "\n")
+    # Left alone when nothing changed: every object file depends on the header made from this one, so
+    # a rewrite with the same bytes made `charsets-check` recompile the whole interpreter.
+    text = "\n".join(out).rstrip("\n") + "\n"
+    current = None
+    if os.path.exists(OUT):
+        with open(OUT) as f:
+            current = f.read()
+    if text != current:
+        with open(OUT, "w") as f:
+            f.write(text)
     print("gen_charsets.py: %d sets, %d aliases -> %s" % (len(SETS), len(constructors), os.path.relpath(OUT, ROOT)))
 
 
