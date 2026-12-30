@@ -36,7 +36,14 @@ fn handle(s: net.Socket) {
     if contains(head, "get /bin ") {
         body = [104b, 0b, 105b]
     }
-    unwrap(net.write_text(s, format("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", len(body))))
+    // `Connection: close`, because this server does close. Without it the client parks the connection,
+    // and on a busy machine sends the next POST on it before the close arrives -- which it rightly
+    // does not send twice: 252 of 1,870 runs failed with 48 at once, and none of 2,036 with this.
+    // A parked connection that dies is tests/run_keepalive_test.sh's subject, not this one's.
+    unwrap(net.write_text(
+        s,
+        format("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", len(body))
+    ))
     if len(body) > 0 {
         unwrap(net.write(s, body))
     }

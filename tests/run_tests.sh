@@ -41,8 +41,8 @@
 # its own log, and the logs are printed whole at the end, so two reports are never interleaved. Only
 # the fixtures: the worked examples and the signal, terminal, window and a11y runners stay serial
 # after them. The few fixtures with a .timeout run beside the N rather than among them. A fixture
-# that asserts on elapsed time, or gives a real connection a sub-second deadline, has an empty
-# sibling name.serial and runs by itself once the shards are done.
+# that asserts on elapsed time, gives a real connection a sub-second deadline, or counts something
+# every program shares (process_output_temp_file, files in /tmp) has an empty sibling name.serial and runs by itself once the shards are done.
 #
 # Multi-file fixtures: a directory tests/lang/name/ with an entry point at
 # name/main.zm (and whatever other .zm files it `use`s underneath it) is run
