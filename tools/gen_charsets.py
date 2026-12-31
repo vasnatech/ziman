@@ -18,7 +18,6 @@ emits, the same gate every other generated file here has.
 import collections
 import encodings.aliases
 import os
-import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "lib", "core", "charset", "tables.zm")
@@ -54,8 +53,45 @@ SETS = [
     ("mac_roman", "mac_roman", "Mac Roman", "the Macintosh platform's own, and what a TrueType platform-1 name record is in"),
 ]
 
-# The aliases a set is written with in a header or a declaration, from Python's own table, plus
-# the short forms nobody spells in full.
+# The registered spellings of each set, folded. **Written down here and not read from
+# `encodings.aliases` as the tables are read from the codecs**: a mapping has not changed in twenty
+# years, but Python 3.15 learned seventeen more names, and `charsets-check` then failed on every
+# machine with it while CI's older Python still agreed with the committed file. These are 3.15's.
+# A Python that knows a name missing here is reported by `main`, and is not a failure.
+REGISTERED = {
+    "iso_8859_2": ["csisolatin2", "iso885921987", "isoir101", "l2", "latin2"],
+    "iso_8859_3": ["csisolatin3", "iso885931988", "isoir109", "l3", "latin3"],
+    "iso_8859_4": ["csisolatin4", "iso885941988", "isoir110", "l4", "latin4"],
+    "iso_8859_5": ["csisolatincyrillic", "cyrillic", "iso885951988", "isoir144"],
+    "iso_8859_6": ["arabic", "asmo708", "csisolatinarabic", "ecma114", "iso885961987", "isoir127"],
+    "iso_8859_7": [
+        "csisolatingreek", "ecma118", "elot928", "greek", "greek8", "iso885971987", "isoir126"
+    ],
+    "iso_8859_8": [
+        "csiso88598e", "csiso88598i", "csisolatinhebrew", "hebrew", "iso885981988", "iso88598e",
+        "iso88598i", "isoir138"
+    ],
+    "iso_8859_9": ["csisolatin5", "iso885991989", "isoir148", "l5", "latin5"],
+    "iso_8859_10": ["csisolatin6", "iso8859101992", "isoir157", "l6", "latin6"],
+    "iso_8859_11": ["iso8859112001", "thai"],
+    "iso_8859_13": ["csiso885913", "l7", "latin7"],
+    "iso_8859_14": ["csiso885914", "iso8859141998", "isoceltic", "isoir199", "l8", "latin8"],
+    "iso_8859_15": ["csiso885915", "l9", "latin9"],
+    "iso_8859_16": ["csiso885916", "iso8859162001", "isoir226", "l10", "latin10"],
+    "cp1250": ["1250", "cswindows1250"],
+    "cp1251": ["1251", "cswindows1251"],
+    "cp1253": ["1253", "cswindows1253"],
+    "cp1254": ["1254", "cswindows1254"],
+    "cp1255": ["1255", "cswindows1255"],
+    "cp1256": ["1256", "cswindows1256"],
+    "cp1257": ["1257", "cswindows1257"],
+    "cp1258": ["1258", "cswindows1258"],
+    "koi8_r": ["cskoi8r"],
+    "koi8_u": ["cskoi8u"],
+    "mac_roman": ["csmacintosh", "mac", "macintosh"],
+}
+
+# The short forms nobody spells in full, and the names Python has none of.
 EXTRA = {
     "iso_8859_2": ["latin2", "l2"],
     "iso_8859_3": ["latin3", "l3"],
@@ -94,11 +130,8 @@ def table_of(codec):
 def aliases_of(key, codec, written):
     """Every spelling that should resolve to this set, folded and de-duplicated."""
     found = {squeezed(written), squeezed(codec), squeezed(key)}
-    for alias, target in encodings.aliases.aliases.items():
-        if target == codec:
-            found.add(squeezed(alias))
-    for extra in EXTRA.get(key, []):
-        found.add(squeezed(extra))
+    for name in REGISTERED.get(key, []) + EXTRA.get(key, []):
+        found.add(squeezed(name))
     return sorted(found)
 
 
@@ -139,8 +172,7 @@ def main():
 //
 // **Latin-1 and CP1252 are not here.** They are `Charset.Latin1` and `Charset.WinAnsi`, written
 // by hand because one is arithmetic and the other is Latin-1 plus a 32-entry block; a table of
-// either would be a second answer to a question that already has one.''',
-           "// Produced by Python %d.%d.%d." % sys.version_info[:3], ""]
+// either would be a second answer to a question that already has one.''', ""]
 
     constructors = []
     for key, codec, written, note in SETS:
@@ -226,6 +258,10 @@ fn table_named(key: string) -> Option<Charset> {''')
     if text != current:
         with open(OUT, "w") as f:
             f.write(text)
+    codecs = {codec for _, codec, _, _ in SETS}
+    unknown = sorted({squeezed(a) for a, t in encodings.aliases.aliases.items() if t in codecs} - set(seen_aliases))
+    if unknown:
+        print("gen_charsets.py: this Python also knows %s -- add them to REGISTERED" % ", ".join(unknown))
     print("gen_charsets.py: %d sets, %d aliases -> %s" % (len(SETS), len(constructors), os.path.relpath(OUT, ROOT)))
 
 

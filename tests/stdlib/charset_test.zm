@@ -960,6 +960,9 @@ fn the_generated_tables_say_what_the_standards_say() {
     said_is("iso-8859-15", [164b], "€")
     // Apple's Mac OS Roman, not glibc's MACINTOSH: INCREMENT rather than GREEK CAPITAL DELTA.
     said_is("macintosh", [198b], "∆")
+    // Two registered names Python learned in 3.15; the -I says how Hebrew is ordered, not mapped.
+    said_is("csISO885915", [164b], "€")
+    said_is("ISO-8859-8-I", [224b], "א")
 }
 
 fn said_is(name: string, data: [byte], want: string) {

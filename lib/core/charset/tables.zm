@@ -13,7 +13,6 @@
 // **Latin-1 and CP1252 are not here.** They are `Charset.Latin1` and `Charset.WinAnsi`, written
 // by hand because one is arithmetic and the other is Latin-1 plus a 32-entry block; a table of
 // either would be a second answer to a question that already has one.
-// Produced by Python 3.14.10.
 
 // ISO-8859-2: central European.
 val iso_8859_2_upper = [
@@ -1125,6 +1124,24 @@ fn table_named(key: string) -> Option<Charset> {
         if key == "cp1258" {
             return cp1258()
         }
+        if key == "csiso885913" {
+            return iso_8859_13()
+        }
+        if key == "csiso885914" {
+            return iso_8859_14()
+        }
+        if key == "csiso885915" {
+            return iso_8859_15()
+        }
+        if key == "csiso885916" {
+            return iso_8859_16()
+        }
+        if key == "csiso88598e" {
+            return iso_8859_8()
+        }
+        if key == "csiso88598i" {
+            return iso_8859_8()
+        }
         if key == "csisolatin2" {
             return iso_8859_2()
         }
@@ -1154,6 +1171,36 @@ fn table_named(key: string) -> Option<Charset> {
         }
         if key == "cskoi8r" {
             return koi8_r()
+        }
+        if key == "cskoi8u" {
+            return koi8_u()
+        }
+        if key == "csmacintosh" {
+            return mac_roman()
+        }
+        if key == "cswindows1250" {
+            return cp1250()
+        }
+        if key == "cswindows1251" {
+            return cp1251()
+        }
+        if key == "cswindows1253" {
+            return cp1253()
+        }
+        if key == "cswindows1254" {
+            return cp1254()
+        }
+        if key == "cswindows1255" {
+            return cp1255()
+        }
+        if key == "cswindows1256" {
+            return cp1256()
+        }
+        if key == "cswindows1257" {
+            return cp1257()
+        }
+        if key == "cswindows1258" {
+            return cp1258()
         }
         if key == "cyrillic" {
             return iso_8859_5()
@@ -1377,6 +1424,9 @@ fn table_named(key: string) -> Option<Charset> {
         return None
     }
     if starts_with(key, "m") {
+        if key == "mac" {
+            return mac_roman()
+        }
         if key == "macintosh" {
             return mac_roman()
         }

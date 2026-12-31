@@ -125,7 +125,8 @@ charsets:
 # Fails when the committed tables are not what the generator emits, the same `git diff` shape
 # `lib-manual-check` uses. **The tables come from Python's codec data, so this also catches a
 # Python whose tables differ** -- which would be news worth having rather than a nuisance: these
-# mappings have not changed in twenty years.
+# mappings have not changed in twenty years. The aliases are the generator's own list and the file
+# names no Python version, so upgrading Python alone does not turn this red.
 charsets-check:
 	python3 tools/gen_charsets.py
 	git diff --exit-code --stat -- lib/core/charset/tables.zm
