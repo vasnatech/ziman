@@ -554,9 +554,7 @@ fn more_than_one_statement_is_refused_by_parse() {
 // directly instead of going through `peek`. Measured on this machine: 13.7 microseconds per select
 // item before, 6.3 after, and a bare `SELECT 1` from 44 to 24.
 //
-// The budget below is deliberately loose -- these are wall-clock milliseconds on a shared machine,
-// and what it guards against is the *shape* coming back: a ladder, or a per-check scan, shows up as
-// several times this, not as a few percent.
+// What the two tests below guard against is the *shape* coming back: a ladder, or a per-check scan.
 #[test]
 fn parsing_stays_linear_in_the_number_of_items() {
     val small = timed_parse(10, 200)
@@ -567,35 +565,75 @@ fn parsing_stays_linear_in_the_number_of_items() {
 
 #[test]
 fn parsing_a_simple_statement_stays_cheap() {
-    // 1000 parses of a statement with a join, a predicate and an order: under half a second unless
-    // something structural has regressed. Three rounds of a thousand cost what one round of two
-    // thousand did, so this is a steadier measurement for the same time rather than a slower one.
+    // A statement with a join, a predicate and an order, **against a fixed piece of other work**
+    // rather than a number of milliseconds. This allowed 500 ms for a thousand parses, and the same
+    // parser took from 244 to 561 inside the suite on one loaded laptop. Whatever slows the machine
+    // slows both sides.
     //
-    // **The best of three rounds, after a warm-up, because a collection pause lands inside the
-    // measured span.** This read 1001 and 1005 ms inside `make lib-tests` while passing three
-    // times out of three on its own: the suite shares one process, so by the time this file runs
-    // the heap is large and a pause costs more -- the same thing that made
-    // `memdb_test.zm::seeding_is_linear_in_the_rows` flap. A pause can only *add* time, so the
-    // minimum of several rounds is the honest estimate of what the parser costs, and the bound
-    // stays where it was rather than being nudged up to cover the collector.
-    val text = "SELECT p.name, v.reason FROM patient AS p JOIN visit AS v ON v.patient_id = p.id WHERE v.cost > 10 AND p.age IS NOT NULL ORDER BY p.name LIMIT 5"
-    val _ = test.assert_ok(sql.parse(text))
-    var best = 0
-    var round = 0
-    while round < 3 {
-        val started = clock.monotonic_millis()
-        var i = 0
-        while i < 1000 {
-            val _ = test.assert_ok(sql.parse(text))
-            i = i + 1
-        }
-        val took = clock.monotonic_millis() - started
-        if round == 0 || took < best {
-            best = took
-        }
-        round = round + 1
+    // **The quickest of eight short slices of each, taken in turn.** A collector pause here costs
+    // about as much as a slice, so what a long run measures is how many pauses it held; most short
+    // ones hold none.
+    //
+    // Measured in the full suite on a loaded machine: 0.82 to 1.09 times the yardstick. With the
+    // nine-level ladder and the `peek` behind every question put back it was 1.47 to 1.86.
+    var yard = timed_yardstick(1000)
+    var parse = timed_statement(200)
+    for _ in 0..7 {
+        yard = math.min(yard, timed_yardstick(1000))
+        parse = math.min(parse, timed_statement(200))
     }
-    test.assert_lt(best, 500)
+    test.assert_lt(parse * 10, yard * 14)
+}
+
+fn timed_statement(rounds: int) -> int {
+    val text = "SELECT p.name, v.reason FROM patient AS p JOIN visit AS v ON v.patient_id = p.id WHERE v.cost > 10 AND p.age IS NOT NULL ORDER BY p.name LIMIT 5"
+    val started = clock.monotonic_millis()
+    for _ in 0..rounds {
+        val _ = test.assert_ok(sql.parse(text))
+    }
+    return clock.monotonic_millis() - started
+}
+
+struct Piece {
+    text: string
+    upper: string
+    at: int
+}
+
+// The kind of work a parse is made of, and none of the parser's own code: small strings cut and
+// folded, structs built, and a cursor asking each of them what it is. Changing it changes what the
+// bound above means, so measure again if you do.
+fn timed_yardstick(rounds: int) -> int {
+    val text = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega"
+    val words = ["SELECT", "FROM", "WHERE", "ORDER", "LIMIT", "JOIN", "GROUP", "OMEGA"]
+    val started = clock.monotonic_millis()
+    for _ in 0..rounds {
+        val pieces = mutable_array_new<Piece>()
+        for word in split(text, " ") {
+            push(pieces, Piece { text: word, upper: to_upper(word), at: len(pieces) })
+        }
+        val all = snapshot(pieces)
+        val at = mutable_new(0)
+        var hits = 0
+        while get(at) < len(all) {
+            for w in words {
+                if piece_is(all, at, w) {
+                    hits = hits + 1
+                }
+            }
+            set(at, get(at) + 1)
+        }
+        test.assert_eq(1, hits)
+    }
+    return clock.monotonic_millis() - started
+}
+
+fn piece_is(all: [Piece], at: Mutable<int>, word: string) -> bool {
+    val i = get(at)
+    if i >= len(all) {
+        return false
+    }
+    return all[i].upper == word
 }
 
 fn timed_parse(items: int, rounds: int) -> int {
