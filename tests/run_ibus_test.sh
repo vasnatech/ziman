@@ -69,7 +69,8 @@ composing=0
 if [ -n "${ZIMAN_IBUS_ENGINE:-}" ]; then
     if ! command -v ibus >/dev/null 2>&1; then
         skip composition "no \`ibus\` command to switch the engine with"
-    elif ! ibus list-engine 2>/dev/null | grep -q "^  ${ZIMAN_IBUS_ENGINE} "; then
+    # A here-string, not a pipe: under pipefail `grep -q` leaving early fails the pipe it matched in.
+    elif ! grep -q "^  ${ZIMAN_IBUS_ENGINE} " <<<"$(ibus list-engine 2>/dev/null)"; then
         skip composition "the engine '$ZIMAN_IBUS_ENGINE' is not installed"
     else
         engine_was=$(ibus engine 2>/dev/null)

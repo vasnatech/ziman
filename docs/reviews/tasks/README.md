@@ -93,4 +93,4 @@ Suggested order: A and B first (B1, B2, B4 and B5 are each about a day or less, 
 - [F361 — a window title bar of our own](f361.md)
 - [F362 — a file chooser, because an application cannot ask for a file](f362.md)
 - [F364 — a QR code encoder, because an authenticator cannot be set up without one](f364.md)
-- [Open — `api-check` fails intermittently under make, never on its own](open-api-check-flake.md)
+- [Closed — `api-check` failed intermittently under make, never on its own](open-api-check-flake.md)

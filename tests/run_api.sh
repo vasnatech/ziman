@@ -45,6 +45,17 @@ has() { # has <name> <pattern> <text>
     fi
 }
 
+# The other direction: a line matching the extended regex must not be there. **From a here-string and
+# not a pipe, for the reason above turned round**: these were `if printf .. | grep -q ..; then FAIL`,
+# where the same SIGPIPE made a leak that grep had found read as "not found", and the check passed.
+# With the leaked name on the first line of the builtins listing that happened in 265 of 12,000
+# tries on a loaded machine.
+lacks() { # lacks <name> <what leaked> <regex> <text>
+    if grep -qE -- "$3" <<<"$4"; then fail=$((fail + 1)); echo "FAIL $2" >&2
+    else pass=$((pass + 1)); echo "ok   $1"
+    fi
+}
+
 listing=$("$BIN" --api 2>&1)
 has "a bare --api lists bundled modules" "fs" "$listing"
 has "and points at the builtins"         "ziman --api builtins" "$listing"
@@ -74,22 +85,14 @@ has "the unix-socket entry point is listed"    "fn connect_unix(path: string)" "
 
 # A private declaration is not API, so it must not appear. `net` has raw natives behind its pub
 # wrappers, which is exactly that case.
-if printf '%s' "$net" | grep -qF "connect_unix_raw"; then
-    fail=$((fail + 1)); echo "FAIL a non-pub declaration leaked into --api" >&2
-else
-    pass=$((pass + 1)); echo "ok   a non-pub declaration stays out"
-fi
+lacks "a non-pub declaration stays out" "a non-pub declaration leaked into --api" "connect_unix_raw" "$net"
 
 # F172: `internal` in the prelude means reachable but not advertised. The five natives behind the
 # sorts are the case it was added for -- callable (tests/lang/prelude_internal_still_callable.zm
 # pins that) but not vocabulary, because their only callers are the six sort functions above them.
 # Asserted by name rather than by count so that adding a builtin does not look like a regression.
 for internal_name in is_sortable_scalars sort_scalar_order sort_scalars permute sort_positions; do
-    if printf '%s' "$builtins" | grep -qE "^(builtin )?fn $internal_name\b"; then
-        fail=$((fail + 1)); echo "FAIL an internal prelude native is advertised: $internal_name" >&2
-    else
-        pass=$((pass + 1)); echo "ok   an internal prelude native stays out: $internal_name"
-    fi
+    lacks "an internal prelude native stays out: $internal_name" "an internal prelude native is advertised: $internal_name" "^(builtin )?fn $internal_name\b" "$builtins"
 done
 # `items`, not `a`: F179 converted `sort` from a `builtin fn` pair into two ordinary
 # declarations, which publish the implementation's own parameter name. Nothing broke for a caller
@@ -108,11 +111,7 @@ has "and the sort it is the inside of is still listed" "fn sort<T: Ord>(items: [
 # the prefixed native stays reachable under it. Hidden, not deleted:
 # tests/lang/prelude_internal_still_callable.zm calls it.
 for internal_name in mutable_set_add; do
-    if printf '%s' "$builtins" | grep -qE "^(builtin )?fn $internal_name\b"; then
-        fail=$((fail + 1)); echo "FAIL a prefix-layer native is advertised: $internal_name" >&2
-    else
-        pass=$((pass + 1)); echo "ok   a prefix-layer native stays out: $internal_name"
-    fi
+    lacks "a prefix-layer native stays out: $internal_name" "a prefix-layer native is advertised: $internal_name" "^(builtin )?fn $internal_name\b" "$builtins"
 done
 # The two that stay: real constructors with no bare form. It was four until F209, when `b[i]` and
 # `b[i] = value` stopped being a rewrite onto `mutable_array_get`/`_set` and became an index the
@@ -140,11 +139,7 @@ fn hidden() -> int {
 ZM
 mine=$("$BIN" --api "$work/mine.zm" 2>&1)
 has "a project file's own pub function"  "fn shift(p: Point, by: int) -> Point" "$mine"
-if printf '%s' "$mine" | grep -qF "hidden"; then
-    fail=$((fail + 1)); echo "FAIL a private function leaked from a file" >&2
-else
-    pass=$((pass + 1)); echo "ok   a private function stays out of a file's api"
-fi
+lacks "a private function stays out of a file's api" "a private function leaked from a file" "hidden" "$mine"
 
 # F89: a declaration's doc comment travels with its signature. Round 3 of the 2026-10-12 benchmark
 # measured what leaving it out costs: 46-fold-average answered wrongly after picking
@@ -168,11 +163,7 @@ pub fn one() -> int {
 ZM
 docs=$("$BIN" --api "$work/doc.zm" 2>&1)
 has "a doc comment above a declaration"  "The real doc for one." "$docs"
-if printf '%s' "$docs" | grep -qF "a banner"; then
-    fail=$((fail + 1)); echo "FAIL a section banner leaked into a declaration's docs" >&2
-else
-    pass=$((pass + 1)); echo "ok   a blank line keeps a banner out of the docs"
-fi
+lacks "a blank line keeps a banner out of the docs" "a section banner leaked into a declaration's docs" "a banner" "$docs"
 
 # **An overload set prints as one block.** The listing is built from the prelude parts merged in
 # file order, and the filing rule (2026-10-21) puts a name's declarations in the file for each

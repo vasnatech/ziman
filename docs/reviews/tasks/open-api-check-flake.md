@@ -1,4 +1,15 @@
-# Open: `api-check` fails intermittently under `make`, never on its own
+# Closed: `api-check` failed intermittently under `make`, never on its own
+
+**It was the test, not the compiler, and it was fixed on 2026-12-10 (`ce2cb543`)**; this page went on
+saying "open" until 2026-12-31. `tests/run_api.sh` asked `printf .. | grep -qF ..` under `pipefail`.
+`grep -q` leaves at its first match, `printf` takes SIGPIPE on what it has not written yet, and the
+pipeline fails although grep succeeded. The output was never a line short: the capture was complete.
+
+**The same pipe was still behind the checks that a name must *not* appear, where it hides a failure
+instead of inventing one.** With a leaked name on the first line of the builtins listing, the check
+passed in 265 of 12,000 tries on a loaded machine. Those five read a here-string since 2026-12-31.
+
+What follows is the page as it was written.
 
 Observed 2026-11-20, twice, in otherwise clean runs of `make check-fast`. **Not fixed, and not
 diagnosed.** Written down so the next person does not start from nothing, and because a gate that
