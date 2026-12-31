@@ -116,6 +116,25 @@ $(BUILD)/%.o: src/%.c | $(BUILD)
 $(BUILD):
 	@mkdir -p $(BUILD)
 
+# The version is a `-D`, and a changed `-D` is invisible to make: `ziman --version` named whichever
+# commit main.c was last compiled at, and so did every `--receipt`. This file holds the version and
+# is written only when it changes, so the two objects that read it are rebuilt then and not
+# otherwise. Asked for on every run (FORCE), because only git knows whether it has changed.
+#
+# `ziman-gui` and `ziman-nogc` do not depend on it. Each compiles every source in one step, and a
+# commit is not worth that; their version is the one they were built at.
+$(BUILD)/version: FORCE | $(BUILD)
+	@echo '$(ZIMAN_VERSION)' | cmp -s - $@ || echo '$(ZIMAN_VERSION)' > $@
+
+$(BUILD)/main.o $(BUILD)/receipt.o: $(BUILD)/version
+
+FORCE:
+
+version-check: $(BIN)
+	@./$(BIN) --version | grep -qxF "ziman $$(cat $(BUILD)/version)" \
+	    || { echo "version-check: ./$(BIN) does not say it was built from $$(cat $(BUILD)/version)"; exit 1; }
+	@echo "version-check: the binary names the version it was built from"
+
 # Unit tests for internal C modules that don't fit the language-level
 # tests/lang harness (e.g. bignum.c's own arithmetic correctness,
 # independent of any Ziman-level syntax). Each has its own main(), so it
