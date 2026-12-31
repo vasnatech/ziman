@@ -293,6 +293,8 @@ fn the_strict_reading_runs_what_sqlite_refuses() {
     test.assert_ok(datasource.query(strict, "SELECT id FROM t INTERSECT ALL SELECT id FROM t"))
     test.assert_err(datasource.execute(lax, "DELETE FROM t WHERE id = 99 RETURNING t.*"))
     test.assert_ok(datasource.execute(strict, "DELETE FROM t WHERE id = 99 RETURNING t.*"))
+    test.assert_err(datasource.execute(lax, "ALTER TABLE t ADD CONSTRAINT k UNIQUE (id)"))
+    test.assert_ok(datasource.execute(strict, "ALTER TABLE t ADD CONSTRAINT k UNIQUE (id)"))
 }
 
 #[test]

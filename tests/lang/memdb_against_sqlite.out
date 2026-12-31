@@ -181,11 +181,15 @@ both refuse  SELECT patient.* + 1 FROM patient
    memdb:  error: database error: 'patient.*' is only allowed in a select list or a RETURNING clause
    sqlite: error: database error: near "+": syntax error
 -- DDL refused the same way by both --
-agree    ALTER TABLE patient ADD CONSTRAINT k UNIQUE (id)
 agree    ALTER TABLE patient ADD UNIQUE (id)
 agree    ALTER TABLE patient ADD PRIMARY KEY (id)
-agree    ALTER TABLE patient ADD CHECK (age > 0)
 agree    ALTER TABLE patient ADD FOREIGN KEY (id) REFERENCES visit (id)
+-- DDL memdb refuses, whichever SQLite is installed --
+ALTER TABLE patient ADD CONSTRAINT k UNIQUE (id)
+   memdb:  error: database error: near "CONSTRAINT": syntax error
+ALTER TABLE patient ADD CHECK (age > 0)
+   memdb:  error: database error: near "CHECK": syntax error
+sqlite refuses the UNIQUE too: true
 -- RETURNING --
 agree    INSERT INTO patient (id, name, age, note) VALUES (10, 'Eve', 50, 'tenth') RETURNING *
 agree    INSERT INTO patient (id, name, age) VALUES (11, 'Fay', 22) RETURNING id

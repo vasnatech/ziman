@@ -83,11 +83,11 @@
    lax:    refused: database error: Cannot add a UNIQUE column
    ansi:   0 row(s)
    sqlite: refused: database error: Cannot add a UNIQUE column
--- ALTER TABLE ... ADD CONSTRAINT is standard SQL that SQLite does not have at all. The strict reading accepts it and records it nowhere, which is what it already does with a CREATE TABLE's constraints -- this engine enforces none. Nothing observable changes on either connection, which is why it is safe to run here
-   ALTER TABLE t ADD CONSTRAINT k UNIQUE (id)
-   lax:    refused: database error: near "CONSTRAINT": syntax error
+-- adding a UNIQUE constraint to a table that exists is standard SQL that SQLite does not have. The strict reading accepts it and records it nowhere, which is what it already does with a CREATE TABLE's constraints -- this engine enforces none. Nothing observable changes on either connection, which is why it is safe to run here
+   ALTER TABLE t ADD UNIQUE (id)
+   lax:    refused: database error: near "UNIQUE": syntax error
    ansi:   0 row(s)
-   sqlite: refused: database error: near "CONSTRAINT": syntax error
+   sqlite: refused: database error: near "UNIQUE": syntax error
 -- UNION DISTINCT, which is what a bare UNION means and which SQLite nonetheless refuses -- the word is why `SetOp` keeps the quantifier it was written with instead of a flag
    SELECT id FROM t UNION DISTINCT SELECT n FROM t ORDER BY 1
    lax:    refused: database error: near "DISTINCT": syntax error

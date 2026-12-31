@@ -378,16 +378,13 @@ fn main() {
         print(concat("   sqlite: ", b))
     }
 
-    // DDL both engines refuse in the same words. `ALTER TABLE ... ADD CONSTRAINT` is standard SQL
-    // that SQLite does not have, and `memdb` used to **accept** it -- reading `CONSTRAINT` as the
-    // name of a new column. A migration written against PostgreSQL would have passed here and
-    // failed on both real engines, which is the false green this file exists to catch.
+    // DDL both engines refuse in the same words. `memdb` used to **accept** a table constraint here,
+    // reading `CONSTRAINT` as the name of a new column. A migration written against PostgreSQL would
+    // have passed here and failed on SQLite, which is the false green this file exists to catch.
     print("-- DDL refused the same way by both --")
     for sql in [
-        "ALTER TABLE patient ADD CONSTRAINT k UNIQUE (id)",
         "ALTER TABLE patient ADD UNIQUE (id)",
         "ALTER TABLE patient ADD PRIMARY KEY (id)",
-        "ALTER TABLE patient ADD CHECK (age > 0)",
         "ALTER TABLE patient ADD FOREIGN KEY (id) REFERENCES visit (id)"
     ] {
         val a = rendered(mem, sql)
@@ -398,6 +395,17 @@ fn main() {
             print(concat("   sqlite: ", b))
         }
     }
+
+    // The two whose answer depends on which SQLite this is, so `memdb` is held to its own. SQLite
+    // 3.50 refused both and 3.54 adds a CHECK to a table; `memdb` keeps the older, narrower reading.
+    // A UNIQUE is refused by either, and only the word the message names has moved.
+    print("-- DDL memdb refuses, whichever SQLite is installed --")
+    val named_unique = "ALTER TABLE patient ADD CONSTRAINT k UNIQUE (id)"
+    for sql in [named_unique, "ALTER TABLE patient ADD CHECK (age > 0)"] {
+        print(sql)
+        print(concat("   memdb:  ", rendered(mem, sql)))
+    }
+    print(format("sqlite refuses the UNIQUE too: {}", starts_with(rendered(lite, named_unique), "error:")))
 
     // And the writes that answer rows. Last, because each changes the table it reports on.
     print("-- RETURNING --")

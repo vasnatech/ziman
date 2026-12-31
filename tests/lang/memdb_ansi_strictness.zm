@@ -116,8 +116,8 @@ fn main() {
             "adding a UNIQUE column: SQLite refuses it outright because it does not rewrite the rows already there, where PostgreSQL rewrites and accepts. (Adding a NOT NULL column with no default is refused by both when the table has rows, so it is not a divergence)"
         ],
         [
-            "ALTER TABLE t ADD CONSTRAINT k UNIQUE (id)",
-            "ALTER TABLE ... ADD CONSTRAINT is standard SQL that SQLite does not have at all. The strict reading accepts it and records it nowhere, which is what it already does with a CREATE TABLE's constraints -- this engine enforces none. Nothing observable changes on either connection, which is why it is safe to run here"
+            "ALTER TABLE t ADD UNIQUE (id)",
+            "adding a UNIQUE constraint to a table that exists is standard SQL that SQLite does not have. The strict reading accepts it and records it nowhere, which is what it already does with a CREATE TABLE's constraints -- this engine enforces none. Nothing observable changes on either connection, which is why it is safe to run here"
         ],
         [
             "SELECT id FROM t UNION DISTINCT SELECT n FROM t ORDER BY 1",

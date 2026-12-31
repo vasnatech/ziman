@@ -16,7 +16,7 @@
 //
 // SQL that has to differ by engine comes in two sizes, and they have different answers.
 //
-// A whole migration that differs -- `ALTER TABLE ... ADD CONSTRAINT`, which SQLite lacks, or a data conversion one
+// A whole migration that differs -- `ALTER TABLE ... ADD CONSTRAINT k UNIQUE`, which SQLite lacks, or a data conversion one
 // engine needs and another does not -- goes in a subdirectory named for the engine, `migrations/postgres/`,
 // `migrations/sqlite/` or `migrations/mysql/`. `run` applies the files of the directory and of the subdirectory of
 // the engine the connection is on, as one list: each version is in the shared directory or in the engine's, never

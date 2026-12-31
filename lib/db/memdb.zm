@@ -2598,8 +2598,10 @@ fn run_create(database: Database, stmt: CreateStmt) -> Result<Outcome, DbError> 
 
 // `ALTER TABLE ... ADD` -- a column, or a table constraint.
 //
-// The constraint form is **refused by the SQLite-shaped reading**, in SQLite's own words, because
-// SQLite has no `ALTER TABLE ... ADD CONSTRAINT` at all; PostgreSQL and the standard have it. The
+// The constraint form is **refused by the SQLite-shaped reading**, in the words of a SQLite that has
+// no `ALTER TABLE ... ADD CONSTRAINT` at all, as 3.50 has not. A newer one (3.54, say) adds a CHECK
+// this way and still refuses a UNIQUE, a PRIMARY KEY and a FOREIGN KEY; refusing all four keeps a
+// migration that passes here portable to both. PostgreSQL and the standard have every form. The
 // strict reading accepts it and **records it nowhere**, which is the one place this engine still
 // takes a constraint without keeping it: enforcing a constraint added after the fact means
 // checking the rows already there against it, and that is referential integrity's increment to
