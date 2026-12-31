@@ -16,7 +16,6 @@ use clock
 use datasource
 use db
 use db.SqlValue
-use math
 use memdb
 use test
 
@@ -463,70 +462,37 @@ fn a_column_added_with_unique_is_indexed_from_then_on() {
 
 #[test]
 fn seeding_is_linear_in_the_rows() {
-    // **Four times the rows, about four times the time** -- the table has a `PRIMARY KEY`, so this
-    // is the shape the kept index exists for.
+    // **The same 2,400 rows, in one table and in eight.** Linear seeding costs about the same either
+    // way; a cost per row that grows with the table makes the one table about eight times dearer.
+    // The table has a `PRIMARY KEY`, so this is the shape the kept index exists for: a uniqueness
+    // index rebuilt per statement once made 4,000 single-row inserts take 48 seconds, not half a
+    // second.
     //
-    // It used to be quadratic, and this test used to say so: it allowed 32x for 4x the rows and
-    // guarded only the constant. What made it quadratic was not the immutable `Database` -- which
-    // is what the comment here used to claim, and is wrong, since appending to an immutable array
-    // is amortised O(1) -- but a uniqueness index rebuilt per statement. Keeping the index on the
-    // table made 4,000 single-row inserts go from 48 seconds to half a second. 8x is the slack for
-    // a collector pause, and still well under the 16x a return to quadratic would cost.
+    // Both sides insert as many rows because **the suite's own heap is in the measurement**. This
+    // used to compare 2,400 rows with 600 and allow 8x, and it failed at random: the longer run
+    // always held a collection or more, the best of several short ones held none, and a collection
+    // costs what the seven hundred tests before this one left on the heap. Best of three, then
+    // best of five, only moved the odds. Equal work meets about as many collections on each side.
     //
-    // **Bigger seeds, best of three, after a warm-up -- and none of that is tidiness.** This
-    // assertion was 300 against 1200 and a single sample each, and it failed about half the time
-    // in `make check` while passing every time on its own. **Adding ten tests to an unrelated
-    // file flipped it**: F280's `controls` tests sort before this one, and took the full-suite run
-    // from 0 failures in 4 to 2 in 4 with this file untouched.
-    //
-    // The cause is the collector, and a probe in a clean process shows what is really being
-    // measured -- 150/300/600/1200/2400 rows cost 8/15/29/54/95 ms, so the growth is linear and
-    // 4x the rows is **3.6x** the time, nowhere near the 8x bound. Inside the suite, after seven
-    // hundred other tests have filled the heap, the 1200-row seed read 80 ms against the same
-    // 300-row seed's 10: the pause scales with the heap, not with the rows, and at 10 ms it
-    // swamped the signal. Seeding four times as much makes the measurement big enough to survive
-    // one, the minimum of three throws out the runs that caught a pause (a pause can only *add*
-    // time), and the warm-up keeps one-off allocator growth out of the first sample. What is
-    // asserted has not changed.
-    val _ = timed_seed(300)
-    val small = fastest_seed(600, 5)
-    val large = fastest_seed(2400, 5)
-    test.assert_lt(large, math.max(small, 1) * 8)
-}
-
-// The quickest of `tries`, because **a collector pause can only make a measurement longer** -- so
-// the minimum over more samples is a strictly better estimate of the pause-free cost, and taking
-// more of them strengthens the estimator rather than weakening the assertion.
-//
-// **Three was not enough, which this test found for the second time on 2026-11-12.** F286 added
-// fifteen tests to `widget_test` and `controls_test`, which sort before this file and grow the heap
-// ahead of it -- the same mechanism F280 hit, recorded above. It failed once in `make check` at
-// 138 ms against a bound of 136 (a 600-row seed of 17 ms times eight) and passed four times out of
-// four on its own. A clean-process probe puts 4x the rows at 3.6x the time, so a `large` of 138
-// against a `small` of 17 is a measurement that caught a pause in all three of its samples, not a
-// seeding that went quadratic.
-//
-// **Five rather than a looser bound**, which was the other option and the wrong one: the bound is
-// what gives the test its power -- 8x against the 16x a return to quadratic would cost -- and
-// raising it to buy quiet would have spent exactly the margin the assertion exists for. Two more
-// samples at each size cost about a third of a second on a 75-second suite.
-fn fastest_seed(rows: int, tries: int) -> int {
-    var best = timed_seed(rows)
-    var i = 1
-    while i < tries {
-        val one = timed_seed(rows)
-        if one < best {
-            best = one
+    // A round that a pause does spoil is tried again, up to three times. That cannot hide the
+    // regression, which is there in every round.
+    val _ = timed_seeds(1, 300)
+    var one_table = 0
+    var eight_tables = 0
+    for _ in 0..3 {
+        eight_tables = timed_seeds(8, 300)
+        one_table = timed_seeds(1, 2400)
+        if one_table < eight_tables * 3 {
+            return
         }
-        i = i + 1
     }
-    return best
+    test.assert_lt(one_table, eight_tables * 3)
 }
 
-fn timed_seed(rows: int) -> int {
+fn timed_seeds(tables: int, rows: int) -> int {
     val started = clock.monotonic_millis()
-    val c = seeded(rows)
-    val elapsed = clock.monotonic_millis() - started
-    datasource.close(c)
-    return elapsed
+    for _ in 0..tables {
+        datasource.close(seeded(rows))
+    }
+    return clock.monotonic_millis() - started
 }
