@@ -1,0 +1,8 @@
+// `get_string` is what other languages' database libraries call reading a text column. It shares no
+// word with `sql_as_text`, so no rule reaches it; the library declares it instead. Its sibling
+// `get_int` needs no alias (diag_module_function_primitive_not_sent_elsewhere).
+use db
+
+fn main() {
+    val s = db.get_string(1, 0)
+}

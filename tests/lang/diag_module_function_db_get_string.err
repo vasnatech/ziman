@@ -1,0 +1,1 @@
+module 'db' has no function 'get_string' -- this module calls it 'sql_as_text'

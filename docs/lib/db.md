@@ -253,6 +253,7 @@ pub fn sql_as_text(v: SqlValue) -> Result<string, DbError>
 ```
 
 The text of a TEXT value, or a DbError.Sql saying what was found instead.
+Also called: get_string.
 
 ### `sql_as_int`
 
