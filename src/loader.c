@@ -1266,6 +1266,44 @@ static int has_word(const char *name, const char *w, size_t n) {
     return 0;
 }
 
+/* Whether the only thing `name` says, connectives aside, is a primitive type: `get_int`,
+ * `as_string`. Every module that reads values has one, so the name does not say which module. */
+static int names_only_a_primitive(const char *name) {
+    static const char *const types[] = {"int", "float", "bool", "string"};
+    int seen = 0;
+    for (const char *p = name; *p;) {
+        const char *q = strchr(p, '_');
+        size_t n = q != NULL ? (size_t)(q - p) : strlen(p);
+        if (n > 0 && !is_connective(p, n)) {
+            int is_type = 0;
+            for (size_t i = 0; i < sizeof types / sizeof types[0]; i++) {
+                if (strlen(types[i]) == n && strncmp(types[i], p, n) == 0) is_type = 1;
+            }
+            if (!is_type) return 0;
+            seen = 1;
+        }
+        if (q == NULL) break;
+        p = q + 1;
+    }
+    return seen;
+}
+
+/* Whether `name` begins with the words of `guess`, wherever each of them puts its underscores:
+ * `local_date` begins `localdate_of`. It must stop at the end of a word of `name`, so it does not
+ * begin `localdatetime_of`. */
+static int begins_with_words(const char *name, const char *guess) {
+    size_t matched = 0;
+    for (;;) {
+        while (*guess == '_') guess++;
+        if (*guess == '\0') return matched > 1 && (*name == '_' || *name == '\0');
+        while (*name == '_') name++;
+        if (*name != *guess) return 0;
+        name++;
+        guess++;
+        matched++;
+    }
+}
+
 /* `rare(w, n, env)` decides whether a shared word is worth offering; NULL accepts every word. */
 static int shares_a_word(const char *a, const char *b, int (*rare)(const char *, size_t, void *), void *env) {
     const char *p = a;
@@ -1484,7 +1522,10 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
             n_visible++;
             const char *bare = strstr(cand->name, "::");
             bare = bare != NULL ? bare + 2 : cand->name;
-            if (rest_len > 1 && strncmp(bare, rest, rest_len) == 0 && n_prefixed < 4) {
+            /* The same words with the underscores elsewhere count as a prefix too: `time.local_date`
+             * was offered `http_date` and `parse_http_date` for the word `date` (2026-12-21 round
+             * 2c), when the module spells those two words `localdate_of`, `localdate_now`. */
+            if (((rest_len > 1 && strncmp(bare, rest, rest_len) == 0) || begins_with_words(bare, rest)) && n_prefixed < 4) {
                 prefixed[n_prefixed++] = bare;
                 continue;
             }
@@ -1513,8 +1554,10 @@ static char *resolve_function_ref(CrossRefCtx *ctx, const char *dotted, int line
          * modules was a compound name (`percent_encode`, `base64_encode`) and every misleading one a
          * single word: `json.render` was answered "'render' is in modules 'template', 'metrics' and
          * 'pdf'", `json.write` with `log` and `net`. A one-word name is in many modules for
-         * unrelated reasons, and a pointer at the wrong module is worse than none. */
-        if (n_prefixed == 0 && best == NULL && strchr(rest, '_') != NULL) {
+         * unrelated reasons, and a pointer at the wrong module is worse than none. `get_int` is a
+         * one-word name in this sense: `db.get_int` was sent to `properties` and `ini` in rounds 2b
+         * and 2c, when `db`'s own `sql_as_int` was there to offer. */
+        if (n_prefixed == 0 && best == NULL && strchr(rest, '_') != NULL && !names_only_a_primitive(rest)) {
             name_in_other_modules(rest, u->path, elsewhere, sizeof elsewhere);
         }
         if (n_prefixed == 0 && best == NULL && elsewhere[0] == '\0') {

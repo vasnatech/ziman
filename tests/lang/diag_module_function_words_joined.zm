@@ -1,0 +1,8 @@
+// The same words with the underscores elsewhere. The 2026-12-21 round 2c wrote `time.local_date`
+// and was offered 'http_date' and 'parse_http_date', which share only the word `date`; the module
+// spells the two words `localdate`. `localdatetime_of` is not offered: the match ends at a word.
+use time
+
+fn main() {
+    val d = time.local_date()
+}

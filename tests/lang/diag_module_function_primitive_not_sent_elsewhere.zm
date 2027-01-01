@@ -1,0 +1,8 @@
+// All `get_int` names is a primitive type, so another module having one says nothing. The
+// 2026-12-21 rounds 2b and 2c sent `db.get_int` to 'properties' and 'ini'; `db` has a function for
+// it, which the shared word `int` finds once the other modules are not asked.
+use db
+
+fn main() {
+    val n = db.get_int(1, 0)
+}

@@ -286,6 +286,11 @@ call to `extension_type` in `mime` is offered `of_extension`. Only a word that a
 module's functions carry counts -- `encode` is in six of `encoding`'s twelve, and offering a guess
 of `query_encode` there four `base*_encode` functions sent the reader the wrong way.
 
+Two things come before it. The same words with the underscores elsewhere are a match, so `local_date`
+in `time` is offered `localdate_of` and `localdate_now`. And a compound name that another bundled
+module declares is answered with that module, unless all it names is a primitive type: `get_int` in
+`db` is offered `sql_as_int`, not sent to `ini`, which has a `get_int` for reasons of its own.
+
 List names other languages' libraries actually use, not every synonym: an alias is a claim that a
 reader reaching for that name wants this function. `make also-called-check` holds the line to the
 shape the compiler reads -- directly above a `pub fn`, plain names ending in a full stop, none of
